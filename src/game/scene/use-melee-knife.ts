@@ -8,7 +8,7 @@ import { holdPlay } from "./play-readiness";
 import { readAhead } from "./runtime/compile-ahead";
 import { drawForPlay } from "./runtime/compile-for-play";
 import type { LoadedKnife } from "./runtime/knife-hand";
-import { KnifeTrail } from "./runtime/knife-strikes";
+import { KnifeTrail } from "./runtime/knife-trail";
 import { createMeleeModel } from "./runtime/melee-model";
 import { requestStillStep } from "./runtime/range-frame";
 import { followRightArm } from "./runtime/view-model";
@@ -93,7 +93,7 @@ export function useMeleeKnife(id: MeleeLookId | undefined, shadows: boolean): Me
         mesh.frustumCulled = false;
       });
       model.root.visible = false;
-      made = { look, model, trail: new KnifeTrail(model, look.carried === "reverse") };
+      made = { look, model, trail: new KnifeTrail() };
       setKnife(made);
     })();
     return () => {

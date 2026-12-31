@@ -10,7 +10,7 @@ import { type KnifeFrame, type KnifePose, turnTo } from "./knife-pose";
 import { handOnKnife } from "./melee-model";
 
 /**
- * What he does with a karambit for himself: drawn round the finger into the palm, put away, a rock of the ring now and then,
+ * What he does with the knife for himself: drawn round the finger into the palm, put away, a rock of the ring now and then,
  * and the tricks of the inspect key (melee/knife-tricks.ts), which flow one into the other for as long as he presses.
  *
  * Every motion here is told by where the ring is and how the hand is turned, how far the knife has turned round the finger,

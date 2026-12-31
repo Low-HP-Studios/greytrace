@@ -28,9 +28,8 @@ export type StageView = {
   hold: MeleeHold;
   /** In place of the look's own place before the eye. */
   rest: MeleeRest | null;
-  /** The knife turned about the ring, degrees, and the shackle about its pin. */
+  /** The knife turned about the ring, degrees. */
   spin: number;
-  ring: number;
   /** How far the boards of a fan are open (`FAN_OPEN`). */
   open: number;
   /** `hand`: the hand and the knife from around it, degrees about the vertical and up, and how far away. Null: from his own eyes. */
@@ -51,7 +50,7 @@ export type StageView = {
 };
 
 export const START: StageView = {
-  body: "m-noedge", mode: "hand", hold: "fist", rest: null, spin: 0, ring: 0, open: 1, around: null, hits: 0, sinceKillMs: null,
+  body: "m-noedge", mode: "hand", hold: "reverse", rest: null, spin: 0, open: 1, around: null, hits: 0, sinceKillMs: null,
   at: [0, 0], yaw: 0, pitch: 0, fov: 50, zoom: null, turn: 0, tilt: 0, far: 0.6,
 };
 
@@ -61,7 +60,7 @@ const EYE_FORWARD = 0.06;
 /** Long enough for the smoothing of the hand code to arrive in one step (seconds). */
 const SETTLE_S = 10;
 const DEG = THREE.MathUtils.DEG2RAD;
-/** Which one: /review/knife/?knife=fantail. */
+/** Which one: /review/knife/?knife=fantail, or the first. */
 const look = getMeleeLook(new URLSearchParams(location.search).get("knife")) ?? MELEE_LOOKS[0];
 
 export type KnifeShow = Awaited<ReturnType<typeof createKnifeShow>>;
@@ -138,7 +137,6 @@ export async function createKnifeShow(body: StageView["body"], renderer: THREE.W
     readLights(look.light, view.hits, view.sinceKillMs, levels);
     held.light(levels);
     shown.light(levels);
-    held.ring.rotation.y = shown.ring.rotation.y = view.ring * DEG;
     held.fan(view.open);
     shown.fan(view.open);
     updateViewModelScale(view.fov, 1, view.fov, 0);

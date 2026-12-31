@@ -5,7 +5,7 @@ import type { PunchBeat, PunchCue, PunchLook } from "./punch";
 /**
  * What the trunk, the shoulders and the legs do in a strike with the knife. The beats, the fades from one strike into the
  * next and the way it is laid over the pose are those of the punch (`punch.ts`); here is only how much of what. The
- * hand and the knife are `scene/runtime/knife-strikes.ts`, which goes by the same `PunchBeat`.
+ * hand and the knife are `scene/runtime/claw-strikes.ts`.
  */
 const DEG = Math.PI / 180;
 

@@ -196,8 +196,8 @@ describe("the files of a phone", () => {
       const at = (part) => urls.findIndex((url) => url.includes(part));
       assert.ok(at(`gt_wpn_${loadout.primary}.glb`) < 20);
       // The knife he has chosen comes with what he carries, else just before the collections.
-      const withKnife = planFiles(list, { loadout: { ...loadout, melee: "rigger" }, suit, killSound, characterId }).map(({ url }) => url);
-      const knifeAt = (all) => all.findIndex((url) => url.includes("gt_melee_rigger.glb"));
+      const withKnife = planFiles(list, { loadout: { ...loadout, melee: "fantail" }, suit, killSound, characterId }).map(({ url }) => url);
+      const knifeAt = (all) => all.findIndex((url) => url.includes("gt_melee_fantail.glb"));
       assert.ok(knifeAt(withKnife) < 60 && knifeAt(urls) > 200, `${knifeAt(withKnife)}, ${knifeAt(urls)}`);
       assert.deepEqual([...withKnife].sort(), [...urls].sort());
       const other = characterId === "m-noedge" ? "gt_f_body" : "gt_m_body";

@@ -10,8 +10,7 @@ import type { MeleeView } from "./melee";
  *
  *  - a strike cuts everything at once, the draw too;
  *  - a gun that comes sends it away at once and waits for nothing;
- *  - the look at it starts only from a knife that is held, and ends as a gun's does;
- *  - a karambit does tricks instead (`tricks`, knife-tricks.ts): there a press is never lost, and one flows into the next.
+ *  - a press of the key is a trick (knife-tricks.ts): none is lost, and one flows into the next.
  */
 export type KnifeDoing = "away" | "coming" | "held" | "striking" | "looking" | "going";
 
@@ -27,11 +26,11 @@ export type KnifeView = {
   /** Since it began, and how long it takes: 0 for what has no end of its own (ms). */
   readonly ms: number;
   readonly wholeMs: number;
-  /** Of a look: the second one, which he sees seldom. */
+  /** Of a look: the one he sees seldom. */
   readonly rare: boolean;
   /** Another number from 0 to 1 for each time. */
   readonly chance: number;
-  /** Of a look with tricks: which one, and how much faster than its own time it goes. */
+  /** Of a look: which trick, and how much faster than its own time it goes. */
   readonly trick: TrickId;
   readonly pace: number;
   /** So many presses came one after the other, and how far the row has grown (0-1). */
@@ -41,24 +40,17 @@ export type KnifeView = {
   readonly short: boolean;
 };
 
-/** How long the motions take, by whoever makes them (`KNIFE_TIMES` in knife-show.ts). */
-export type KnifeTimes = Readonly<{ comingMs: number; goingMs: number; lookMs: number; rareLookMs: number }>;
-
 export type KnifeSituation = {
   /** "none": he has not chosen it. "loading": it cannot be drawn yet, and whatever it did waits. */
   model: "none" | "loading" | "there";
   /** No gun is in the hands, on its way there or still going away. */
   empty: boolean;
-  /** Something that goes before a look at it: a sprint, a jump, a slide, a climb, a menu. Before a trick only the last two. */
+  /** Something that goes before a trick: a climb, a menu. */
   busy: boolean;
-  /** It is one for tricks. */
-  tricks?: boolean;
   strike: Readonly<Pick<MeleeView, "active" | "item" | "serial">>;
 };
 
-/** One look in so many is the other one. */
-export const RARE_LOOK = 12;
-/** Which one the next look is, whatever chance says: for trying it on the dev server (`__knifeLook` in knife-show.ts, `__trick` in trick-show.ts). */
+/** Which one the next look is, whatever chance says: for trying it on the dev server (`__trick` in trick-show.ts). */
 export const nextLook: { rare: boolean | null; trick: TrickId | null } = { rare: null, trick: null };
 
 export class KnifeState {
@@ -80,7 +72,7 @@ export class KnifeState {
   private askedInto = 0;
   private drawnAtMs = Number.NEGATIVE_INFINITY;
 
-  constructor(private readonly times: KnifeTimes, private readonly random: RandomSource = gameRandom) {}
+  constructor(private readonly random: RandomSource = gameRandom) {}
 
   /** The key. It waits for a knife that is still coming, and for nothing else. */
   ask(): void {
@@ -98,52 +90,22 @@ export class KnifeState {
     this.row.reset();
   }
 
-  /** Once per live frame, after the strike of this frame is known. */
-  step(situation: Readonly<KnifeSituation>, nowMs: number): void {
-    const { model, empty, busy, strike } = situation;
-    const { now, times } = this;
+  /**
+   * Once per live frame, after the strike of this frame is known. What follows by itself begins at its own moment and not
+   * with the frame, so the beat of the finger is the beat of the knife at every frame rate.
+   */
+  step({ model, empty, busy, strike }: Readonly<KnifeSituation>, nowMs: number): void {
+    const { now, row } = this;
     this.began = false;
     const wasMs = now.ms;
     now.ms = nowMs - this.sinceMs;
     if (model === "loading") return;
-    if (situation.tricks && model === "there") {
-      this.stepTricks(situation, wasMs, nowMs);
-      return;
-    }
-    this.presses = 0;
-    const { asked } = this;
-    this.asked = asked && now.doing === "coming";
     if (model === "none") {
+      this.presses = 0;
+      this.asked = false;
       if (now.doing !== "away") this.begin("away", 0, nowMs);
       return;
     }
-    const over = now.wholeMs > 0 && now.ms >= now.wholeMs;
-    if (!empty) {
-      if (now.doing === "going") {
-        if (over) this.begin("away", 0, nowMs);
-      } else if (now.doing !== "away") this.begin("going", times.goingMs, nowMs);
-      return;
-    }
-    const strikes = strike.active && strike.item !== "fists";
-    if (strikes && (now.doing !== "striking" || strike.serial !== this.strike)) {
-      this.strike = strike.serial;
-      this.begin("striking", 0, nowMs);
-      return;
-    }
-    if (now.doing === "away" || now.doing === "going") this.begin("coming", times.comingMs, nowMs);
-    else if (now.doing === "striking" ? !strikes : now.doing === "looking" ? over || busy : now.doing === "coming" && over) this.begin("held", 0, nowMs);
-    if (now.doing !== "held" || !asked || busy) return;
-    now.rare = nextLook.rare ?? (this.random() * RARE_LOOK < 1);
-    nextLook.rare = null;
-    this.begin("looking", now.rare ? times.rareLookMs : times.lookMs, nowMs);
-  }
-
-  /**
-   * The same for one with tricks. What follows by itself begins at its own moment and not with the frame, so the beat of
-   * the finger is the beat of the knife at every frame rate.
-   */
-  private stepTricks({ empty, busy, strike }: Readonly<KnifeSituation>, wasMs: number, nowMs: number): void {
-    const { now, row } = this;
     if (this.presses > 0) {
       if (now.doing === "away" || now.doing === "going") this.asked = false;
       else {

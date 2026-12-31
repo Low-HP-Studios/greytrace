@@ -541,7 +541,7 @@ const scenes = {
       await game.close();
     }
 
-    const cutter = await start({ ...options, storage: saved({ melee: "rigger" }) });
+    const cutter = await start({ ...options, storage: saved({ melee: "fantail" }) });
     try {
       const { pad, wait } = cutter;
       await cutter.play();
@@ -569,9 +569,9 @@ const scenes = {
       await pad.tap("l2");
       await wait(1000);
       const heavy = await strikes(cutter);
-      check("L2 is the heavy stab", whats(heavy) === "heavy stab" && heavy[0].struck === "target", say(heavy));
-      const stab = await inJump(cutter);
-      check("the knife in a jump: the flying stab", whats(stab) === "flying", say(stab));
+      check("L2 is the heavy hook", whats(heavy) === "heavy hook" && heavy[0].struck === "target", say(heavy));
+      const flown = await inJump(cutter);
+      check("the knife in a jump: the flying slash", whats(flown) === "flying", say(flown));
       await holdHelp(cutter);
       const words = (await label(cutter)).find((row) => /knife/.test(row));
       check("the list says how the knife is used, and fits", /^\S.* \| D-pad left \| With the knife out: strike$/.test(words) && await listFits(cutter), words);

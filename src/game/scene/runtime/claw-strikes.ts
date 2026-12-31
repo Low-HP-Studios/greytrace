@@ -13,7 +13,7 @@ import { onFinger } from "./trick-show";
 import { viewModelScale } from "./view-model";
 
 /**
- * The strikes of a karambit in the reverse hold. The claw comes out at the little finger and its edge looks where the
+ * The strikes of the knife, a claw in the reverse hold. It comes out at the little finger and its edge looks where the
  * knuckles look, so a strike goes that way: raked across (`slash`), back again with the point ahead (`back`), ripped up from
  * below (`stab`); the heavy one turns once in its ring at his ear, comes down like a hook, stands in what it struck and is
  * torn out (`hook`). In the air the rake with the whole body (`flying`), and the claw from above (`talon`).

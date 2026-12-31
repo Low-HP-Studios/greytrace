@@ -57,7 +57,7 @@ import {
 } from "../weapons/catalog";
 import { canWearFinish } from "../weapons/collections";
 import { DEFAULT_FINISH_ID } from "../weapons/finishes/catalog";
-import { getMeleeLook } from "../weapons/melee-looks";
+import { readMeleeLook } from "../weapons/melee-looks";
 import { isOtherSight, type WeaponSights } from "../weapons/sight-choice";
 import { DEFAULT_SUIT, readSuit } from "../suits/catalog";
 import {
@@ -842,7 +842,7 @@ function readSights(value: unknown): WeaponSights {
 }
 
 function readMelee(value: unknown): Pick<WeaponLoadout, "melee"> {
-  const look = getMeleeLook(value);
+  const look = readMeleeLook(value);
   return look ? { melee: look.id } : {};
 }
 

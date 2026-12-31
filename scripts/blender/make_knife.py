@@ -1,7 +1,7 @@
 """Our knives as GLBs for the game: the shapes of knives/ in the bake of make_review_guns.py, like the guns of a collection.
 
-  blender --background --factory-startup --python scripts/blender/make_knife.py -- [--knife rigger]
-    --knife NAME    a file in knives/ (default: rigger)
+  blender --background --factory-startup --python scripts/blender/make_knife.py -- [--knife fantail]
+    --knife NAME    a file in knives/ (default: fantail)
     --size PX       texture size (default 1024, as the guns have)
     --samples N     samples of the bake (default 48)
     --fast          512 px, 6 samples: a quick look
@@ -78,7 +78,7 @@ def make(name, a):
     g = knife.build()
     g.name = f"gt_melee_{name}"
     lights = {part: s.copy() for part, s in g.parts.items() if part.startswith("skin_light")}
-    # The bars stay where they are during the bake: the grooves are shaded by them. The shackle is baked by itself, it turns.
+    # The lights stay where they are during the bake: what lies round them is shaded by them.
     rg.BAKED_IN_PLACE |= set(lights)
     baked, names = rg.assemble(g, materials)
     bake_finer(baked, g.name, a.size, a.samples, os.path.join(a.textures or "D:/claude/greytrace-assets/blender/review/melee", name))
@@ -136,7 +136,7 @@ def export(root, folder):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--knife", default="rigger")
+    p.add_argument("--knife", default="fantail")
     p.add_argument("--size", type=int, default=1024)
     p.add_argument("--samples", type=int, default=48)
     p.add_argument("--fast", action="store_true")

@@ -44,16 +44,6 @@ describe("the strikes of the karambit", () => {
     assert.equal(he.melee.view.blow, "talon");
   });
 
-  test("only a claw has heavy strikes of its own: the Rigger stabs", () => {
-    for (const [air, item, blow] of [[false, "rigger", "stab"], [true, "rigger", "flying"], [false, "fantail", "hook"], [true, "fantail", "talon"]]) {
-      const melee = new Melee();
-      melee.inEmptyHand = item;
-      melee.press(1000, "heavy");
-      melee.step({ armed: false, free: true, inAir: air }, 1000, () => false);
-      assert.equal(melee.view.blow, blow);
-    }
-  });
-
   test("one that waited out there for him goes on once it has struck him", () => {
     const melee = new Melee();
     melee.inEmptyHand = "fantail";

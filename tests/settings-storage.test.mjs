@@ -27,7 +27,9 @@ test("a save from before the newer settings keeps its values and gets their defa
 
 test("the knife is kept, and anything unknown is the bare fists", () => {
   const read = (melee) => parse({ loadout: { primary: "breach", sidearm: "anvil", melee } }).loadout;
-  assert.equal(read("rigger").melee, "rigger");
+  assert.equal(read("fantail").melee, "fantail");
+  // One that is no longer in the game: whoever had it has the one that took its place.
+  assert.equal(read("rigger").melee, "fantail");
   for (const melee of [undefined, "fists", "spoon", null, 3, "__proto__"]) assert.ok(!("melee" in read(melee)));
 });
 

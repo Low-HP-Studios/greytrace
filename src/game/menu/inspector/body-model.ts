@@ -164,7 +164,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
 
   /** The hand goes where the motion has it; the knife is laid into it as the made hold has the two. */
   const carryKnife = (carried: MenuKnife, dt: number) => {
-    const hold = getMeleeHolds(carried.look.id, look.characterId)?.[carried.look.carried];
+    const hold = getMeleeHolds(carried.look.id, look.characterId)?.reverse;
     if (!hold) return;
     knifeFingers.forEach((bone, i) => bone?.quaternion.copy(hold.fingers[i]));
     model.updateMatrixWorld(true);

@@ -1,7 +1,6 @@
 import type { SkinKillSoundId } from "../../audio/kill-sounds";
 import type { FinishId } from "../finishes/catalog";
 import { look as fantail } from "./fantail";
-import { look as rigger } from "./rigger";
 
 /**
  * What can be in the right hand in place of the bare fist. A look over the rules of the punch and nothing
@@ -15,10 +14,12 @@ import { look as rigger } from "./rigger";
 
 export type Place = readonly [x: number, y: number, z: number];
 
-export type MeleeLookId = "rigger" | "fantail";
+export type MeleeLookId = "fantail";
+/** Knives the game had once, and what whoever had one saved has now. */
+const FORMER: ReadonlyMap<unknown, MeleeLookId> = new Map([["rigger", "fantail"]]);
 
 /** The hand's fixed poses on a knife: what they are is told in `holds.ts`. */
-export const MELEE_HOLDS = ["fist", "reverse", "axle", "axleReverse", "roll"] as const;
+export const MELEE_HOLDS = ["reverse", "axleReverse", "roll"] as const;
 export type MeleeHold = (typeof MELEE_HOLDS)[number];
 
 /** Where the knife is before the player's own eyes: metres from the camera, and the ways its blade and its spine look. [right, up, back] */
@@ -39,15 +40,8 @@ export type MeleeLook = {
   collar: { at: number; leans: number };
   /** What its kills sound like, for whoever wants skins to have a sound of their own. */
   killSound: SkinKillSoundId;
-  /** The hold it is carried in when nothing goes on. */
-  carried: Extract<MeleeHold, "fist" | "reverse">;
-  /** Empties of the model. `ring` hangs on the shackle and goes with it. */
+  /** Empties of the model. `ring` is the middle of the finger ring. */
   sockets: Record<"ring" | "edgeHeel" | "edgeEnd" | "tip", { node: string; at: Place }>;
-  /**
-   * The finger ring, a part that turns about its own +Y (the pin). Inside the hole, half of it, is room for the finger: the
-   * knife spins about its own +X through `sockets.ring`. `turns`: this many degrees to each side before it meets the grip; 0: it is fixed.
-   */
-  ring: { node: string; hole: number; turns: number };
   /**
    * Boards that stand open over the back, each on a pin of its own (the origin of its node). They are built shut; `readFan` says how far
    * they are turned about their own +X. At every opening from 0 to 2 they are free of the claw, of each other and of both hands.
@@ -75,12 +69,15 @@ export type MeleeLook = {
   rest: Record<string, Record<MeleeHold, MeleeRest>>;
 };
 
-export const MELEE_LOOKS: readonly MeleeLook[] = [rigger, fantail];
+export const MELEE_LOOKS: readonly MeleeLook[] = [fantail];
 
-/** A saved choice: anything unknown is the bare fist. */
+/** Anything unknown is the bare fist. */
 export function getMeleeLook(id: unknown): MeleeLook | null {
   return MELEE_LOOKS.find((look) => look.id === id) ?? null;
 }
+
+/** A saved choice, in a save, a pasted profile or from another tab. */
+export const readMeleeLook = (saved: unknown): MeleeLook | null => getMeleeLook(FORMER.get(saved) ?? saved);
 
 /** How far a fan is open: shut on a catch and at a hit, as it stands at rest, and wide in a fast turn. In between is in between. */
 export const FAN_OPEN = { shut: 0, rest: 1, wide: 2 } as const;

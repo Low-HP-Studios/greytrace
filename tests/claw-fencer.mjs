@@ -10,7 +10,6 @@ const { Melee } = await loadModule("/src/game/melee/melee.ts");
 const { KnifeCount, KnifeState } = await loadModule("/src/game/melee/knife-state.ts");
 const { createKnifeBody, KnifeHand } = await loadModule("/src/game/scene/runtime/knife-hand.ts");
 const { createGuardBody, GuardHands } = await loadModule("/src/game/scene/runtime/guard-hands.ts");
-const { KNIFE_TIMES } = await loadModule("/src/game/scene/runtime/knife-show.ts");
 const { Parkour } = await loadModule("/src/game/scene/runtime/parkour.ts");
 const { ViewChange } = await loadModule("/src/game/scene/runtime/view-change.ts");
 const { solveArmIK } = await loadModule("/src/game/scene/runtime/arm-ik.ts");
@@ -42,11 +41,11 @@ export async function createClawFencer(id, own) {
   const trunk = new PunchMotion();
   const hand = new KnifeHand();
   const guard = new GuardHands();
-  const state = new KnifeState(KNIFE_TIMES, () => 0.5);
+  const state = new KnifeState(() => 0.5);
   const opened = [];
   const knife = {
     look: LOOK, trail: { step() {}, clear() {} },
-    model: { root: new THREE.Group(), ring: new THREE.Group(), light() {}, fan: (opening) => { he.opening = opening; } },
+    model: { root: new THREE.Group(), light() {}, fan: (opening) => { he.opening = opening; } },
   };
   const body = Object.assign(createKnifeBody(), {
     holds: getMeleeHolds("fantail", id), rest: LOOK.rest[id], doing: state.view, strike: melee.view, count: new KnifeCount(), firstPerson: own === 1, own,
@@ -58,7 +57,7 @@ export async function createClawFencer(id, own) {
     velocityRight: 0, velocityForward: 0, verticalSpeed: 0, grounded: true, sliding: false,
     crouch: 0, lean: 0, sprint: 0, aim: 0, aimPitch: 0, aimYaw: 0, firstPerson: own, pistol: 0, empty: 1,
   };
-  const frame = { far: 0, low: 0, inAir: false, empty: true, carried: true, knife: true, reverse: true, dash: 0, sliding: false };
+  const frame = { far: 0, low: 0, inAir: false, empty: true, carried: true, knife: true, dash: 0, sliding: false };
   const parkour = new Parkour();
   const elbows = new ViewChange();
   const sim = new MovementSim(LAB_WORLD);
@@ -77,7 +76,7 @@ export async function createClawFencer(id, own) {
         if (he.meets !== "none") melee.strike.kind = he.meets;
         return he.meets !== "none";
       }, he.waits);
-      state.step({ model: "there", empty: he.has, busy: false, tricks: true, strike: melee.view }, now);
+      state.step({ model: "there", empty: he.has, busy: false, strike: melee.view }, now);
       hand.undo();
       guard.undo(true);
       frame.inAir = !input.grounded;

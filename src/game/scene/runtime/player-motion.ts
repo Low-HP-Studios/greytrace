@@ -154,10 +154,8 @@ export class PlayerMotion {
   pistol = false;
   /** Nothing is in the hands (as above). */
   empty = false;
-  /** ... but for a knife in the right one. */
+  /** ... but for a knife in the right one, held up before his chin like a fist. */
   knife = false;
-  /** That one is held up before his chin like a fist. */
-  reverse = false;
   /** This frame's body comes from the motion, not from the clips. */
   posing = false;
   readonly frame = createFrame();
@@ -330,7 +328,6 @@ export class PlayerMotion {
     punchFrame.empty = this.empty;
     punchFrame.carried = this.posing;
     punchFrame.knife = this.knife;
-    punchFrame.reverse = this.reverse;
     punchFrame.dash = this.dash;
     punchFrame.sliding = frame.sliding;
     punch.step(view, row, punchFrame, dt);

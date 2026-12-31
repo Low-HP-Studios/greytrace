@@ -200,9 +200,8 @@ export type PunchFrame = {
   empty: boolean;
   /** Whoever takes the arms over from a gun and back does it softly: the fists are up at once. */
   carried: boolean;
-  /** The right one has a knife: they do not come up. With `reverse` it is up before his chin like a fist, and he stands to it. */
+  /** The right one has a knife: that is up before his chin like a fist, and he stands to it. */
   knife: boolean;
-  reverse?: boolean;
   /** In a run flat out (0-1) and in a slide the arms have work of their own: the guard gives way. */
   dash: number;
   sliding: boolean;
@@ -247,8 +246,7 @@ export class PunchMotion {
     const changed = view.active !== this.active || (view.active && view.serial !== this.serial);
     const flies = view.active && view.kind === "flying";
     const guards = frame.empty && !frame.knife;
-    const stands = guards || (frame.empty && frame.reverse === true);
-    easeTowards(this.guard, stands ? 1 : 0, stands ? GUARD_UP_SECONDS : GUARD_DOWN_SECONDS, dt);
+    easeTowards(this.guard, frame.empty ? 1 : 0, frame.empty ? GUARD_UP_SECONDS : GUARD_DOWN_SECONDS, dt);
     if (guards || frame.carried) setEased(this.fists, guards ? 1 : 0);
     else easeTowards(this.fists, 0, FISTS_DOWN_SECONDS, dt);
     cue.fists = this.fists.value < 1e-3 ? 0 : this.fists.value;

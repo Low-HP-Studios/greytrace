@@ -1,12 +1,10 @@
 """Makes the holds of a knife (knives/): how the right hand of each body has it. Fixed poses, like those of make_grips.py.
 
-  blender --background --factory-startup --python scripts/blender/make_knife_grips.py -- [--knife rigger] [--body m,f] [--views DIR] [--no-write]
+  blender --background --factory-startup --python scripts/blender/make_knife_grips.py -- [--knife fantail] [--body m,f] [--views DIR] [--no-write]
 
-  fist        blade up, all four fingers round the grip: how it is carried
-  reverse     blade down, the index finger in the ring
-  axle        the index finger alone in the ring, the other fingers open: the knife turns about its own +X through `socket_ring`.
-              From here the fist closes on it
-  axleReverse the same with the finger from the other flat: from here the reverse grip closes
+  reverse     blade down, the index finger in the ring: how it is carried
+  axleReverse the index finger alone in the ring, the other fingers open: the knife turns about its own +X through `socket_ring`.
+              From here the reverse grip closes on it
   roll        the knife across the backs of the open fingers
 
 A hold with a fault (Held.faults) is refused and the exit code is 1. --views draws each from six sides: look at them.
@@ -56,7 +54,7 @@ def turned(triangles, pin, degrees):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--knife", default="rigger")
+    p.add_argument("--knife", default="fantail")
     p.add_argument("--body", default="m,f")
     p.add_argument("--only", default="")
     p.add_argument("--views")
@@ -84,10 +82,8 @@ def main():
         scale = hand.size * np.linalg.norm(hand.joint_rest("Middle", 3)) / kg.MALE_REACH
         inside = lambda held: -np.sort(solid.at(hand.skin(held.bones())))[2] * 1000
         makers = {
-            "fist": lambda start=0.0: kg.closed("fist", hand, scale, triangles, ring, start),
-            "reverse": lambda: kg.closed("reverse", hand, scale, triangles, ring),
-            "axle": lambda: kg.axle(hand, scale, triangles, solid, ring, False),
-            "axleReverse": lambda: kg.axle(hand, scale, triangles, solid, ring, True),
+            "reverse": lambda: kg.closed(hand, scale, triangles, ring),
+            "axleReverse": lambda: kg.axle(hand, scale, triangles, solid, ring),
             "roll": lambda: kg.roll(hand, scale, triangles, solid),
         }
         out[name] = {}
@@ -96,11 +92,6 @@ def main():
                 continue
             t = time.time()
             held = make()
-            # A small hand may settle with a finger in the neck of the ring: then it looks once more from further up or down the grip.
-            for start in (0.004, 0.008, -0.004) if fan and kind == "fist" else ():
-                if inside(held) <= kg.MAX_DEEP_MM:
-                    break
-                held = make(start)
             bad += len(held.faults)
             turns = hand.locals(held.bend)
             out[name][kind] = {"wrist": short(held.wrist), "turn": short(matrix_quat(held.turn)),
