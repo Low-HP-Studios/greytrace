@@ -8,14 +8,6 @@
     "AK-47, 7.62x39, near distance, Free Firearm Sound Library C_28P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "../anvil/../lancer/casing_1.wav",
-      "../anvil/../lancer/casing_2.wav",
-      "../anvil/../lancer/casing_3.wav",
-      "../anvil/../lancer/casing_4.wav",
-      "../anvil/../lancer/casing_5.wav",
-      "../anvil/../lancer/casing_6.wav"
-    ],
     "hissShort": "../anvil/hiss_short.wav",
     "cylinder": [
       "../anvil/cyl_1.wav",

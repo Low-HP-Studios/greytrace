@@ -455,6 +455,9 @@ const DEBUG_SHOT_TEMPLATE: WeaponShotEvent = {
 const loadGunSounds = (id: LoadedGun["id"], look: GunLook | null) =>
   sharedAudioManager.loadGunSounds(id, look?.sounds ?? null, look?.killSound ?? null);
 
+/** What his feet sound like there: steps, jumps, landings and slides all ask here. */
+const groundUnder = (place: { readonly y: number }) => footstepSurfaceAt(place.y);
+
 export const GameplayRuntime = forwardRef<
   GameplayRuntimeHandle,
   GameplayRuntimeProps
@@ -1587,13 +1590,14 @@ export const GameplayRuntime = forwardRef<
       if (event.type === "landed") landed = true;
       else if (event.type === "padLaunched") jumpPadLaunchIndex = event.index;
       // After a drop the same slide goes on, and so does its sound.
-      else if (event.type === "slideStarted" && !event.goesOn) audio.playSlide(event.pushed);
+      else if (event.type === "slideStarted" && !event.goesOn) audio.playSlide(event.pushed, groundUnder(event));
+      else if (event.type === "jumped") audio.playJump(groundUnder(event));
       feel.moved(event);
     }
     if (presentation.phase === "playing" && live && acceptsGameInput(getSession())) publishSlideWait(mover.view.slideReady);
     if (mover.fellOut) controller.teleport(spawnPositionVector, spawnYaw, spawnPitch);
     if (landed) {
-      audio.playLanding();
+      audio.playLanding(groundUnder(playerPosition));
     } else if (!grounded) {
       if (jumpPadLaunchIndex !== -1) {
         audio.playJumpPadLaunch();
@@ -2354,7 +2358,7 @@ export const GameplayRuntime = forwardRef<
         } else {
           stepsBeforeSometimesRef.current -= 1;
         }
-        audio.playFootstep(footstepVariant, footstepPlaybackRate, footstepSurfaceAt(playerPosition.y));
+        audio.playFootstep(footstepVariant, footstepPlaybackRate, groundUnder(playerPosition), sprinting);
       }
       if (headBone) {
         if (!characterHeadBaseQuatRef.current) {

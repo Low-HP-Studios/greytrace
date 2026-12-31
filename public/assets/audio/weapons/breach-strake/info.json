@@ -12,12 +12,6 @@
     "AK-47, 7.62x39, near distance, Free Firearm Sound Library C_28P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "../breach/casing_1.wav",
-      "../breach/casing_2.wav",
-      "../breach/casing_3.wav",
-      "../breach/casing_4.wav"
-    ],
     "hissShort": "../breach/hiss_short.wav",
     "pump": "../breach/pump.wav",
     "sources": [

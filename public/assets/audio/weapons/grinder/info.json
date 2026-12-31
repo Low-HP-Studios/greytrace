@@ -7,22 +7,8 @@
     "Heckler & Koch G3, Freesound 712577 by areniporgen (CC0)"
   ],
   "extras": {
-    "casings": [
-      "casing_1.wav",
-      "casing_2.wav",
-      "casing_3.wav",
-      "casing_4.wav",
-      "casing_5.wav",
-      "casing_6.wav"
-    ],
     "hissShort": "hiss_short.wav",
     "hissLong": "hiss_long.wav",
-    "links": [
-      "link_1.wav",
-      "link_2.wav",
-      "link_3.wav",
-      "link_4.wav"
-    ],
     "sources": [
       "Freesound 210102 by GrayJoy (CC0)",
       "Freesound 318964 by GryffDavid (CC0)",

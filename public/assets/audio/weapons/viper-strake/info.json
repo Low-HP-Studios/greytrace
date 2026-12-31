@@ -8,14 +8,6 @@
     "Norinco SKS, 7.62x39, near distance, Free Firearm Sound Library U_14P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "../viper/casing_1.wav",
-      "../viper/casing_2.wav",
-      "../viper/casing_3.wav",
-      "../viper/casing_4.wav",
-      "../viper/casing_5.wav",
-      "../viper/casing_6.wav"
-    ],
     "hissShort": "../viper/hiss_short.wav",
     "hissLong": "../viper/hiss_long.wav",
     "sources": [

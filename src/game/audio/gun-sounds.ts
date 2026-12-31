@@ -1,5 +1,7 @@
 import { loadAudioBuffer } from "../AssetLoader";
 import { readJson } from "../phone/files";
+import { CASE_SHEETS, CASE_SOUNDS, type CaseSoundKind, caseSheetsOf } from "./case-sounds";
+import { TakeSheet } from "./take-sheet";
 import type { LookCue } from "../weapons/collections";
 import { getWeapon, type WeaponDefinition, type WeaponId } from "../weapons/catalog";
 
@@ -56,7 +58,7 @@ const WEAPON_MANIFEST_URL = "/assets/weapons/weapons.json";
 const GUN_SET_GAIN = 1;
 
 const PITCH_JITTER = 0.03;
-const CASING_PITCH_JITTER = 0.04;
+const CASING_PITCH_JITTER = 0.02;
 const CASING_MIN_GAIN_DB = -3;
 /** On sand and in water a case has no ring: what is let through (Hz) and how loud. */
 const SOFT_GROUND = { sand: { hz: 1100, gain: 0.55 }, water: { hz: 700, gain: 0.4 } };
@@ -113,8 +115,6 @@ export type GunSoundSet = {
   bolt: AudioBuffer | null;
   pump: AudioBuffer | null;
   cylinder: AudioBuffer[];
-  casings: AudioBuffer[];
-  links: AudioBuffer[];
   hissShort: AudioBuffer | null;
   hissLong: AudioBuffer | null;
   /** Reload cues and dry fire (reload.json); null when the gun has none. */
@@ -212,8 +212,6 @@ async function loadGunSoundSet(
   const optional = (file: string | null) => (file ? buffer(file) : Promise.resolve(null));
   // The sound build may put these at the top level or under extras.
   const files = {
-    casings: stringList(extras?.casings),
-    links: stringList(extras?.links ?? info?.links),
     hissShort: stringOrNull(extras?.hissShort),
     hissLong: stringOrNull(extras?.hissLong),
     bolt: stringOrNull(info?.bolt) ?? stringOrNull(extras?.bolt),
@@ -224,17 +222,15 @@ async function loadGunSoundSet(
     console.warn(`[Audio] Could not load the ${id} reload sounds`, error);
     return null;
   });
-  const [shots, tail, casings, hissShort, hissLong, bolt, pump, cylinder, links, reload] =
+  const [shots, tail, hissShort, hissLong, bolt, pump, cylinder, reload] =
     await Promise.all([
       Promise.all(["shot_1.wav", "shot_2.wav", "shot_3.wav"].map(buffer)),
       buffer("tail.wav"),
-      Promise.all(files.casings.map(buffer)),
       optional(files.hissShort),
       optional(files.hissLong),
       optional(files.bolt),
       optional(files.pump),
       Promise.all(files.cylinder.map(buffer)),
-      Promise.all(files.links.map(buffer)),
       reloadRequest,
     ]);
 
@@ -250,8 +246,6 @@ async function loadGunSoundSet(
     bolt,
     pump,
     cylinder: loaded(cylinder),
-    casings: loaded(casings),
-    links: loaded(links),
     hissShort,
     hissLong,
     reload,
@@ -433,13 +427,15 @@ export class GunSoundPlayer {
   private readonly casingVoices = new VoicePool(MAX_CASING_VOICES, true);
   private readonly linkVoices = new VoicePool(MAX_LINK_VOICES, false);
   private readonly steamVoices = new VoicePool(MAX_STEAM_VOICES, true);
+  /** What the cases of all guns sound like; a gun loads those it needs. */
+  private readonly cases = Object.fromEntries(
+    Object.entries(CASE_SHEETS).map(([kind, plan]) => [kind, new TakeSheet(plan)]),
+  ) as Record<CaseSoundKind, TakeSheet<CaseSoundKind>>;
   private readonly softGround: Record<"sand" | "water", BiquadFilterNode>;
   /** Reload cues and dry fire share this small pool. */
   private readonly reloadVoices = new VoicePool(MAX_RELOAD_VOICES, true);
 
-  private lastCasing: AudioBuffer | null = null;
   private lastShot: AudioBuffer | null = null;
-  private lastLink: AudioBuffer | null = null;
   private lastCylinder: AudioBuffer | null = null;
 
   // The current run of shots (no object per run: these are reset in place).
@@ -537,7 +533,11 @@ export class GunSoundPlayer {
    * only if the other cannot be had. Later calls share the same requests.
    */
   async preload(id: WeaponId, dir: string | null = this.looks.get(id) ?? null): Promise<GunSoundSet | null> {
-    return (dir ? await this.load(id, dir) : null) ?? this.load(id, null);
+    const [set] = await Promise.all([
+      (async () => (dir ? await this.load(id, dir) : null) ?? this.load(id, null))(),
+      ...caseSheetsOf(id).map((kind) => this.cases[kind].load(this.context)),
+    ]);
+    return set;
   }
 
   private load(id: WeaponId, dir: string | null): Promise<GunSoundSet | null> {
@@ -612,15 +612,12 @@ export class GunSoundPlayer {
 
   /** An empty case of `id`, or a link of its belt, has touched something for the first time: now. */
   playCasing(id: WeaponId, isLink: boolean, surface: "hard" | "sand" | "water") {
-    const set = this.getSet(id);
-    const buffers = isLink ? set?.links : set?.casings;
-    if (!buffers || buffers.length === 0) return;
-    const buffer = pickNoRepeat(buffers, isLink ? this.lastLink : this.lastCasing);
-    if (isLink) this.lastLink = buffer;
-    else this.lastCasing = buffer;
+    const { kind, rate } = isLink ? { kind: "link" as const, rate: 1 } : CASE_SOUNDS[id];
+    const { buffer, plan: { slotS } } = this.cases[kind];
+    if (!buffer) return;
     this.play(
-      isLink ? this.linkVoices : this.casingVoices, buffer, this.context.currentTime, jitter(CASING_PITCH_JITTER), casingLevel(), false, 0,
-      surface === "hard" ? this.output : this.softGround[surface],
+      isLink ? this.linkVoices : this.casingVoices, buffer, this.context.currentTime, rate * jitter(CASING_PITCH_JITTER), casingLevel(), false,
+      this.cases[kind].pick(kind) * slotS, surface === "hard" ? this.output : this.softGround[surface], slotS,
     );
   }
 
@@ -691,6 +688,8 @@ export class GunSoundPlayer {
     /** Skip this much of the sound (seconds). */
     offset = 0,
     output: AudioNode = this.output,
+    /** Only so much of it (seconds). */
+    lastsS = buffer.duration - offset,
   ) {
     const context = this.context;
     const start = Math.max(time, context.currentTime);
@@ -706,8 +705,8 @@ export class GunSoundPlayer {
     } else {
       source.connect(output);
     }
-    source.start(start, offset);
-    pool.set(index, source, gain, level, start, start + (buffer.duration - offset) / rate);
+    source.start(start, offset, lastsS);
+    pool.set(index, source, gain, level, start, start + lastsS / rate);
   }
 }
 

@@ -125,7 +125,7 @@ export function AudioTab({
             ))}
           </div>
         </div>
-        {own ? <KillPreviews label="Listen" hint="A head kill has one more note." sound={killSound} /> : null}
+        {own ? <KillPreviews label="Listen" hint={killSound === "real" ? "A head kill is a little brighter." : "A head kill has one more note."} sound={killSound} /> : null}
         {killSound !== "off"
           ? (
             <SwitchRow

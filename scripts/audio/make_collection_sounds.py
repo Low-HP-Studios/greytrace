@@ -9,7 +9,7 @@ is broken.
 Writes (48 kHz, 16-bit, mono) into public/assets/audio/weapons/:
     <gun>-<collection>/shot_1..3.wav, tail.wav, info.json, reload.json
     reload/<collection>/platesOpen_<n>.wav, platesClose_<n>.wav   three such clicks, one after the other
-Casings, hiss and the reload cues stay the normal gun's files, named with "../<gun>/...".
+Hiss and the reload cues stay the normal gun's files, named with "../<gun>/...".
 
 Usage (venv with numpy, scipy, soundfile):
     python scripts/audio/make_collection_sounds.py <sound-sources> [--gun forge,wren] [--listen <dir>] [--out <dir>]

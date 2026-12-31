@@ -5,19 +5,20 @@ import {
   chooseKillSound, DEFAULT_KILL_SOUND, type KillSoundId, KillSoundBank, KillSpacing, KillVoice, playClassicKill, readKillSound,
   type SkinKillSoundId,
 } from './audio/kill-sounds';
+import { HitSounds, type WallKind } from './audio/hit-sounds';
 import { type KnifeCue, KnifeSounds } from './audio/knife-sounds';
 import { MeleeSounds } from './audio/melee-sounds';
 import type { MeleeLookId } from './weapons/melee-looks';
 import { MenuSounds } from './audio/menu-sounds';
 import { RangeHold } from './audio/range-hold';
-import { SurfaceStepPlayer } from './audio/surface-steps';
+import { type Foot, type StepSurface, SurfaceStepPlayer } from './audio/surface-steps';
 import { gameNow, onGameFreeze } from './game-clock';
 import type { WeaponKind } from './Weapon';
 import type { WeaponId } from './weapons/catalog';
 
 export type FootstepVariant = 'left' | 'right' | 'sometimes';
-/** Ground under the feet: the beach surfaces have their own steps. */
-export type FootstepSurfaceKind = 'default' | 'sand' | 'water';
+/** Ground under the feet. `default` is what maps are built of: concrete. */
+export type FootstepSurfaceKind = 'default' | StepSurface;
 
 export type AudioVolumeSettings = {
   master: number;
@@ -35,14 +36,6 @@ type LoadedBuffers = {
   rifleReload: AudioBuffer | null;
   sniperReload: AudioBuffer | null;
   dryFire: AudioBuffer | null;
-  footstepLeft: AudioBuffer | null;
-  footstepRight: AudioBuffer | null;
-  footstepSometimes: AudioBuffer | null;
-  crouchEnter: AudioBuffer | null;
-  slide1: AudioBuffer | null;
-  slide2: AudioBuffer | null;
-  slide3: AudioBuffer | null;
-  hit: AudioBuffer | null;
   uiHover: AudioBuffer | null;
   uiPress: AudioBuffer | null;
 };
@@ -54,14 +47,6 @@ type BufferSourceUrls = {
   rifleReload: string | null;
   sniperReload: string | null;
   dryFire: string | null;
-  footstepLeft: string | null;
-  footstepRight: string | null;
-  footstepSometimes: string | null;
-  crouchEnter: string | null;
-  slide1: string | null;
-  slide2: string | null;
-  slide3: string | null;
-  hit: string | null;
   uiHover: string | null;
   uiPress: string | null;
 };
@@ -72,47 +57,12 @@ type LoadedAudioBuffer = {
 };
 
 export type AudioBufferKey = keyof LoadedBuffers;
-type FootstepBufferKey = 'footstepLeft' | 'footstepRight' | 'footstepSometimes';
-type SlideBufferKey = 'slide1' | 'slide2' | 'slide3';
 
 const AUDIO_DEBUG = import.meta.env.DEV;
-const TARGET_FOOTSTEP_PEAK = 0.12;
-const MAX_FOOTSTEP_FILE_GAIN = 12;
-const FOOTSTEP_MAX_SECONDS = 0.32;
 const RIFLE_SHOT_FADE_TAIL_SECONDS = 0.12;
 const SNIPER_SHOT_FADE_TAIL_SECONDS = 0.18;
-const HIT_SOUND_GAIN_SCALE = 0.25;
-/** `hit.wav` is silent for its first 101 ms: played from its start, every hit was heard a tenth of a second late. */
-const HIT_SOUND_STARTS_S = 0.1005;
-const FOOTSTEP_BUFFER_KEYS: readonly FootstepBufferKey[] = [
-  'footstepLeft',
-  'footstepRight',
-  'footstepSometimes',
-];
-/** The same sounds for a slide without the push. */
-const PLAIN_SLIDE = { rate: 0.8, lowpassHz: 620, volume: 0.7, fadeFromS: 0.22, lastsS: 0.6 };
-
-const SLIDE_BUFFER_KEYS: readonly SlideBufferKey[] = [
-  'slide1',
-  'slide2',
-  'slide3',
-];
-const FOOTSTEP_BUFFER_KEY_BY_VARIANT: Record<
-  FootstepVariant,
-  FootstepBufferKey
-> = {
-  left: 'footstepLeft',
-  right: 'footstepRight',
-  sometimes: 'footstepSometimes',
-};
-const FOOTSTEP_VARIANT_BY_BUFFER_KEY: Record<
-  FootstepBufferKey,
-  FootstepVariant
-> = {
-  footstepLeft: 'left',
-  footstepRight: 'right',
-  footstepSometimes: 'sometimes',
-};
+/** Of the sound of a drone that breaks. */
+const DRONE_BREAK_LEVEL = 0.25;
 const AUDIO_BUFFER_KEYS: AudioBufferKey[] = [
   'rifleShot',
   'sniperShot',
@@ -120,10 +70,6 @@ const AUDIO_BUFFER_KEYS: AudioBufferKey[] = [
   'rifleReload',
   'sniperReload',
   'dryFire',
-  ...FOOTSTEP_BUFFER_KEYS,
-  'crouchEnter',
-  ...SLIDE_BUFFER_KEYS,
-  'hit',
   'uiHover',
   'uiPress',
 ];
@@ -139,16 +85,8 @@ const AUDIO_URL_CANDIDATES: Record<AudioBufferKey, readonly string[]> = {
   rifleReload: [],
   sniperReload: [],
   dryFire: [],
-  footstepLeft: ['/assets/audio/footsteps/left-leg.wav'],
-  footstepRight: ['/assets/audio/footsteps/right-left.wav'],
-  footstepSometimes: ['/assets/audio/footsteps/sometimes.wav'],
-  crouchEnter: ['/assets/audio/footsteps/crouch.wav'],
-  slide1: ['/assets/audio/footsteps/slide/slide-1.wav'],
-  slide2: ['/assets/audio/footsteps/slide/slide-2.wav'],
-  slide3: ['/assets/audio/footsteps/slide/slide-3.wav'],
-  hit: ['/assets/audio/hit.wav'],
-  uiHover: ['/assets/audio/ui/hover.wav'],
-  uiPress: ['/assets/audio/ui/press.wav'],
+  uiHover: ['/assets/audio/ui/hover.flac'],
+  uiPress: ['/assets/audio/ui/press.flac'],
 };
 
 export const DEFAULT_AUDIO_VOLUMES: AudioVolumeSettings = {
@@ -180,6 +118,7 @@ export class AudioManager {
   private readonly killSpacing = new KillSpacing();
   private readonly killVoice = new KillVoice();
   private previewTurn = 0;
+  private readonly hitSounds = new HitSounds();
   private readonly meleeSounds = new MeleeSounds();
   private readonly knifeSounds = new KnifeSounds();
   private knife: MeleeLookId | null = null;
@@ -190,7 +129,7 @@ export class AudioManager {
   private nextGunVoiceIndex = 0;
   /** Each gun's own sound set; until one is loaded the gun uses playGunshot. */
   private gunSounds: GunSoundPlayer | null = null;
-  /** Sand and shallow-water steps (beach), made with the context. */
+  /** The player's own feet and clothes, made with the context. */
   private surfaceSteps: SurfaceStepPlayer | null = null;
   private wantedGunSounds: (readonly [WeaponId, string | null])[] = [];
   /** The sounds of the collection a gun in the picture wears. */
@@ -202,14 +141,6 @@ export class AudioManager {
     rifleReload: null,
     sniperReload: null,
     dryFire: null,
-    footstepLeft: null,
-    footstepRight: null,
-    footstepSometimes: null,
-    crouchEnter: null,
-    slide1: null,
-    slide2: null,
-    slide3: null,
-    hit: null,
     uiHover: null,
     uiPress: null,
   };
@@ -220,32 +151,11 @@ export class AudioManager {
     rifleReload: null,
     sniperReload: null,
     dryFire: null,
-    footstepLeft: null,
-    footstepRight: null,
-    footstepSometimes: null,
-    crouchEnter: null,
-    slide1: null,
-    slide2: null,
-    slide3: null,
-    hit: null,
     uiHover: null,
     uiPress: null,
   };
   private volumes: AudioVolumeSettings = { ...DEFAULT_AUDIO_VOLUMES };
   private whiteNoiseBuffer: AudioBuffer | null = null;
-  private footstepFileGains: Record<FootstepVariant, number> = {
-    left: 1,
-    right: 1,
-    sometimes: 1,
-  };
-  private crouchEnterFileGain = 1;
-  private slideFileGains: Record<SlideBufferKey, number> = {
-    slide1: 1,
-    slide2: 1,
-    slide3: 1,
-  };
-  private footstepDebugCounter = 0;
-  private slideDebugCounter = 0;
   private gunshotDebugCounter = 0;
   private reloadDebugCounter = 0;
   private shellingDebugCounter = 0;
@@ -264,11 +174,24 @@ export class AudioManager {
 
     await Promise.all([
       ...AUDIO_BUFFER_KEYS.map((key) => this.prepareBuffer(key)),
-      this.surfaceSteps?.preload(),
+      this.prepareSteps(),
+      this.hitSounds.load(context),
       this.prepareKillSound(),
       this.meleeSounds.load(context),
       this.prepareKnife(),
     ]);
+  }
+
+  /** Hits and bullets in walls. */
+  async prepareHits(): Promise<boolean> {
+    const context = this.ensureContext();
+    return context !== null && this.hitSounds.load(context);
+  }
+
+  /** Steps, jumps, landings, slides and crouches. */
+  async prepareSteps(): Promise<void> {
+    this.ensureContext();
+    await this.surfaceSteps?.preload();
   }
 
   /** The knife he has chosen: only its sounds are loaded. Null: none. */
@@ -348,13 +271,7 @@ export class AudioManager {
       this.buffers[key] = loaded.buffer;
       this.sourceUrls[key] = loaded.url;
 
-      if (isFootstepBufferKey(key)) {
-        this.handleFootstepBufferLoaded(key, loaded);
-      } else if (isSlideBufferKey(key)) {
-        this.handleSlideBufferLoaded(key, loaded);
-      } else if (key === 'crouchEnter') {
-        this.handleCrouchEnterBufferLoaded(loaded);
-      } else if (AUDIO_DEBUG && loaded.url) {
+      if (AUDIO_DEBUG && loaded.url) {
         console.info('[Audio] Buffer loaded', {
           key,
           url: loaded.url,
@@ -421,6 +338,7 @@ export class AudioManager {
     this.cancelSniperShelling();
     this.gunSounds?.stopAll();
     this.killSpacing.reset();
+    this.hitSounds.forget();
     this.meleeSounds.forget();
     this.knifeSounds.forget();
     // The short sounds are not kept anywhere: they end with the bus they play on.
@@ -450,148 +368,32 @@ export class AudioManager {
     this.applyVolumeSettings();
   }
 
-  playFootstep(
-    variant: FootstepVariant,
-    filePlaybackRate?: number,
-    surface: FootstepSurfaceKind = 'default',
-  ) {
-    if (!this.context || !this.hold?.canPlay) {
-      return;
-    }
-    if (surface !== 'default' && this.surfaceSteps?.play(surface, filePlaybackRate ?? 1)) {
-      return;
-    }
-    this.playFootstepInternal(variant, filePlaybackRate);
+  /** `sometimes`: a foot whose side does not matter. `rate`: how fast his feet go, 1 for a walk. */
+  playFootstep(variant: FootstepVariant, rate = 1, surface: FootstepSurfaceKind = 'default', sprints = false) {
+    const foot: Foot = variant === 'sometimes' ? (Math.random() < 0.5 ? 'left' : 'right') : variant;
+    this.feet?.play(groundOf(surface), foot, rate, sprints);
   }
 
   playCrouchEnter() {
-    if (
-      !this.context ||
-      !this.hold?.canPlay ||
-      !this.footstepGain
-    ) {
-      return;
-    }
-
-    if (this.buffers.crouchEnter) {
-      const source = this.context.createBufferSource();
-      source.buffer = this.buffers.crouchEnter;
-      source.playbackRate.value = 0.98 + Math.random() * 0.04;
-      const gain = this.context.createGain();
-      const tone = this.context.createBiquadFilter();
-      tone.type = 'lowpass';
-      tone.frequency.value = 1800;
-      gain.gain.value = 0.92 * this.crouchEnterFileGain;
-      source.connect(tone);
-      tone.connect(gain);
-      gain.connect(this.footstepGain);
-      const now = this.context.currentTime;
-      source.start(now);
-      source.stop(now + source.buffer.duration);
-      return;
-    }
-
-    if (AUDIO_DEBUG) {
-      console.warn('[Audio] Crouch enter file buffer unavailable.');
-    }
-    void this.prepareBuffer('crouchEnter');
+    this.feet?.crouch();
   }
 
   /** `pushed`: with the push of a fresh slide; without it the sound is duller, softer and shorter. */
-  playSlide(pushed = true) {
-    if (
-      !this.context ||
-      !this.hold?.canPlay ||
-      !this.footstepGain
-    ) {
-      return;
-    }
-
-    const loadedKeys = SLIDE_BUFFER_KEYS.filter((key) => this.buffers[key]);
-    const slideKey = loadedKeys.length > 0
-      ? loadedKeys[Math.floor(Math.random() * loadedKeys.length)]
-      : null;
-
-    if (slideKey) {
-      const buffer = this.buffers[slideKey];
-      if (buffer) {
-        const source = this.context.createBufferSource();
-        source.buffer = buffer;
-        source.playbackRate.value = (pushed ? 0.95 : PLAIN_SLIDE.rate) + Math.random() * 0.08;
-        const gain = this.context.createGain();
-        const tone = this.context.createBiquadFilter();
-        tone.type = 'lowpass';
-        tone.frequency.value = pushed ? 1600 : PLAIN_SLIDE.lowpassHz;
-        const volume = (pushed ? 0.95 : PLAIN_SLIDE.volume) * this.slideFileGains[slideKey];
-        gain.gain.value = volume;
-        source.connect(tone);
-        tone.connect(gain);
-        gain.connect(this.footstepGain);
-        const now = this.context.currentTime;
-        source.start(now);
-        if (pushed) source.stop(now + source.buffer.duration);
-        else {
-          gain.gain.setValueAtTime(volume, now + PLAIN_SLIDE.fadeFromS);
-          gain.gain.linearRampToValueAtTime(0, now + PLAIN_SLIDE.lastsS);
-          source.stop(now + PLAIN_SLIDE.lastsS);
-        }
-        if (AUDIO_DEBUG) {
-          this.slideDebugCounter += 1;
-          if (this.slideDebugCounter % 6 === 0) {
-            console.debug('[Audio] Slide trigger', {
-              source: this.sourceUrls[slideKey],
-              fileGain: Number(this.slideFileGains[slideKey].toFixed(2)),
-              mixVolume: Number(this.volumes.footsteps.toFixed(2)),
-            });
-          }
-        }
-        return;
-      }
-    }
-
-    if (AUDIO_DEBUG) {
-      console.warn('[Audio] Slide file buffer unavailable.');
-    }
-    this.playCrouchEnter();
-    void Promise.all(SLIDE_BUFFER_KEYS.map((key) => this.prepareBuffer(key)));
+  playSlide(pushed = true, surface: FootstepSurfaceKind = 'default') {
+    this.feet?.slide(groundOf(surface), pushed);
   }
 
-  playLanding() {
-    if (
-      !this.context ||
-      !this.hold?.canPlay ||
-      !this.footstepGain
-    ) {
-      return;
-    }
+  playJump(surface: FootstepSurfaceKind = 'default') {
+    this.feet?.jump(groundOf(surface));
+  }
 
-    const bufferKey: FootstepBufferKey =
-      Math.random() < 0.5 ? 'footstepLeft' : 'footstepRight';
-    const variant = FOOTSTEP_VARIANT_BY_BUFFER_KEY[bufferKey];
-    const buffer = this.buffers[bufferKey];
+  playLanding(surface: FootstepSurfaceKind = 'default') {
+    this.feet?.land(groundOf(surface));
+  }
 
-    if (buffer) {
-      const source = this.context.createBufferSource();
-      source.buffer = buffer;
-      source.playbackRate.value = 0.72 + Math.random() * 0.06;
-      const gain = this.context.createGain();
-      const tone = this.context.createBiquadFilter();
-      tone.type = 'lowpass';
-      tone.frequency.value = 1400;
-      gain.gain.value = 1.3 * this.footstepFileGains[variant];
-      source.connect(tone);
-      tone.connect(gain);
-      gain.connect(this.footstepGain);
-      const now = this.context.currentTime;
-      source.start(now);
-      source.stop(now + Math.min(0.4, source.buffer.duration));
-      return;
-    }
-
-    if (AUDIO_DEBUG) {
-      console.warn('[Audio] Landing footstep buffer unavailable.');
-    }
-    void this.prepareBuffer(bufferKey);
+  /** Null: the range cannot be heard now. */
+  private get feet(): SurfaceStepPlayer | null {
+    return this.hold?.canPlay ? this.surfaceSteps : null;
   }
 
   playJumpPadLaunch() {
@@ -1116,47 +918,16 @@ export class AudioManager {
     click.stop(now + 0.08);
   }
 
+  /** In the frame a bullet meets somebody. */
   playHit(kind: 'body' | 'head' = 'body') {
-    if (!this.context || !this.hold?.canPlay || !this.hitGain) {
-      return;
-    }
+    if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
+    this.hitSounds.hit(this.context, this.hitGain, kind);
+  }
 
-    const now = this.context.currentTime;
-
-    if (this.buffers.hit) {
-      const source = this.context.createBufferSource();
-      source.buffer = this.buffers.hit;
-      source.playbackRate.value =
-        kind === 'head'
-          ? 1.2 + Math.random() * 0.08
-          : 0.95 + Math.random() * 0.15;
-      const gain = this.context.createGain();
-      gain.gain.value = (kind === 'head' ? 1.05 : 0.9) * HIT_SOUND_GAIN_SCALE;
-      source.connect(gain);
-      gain.connect(this.hitGain);
-      source.start(now, HIT_SOUND_STARTS_S);
-      source.stop(now + 0.2 - HIT_SOUND_STARTS_S / source.playbackRate.value);
-      return;
-    }
-
-    const osc = this.context.createOscillator();
-    const gain = this.context.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(kind === 'head' ? 1120 : 720, now);
-    osc.frequency.exponentialRampToValueAtTime(
-      kind === 'head' ? 620 : 480,
-      now + 0.05,
-    );
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.exponentialRampToValueAtTime(
-      (kind === 'head' ? 0.32 : 0.25) * HIT_SOUND_GAIN_SCALE,
-      now + 0.004,
-    );
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
-    osc.connect(gain);
-    gain.connect(this.hitGain);
-    osc.start(now);
-    osc.stop(now + 0.07);
+  /** In the frame a bullet stops in a wall `metres` from the player: near ones only, and of a spray only some. */
+  playWall(kind: WallKind, metres: number) {
+    if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
+    this.hitSounds.wall(this.context, this.hitGain, kind, metres);
   }
 
   /** The hand goes out for a punch: `intoS` seconds into its sound, before 0 it starts that much later. */
@@ -1253,7 +1024,7 @@ export class AudioManager {
       filter.frequency.value = 2600;
       filter.Q.value = 0.8;
       const noiseGain = context.createGain();
-      noiseGain.gain.value = 0.32 * HIT_SOUND_GAIN_SCALE;
+      noiseGain.gain.value = 0.32 * DRONE_BREAK_LEVEL;
       noise.connect(filter);
       filter.connect(noiseGain);
       noiseGain.connect(output);
@@ -1265,7 +1036,7 @@ export class AudioManager {
       chirp.frequency.exponentialRampToValueAtTime(170, now + 0.16);
       const chirpGain = context.createGain();
       chirpGain.gain.setValueAtTime(0.0001, now);
-      chirpGain.gain.exponentialRampToValueAtTime(0.07 * HIT_SOUND_GAIN_SCALE, now + 0.006);
+      chirpGain.gain.exponentialRampToValueAtTime(0.07 * DRONE_BREAK_LEVEL, now + 0.006);
       chirpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
       chirp.connect(chirpGain);
       chirpGain.connect(output);
@@ -1402,143 +1173,6 @@ export class AudioManager {
     return this.context;
   }
 
-  private handleFootstepBufferLoaded(
-    key: FootstepBufferKey,
-    footstep: LoadedAudioBuffer,
-  ) {
-    const variant = FOOTSTEP_VARIANT_BY_BUFFER_KEY[key];
-    if (footstep.buffer) {
-      const analysis = analyzeBuffer(footstep.buffer);
-      this.footstepFileGains[variant] = clamp(
-        TARGET_FOOTSTEP_PEAK / Math.max(analysis.peak, 0.001),
-        1,
-        MAX_FOOTSTEP_FILE_GAIN,
-      );
-      if (AUDIO_DEBUG) {
-        console.info('[Audio] Footstep loaded', {
-          variant,
-          url: footstep.url,
-          duration: Number(footstep.buffer.duration.toFixed(3)),
-          peak: Number(analysis.peak.toFixed(4)),
-          rms: Number(analysis.rms.toFixed(4)),
-          appliedFileGain: Number(this.footstepFileGains[variant].toFixed(2)),
-        });
-      }
-    } else if (AUDIO_DEBUG) {
-      console.warn('[Audio] Footstep file not found.', { variant });
-    }
-
-    if (AUDIO_DEBUG) {
-      console.info('[Audio] Weapon buffers', {
-        rifleShot: this.sourceUrls.rifleShot,
-        sniperShot: this.sourceUrls.sniperShot,
-        sniperShell: this.sourceUrls.sniperShell,
-      });
-      console.info('[Audio] Buffer sources', this.sourceUrls);
-    }
-  }
-
-  private handleCrouchEnterBufferLoaded(crouchEnter: LoadedAudioBuffer) {
-    if (crouchEnter.buffer) {
-      const analysis = analyzeBuffer(crouchEnter.buffer);
-      this.crouchEnterFileGain = clamp(
-        TARGET_FOOTSTEP_PEAK / Math.max(analysis.peak, 0.001),
-        1,
-        MAX_FOOTSTEP_FILE_GAIN,
-      );
-      if (AUDIO_DEBUG) {
-        console.info('[Audio] Crouch enter loaded', {
-          url: crouchEnter.url,
-          duration: Number(crouchEnter.buffer.duration.toFixed(3)),
-          peak: Number(analysis.peak.toFixed(4)),
-          rms: Number(analysis.rms.toFixed(4)),
-          appliedFileGain: Number(this.crouchEnterFileGain.toFixed(2)),
-        });
-      }
-    } else if (AUDIO_DEBUG) {
-      console.warn('[Audio] Crouch enter file not found.');
-    }
-  }
-
-  private handleSlideBufferLoaded(
-    key: SlideBufferKey,
-    slide: LoadedAudioBuffer,
-  ) {
-    if (slide.buffer) {
-      const analysis = analyzeBuffer(slide.buffer);
-      this.slideFileGains[key] = clamp(
-        TARGET_FOOTSTEP_PEAK / Math.max(analysis.peak, 0.001),
-        1,
-        MAX_FOOTSTEP_FILE_GAIN,
-      );
-      if (AUDIO_DEBUG) {
-        console.info('[Audio] Slide loaded', {
-          key,
-          url: slide.url,
-          duration: Number(slide.buffer.duration.toFixed(3)),
-          peak: Number(analysis.peak.toFixed(4)),
-          rms: Number(analysis.rms.toFixed(4)),
-          appliedFileGain: Number(this.slideFileGains[key].toFixed(2)),
-        });
-      }
-    } else if (AUDIO_DEBUG) {
-      console.warn('[Audio] Slide file not found.', { key });
-    }
-  }
-
-  private playFootstepInternal(
-    variant: FootstepVariant,
-    filePlaybackRate?: number,
-  ) {
-    if (
-      !this.context ||
-      !this.hold?.canPlay ||
-      !this.footstepGain
-    ) {
-      return;
-    }
-
-    const now = this.context.currentTime;
-    const key = FOOTSTEP_BUFFER_KEY_BY_VARIANT[variant];
-    const buffer = this.buffers[key];
-
-    if (buffer) {
-      const source = this.context.createBufferSource();
-      source.buffer = buffer;
-      const fileRate = clamp(filePlaybackRate ?? 1, 0.72, 1.8);
-      const rateMix = clamp((fileRate - 0.72) / 1.08, 0, 1);
-      source.playbackRate.value = fileRate;
-      const gain = this.context.createGain();
-      const tone = this.context.createBiquadFilter();
-      tone.type = 'lowpass';
-      tone.frequency.value = 2100 + rateMix * 1100;
-      gain.gain.value =
-        (0.88 + rateMix * 0.2) * this.footstepFileGains[variant];
-      source.connect(tone);
-      tone.connect(gain);
-      gain.connect(this.footstepGain);
-      source.start(now);
-      source.stop(now + Math.min(FOOTSTEP_MAX_SECONDS, source.buffer.duration));
-      if (AUDIO_DEBUG) {
-        this.footstepDebugCounter += 1;
-        if (this.footstepDebugCounter % 8 === 0) {
-          console.debug('[Audio] Footstep trigger', {
-            variant,
-            source: this.sourceUrls[key],
-            fileGain: Number(this.footstepFileGains[variant].toFixed(2)),
-            fileRate: Number(fileRate.toFixed(2)),
-            mixVolume: Number(this.volumes.footsteps.toFixed(2)),
-          });
-        }
-      }
-      return;
-    }
-    if (AUDIO_DEBUG) {
-      console.warn('[Audio] Footstep file buffer unavailable.', { variant });
-    }
-    void this.prepareBuffer(key);
-  }
-
   private playUiSound(
     key: 'uiHover' | 'uiPress',
     gainValue: number,
@@ -1630,39 +1264,7 @@ async function loadFirstAudioBuffer(
   return { buffer: null, url: null };
 }
 
-function analyzeBuffer(buffer: AudioBuffer): { peak: number; rms: number } {
-  let peak = 0;
-  let powerSum = 0;
-  let sampleCount = 0;
-  const stride = 16;
-
-  for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
-    const data = buffer.getChannelData(channel);
-    for (let i = 0; i < data.length; i += stride) {
-      const value = Math.abs(data[i]);
-      if (value > peak) {
-        peak = value;
-      }
-      powerSum += value * value;
-      sampleCount += 1;
-    }
-  }
-
-  const rms = sampleCount > 0 ? Math.sqrt(powerSum / sampleCount) : 0;
-  return { peak, rms };
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
-}
+const groundOf = (surface: FootstepSurfaceKind): StepSurface => (surface === 'default' ? 'concrete' : surface);
 
 export const sharedAudioManager = new AudioManager();
 onGameFreeze((frozen) => sharedAudioManager.setHeld(frozen));
-
-function isFootstepBufferKey(key: AudioBufferKey): key is FootstepBufferKey {
-  return FOOTSTEP_BUFFER_KEYS.includes(key as FootstepBufferKey);
-}
-
-function isSlideBufferKey(key: AudioBufferKey): key is SlideBufferKey {
-  return SLIDE_BUFFER_KEYS.includes(key as SlideBufferKey);
-}

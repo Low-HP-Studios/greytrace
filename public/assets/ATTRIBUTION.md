@@ -18,6 +18,23 @@ Downloaded on 2026-12-12 from Poly Haven (1K JPG maps, `https://dl.polyhaven.org
 
 `sand_1..4.ogg` and `water_1..4.ogg` are original, synthesized by `scripts/audio/make_beach_steps.py` (noise and tone synthesis, no recordings). Project-owned.
 
+## Hits, walls, cases, steps and buttons (`/public/assets/audio/`)
+
+Cut and levelled from Freesound recordings by `scripts/audio/make_hit_sounds.py` and `scripts/audio/make_move_sounds.py`. Nothing in them is made by code. Every page was read on 2026-12-31 or before: CC0 1.0, so no attribution is required; it is recorded anyway.
+
+| Files | Recording | Author | License |
+| --- | --- | --- | --- |
+| `hits.flac` | [262516, metal sheet hit](https://freesound.org/s/262516/) | stereo-surgeon | CC0 1.0 |
+| `hits.flac`, `walls.flac`, `kills/real_*.flac` | [556648, toolbox metal drop](https://freesound.org/s/556648/) | Nox_Sound | CC0 1.0 |
+| `kills/real_*.flac` | [587443, scrap metal dropping, crashing](https://freesound.org/s/587443/) | SamsterBirdies | CC0 1.0 |
+| `walls.flac` | [321477, concrete hit](https://freesound.org/s/321477/) | DSLRguide | CC0 1.0 |
+| `weapons/cases/*.flac` | [834236, bullet casings falling](https://freesound.org/s/834236/) and the older ones listed in [`audio/weapons/SOURCES.md`](audio/weapons/SOURCES.md) | barryshamir and others | CC0 1.0 |
+| `footsteps/hall/*.ogg`, `footsteps/moves.flac` (steps, jump, landing, slide) | [465299, concrete footsteps](https://freesound.org/s/465299/) | SoftDistortionFX | CC0 1.0 |
+| `footsteps/moves.flac` (crouch), out of `weapons/reload/common/magPouch_1..2.wav` | [435404](https://freesound.org/s/435404/), [536231](https://freesound.org/s/536231/), [555153](https://freesound.org/s/555153/) | moosegravy, Rudmer_Rotteveel, nomerodin1 | CC0 1.0 |
+| `ui/hover.flac`, `ui/press.flac`, out of `weapons/reload/pistol/dryfire.wav` and `weapons/reload/boltAction/dryfire.wav` | [589848](https://freesound.org/s/589848/), [249161](https://freesound.org/s/249161/) | NoonerBear, MHockett | CC0 1.0 |
+
+The hit, the steps, the slides, the crouch and the two buttons from before came from a paid library or had no licence on record. They were removed on 2026-12-31 and remain in the git history before that date: do not restore them.
+
 ## Kill sounds (`/public/assets/audio/kills/`)
 
 `mallet`, `glass`, `steel`, `string`, `drop`, `pop` and `squash` (`<sound>_1..3.flac`, `<sound>_head_1..2.flac`) are original, worked out by `scripts/audio/make_kill_sounds.py` from sines, a plucked-string loop and noise. No recordings, no samples, not modelled on the sound of another game. "Classic" and the fallback are made in the browser (`src/game/audio/kill-sounds.ts`). Project-owned.
@@ -77,7 +94,7 @@ Self-hosted from npm through Fontsource and bundled by Vite (imported in `src/ma
 | --- | --- | --- | --- | --- |
 | Shots and tails (`shot_1..3.wav`, `tail.wav`) of all 13 guns | Cut and mixed by `scripts/audio/make_gun_shots.py` from [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library), listed per gun in [`audio/weapons/SOURCES.md`](audio/weapons/SOURCES.md) | Ben Jaszczak and others, submitted by bart | CC0 1.0 (read on the page on 2026-12-31) | Nothing in them is made by code. |
 | The .357 Magnum in the Anvil's shots (`anvil/shot_1..3.wav`) | [.357 Magnum, s0438](https://bigsoundbank.com/sound-s0438.html) | Joseph Sardin, BigSoundBank.com | CC0 1.0 (read on the page on 2026-12-31) | |
-| Casings, belt links, heat hiss, bolt, pump and cylinder sounds | Cut and levelled by `scripts/audio/make_gun_extras.py` from Freesound recordings, listed per gun with links in [`audio/weapons/SOURCES.md`](audio/weapons/SOURCES.md) | Various Freesound uploaders | CC0 1.0 (checked on each sound page) | Built from 128 kbps previews; swap in the original recordings before release. |
+| Heat hiss, bolt, pump and cylinder sounds | Cut and levelled by `scripts/audio/make_gun_extras.py` from Freesound recordings, listed per gun with links in [`audio/weapons/SOURCES.md`](audio/weapons/SOURCES.md) | Various Freesound uploaders | CC0 1.0 (checked on each sound page) | Built from 128 kbps previews; swap in the original recordings before release. |
 | Reload cues and dry-fire clicks (`reload/<family>/*.wav`, `reload/common/magPouch_*.wav`, `<gun>/reload.json`) | Cut and levelled by `scripts/audio/make_reload_sounds.py` from Freesound recordings, listed per family with links in [`audio/weapons/SOURCES.md`](audio/weapons/SOURCES.md) | Various Freesound uploaders | CC0 1.0 (checked on each sound page) | Built from 128 kbps previews; swap in the original recordings before release. |
 | In the shots of the Hush: SIG Sauer P226 with a silencer | [Freesound 828790](https://freesound.org/s/828790/) | areniporgen | CC0 1.0 (read on the page on 2026-12-31) | Mixed in by `scripts/audio/make_gun_shots.py` |
 | In the shots of the Hush, Lancer: Springfield 1911 Operator with a silencer, .45 | [Freesound 827945](https://freesound.org/s/827945/) | areniporgen | CC0 1.0 (read on the page on 2026-12-31) | Mixed in by `scripts/audio/make_gun_shots.py` |
@@ -93,8 +110,6 @@ Self-hosted from npm through Fontsource and bundled by Vite (imported in `src/ma
 | Shots and tails of the collection Strake (`<gun>-strake/*.wav`) and its plate sounds (`reload/strake/*.wav`) | Made by `scripts/audio/make_collection_sounds.py` from the shots and tails in the first row and the clicks of real bolts in the same library | As in the first row | CC0 1.0 | The sources of each gun are named in its `info.json`. |
 
 The older placeholders with no recorded source or licence (the gold-skin rifle and sniper FBX, the sights FBX, and the gunshot, sniper shell, reload, dry-fire and kill sounds) were removed on 2026-12-10. Reload cues and per-gun dry fire were added on 2026-12-11 (row above); dry fire for a gun whose set has not loaded still uses the synthesized fallback in `src/game/Audio.ts`. The kill sounds are our own since 2026-12-25 (section above).
-
-Still unrecorded: the footstep, slide and crouch sounds (`/public/assets/audio/footsteps/`, except `beach/` above), `hit.wav` and the UI sounds (`/public/assets/audio/ui/`). Record a source or replace them before release.
 
 The FBX animation clips that used to be in `/public/assets/animations/` (a Fab pack whose licence forbids use with AI) were removed on 2026-12-22. The character clips that ship are our own procedural work (see Characters above). The FBX files remain in the git history before that date: do not restore them or process them with AI tools.
 
