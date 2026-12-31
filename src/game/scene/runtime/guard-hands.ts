@@ -50,8 +50,9 @@ const MOST_REACH = 0.95;
 const SLIDE_SECONDS = 0.075;
 const RISES_SECONDS = 0.13;
 const RUN_SECONDS = 0.05;
-/** Off a gun on Classic (seconds). On New `Parkour.keepHands` brings the hands over. */
-const FROM_GUN_SECONDS = 0.18;
+/** On Classic: from a gun to the fists, and back; and half the time from one view to the other (seconds). On New `Parkour.keepHands` brings the hands over. */
+const HAND_OVER_SECONDS = 0.18;
+const VIEW_SECONDS = 0.06;
 const BREATHS_PER_SECOND = 0.42;
 const BREATH = 0.0035;
 
@@ -62,8 +63,9 @@ export type GuardBody = {
   readonly turn: THREE.Quaternion;
   yaw: number;
   pitch: number;
-  /** 0-1: seen by himself. */
+  /** 0-1: seen by himself. `clips`: they have the body (Classic), and nobody has eased that. */
   own: number;
+  clips: boolean;
   /** What the steps do to a held thing: right, up, ahead (metres). */
   readonly step: THREE.Vector3;
   /** 0-1: in a run flat out. */
@@ -77,19 +79,21 @@ export type GuardBody = {
 };
 /** Reused: whoever asks for the fists fills it in every frame. */
 export const createGuardBody = (): GuardBody => ({
-  eye: new THREE.Vector3(), turn: new THREE.Quaternion(), yaw: 0, pitch: 0, own: 1, step: new THREE.Vector3(),
+  eye: new THREE.Vector3(), turn: new THREE.Quaternion(), yaw: 0, pitch: 0, own: 1, clips: false, step: new THREE.Vector3(),
   dash: 0, sliding: false, inAir: false, verticalSpeed: 0, nowMs: 0, dt: 0, scale: 1,
 });
 
 type Kept = {
-  /** The bones before the fist was laid over them, and as a gun had them. */
+  /** The bones before anything was laid over them, and as a gun and as the fists last had them. */
   readonly turns: THREE.Quaternion[];
   readonly gun: THREE.Quaternion[];
+  readonly fist: THREE.Quaternion[];
   written: boolean;
   readonly twist: ArmChain["twist"];
 };
+const createTurns = () => [0, 1, 2, 3].map(() => new THREE.Quaternion());
 const createKept = (): Kept => ({
-  turns: [0, 1, 2, 3].map(() => new THREE.Quaternion()), gun: [0, 1, 2, 3].map(() => new THREE.Quaternion()), written: false,
+  turns: createTurns(), gun: createTurns(), fist: createTurns(), written: false,
   twist: { last: Number.NaN, strained: 0, roll: 0, rate: new Float32Array(1) },
 });
 
@@ -116,6 +120,9 @@ export class GuardHands {
   private skeleton: StanceSkeleton | null = null;
   /** 1 to 0: this much of the hold on the gun is still on the arms. */
   private fromGun = 0;
+  /** ... or of the fists, once a gun has them. */
+  private fromFists = 0;
+  private readonly seen = createEased();
   private readonly slides = createEased();
   private readonly runs = createEased();
   private readonly air = createEased();
@@ -143,14 +150,26 @@ export class GuardHands {
     this.skeleton = null;
     for (const one of this.kept) one.twist.last = Number.NaN;
     for (const one of [this.slides, this.runs, this.air, this.hangs]) setEased(one, 0);
-    this.fromGun = 0;
+    this.fromGun = this.fromFists = 0;
   }
 
-  /** On Classic, once a gun has the arms: from there they come up when it is gone. */
-  noteGun(skeleton: StanceSkeleton): void {
+  /** On Classic, once a gun has the arms: they come to it out of the fists, and it is from there that they go up again. */
+  giveToGun(skeleton: StanceSkeleton, dt: number): void {
+    this.skeleton = skeleton;
+    this.fromFists = Math.max(0, this.fromFists - dt / HAND_OVER_SECONDS);
+    const stays = smoothstep(this.fromFists);
     for (let i = 0; i < 2; i += 1) {
       const chain = i === 0 ? skeleton.left : skeleton.right;
-      if (chain) for (let n = 0; n < BONES; n += 1) this.kept[i].gun[n].copy(boneOf(chain, n).quaternion);
+      const kept = this.kept[i];
+      if (!chain) continue;
+      kept.written = stays > 0;
+      for (let n = 0; n < BONES; n += 1) {
+        const { quaternion } = boneOf(chain, n);
+        kept.turns[n].copy(quaternion);
+        if (stays > 0) quaternion.slerp(kept.fist[n], stays);
+        kept.gun[n].copy(quaternion);
+      }
+      if (stays > 0) boneOf(chain, 0).updateMatrixWorld(true);
     }
     this.fromGun = 1;
   }
@@ -158,11 +177,14 @@ export class GuardHands {
   /** Both fists to their places, over the arms as they are (`wants` 0-1: by how much). Their matrices have to be current, and are when this returns. */
   place(skeleton: StanceSkeleton, cue: Readonly<PunchCue>, body: Readonly<GuardBody>, wants = cue.fists): void {
     const { left, right } = skeleton;
-    const { own, dt } = body;
+    const { dt } = body;
+    if (body.clips && this.fromFists === 1) easeTowards(this.seen, body.own, VIEW_SECONDS, dt);
+    else setEased(this.seen, body.own);
+    const own = clamp(this.seen.value, 0, 1);
     easeTowards(this.slides, body.sliding ? 1 : 0, body.sliding ? SLIDE_SECONDS : RISES_SECONDS, dt);
     easeTowards(this.runs, body.dash, RUN_SECONDS, dt);
     this.closed[1] = 1 - smoothstep(this.slides.value);
-    this.fromGun = Math.max(0, this.fromGun - dt / FROM_GUN_SECONDS);
+    this.fromGun = Math.max(0, this.fromGun - dt / HAND_OVER_SECONDS);
     easeTowards(this.air, body.inAir ? 1 : 0, AIR.seconds, dt);
     easeTowards(this.hangs, body.inAir ? clamp(-body.verticalSpeed * AIR.share, -AIR.most, AIR.most) : 0, AIR.seconds, dt);
     if (!left || !right || wants <= 0) {
@@ -174,6 +196,7 @@ export class GuardHands {
     _seenTurn.setFromAxisAngle(UP, body.yaw).multiply(_pitch.setFromAxisAngle(RIGHT, body.pitch * LOOK_SEEN));
     // Flat out the others see the free arms themselves.
     const share = wants * (1 - clamp(this.runs.value, 0, 1) * (1 - own));
+    this.fromFists = 1;
     this.one(left, 0, cue, body, share);
     this.one(right, 1, cue, body, share * (1 - smoothstep(this.slides.value)));
   }
@@ -186,7 +209,8 @@ export class GuardHands {
     }
     for (let n = 0; n < BONES; n += 1) kept.turns[n].copy(boneOf(chain, n).quaternion);
     kept.written = true;
-    const { own, step, scale } = body;
+    const { step, scale } = body;
+    const own = clamp(this.seen.value, 0, 1);
     const dash = clamp(this.runs.value, 0, 1);
     const side = i === 0 ? -1 : 1;
     // How far its free arm has swung, -1 behind to 1 ahead.
@@ -232,10 +256,13 @@ export class GuardHands {
     chain.twist = kept.twist;
     if (share >= 1e-3) solveArmIK(chain, _wrist, _hand, _pole, share);
     chain.twist = twist;
-    if (this.fromGun === 0) return;
     const stays = smoothstep(this.fromGun);
-    for (let n = 0; n < BONES; n += 1) boneOf(chain, n).quaternion.slerp(kept.gun[n], stays);
-    boneOf(chain, 0).updateMatrixWorld(true);
+    for (let n = 0; n < BONES; n += 1) {
+      const { quaternion } = boneOf(chain, n);
+      if (stays > 0) quaternion.slerp(kept.gun[n], stays);
+      kept.fist[n].copy(quaternion);
+    }
+    if (stays > 0) boneOf(chain, 0).updateMatrixWorld(true);
   }
 }
 

@@ -2675,6 +2675,7 @@ export const GameplayRuntime = forwardRef<
       _guardBody.yaw = controller.getAimYaw();
       _guardBody.pitch = controller.getPitch();
       _guardBody.own = ownShare;
+      _guardBody.clips = !motionPosing;
       playerMotion.gunStep(_guardBody.step);
       _guardBody.dash = motionPosing ? playerMotion.dash : sprinting && grounded && !slideState.active ? 1 : 0;
       _guardBody.sliding = slideState.active;
@@ -2954,12 +2955,7 @@ export const GameplayRuntime = forwardRef<
       !restPoseOnly
     ) {
       // Classic: out of empty arms the hands take their way to the gun from there.
-      let handOver = motionPosing ? null : classicArmsRef.current?.handOver(controller, firstPerson, clampedDelta) ?? null;
-      if (!motionPosing && fists > 0) {
-        // ... or out of the fists.
-        guardHands.place(stanceSkeleton, playerMotion.punch.cue, _guardBody, 1);
-        handOver = 1 - fists;
-      }
+      const handOver = motionPosing ? null : classicArmsRef.current?.handOver(controller, firstPerson, clampedDelta) ?? null;
       stanceBlend.right = handOver ?? THREE.MathUtils.damp(stanceBlend.right, 1, ARM_IK_BLEND_RATE, clampedDelta);
       const madeGrip = gripFingersRef.current?.get(displayedGun.id) ?? null;
       stanceBlend.left = stanceBlend.right *
@@ -3168,7 +3164,7 @@ export const GameplayRuntime = forwardRef<
       if (drawn && !pulledIn) drawnGunRef.current.keep(displayedGun, ikWeaponGroup, playerChar.position);
       const gripFingers = gripFingersRef.current;
       gripFingers?.setFists(punchHand.closed[0], punchHand.closed[1], clampedDelta);
-      if (!motionPosing) guardHands.noteGun(stanceSkeleton);
+      if (!motionPosing) guardHands.giveToGun(stanceSkeleton, clampedDelta);
       if (gripFingers && madeGrip) {
           gripFingers.apply(
             madeGrip, handOver === null ? stanceBlend.right : 1, handOver === null || !firstPerson ? stanceBlend.left : 1,

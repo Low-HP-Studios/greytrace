@@ -39,7 +39,8 @@ type Path = {
   /** Where the fist is drawn back to: from its home, or from the shoulder. */
   back: Way;
   fromShoulder: boolean;
-  /** How far the way out and the way home go round. */
+  /** How far the way back, the way out and the way home go round: no hand passes through its own shoulder. */
+  winds?: Way;
   bulge: Way;
   round: Way;
   /** At the air: on through it. */
@@ -67,7 +68,7 @@ const STRAIGHT: Paths = {
 /** The hook: drawn back beside the face with the elbow coming up, then round from the side, the forearm level behind it. */
 const HOOK: Paths = {
   seen: {
-    back: [0.14, 0.04, -0.1], fromShoulder: true, bulge: [0.17, 0.02, 0.05], round: [0.02, -0.07, 0], through: [-0.3, -0.03, -0.06],
+    back: [0.17, 0.04, -0.06], fromShoulder: true, winds: [0.08, 0, 0], bulge: [0.17, 0.02, 0.05], round: [0.02, -0.07, 0], through: [-0.3, -0.03, -0.06],
     knuckles: [-0.62, 0, 0.8], firm: 0.85, palm: [40, 84], elbow: [0.95, -0.15, 1, 0.12],
   },
   own: {
@@ -89,7 +90,7 @@ const BESIDE_GUN: Paths = {
 /** From behind the ear over the top. */
 const OVERHAND: Paths = {
   seen: {
-    back: [0.17, 0.15, -0.16], fromShoulder: true, bulge: [0.09, 0.17, 0], round: [0.02, -0.1, 0], through: [-0.16, -0.16, 0.03],
+    back: [0.19, 0.16, -0.1], fromShoulder: true, winds: [0.1, 0.05, 0], bulge: [0.09, 0.17, 0], round: [0.02, -0.1, 0], through: [-0.16, -0.16, 0.03],
     knuckles: [-0.2, -0.3, 0.93], firm: 0.6, palm: [20, 84], elbow: [0.95, 0.3, 0.9, 0.05],
   },
   own: {
@@ -100,7 +101,7 @@ const OVERHAND: Paths = {
 /** The same with everything he has: from high over the brow down through it. */
 const SLAM: Paths = {
   seen: {
-    back: [0.16, 0.27, -0.17], fromShoulder: true, bulge: [0.1, 0.22, 0.04], round: [0.02, -0.12, 0], through: [-0.18, -0.26, 0],
+    back: [0.17, 0.27, -0.12], fromShoulder: true, winds: [0.12, 0.05, 0], bulge: [0.1, 0.22, 0.04], round: [0.02, -0.12, 0], through: [-0.18, -0.26, 0],
     knuckles: [-0.25, -0.6, 0.75], firm: 0.8, palm: [30, 88], elbow: [0.9, 0.5, 0.95, 0.25],
   },
   own: {
@@ -327,7 +328,9 @@ export class PunchHand {
     both(_back, seen.back, his.back, side, scale, own);
     const { drawn, out, since, home } = beat;
     if (since < 0) {
-      _at.lerpVectors(_home, _back, drawn).lerp(_to, out);
+      _at.lerpVectors(_home, _back, drawn);
+      if (seen.winds && own < 1) offset(_at, seen.winds, side, scale * 4 * drawn * (1 - drawn) * (1 - own));
+      _at.lerp(_to, out);
       both(_at, seen.bulge, his.bulge, side, scale * 4 * out * (1 - out), own);
     } else {
       _at.copy(_to);
