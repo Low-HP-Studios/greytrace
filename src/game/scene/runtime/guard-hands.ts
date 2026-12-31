@@ -20,7 +20,7 @@ const { clamp, lerp } = THREE.MathUtils;
 
 type Spot = readonly [out: number, up: number, ahead: number];
 /** The wrists of the left and the right one: from his eye, along the way he looks (metres on the 1.80 m body). */
-const OWN: readonly [Spot, Spot] = [[0.165, -0.15, 0.4], [0.17, -0.165, 0.33]];
+const OWN: readonly [Spot, Spot] = [[0.16, -0.145, 0.4], [0.135, -0.145, 0.345]];
 /** The same as others see it, from the middle between his shoulders. */
 const SEEN: readonly [Spot, Spot] = [[0.1, 0.05, 0.36], [0.115, 0.045, 0.245]];
 /** Flat out before his own eyes: the middle of the beat, and how far a fist goes up and ahead from there. */
@@ -39,15 +39,17 @@ const SIGHTS: Spot = [-0.04, 0.05, 0.12];
 const TUCKED: Spot = [0.03, -0.09, -0.1];
 /** The knuckles and the palm (0 to the other hand, 90 down), and where the elbow points. Seen by himself they lean in a little more. */
 const KNUCKLES: Spot = [-0.24, 0.58, 0.78];
-const PALM = 34 * DEG;
+const PALM = 56 * DEG;
 const ELBOW: Spot = [0.42, -0.9, -0.1];
 const ELBOW_SEEN: Spot = [0.5, -0.86, 0.05];
 /** So much of a look up and down the others see in the fists. */
 const LOOK_SEEN = 0.45;
 /** No straighter than this share of the arm. */
 const MOST_REACH = 0.95;
-/** Into a slide, and back (half the time, seconds). */
-const SLIDE_SECONDS = 0.05;
+/** Into a slide, and back up from the ground; into a run and out of it (half the time, seconds). */
+const SLIDE_SECONDS = 0.075;
+const RISES_SECONDS = 0.13;
+const RUN_SECONDS = 0.05;
 /** Off a gun on Classic (seconds). On New `Parkour.keepHands` brings the hands over. */
 const FROM_GUN_SECONDS = 0.18;
 const BREATHS_PER_SECOND = 0.42;
@@ -156,8 +158,8 @@ export class GuardHands {
   place(skeleton: StanceSkeleton, cue: Readonly<PunchCue>, body: Readonly<GuardBody>, wants = cue.fists): void {
     const { left, right } = skeleton;
     const { own, dt } = body;
-    easeTowards(this.slides, body.sliding ? 1 : 0, SLIDE_SECONDS, dt);
-    easeTowards(this.runs, body.dash, SLIDE_SECONDS, dt);
+    easeTowards(this.slides, body.sliding ? 1 : 0, body.sliding ? SLIDE_SECONDS : RISES_SECONDS, dt);
+    easeTowards(this.runs, body.dash, RUN_SECONDS, dt);
     this.closed[1] = 1 - smoothstep(this.slides.value);
     this.fromGun = Math.max(0, this.fromGun - dt / FROM_GUN_SECONDS);
     easeTowards(this.air, body.inAir ? 1 : 0, AIR.seconds, dt);

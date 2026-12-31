@@ -194,6 +194,7 @@ const _pole = new THREE.Vector3();
 const _palm = new THREE.Vector3();
 const _fore = new THREE.Vector3();
 const _knuckles = new THREE.Vector3();
+const _front = new THREE.Vector3();
 const _fist = new THREE.Quaternion();
 const _before = [0, 1, 2, 3].map(() => new THREE.Quaternion());
 const _now = new THREE.Quaternion();
@@ -316,8 +317,10 @@ export class PunchHand {
     both(_knuckles, seen.knuckles, his.knuckles, side, 1, own);
     const firm = lerp(seen.firm, his.firm, own);
     _knuckles.normalize();
-    _to.addScaledVector(_pole.lerpVectors(_fore, _knuckles, firm).normalize(), -Math.min(WRIST_TO_FRONT * scale, Math.max(0, far - 0.12 * scale)));
+    const front = Math.min(WRIST_TO_FRONT * scale, Math.max(0, far - 0.12 * scale));
+    _to.addScaledVector(_pole.lerpVectors(_fore, _knuckles, firm).normalize(), -front);
     _fore.copy(_pole);
+    _front.copy(_pole);
 
     _back.copy(_home);
     if (seen.fromShoulder) _back.lerp(_shoulder, 1 - own);
@@ -363,7 +366,8 @@ export class PunchHand {
     if (sleeve !== null) this.sleeve = Math.max(sleeve, ahead * own);
     // What is still too far it does not get to.
     _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
-    _at.sub(_shoulder).clampLength(0, (chain.foreOffset + chain.handOffset) * scale * MOST_REACH).add(_shoulder);
+    const most = (chain.foreOffset + chain.handOffset) * scale * MOST_REACH;
+    _at.sub(_shoulder).clampLength(0, most).add(_shoulder);
 
     // Its own count of the wrist's turns: the hold on the gun keeps the one it had.
     const { twist } = chain;
@@ -378,6 +382,10 @@ export class PunchHand {
     _fore.subVectors(_shoulder, _fore).normalize();
     // The knuckles look where it goes, more than the forearm does.
     _fore.lerp(_knuckles, firm).normalize();
+    // An elbow out to the side turns them further in than was thought: the front of the fist stays where it was meant to be.
+    _at.addScaledVector(_front.sub(_fore), front * turned * weight);
+    _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
+    _at.sub(_shoulder).clampLength(0, most).add(_shoulder);
     _palm.copy(_right).multiplyScalar(-side * Math.cos(palm)).addScaledVector(_up, -Math.sin(palm));
     if (palmQuaternion(chain, _fore, _palm, _fist)) {
       arm.turn.turn(_homeQuat, _fist, weight);
