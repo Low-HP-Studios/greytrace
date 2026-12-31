@@ -257,6 +257,25 @@ describe("changing a layout", () => {
     }
   });
 
+  test("melee comes first among what a layout from before it can add, and goes where the ready one has it", () => {
+    for (const from of ["two", "three", "four"]) {
+      const { melee, ...before } = READY_LAYOUTS[from];
+      const edit = start({ layout: "own1", own: { own1: before, own2: null, own3: null }, ownAbout: { ...DEFAULT_TOUCH_SETTINGS.ownAbout, own1: { name: "", from } } });
+      assert.equal(getMissing(edit.layout)[0], "melee");
+      assert.equal(getPlaceName("melee"), "Melee");
+      edit.add("melee");
+      assert.deepEqual(edit.layout, { ...before, melee });
+      assert.ok(edits.canTurnView("melee"));
+      edit.setButton("melee", { size: 10 });
+      edit.put("melee", 420, 250);
+      near(at(edit, "melee").x, 420, 0.4);
+      const read = readTouchSettings(JSON.parse(JSON.stringify({ ...DEFAULT_TOUCH_SETTINGS, ...edit.view.parts })));
+      assert.deepEqual(read.own.own1, edit.layout);
+      edit.remove("melee");
+      assert.deepEqual(edit.layout, before);
+    }
+  });
+
   test("on a low glass a copy has the eye where it was seen, and it may lie on the zoom", () => {
     const low = { left: 0, top: 0, right: 879, bottom: 242 };
     for (const layout of ["two", "three", "four"]) {

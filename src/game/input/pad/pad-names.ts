@@ -6,7 +6,7 @@ import type { PadButton } from "./pad-state";
 /** What can be drawn of a controller: its buttons, a stick that is moved, and the whole d-pad. */
 export type PadPicture = PadButton | "leftStick" | "rightStick" | "dpad";
 /** Walking has no button of its own, and is named on signs and in the help. */
-export type PicturedAction = Exclude<HandAction, "lookAround" | "melee"> | "move";
+export type PicturedAction = Exclude<HandAction, "lookAround"> | "move";
 
 type Names = Record<"south" | "east" | "west" | "north" | "l1" | "r1" | "l2" | "r2" | "view" | "menu", string>;
 const NAMES: Record<PadPictures, Names> = {
@@ -36,7 +36,7 @@ const SHORT: Partial<Record<PadPicture, string>> = {
 export const padShortName = (picture: PadPicture, set: PadPictures): string =>
   SHORT[picture] ?? padName(picture, set).replace(" button", "");
 
-/** The button that does it. Gun keys, camera and pause have no row in the button list. */
+/** The button that does it. Gun keys, camera, help and pause have no row in the button list; empty hands and help are held. */
 export function getPadPicture(action: PicturedAction, settings: PadSettings): PadPicture {
   const layout = getPadLayout(settings);
   switch (action) {
@@ -51,6 +51,8 @@ export function getPadPicture(action: PicturedAction, settings: PadSettings): Pa
     case "zoom":
     case "view":
       return layout.zoomOrView;
+    case "help":
+      return layout.botLevel;
     case "pause":
       return PAUSE_BUTTON;
     default:

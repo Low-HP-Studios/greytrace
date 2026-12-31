@@ -30,9 +30,12 @@ const NOT_ON_GLASS: readonly TouchPlace[] = ["sprint", "primary", "sidearm", "zo
 /** A finger on these cannot turn the aim: they lead away from play, are no button, or turn the view alone. */
 const NEVER_TURN: readonly TouchPlace[] = ["stick", "plates", "more", "pause", "guns", "lookAround"];
 
-/** Every place but those: a new one in the list of places is here by itself. */
-export const getMissing = (layout: TouchLayout): TouchPlace[] =>
-  TOUCH_PLACES.filter((place) => !layout[place] && place !== "plates" && !NOT_ON_GLASS.includes(place));
+/** Every place but those: a new one in the list of places is here by itself. What the ready layouts have comes first. */
+export function getMissing(layout: TouchLayout): TouchPlace[] {
+  const missing = TOUCH_PLACES.filter((place) => !layout[place] && place !== "plates" && !NOT_ON_GLASS.includes(place));
+  const isReady = (place: TouchPlace) => place in READY_LAYOUTS.two;
+  return [...missing.filter(isReady), ...missing.filter((place) => !isReady(place))];
+}
 export const canRemove = (place: TouchPlace) => !NEEDED_PLACES.includes(place) && place !== "plates";
 export const canTurnView = (place: TouchPlace) => !NEVER_TURN.includes(place);
 

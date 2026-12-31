@@ -78,9 +78,58 @@ test("pad settings: own buttons are whole or not at all", () => {
     assert.deepEqual({ ...read.buttons }, { ...PAD_LAYOUTS.standard });
   }
   // An action from a later version comes in with its own button, or with the one that is free.
-  const { help: _, ...withoutHelp } = swapped;
-  assert.equal(own(withoutHelp).buttons.help, "left");
-  assert.equal(own({ ...withoutHelp, reload: "left" }).buttons.help, "west");
+  const { botLevel: _, ...withoutLevel } = swapped;
+  assert.equal(own(withoutLevel).buttons.botLevel, "right");
+  assert.equal(own({ ...withoutLevel, reload: "right" }).buttons.botLevel, "west");
+});
+
+/** `settings.pad` as the version before melee saved it, by a player who had moved half of his buttons, help too. */
+const OLD_SAVE = `{"pictures":"shapes","turn":310,"upDown":0.65,"feel":"quick","aimed":0.6,"scoped":0.9,"invert":false,
+  "swapSticks":false,"deadLeft":0.14,"deadRight":0.1,"assist":"light","sprint":"push","crouch":"hold","layout":"own",
+  "buttons":{"fire":"r2","aim":"l2","sprint":"down","jump":"l1","crouch":"r3","reload":"west","otherGun":"north","peekLeft":"south",
+  "peekRight":"east","zoomOrView":"r1","inspect":"left","reset":"l3","help":"up","botLevel":"right","guns":"view"},
+  "vibration":0.4,"felt":{"shots":true,"kills":true,"reload":false,"movement":true,"hits":true},"triggers":"light"}`;
+const { help: OLD_HELP, ...OLD_REST } = JSON.parse(OLD_SAVE).buttons;
+
+test("melee in an old save: it takes exactly the button of help, and everything else stays", () => {
+  const { buttons, ...rest } = plain(readPadSettings(JSON.parse(OLD_SAVE)));
+  assert.deepEqual(buttons, { ...OLD_REST, melee: OLD_HELP });
+  const { buttons: _, ...before } = JSON.parse(OLD_SAVE);
+  assert.deepEqual(rest, before);
+  // A new save says melee itself, and comes back as it went, again and again.
+  const once = readPadSettings(JSON.parse(OLD_SAVE));
+  assert.deepEqual(readPadSettings(plain(once)), once);
+  assert.equal("help" in once.buttons, false);
+  // Whatever may still lie beside it: melee has said its button.
+  assert.deepEqual(readPadSettings({ ...plain(once), buttons: { ...once.buttons, help: "south" } }), once);
+});
+
+test("melee in an old save: the ready layouts, and lists that are broken or lack help", () => {
+  const read = (more) => readPadSettings({ ...JSON.parse(OLD_SAVE), ...more });
+  for (const layout of ["standard", "thumbs"]) {
+    assert.equal(getPadLayout(read({ layout })).melee, "left");
+    // The list he once made waits behind it.
+    assert.deepEqual(plain(read({ layout }).buttons), { ...OLD_REST, melee: OLD_HELP });
+  }
+  // As for every action a save does not know: its own button if that is free, or else the free one.
+  assert.equal(read({ buttons: OLD_REST }).buttons.melee, "up");
+  assert.equal(read({ buttons: { ...OLD_REST, inspect: "up" } }).buttons.melee, "left");
+  for (const help of ["home", "menu", "south", null, 3]) {
+    const { layout, buttons } = read({ buttons: { ...OLD_REST, help } });
+    assert.deepEqual([layout, plain(buttons)], ["standard", plain(PAD_LAYOUTS.standard)], String(help));
+  }
+});
+
+test("melee in an old save: the whole save, another tab and a pasted profile come to the same", () => {
+  const old = plain(freshSave());
+  old.settings.pad = JSON.parse(OLD_SAVE);
+  const read = parsePersistedSettings({ ...SETTINGS_VERSIONS, ...old });
+  assert.deepEqual(plain(read.settings.pad.buttons), { ...OLD_REST, melee: OLD_HELP });
+  assert.equal(read.settings.pad.layout, "own");
+  assert.deepEqual(plain(parsePersistedSettings({ ...SETTINGS_VERSIONS, ...plain(read) })), plain(read));
+  assert.deepEqual(plain(readSettingsProfile(JSON.stringify({ ...SETTINGS_VERSIONS, ...old }))), plain(read));
+  // The very old kind of profile: the settings alone.
+  assert.deepEqual(plain(readSettingsProfile(JSON.stringify(old.settings)).settings.pad), plain(read.settings.pad));
 });
 
 const button = (more) => ({ fromX: "left", x: 15, fromY: "bottom", y: 17, size: 10, opacity: 0.7, look: false, press: "hold", ...more });

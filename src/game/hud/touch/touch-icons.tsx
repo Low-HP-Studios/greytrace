@@ -67,6 +67,16 @@ const ICONS: Partial<Record<GlassPlace, ReactNode>> = {
       <path strokeWidth="4.6" d="M45 50V20M37 28l8-9 8 9" />
     </>
   ),
+  // A fist: four fingers, the thumb across them, the wrist.
+  melee: (
+    <>
+      <path
+        className="full"
+        d="M4 15q0-5 5-5t5 5v11H4zM16.7 12q0-5 5-5t5 5v14h-10zM29.3 12q0-5 5-5t5 5v14h-10zM42 15q0-5 5-5t5 5v11H42z"
+      />
+      <path className="full" d="M4 29h28q6 0 6 5.5T32 40H4zM41 29h11v6q0 8-7 11.5V54H14v-7.5Q8.5 45 6 43h27q8 0 8-8.5z" />
+    </>
+  ),
   pause: <path strokeWidth="7" d="M20 14v28M36 14v28" />,
   more: <path className="full" d="M9 24h8v8H9zM24 24h8v8h-8zM39 24h8v8h-8z" />,
   // Two guns on their pegs.

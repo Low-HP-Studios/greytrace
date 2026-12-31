@@ -67,6 +67,7 @@ export const HANDS_TAB: TuningTab = {
         pad("buttonOn", 100, { ...PERCENT, name: "Button counts at", hint: "For controllers whose buttons have a way.", min: 5, max: 95 }),
         pad("buttonOff", 100, { ...PERCENT, name: "Button lets go at", hint: "Below the one above, or it flutters.", min: 1, max: 90 }),
         pad("unarmHoldMs", 1, { ...MILLISECONDS, name: "Hold for empty hands", hint: "How long the button for the other gun is held.", min: 100, max: 1500 }),
+        pad("helpHoldMs", 1, { ...MILLISECONDS, name: "Hold for help", hint: "How long the button for the bot level is held.", min: 100, max: 1500 }),
       ],
     },
     {
