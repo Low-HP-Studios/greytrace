@@ -137,7 +137,6 @@ const scenes = {
         await wait(300);
         check(`back from the page on ${there} he stands on Play`, await standsOn(".gt-play"), await page.evaluate(() => document.activeElement?.id));
       }
-      await page.evaluate(() => window.__readAtOnce.disconnect());
       for (const name of ["challenges", "guns", "character", "career"]) {
         await tap("r1");
         await wait(name === "character" ? 3500 : 1200);
@@ -154,11 +153,15 @@ const scenes = {
           await goTo(`[data-option="${hand}"]`, "right", "down");
         }
       }
+      const standing = () => page.evaluate(() => document.activeElement?.innerText.trim().split("\n")[0] ?? "");
+      await tap("down");
+      const onPage = await standing();
       check("there is a question", await click("start over"));
       await wait(200);
       await walk("question");
       await tap("east");
       check("back is its harmless answer", await page.evaluate(() => !document.querySelector('[role="alertdialog"]') && document.querySelector("#gt-career-title") !== null));
+      check("and he stands where he was", await standing() === onPage, `${onPage}, ${await standing()}`);
       await tap("menu");
       await wait(300);
       const tabs = await page.evaluate(() => [...document.querySelectorAll(".gt-settings-tab-label")].map((one) => one.innerText.toLowerCase()));
@@ -175,8 +178,11 @@ const scenes = {
       }
       await tap("east");
       await wait(200);
+      check("out of the settings, too", await standing() === onPage, `${onPage}, ${await standing()}`);
       await tap("east");
       await wait(300);
+      await page.evaluate(() => window.__readAtOnce.disconnect());
+      check("back from there he stands on Play", await standsOn(".gt-play"), await standing());
       await tap("south");
       await until(isPlaying);
       await wait(1500);

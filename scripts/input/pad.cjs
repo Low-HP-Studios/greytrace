@@ -383,6 +383,17 @@ const scenes = {
       return strikes(game);
     };
     const emptyHands = async ({ pad, wait }) => { await pad.set("north"); await wait(500); await pad.set("north", 0); await wait(1100); };
+    // The letters in a picture of a button are lines of their own.
+    const label = ({ page }) => page.evaluate(() => [...document.querySelectorAll(".pg-hud__help .pg-hud__row")]
+      .map((row) => [...row.querySelectorAll(".pad-print")].map((print) => print.getAttribute("aria-label")).concat(row.innerText.trim().split("\n").at(-1)).join(" | ")));
+    const holdHelp = async ({ pad, wait }) => { await pad.set("right"); await wait(700); await pad.set("right", 0); await wait(200); };
+    /** The whole list is in the window, and no row is cut. */
+    const listFits = ({ page }) => page.evaluate(() => {
+      const list = document.querySelector(".pg-hud__help--open");
+      const { left, top, right, bottom } = list.getBoundingClientRect();
+      return left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight && list.scrollHeight <= list.clientHeight + 1
+        && [...list.children].every((row) => row.scrollWidth <= row.clientWidth + 1);
+    });
     /** The nearest dummy lives on, however often it is struck. */
     const heal = (game) => game.pad.tap("down", 60);
 
@@ -456,11 +467,9 @@ const scenes = {
 
       // Help and bot level share D-pad right.
       const hud = () => page.evaluate(() => { const { helpOpen, botDifficulty } = window.__playground.hud(); return { helpOpen, botDifficulty }; });
-      const label = () => page.evaluate(() => [...document.querySelectorAll(".pg-hud__help .pg-hud__row")]
-        .map((row) => [...row.querySelectorAll(".pad-print")].map((print) => print.getAttribute("aria-label")).concat(row.innerText.trim()).join(" | ")));
-      const hold = async () => { await pad.set("right"); await wait(700); await pad.set("right", 0); await wait(200); };
+      const hold = () => holdHelp(game);
       const first = await hud();
-      check("the closed label says the button and that it is held", (await label()).at(-1) === "D-pad right | Hold: help", (await label()).at(-1));
+      check("the closed label says the button and that it is held", (await label(game)).at(-1) === "D-pad right | Hold: help", (await label(game)).at(-1));
       await shoot(game, "melee-help-closed");
       await pad.tap("right", 60);
       const tapped = await hud();
@@ -468,8 +477,11 @@ const scenes = {
       await hold();
       const opened = await hud();
       check("held it opens the help and leaves the level", opened.helpOpen && opened.botDifficulty === tapped.botDifficulty);
-      const rows = await label();
-      check("the list has the fist's own button and how to close it", rows.some((row) => /^D-pad left \| Punch/.test(row)) && rows.at(-1) === "D-pad right | Hold: hide", rows.find((row) => /Punch/.test(row)));
+      const rows = await label(game);
+      check("the list has the fist's own button, Fire for empty hands and how to close it",
+        rows.includes("D-pad left | Punch, harder in a jump") && rows.some((row) => row.endsWith(" | With empty hands: punch")) && rows.at(-1) === "D-pad right | Hold: hide",
+        rows.filter((row) => /punch/i.test(row)).join(" / "));
+      check("the list fits its window", await listFits(game));
       await wait(2200);
       await shoot(game, "melee-help-open");
       await hold();
@@ -523,6 +535,10 @@ const scenes = {
       check("the knife: slash, back, stab, slash", whats(blows) === "slash,back,stab,slash" && blows[0].struck === "target", say(blows));
       const stab = await inJump(cutter);
       check("the knife in a jump: the flying stab", whats(stab) === "flying", say(stab));
+      await holdHelp(cutter);
+      const words = (await label(cutter)).find((row) => /knife/.test(row));
+      check("the list says how the knife is used, and fits", /^\S.* \| D-pad left \| With the knife out: strike$/.test(words) && await listFits(cutter), words);
+      await shoot(cutter, "melee-help-knife");
       check("no errors with the knife", cutter.errors.length === 0, cutter.errors.slice(0, 3).join(" | "));
     } finally {
       await cutter.close();

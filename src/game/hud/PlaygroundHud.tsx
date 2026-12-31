@@ -15,6 +15,7 @@ import { formatKeyCode } from "../settings-labels";
 import { type ActionKeys, isKeyInUse, isWheel, WHEEL_DOWN, WHEEL_UP } from "../settings/bindings";
 import type { ControlBindings } from "../types";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
+import { getMeleeLook } from "../weapons/melee-looks";
 import { getLoadoutSight, getSightView } from "../weapons/sight-choice";
 import { KeyPrint } from "./KeyPrint";
 import { ActionPrint } from "./PadPrint";
@@ -65,6 +66,9 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
   const device = useDevice();
   const byPad = device === "pad";
   const byTouch = device === "touch";
+  const withKnife = getMeleeLook(loadout.melee) !== null;
+  let emptyHands = withKnife ? "With the knife out: strike" : "With empty hands: punch";
+  if (byTouch) emptyHands = withKnife ? "With the knife out, Fire strikes" : "With empty hands, Fire punches too";
   // A challenge has its own words and keys on the screen.
   const runPhase = useRun().phase;
   const inRun = runPhase !== "idle";
@@ -156,7 +160,8 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
               : (
                 <div className="pg-hud__row">
                   <ActionPrint action="fire">{null}</ActionPrint>
-                  {byTouch ? "Fire, with empty hands: punch, too" : "With empty hands: punch, too"}
+                  {withKnife ? <ActionPrint action="melee">{null}</ActionPrint> : null}
+                  {emptyHands}
                 </div>
               )}
             {keybinds.inspect === "" && !byPad

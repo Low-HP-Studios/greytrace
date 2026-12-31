@@ -17,6 +17,7 @@ const { PAD } = await loadModule("/src/game/input/pad/pad-numbers.ts");
 const { DoubleInput } = await loadModule("/src/game/input/double-input.ts");
 const { beginPlay, getSession, openGunRack, pauseSession, quitToMenu, resumeWith, subscribeSession } = await loadModule("/src/game/session.ts");
 const { dispatchRun } = await loadModule("/src/game/challenges/run-store.ts");
+const { gameNow, setGameFrozen } = await loadModule("/src/game/game-clock.ts");
 
 const near = (actual, expected, within = 1e-9) =>
   assert.ok(Math.abs(actual - expected) <= within, `${actual} instead of ${expected}`);
@@ -418,6 +419,8 @@ describe("a controller with the page", () => {
   let stop;
   let frames;
   let clicks;
+  /** How far the game's clock is behind the real one when a test begins. */
+  let behindMs;
   const playing = () => getSession().phase === "playing" && getSession().overlay === "none";
   const event = (type, gamepad) => {
     const made = new Event(type);
@@ -432,7 +435,7 @@ describe("a controller with the page", () => {
   };
 
   beforeEach(() => {
-    // The clock stands, so that no pause here takes time from the game's clock, which all files share.
+    // The clock stands, so that no pause here takes time from the game's clock, which all files share. A test may move it.
     mock.method(performance, "now", () => 50_000);
     for (const key of ["window", "document", "Element", "requestAnimationFrame", "cancelAnimationFrame"]) saved[key] = globalThis[key];
     saved.navigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
@@ -458,6 +461,7 @@ describe("a controller with the page", () => {
     Object.defineProperty(globalThis, "navigator", { configurable: true, value: { getGamepads: list.getGamepads } });
     stop = new AbortController();
     quitToMenu();
+    behindMs = performance.now() - gameNow();
     attachHands(stop.signal, { pads: true, touches: true });
   });
   afterEach(() => {
@@ -466,6 +470,11 @@ describe("a controller with the page", () => {
     for (const index of [0, 1, 2]) padReader.disconnect(index);
     for (const frame of frames.splice(0)) frame();
     quitToMenu();
+    // A test that lets time go by in a pause gives it back, or the files after this one play that much late.
+    const shownMs = gameNow();
+    setGameFrozen(true);
+    performance.now.mock.mockImplementation(() => shownMs + behindMs);
+    setGameFrozen(false);
     stop.abort();
     hands.used("mouse");
     hands.letGo(0);
