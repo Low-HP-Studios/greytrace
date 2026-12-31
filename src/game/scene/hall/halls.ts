@@ -83,8 +83,6 @@ export const SWITCHES = {
   gap: 1.02,
   y: 1.52,
   z: HALL_BACK_Z - 0.12,
-  /** How far a plate leans back, so a shooter 9 m away sees it squarely. */
-  tilt: 0,
   cabinet: { height: 0.78, depth: 0.42 },
 } as const;
 
@@ -97,7 +95,8 @@ export type FurnitureKind = "cabinet" | "bench" | "lockers" | "shelf" | "table";
 /** Something against the back wall: solid as one block, drawn in detail by hall-pieces.ts. */
 export type Furniture = Footprint & { kind: FurnitureKind; hall: HallId };
 
-const DEPTH: Record<FurnitureKind, number> = { cabinet: 0.42, bench: 0.5, lockers: 0.5, shelf: 0.5, table: 0.75 };
+/** Under twice the player's radius: on a deeper one he who lands close to the wall slides toward it and stays up there. */
+const DEPTH: Record<FurnitureKind, number> = { cabinet: 0.42, bench: 0.5, lockers: 0.5, shelf: 0.5, table: 0.66 };
 const HEIGHT: Record<FurnitureKind, number> = { cabinet: 0.78, bench: 0.46, lockers: 1.95, shelf: 2.1, table: 0.92 };
 
 function against(hall: Hall, kind: FurnitureKind, at: number, width: number): Furniture {

@@ -134,9 +134,9 @@ const FRAGMENT = /* glsl */ `
     // At the corner the two run into one another, more the rougher the mirror.
     float past = (abs((p + r * tz).x - hall.x) - hall.y) / max(wide * 1.6, 0.05);
     vec3 wall = mix(r.z > 0.0 ? back : end, side, smoothstep(-1.0, 1.0, past));
-    if (r.y <= 0.0) return ty < tw ? vec3(0.07) * uLamp * lit(h, (p + r * ty).z, 0.3) : wall;
     // Lamps hang under the dark roof.
     vec3 up = p + r * ty;
+    vec3 ground = ty < tw ? vec3(0.07) * uLamp * lit(h, up.z, 0.3) : wall;
     float spread = 0.03 + blur * ty;
     float line = (up.x - LINES[h].x) / ${f(LAMPS.gapX)};
     float nearest = clamp(floor(line + 0.5), 0.0, LINES[h].y - 1.0);
@@ -145,7 +145,7 @@ const FRAGMENT = /* glsl */ `
     float along = softBox(up.z - (${f(LAMPS.firstZ)} - row * ${f(LAMPS.gapZ)}), ${f(LAMPS.length / 2)}, max(spread, 0.04));
     // Where the tubes run together far away they are one line.
     vec3 roof = DARK * 0.35 * uLamp * lit(h, up.z, 0.3) + uLamp * across * along * 6.5 * lampLit(h, up.z);
-    return mix(wall, roof, smoothstep(-0.5, 0.5, (at.y - LAMP_Y) / max(wide * 1.5, 0.05)));
+    return r.y <= 0.0 ? ground : mix(wall, roof, smoothstep(-0.5, 0.5, (at.y - LAMP_Y) / max(wide * 1.5, 0.05)));
   }
 
   float overlap(float z, float from, float to, float pixel) {

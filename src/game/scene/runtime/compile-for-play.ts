@@ -199,15 +199,26 @@ export async function buildShadowShaders(
   const many = new THREE.InstancedMesh(geometry, material, 1);
   many.setMatrixAt(0, new THREE.Matrix4());
   character.boundingSphere = many.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
-  const looks = [null, picture].flatMap((map) =>
-    [THREE.BackSide, THREE.DoubleSide, THREE.FrontSide].flatMap((side) =>
-      [thing, character, many].map((mesh) => ({ map, side, mesh }))));
+  // A row in colors of its own: the rocks on the shore.
+  const colored = many.clone();
+  colored.setColorAt(0, new THREE.Color());
+  // The palms' leaves, cut out of their picture: three makes such a shader for the one material and drops it
+  // together with that one, so this is never thrown away. The range needs neither, but one goes outdoors from there.
+  const leaves = many.clone();
+  leaves.material = new THREE.MeshBasicMaterial({ map: picture, alphaTest: 0.5, side: THREE.DoubleSide });
+  const looks = [
+    { map: picture, side: THREE.DoubleSide, mesh: leaves, alphaTest: 0.5 },
+    ...[null, picture].flatMap((map) =>
+      [THREE.BackSide, THREE.DoubleSide, THREE.FrontSide].flatMap((side) =>
+        [thing, character, many].map((mesh) => ({ map, side, mesh, alphaTest: 0 })))),
+    { map: null, side: THREE.BackSide, mesh: colored, alphaTest: 0 },
+  ] as const;
   const stage = createUnseenStage(gl, scene, true);
   // Side by side first, with materials like the one three keeps to itself; then each is drawn.
   const likeIts = new THREE.Group();
-  for (const { map, side, mesh } of looks) {
+  for (const { map, side, mesh, alphaTest } of looks) {
     const copy: THREE.Mesh = mesh.clone();
-    copy.material = new THREE.MeshDepthMaterial({ map, side });
+    copy.material = new THREE.MeshDepthMaterial({ map, side, alphaTest });
     likeIts.add(copy);
   }
   try {
@@ -215,7 +226,7 @@ export async function buildShadowShaders(
     for (const { map, side, mesh } of looks) {
       await pause();
       if (stopped()) return;
-      Object.assign(material, { map, shadowSide: side });
+      if (mesh !== leaves) Object.assign(material, { map, shadowSide: side });
       mesh.position.copy(BEHIND_CAMERA);
       mesh.castShadow = true;
       stage.draw(mesh);
@@ -226,6 +237,8 @@ export async function buildShadowShaders(
     for (const copy of likeIts.children) ((copy as THREE.Mesh).material as THREE.Material).dispose();
     skeleton.dispose();
     many.dispose();
+    colored.dispose();
+    leaves.dispose();
     material.dispose();
     geometry.dispose();
   }
