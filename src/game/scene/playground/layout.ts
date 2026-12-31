@@ -78,7 +78,7 @@ export const PLAYGROUND_AREAS: readonly PlaygroundArea[] = [
   {
     id: "range",
     name: "Target range",
-    description: "Static dummies, 10 to 70 m from where you stand.",
+    description: "Standing robots, 10 to 70 m from where you stand.",
     accent: PLAYGROUND_ACCENTS.range,
     spawn: { position: [0, 0, FIRING_LINE_Z], yaw: YAW_NEG_Z, pitch: -0.03 },
   },

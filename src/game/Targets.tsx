@@ -6,11 +6,10 @@ import { gameNow } from "./game-clock";
 import { type TargetStore, useTargetCast, useTargets } from "./targets/target-store";
 import type { FallWorld } from "../sim/ragdoll/ragdoll";
 import type { CharacterMotion, TargetColor, TargetState } from "./types";
-import { type CharacterModelOverride } from "./scene/CharacterModel";
 import { useCharacterReadiness, useSkeletonRelease } from "./scene/use-character-readiness";
 import { HitboxDebugOverlay } from "./scene/HitboxDebug";
 import { HITBOX_DEBUG_ENABLED, hitboxDebugMotion } from "./scene/hitbox-debug";
-import { useTargetHitFlash } from "./scene/target-look";
+import { useTargetSignals } from "./scene/target-look";
 import { TargetMeshLod } from "./scene/TargetMeshLod";
 import {
   attachTargetAnimLod,
@@ -50,11 +49,10 @@ type TargetsProps = {
   /** Characters cast shadows once play has started: their shaders are built for that. */
   castsInPlay?: boolean;
   reveal: number;
-  /** Clothing colour (settings). */
+  /** Colour of the robots (settings). */
   color: TargetColor;
   loadCharacterAsset?: boolean;
   onReadyChange?: (ready: boolean) => void;
-  characterOverride?: CharacterModelOverride;
   visualRegistryRef?: TargetVisualRegistryRef;
   /** The setting "Character motion". */
   motion: CharacterMotion;
@@ -174,7 +172,7 @@ const TargetDummy = memo(function TargetDummy({
     [characterAsset.model],
   );
   useSkeletonRelease(characterInstance);
-  useTargetHitFlash(characterInstance, characterAsset.look, target.hitUntil);
+  useTargetSignals(characterInstance, target);
   // Perf: far and off-screen targets animate at a lower rate (target-anim-lod.ts).
   const camera = useThree((state) => state.camera);
   const animLodRef = useRef(createTargetAnimLod());
@@ -461,7 +459,6 @@ export function Targets({
   color,
   loadCharacterAsset = true,
   onReadyChange,
-  characterOverride,
   visualRegistryRef,
   motion,
   active = true,
@@ -470,8 +467,8 @@ export function Targets({
   const targets = useTargets(store);
   const cast = useTargetCast(store);
   useRangeFrame(() => store.step(gameNow()));
-  const characterAsset = useTargetCharacterAsset(loadCharacterAsset, color, characterOverride);
-  // For the bots too: they wear the same body and suit.
+  const characterAsset = useTargetCharacterAsset(loadCharacterAsset, color);
+  // For the bots too: they are the same robot.
   useCharacterReadiness(characterAsset.model, castsInPlay);
   const assetReady = characterAsset.ready;
 

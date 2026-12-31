@@ -8,6 +8,7 @@ import { showHit } from "../../hud/hit-events";
 import type { TargetRaycastHit, TargetVisualHandle } from "../../target-logic";
 import type { TargetStore } from "../../targets/target-store";
 import { getBulletSpeed, WEAPON_CATALOG } from "../../weapons/catalog";
+import { type Blow, createRestPlace, getWounds } from "../robot-wounds";
 import { HITBOX_DEBUG_ENABLED, hitboxDebugApi, logHitboxDebugShot } from "../hitbox-debug";
 import { TRACER_CAMERA_START_OFFSET } from "../scene-constants";
 import { notifyBulletHit, raycastBulletWorld, resolveShotDamage } from "./ballistics";
@@ -33,6 +34,8 @@ export type GunfireGame = {
   getSkinKill: (id: Bullet["weaponId"]) => SkinKillSoundId | null;
 };
 
+const _rest = createRestPlace();
+const _struck = new THREE.Vector3();
 const _drawnMuzzle = new THREE.Vector3();
 const _path = new THREE.Vector3();
 const _way = new THREE.Vector3();
@@ -119,6 +122,18 @@ export class Gunfire implements BulletHost {
     shotVisuals.bringDown(weaponId, this.getHandle(hit.id), hit, this.game.getStore().returnsAfter(target), nowMs);
   }
 
+  /** The mark a hit leaves on a robot; `way` is where it came along. Call it once the store knows of the hit. */
+  wound({ id, point, zone }: Pick<TargetRaycastHit, "id" | "point" | "zone">, way: THREE.Vector3, blow: Blow, damage: number, nowMs: number): void {
+    const handle = this.getHandle(id);
+    const target = this.getTarget(id);
+    if (!handle?.drawn || !target) return;
+    // The place is the one of this frame, the body is still as it was last drawn.
+    _struck.copy(point);
+    if (handle.moved) _struck.sub(handle.moved);
+    if (!handle.drawn.locate(_struck, way, _rest)) return;
+    getWounds(id).add(_rest, blow, damage, 1 - target.hp / target.maxHp, zone === "head", nowMs);
+  }
+
   onTarget(bullet: Bullet, hit: TargetRaycastHit, metres: number, nowMs: number): void {
     const { weaponId } = bullet;
     const audio = this.game.getAudio();
@@ -129,6 +144,7 @@ export class Gunfire implements BulletHost {
     strikeTarget(this.getHandle(hit.id), hit.zone, hit.point, bullet.way, FALL_PUSH[weaponId === "breach" ? "breach" : WEAPON_CATALOG[weaponId].family]);
     const result = this.game.getStore().hit(hit.id, damage, nowMs);
     const killed = result?.killed ?? false;
+    if (result) this.wound(hit, bullet.way, "bullet", damage, nowMs);
     if (target && result) shotLedger.hit(bullet, target, hit.zone === "head", hit.distance, result);
     else shotLedger.stop(bullet, null);
     if (HITBOX_DEBUG_ENABLED) {
