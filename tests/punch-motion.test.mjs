@@ -20,10 +20,10 @@ const EYE_BELOW_HEAD = 0.085;
 const ON = { free: true, armed: false, inAir: false };
 
 /** The rules alone, `reach` metres before the eye at (0, 1.6, 0), looking toward -z; `each(now)` after every frame. */
-function punch(melee, rate, { from = 1000, until = 1700, press = [1000], at = () => ON, far = 0.8, low = 0.2, meets = "target", each }) {
+function punch(melee, rate, { from = 1000, until = 1700, press = [1000], at = () => ON, far = 0.8, low = 0.2, meets = "target", weight = "light", waits, each }) {
   let next = 0;
   for (let now = from; now < until; now += 1000 / rate) {
-    while (next < press.length && press[next] <= now) melee.press(press[next++]);
+    while (next < press.length && press[next] <= now) melee.press(press[next++], weight);
     melee.shown.aim.set(0, 1.6 - low, -far);
     melee.shown.meets = meets;
     melee.step(at(now), now, (ms, last) => {
@@ -33,7 +33,7 @@ function punch(melee, rate, { from = 1000, until = 1700, press = [1000], at = ()
       }
       melee.strike.kind = meets;
       return true;
-    });
+    }, waits);
     each?.(now);
   }
 }
@@ -41,18 +41,20 @@ function punch(melee, rate, { from = 1000, until = 1700, press = [1000], at = ()
 describe("the beats of a punch", () => {
   for (const rate of RATES) {
     test(`out as it lands, the gun back before it can fire, and all of it back at its end, ${rate} frames a second`, () => {
-      for (const kind of ["punch", "flying"]) {
+      for (const id of ["punch", "flying", "heavy", "flyingHeavy"]) {
         const melee = new Melee();
         const beat = new PunchBeat();
-        const row = MELEE[kind];
+        const row = MELEE[id];
+        const kind = id.startsWith("flying") ? "flying" : "punch";
+        const weight = /heavy/i.test(id) ? "heavy" : "light";
         let last = null;
         punch(melee, rate, {
-          until: 1900, at: () => ({ free: true, armed: true, inAir: kind === "flying" }),
+          weight, until: 2200, at: () => ({ free: true, armed: weight === "light", inAir: kind === "flying" }),
           each: (now) => {
             const { view } = melee;
             beat.read(view, melee.row);
             if (!view.active) return;
-            assert.equal(view.kind, kind);
+            assert.equal(view.row, id);
             const ms = now - 1000;
             if (ms >= row.landMs) assert.equal(beat.out, 1, `${ms} ms: all the way out`);
             else assert.ok(beat.out < 1 && beat.since < 0);
@@ -63,7 +65,7 @@ describe("the beats of a punch", () => {
             last = { now, turn: beat.turn, home: beat.home };
           },
         });
-        assert.ok(last.home > 0.97 && Math.abs(last.turn) < 0.05, `${kind}: ${last.home}, ${last.turn}`);
+        assert.ok(last.home > 0.97 && Math.abs(last.turn) < 0.05, `${id}: ${last.home}, ${last.turn}`);
       }
     });
   }
@@ -140,14 +142,14 @@ describe("the drawn fist", () => {
       test(`is within 10 cm of the hit, ${name} body, ${own ? "his own eyes" : "from outside"}`, async () => {
         const he = await createFighter(file, own);
         let start = 1000;
-        for (const flies of [false, true]) {
+        for (const [flies, weight] of [[false, "light"], [true, "light"], [false, "heavy"], [true, "heavy"]]) {
           for (const far of FAR) {
             for (const low of [-0.05, 0.3]) {
               let gap = null;
-              const { landMs } = MELEE[flies ? "flying" : "punch"];
+              const { landMs, nextMs } = MELEE[weight === "heavy" ? (flies ? "flyingHeavy" : "heavy") : flies ? "flying" : "punch"];
               he.input.grounded = !flies;
               punch(he.melee, 60, {
-                from: start, until: start + 900, press: [start], far, low, at: (now) => ({ ...ON, inAir: flies && now < start + 800 }),
+                weight, from: start, until: start + nextMs + 300, press: [start], far, low, at: (now) => ({ ...ON, inAir: flies && now < start + 800 }),
                 each: (now) => {
                   he.draw(1 / 60, low, far);
                   if (gap !== null || !he.melee.view.landed) return;
@@ -155,7 +157,7 @@ describe("the drawn fist", () => {
                   gap = he.at(`${he.melee.view.hand === "left" ? "Left" : "Right"}HandMiddle2`).distanceTo(he.melee.view.aim);
                 },
               });
-              assert.ok(gap < 0.1, `${flies ? "flying, " : ""}${far} m ahead, ${low} m under the eye: ${(gap * 100).toFixed(1)} cm`);
+              assert.ok(gap < 0.1, `${weight}, ${flies ? "flying, " : ""}${far} m ahead, ${low} m under the eye: ${(gap * 100).toFixed(1)} cm`);
               start += 1500;
             }
           }
@@ -167,13 +169,15 @@ describe("the drawn fist", () => {
   test("moves every joint of the arm without a jump, at the start, the end and when it is cut", async () => {
     for (const own of [1, 0]) {
       for (const cutAt of [null, 40, 90, 140, 300]) {
-        for (const flies of [false, true]) {
+        // `held`: the fist waits for somebody, drawn back and, where it is not cut, all the way out.
+        for (const [flies, weight, held] of [[false, "light"], [true, "light"], [false, "heavy"], [true, "heavy"], [false, "light", true], [false, "heavy", true]]) {
           const he = await createFighter(BODIES.male, own);
           he.input.grounded = !flies;
           const names = ["LeftForeArm", "LeftHand", "RightForeArm", "RightHand"];
           const steps = Object.fromEntries(names.map((one) => [one, []]));
           let last = null;
           punch(he.melee, 200, {
+            weight, waits: held ? () => true : undefined,
             from: 0, press: [500, 1060], until: 2300, meets: flies ? "none" : "target",
             at: (now) => ({ armed: false, inAir: flies && now > 480 && now < 1300, free: cutAt === null || now < 500 + cutAt || now > 700 + cutAt }),
             each: () => {
@@ -186,7 +190,7 @@ describe("the drawn fist", () => {
           for (const [one, ways] of Object.entries(steps)) {
             for (let i = 1; i < ways.length - 1; i += 1) {
               const beside = Math.max(ways[i - 1], ways[i + 1]);
-              assert.ok(ways[i] < 0.016 || ways[i] < beside * 2.2, `${one} ${(ways[i] * 100).toFixed(1)} cm in frame ${i} beside ${(beside * 100).toFixed(1)}, own ${own}, flying ${flies}, cut ${cutAt}`);
+              assert.ok(ways[i] < 0.016 || ways[i] < beside * 2.2, `${one} ${(ways[i] * 100).toFixed(1)} cm in frame ${i} beside ${(beside * 100).toFixed(1)}, own ${own}, ${weight}, flying ${flies}, waits ${held}, cut ${cutAt}`);
               assert.ok(ways[i] < 0.14, `${one}: ${(ways[i] * 200).toFixed(0)} m/s`);
             }
           }

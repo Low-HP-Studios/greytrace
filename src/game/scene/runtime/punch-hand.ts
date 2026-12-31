@@ -384,6 +384,6 @@ export function viewNod(beat: PunchBeat, view: MeleeView): number {
   if (beat.since < 0 || view.strike.kind === "none") return 0;
   const at = beat.since / PUSH_VIEW_MS;
   // There and back: 1 after `PUSH_VIEW_MS`.
-  return at * Math.exp(1 - at) * view.share * (view.kind === "flying" ? 1 : 0.7);
+  return at * Math.exp(1 - at) * view.share * (view.row === "punch" ? 0.7 : 1);
 }
 

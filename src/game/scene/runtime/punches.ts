@@ -37,7 +37,7 @@ import { flinchTarget } from "./target-flinch";
 
 /** Whose feet the step is for: `MovementSim`. */
 export type PunchBody = {
-  readonly view: { readonly vx: number; readonly vz: number };
+  readonly view: { readonly vx: number; readonly vy: number; readonly vz: number };
   readonly stepLeft: number;
   openStep: (metres: number) => void;
   stepToward: (dx: number, dz: number, metres: number, withinMs: number) => void;
@@ -249,7 +249,8 @@ export class Punches {
     if (!body || isRunOn()) return false;
     this.aim(share);
     const frameS = Math.max(0, this.nowMs - this.lastMs) / 1000;
-    return approach.find(_eye, _way, body.view.vx, body.view.vz, share, Number.isFinite(frameS) ? frameS : 0, belowOf(melee.view.kind === "flying"));
+    const { vx, vy, vz } = body.view;
+    return approach.find(_eye, _way, vx, vy, vz, share, Number.isFinite(frameS) ? frameS : 0, belowOf(melee.view.kind === "flying"));
   }
 
   private shareAt(atMs: number): number {

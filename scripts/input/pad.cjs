@@ -355,7 +355,7 @@ const scenes = {
         const last = strikes.at(-1);
         if (melee.kind && melee.serial !== window.__lastSerial) {
           window.__lastSerial = melee.serial;
-          strikes.push({ serial: melee.serial, at: performance.now(), what: melee.armed || !knife ? `${melee.hand} ${melee.kind}` : knife.blow, armed: melee.armed, reloading: weapon.reload.active, lowest: 1 });
+          strikes.push({ serial: melee.serial, at: performance.now(), what: `${melee.weight === "heavy" ? "heavy " : ""}${melee.armed || !knife ? `${melee.hand} ${melee.kind}` : knife.blow}`, armed: melee.armed, reloading: weapon.reload.active, lowest: 1 });
         } else if (melee.kind && last?.serial === melee.serial) {
           if (melee.landed) last.struck = melee.struck;
           last.lowest = Math.min(last.lowest, aim.adsBlend);
@@ -372,13 +372,13 @@ const scenes = {
       for (let i = 0; i < 4; i += 1) { await pad.tap("left", 60); await wait(450); }
       await wait(300);
     };
-    const inJump = async (game) => {
+    const inJump = async (game, strike = () => game.pad.tap("left", 60)) => {
       await stand(game, 6);
       await game.wait(300);
       await strikes(game);
       await game.pad.tap("south", 120);
       await game.wait(40);
-      await game.pad.tap("left", 60);
+      await strike();
       await game.wait(1100);
       return strikes(game);
     };
@@ -465,6 +465,36 @@ const scenes = {
       check("held it is one strike here, too", (await strikes(game)).length === 1);
       check("in a jump: the flying right", whats(await inJump(game)) === "right flying");
 
+      // L2 is the sight's; with nothing in the hands it is the heavy one.
+      await stand(game, 0.85);
+      await wait(300);
+      await strikes(game);
+      await pad.set("l2");
+      await wait(300);
+      await shoot(game, "melee-heavy");
+      await wait(1500);
+      await pad.set("l2", 0);
+      await wait(700);
+      const heavy = await strikes(game);
+      check("L2 with empty hands: heavy, always the right, and held it goes on", heavy.length > 1 && heavy.every(({ what }) => what === "heavy right punch") && heavy[0].struck === "target", say(heavy));
+      await heal(game);
+      check("and in a jump", whats(await inJump(game, () => pad.tap("l2"))) === "heavy right flying");
+      await stand(game, 6);
+      await pad.set("l2");
+      await wait(200);
+      await pad.tap("north");
+      await wait(1500);
+      const drawn = await sample(game);
+      check("still held as a gun comes it is no aim", (await state()).gun !== null && drawn.aim.adsBlend === 0, `${drawn.aim.adsBlend}`);
+      await pad.set("l2", 0);
+      await wait(100);
+      await pad.set("l2");
+      await wait(700);
+      check("pressed again it is", (await sample(game)).aim.adsBlend === 1);
+      await pad.set("l2", 0);
+      await wait(400);
+      await emptyHands(game);
+
       // Help and bot level share D-pad right.
       const hud = () => page.evaluate(() => { const { helpOpen, botDifficulty } = window.__playground.hud(); return { helpOpen, botDifficulty }; });
       const hold = () => holdHelp(game);
@@ -479,7 +509,8 @@ const scenes = {
       check("held it opens the help and leaves the level", opened.helpOpen && opened.botDifficulty === tapped.botDifficulty);
       const rows = await label(game);
       check("the list has the fist's own button, Fire for empty hands and how to close it",
-        rows.includes("D-pad left | Punch, harder in a jump") && rows.some((row) => row.endsWith(" | With empty hands: punch")) && rows.at(-1) === "D-pad right | Hold: hide",
+        rows.includes("D-pad left | Punch, harder in a jump") && rows.some((row) => row.endsWith(" | With empty hands: punch"))
+          && rows.some((row) => /^\S.* \| With empty hands: heavy punch$/.test(row)) && rows.at(-1) === "D-pad right | Hold: hide",
         rows.filter((row) => /punch/i.test(row)).join(" / "));
       check("the list fits its window", await listFits(game));
       await wait(2200);
@@ -533,6 +564,12 @@ const scenes = {
       await wait(700);
       const blows = await strikes(cutter);
       check("the knife: slash, back, stab, slash", whats(blows) === "slash,back,stab,slash" && blows[0].struck === "target", say(blows));
+      await stand(cutter, 0.85);
+      await heal(cutter);
+      await pad.tap("l2");
+      await wait(1000);
+      const heavy = await strikes(cutter);
+      check("L2 is the heavy stab", whats(heavy) === "heavy stab" && heavy[0].struck === "target", say(heavy));
       const stab = await inJump(cutter);
       check("the knife in a jump: the flying stab", whats(stab) === "flying", say(stab));
       await holdHelp(cutter);

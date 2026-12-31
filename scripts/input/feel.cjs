@@ -471,6 +471,9 @@ const scenes = {
           const beats = await beatsOf(() => pad.tap(button, 60));
           check(`${hand}: with empty hands by ${name}, once`, one(beats), JSON.stringify(beats));
         }
+        await pad.tap("down", 60);
+        const heavy = await beatsOf(() => pad.tap("l2", 60));
+        check(`${hand}: a heavy one is felt more, once`, heavy.length === 1 && Math.abs(heavy[0].strong - 0.42) < 0.01 && Math.abs(heavy[0].weak - 0.3) < 0.01, JSON.stringify(heavy));
         await stand(6);
         const missed = [...await beatsOf(strike), ...await beatsOf(() => pad.tap("r2", 60))];
         check(`${hand}: nothing of a miss`, missed.length === 0, JSON.stringify(missed));

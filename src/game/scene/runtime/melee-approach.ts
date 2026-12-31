@@ -29,7 +29,7 @@ export class MeleeApproach {
   /** How fast the two come together, without a step (m/s), and the player's own part of it. */
   closing = 0;
   own = 0;
-  /** How fast they pass each other, in any direction (m/s). */
+  /** How fast they pass each other, in any direction and also as he comes down on somebody (m/s). */
   passing = 0;
   /** Over the ground toward him, length 1. */
   dx = 0;
@@ -41,10 +41,10 @@ export class MeleeApproach {
   constructor(private readonly host: MeleeHitHost) {}
 
   /**
-   * `vx`, `vz`: his own speed. `share` of `frameS`: how much of this frame's step the targets have done by this moment.
+   * `vx`, `vy`, `vz`: his own speed. `share` of `frameS`: how much of this frame's step the targets have done by this moment.
    * `below`: so far under the aim somebody still counts as on it (metres).
    */
-  find(eye: THREE.Vector3, way: THREE.Vector3, vx: number, vz: number, share: number, frameS: number, below: number): boolean {
+  find(eye: THREE.Vector3, way: THREE.Vector3, vx: number, vy: number, vz: number, share: number, frameS: number, below: number): boolean {
     const flat = Math.hypot(way.x, way.z);
     // Straight up or down there is no way over the ground.
     if (flat < 0.2) return false;
@@ -83,7 +83,7 @@ export class MeleeApproach {
       const hisX = moved && frameS > 0 ? moved.x / frameS : 0;
       const hisZ = moved && frameS > 0 ? moved.z / frameS : 0;
       this.closing = this.own - hisX * this.dx - hisZ * this.dz;
-      this.passing = Math.hypot(vx - hisX, vz - hisZ);
+      this.passing = Math.hypot(vx - hisX, vz - hisZ, Math.min(0, vy));
       this.drone = raycast !== undefined;
     }
     return found;

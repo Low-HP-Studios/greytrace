@@ -799,9 +799,9 @@ export const GameplayRuntime = forwardRef<
         };
       }),
       registerProbeSource("player", "melee", () => {
-        const { active, serial, kind, weight, waits, hand, armed, phase, landed, strike, aim, meets, share } = punches.view;
+        const { active, serial, kind, weight, row, waits, hand, armed, phase, landed, strike, aim, meets, share } = punches.view;
         return active
-          ? { serial, kind, weight, waits, hand, armed, phase, landed, meets, share, aim: aim.toArray(), struck: strike.kind, target: strike.targetId, at: strike.point.toArray() }
+          ? { serial, kind, weight, row, waits, hand, armed, phase, landed, meets, share, aim: aim.toArray(), struck: strike.kind, target: strike.targetId, at: strike.point.toArray() }
           : { serial };
       }),
       registerProbeSource("player", "knife", () => {
