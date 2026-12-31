@@ -58,18 +58,13 @@ export type KnifeBody = {
   firstPerson: boolean;
   /** 0-1: seen by himself. */
   own: number;
-  /** What the steps do to a held thing: right, up, ahead (metres). */
-  readonly step: THREE.Vector3;
   /** V goes over softly in `own`, and not in one frame. */
   softView: boolean;
-  sprints: boolean;
   /** Crouched, sliding, in the air, in a sprint, just landed: how much, and for how long. */
   stance: KnifeStance;
   /** Over the ground, 0 in the air; and up, 0 on the ground (m/s). */
   speed: number;
   verticalSpeed: number;
-  /** 0-1: down in a crouch or a slide. */
-  low: number;
   /** 0-1: drawn up over an edge. */
   tuck: number;
   /** 0-1: he is right at a wall, where a gun would stand up. */
@@ -81,8 +76,8 @@ export type KnifeBody = {
 export const createKnifeBody = (): KnifeBody => ({
   // Never read before they are filled in.
   ...({} as Pick<KnifeBody, "holds" | "rest" | "doing" | "strike" | "row" | "count">),
-  nowMs: 0, dt: 0, eye: new THREE.Vector3(), turn: new THREE.Quaternion(), firstPerson: true, own: 1, softView: true, step: new THREE.Vector3(),
-  sprints: false, stance: new KnifeStance(), speed: 0, verticalSpeed: 0, low: 0, tuck: 0, atWall: 0, scale: 1,
+  nowMs: 0, dt: 0, eye: new THREE.Vector3(), turn: new THREE.Quaternion(), firstPerson: true, own: 1, softView: true,
+  stance: new KnifeStance(), speed: 0, verticalSpeed: 0, tuck: 0, atWall: 0, scale: 1,
 });
 
 /** As others see it, a knife that is put away is gone after this. */

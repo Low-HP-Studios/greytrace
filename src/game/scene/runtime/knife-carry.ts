@@ -52,19 +52,19 @@ const palm = (at: Place, knuckles: Place, looks: Place, more: Partial<Palm> = {}
 
 export const CARRY = {
   poses: {
-    // (The right hand's place at rest is the look's own.)
+    // (Before his own eyes the right hand's place at rest is the look's own.)
     stand: {
       own: { right: fist([0.135, -0.122, -0.36], [0.83, 0.47, -0.31], [-0.55, 0.56, -0.62]), left: palm([0.19, -0.232, 0.4], [-0.25, 0.42, 0.87], [-0.3, -0.92, 0.25]) },
-      seen: { right: fist([0.17, -0.2, -0.33], [0.83, 0.47, -0.31], [-0.55, 0.56, -0.62]), left: palm([0.15, -0.36, 0.3], [-0.3, 0.3, 0.9], [-0.55, -0.8, 0.2]) },
+      seen: { right: fist([0.18, -0.235, -0.235], [0.82, 0.46, -0.33], [-0.52, 0.37, -0.77]), left: palm([0.17, -0.37, 0.2], [-0.35, 0.42, 0.84], [-0.75, -0.62, 0.1], { elbow: [0.45, -0.75, -0.5] }) },
     },
     run: {
       own: { right: fist([0.175, -0.078, -0.34], [-0.76, -0.64, -0.12], [-0.64, 0.77, 0.05]), left: palm([0.17, -0.24, 0.4], [-0.15, 0.78, 0.6], [-0.25, -0.5, 0.8]) },
-      seen: { right: fist([0.24, -0.2, -0.27], [-0.76, -0.64, -0.12], [-0.64, 0.77, 0.05]), left: palm([0.17, -0.3, 0.3], [-0.15, 0.78, 0.6], [-0.25, -0.5, 0.8], { weight: 0 }) },
+      seen: { right: fist([0.27, -0.15, -0.2], [-0.76, -0.64, -0.12], [-0.64, 0.77, 0.05]), left: palm([0.17, -0.3, 0.3], [-0.15, 0.78, 0.6], [-0.25, -0.5, 0.8], { weight: 0 }) },
     },
     // The fingers off it and up, the first one through the ring.
     spin: {
       own: { right: fist([0.165, -0.085, -0.36], [-0.93, -0.3, -0.2], [-0.3, 0.95, 0.05]), left: palm([0.17, -0.24, 0.4], [-0.15, 0.78, 0.6], [-0.25, -0.5, 0.8]) },
-      seen: { right: fist([0.25, -0.13, -0.3], [-0.93, -0.3, -0.2], [-0.3, 0.95, 0.05]), left: palm([0.17, -0.3, 0.3], [-0.15, 0.78, 0.6], [-0.25, -0.5, 0.8], { weight: 0 }) },
+      seen: { right: fist([0.27, -0.09, -0.23], [-0.93, -0.3, -0.2], [-0.3, 0.95, 0.05]), left: palm([0.17, -0.3, 0.3], [-0.15, 0.78, 0.6], [-0.25, -0.5, 0.8], { weight: 0 }) },
     },
     crouch: {
       own: {
@@ -72,8 +72,8 @@ export const CARRY = {
         left: palm([-0.085, -0.22, 0.36], [-0.42, 0.78, 0.45], [-0.35, -0.6, 0.7], { lead: 1 }),
       },
       seen: {
-        right: fist([-0.02, -0.26, -0.31], [0.78, 0.5, -0.37], [-0.45, 0.62, -0.64], { lead: 1 }),
-        left: palm([-0.07, -0.37, 0.34], [-0.42, 0.78, 0.45], [-0.35, -0.6, 0.7], { lead: 1 }),
+        right: fist([-0.03, -0.24, -0.235], [0.75, 0.53, -0.4], [-0.47, 0.51, -0.72], { lead: 1 }),
+        left: palm([-0.08, -0.33, 0.27], [-0.42, 0.78, 0.45], [-0.35, -0.6, 0.7], { lead: 1 }),
       },
     },
     slide: {
@@ -82,20 +82,20 @@ export const CARRY = {
         left: palm([0.27, -0.3, 0.2], [0.5, -0.2, 0.8], [0.1, -0.98, 0]),
       },
       seen: {
-        right: fist([0.02, -0.26, -0.31], [0.8, 0.1, -0.6], [-0.3, 0.8, -0.5], { lead: 1 }),
+        right: fist([0.03, -0.19, -0.2], [0.81, 0.01, -0.59], [-0.34, 0.61, -0.7], { lead: 1 }),
         left: palm([0.4, -0.5, -0.1], [0.75, -0.1, -0.6], [0, -1, 0], { elbow: [0.6, 0.2, -0.8] }),
       },
     },
     air: {
-      own: { right: fist([0.165, -0.095, -0.36], [0.62, 0.68, -0.38], [-0.62, 0.6, -0.5]), left: palm([0.21, -0.2, 0.4], [-0.05, 0.72, 0.68], [-0.35, -0.66, 0.6]) },
-      seen: { right: fist([0.27, -0.13, -0.28], [0.62, 0.68, -0.38], [-0.62, 0.6, -0.5]), left: palm([0.36, -0.16, 0.24], [0.45, 0.6, 0.6], [-0.2, -0.8, 0.5]) },
+      own: { right: fist([0.165, -0.095, -0.36], [0.65, 0.65, -0.38], [-0.56, 0.52, -0.64]), left: palm([0.21, -0.2, 0.4], [-0.05, 0.72, 0.68], [-0.35, -0.66, 0.6]) },
+      seen: { right: fist([0.3, -0.1, -0.2], [0.7, 0.6, -0.37], [-0.49, 0.5, -0.71]), left: palm([0.42, -0.14, 0.14], [0.45, 0.6, 0.6], [-0.2, -0.8, 0.5]) },
     },
   } satisfies Record<Station | "spin", Pose>,
   /** How fast the hands take the next one (gone after about 5 / so many seconds), and how deep they go on the way: right, left (metres), and for how long (seconds). */
   ways: {
     cross: { pace: 24, dips: [0.17, 0.2], takes: 0.25, low: 0.4 },
     turn: { pace: 26, dips: [-0.02, 0], takes: 0.2, low: 0.4 },
-    push: { pace: 26, dips: [-0.03, -0.05], takes: 0.24, low: 0.4 },
+    push: { pace: 26, dips: [-0.03, -0.15], takes: 0.26, low: 0.4 },
     rise: { pace: 20, dips: [0, 0], takes: 0.2, low: 0.4 },
     land: { pace: 20, dips: [0, 0], takes: 0.2, low: 0.4 },
   },
@@ -111,8 +111,12 @@ export const CARRY = {
   /** From outside the arm goes along more. */
   runSeen: { up: 0.03, side: 0.012, ahead: 0.075, roll: 0.1 },
   /** Both hands ahead as he goes down into a slide, and together and low as his feet come down (metres, seconds). */
-  push: { ahead: 0.07, takes: 0.26, low: 0.3 },
+  push: { ahead: 0.09, takes: 0.28, low: 0.35 },
   land: { down: 0.085, in: 0.045, ahead: 0.02, takes: 0.34, low: 0.3, at: 7 },
+  /** Along the ground the fist trembles and the claw comes over to the front (metres, radians, seconds). */
+  rides: { trembles: 0.0028, roll: 0.012, over: 0.16, comes: 0.5 },
+  /** From outside there is no edge of a picture to go under: so much of the way down between two poses. */
+  seenDips: 0.3,
   /** They hang back in a jump and a fall (metres for each m/s, at most). */
   hangs: { share: 0.007, most: 0.045 },
 };
@@ -359,7 +363,7 @@ export class KnifeCarry {
   /** Breath, steps, the way down between two poses, the push into a slide and the landing. */
   private enliven({ stance, own, nowMs }: Readonly<Carrying>): void {
     const { right, left, station, walks } = this;
-    const { calm, jog, run, runSeen, push, land, hangs, ways, spins } = CARRY;
+    const { calm, jog, run, runSeen, push, land, rides, seenDips, hangs, ways, spins } = CARRY;
     const s = nowMs / 1000;
     const runs = station === "run" ? 1 : 0;
     const beat = Math.sin(TURN * this.stride);
@@ -399,13 +403,19 @@ export class KnifeCarry {
     if (this.turns > 1 || runs) right.wrist.y -= spins.dip * swell(this.clock - this.spinAt - this.takes + 0.05, spins.dips, 0.35);
 
     const way = ways[this.way];
-    const dip = swell(this.since, way.takes, way.low);
+    const dip = swell(this.since, way.takes, way.low) * lerp(seenDips, 1, own);
     right.wrist.y -= way.dips[0] * dip;
     left.wrist.y -= way.dips[1] * dip;
     if (this.way === "push" && station === "slide") {
       const goes = push.ahead * swell(this.since, push.takes, push.low);
       right.wrist.z -= goes;
       left.wrist.z -= goes;
+    }
+    if (station === "slide") {
+      const rough = 1 - Math.exp(-this.since / 0.1);
+      right.wrist.y += rides.trembles * rough * (Math.sin(s * 47) + 0.6 * Math.sin(s * 71 + 1));
+      right.wrist.x += rides.trembles * 0.6 * rough * Math.sin(s * 59 + 2);
+      roll += rides.roll * rough * Math.sin(s * 53) + rides.over * (1 - smoothstep(this.since / rides.comes));
     }
     if (station === "air") {
       const hung = clamp(-stance.verticalSpeed * hangs.share, -hangs.most, hangs.most);
