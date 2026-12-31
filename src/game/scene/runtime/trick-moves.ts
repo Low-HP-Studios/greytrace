@@ -31,6 +31,8 @@ export type Moves = {
 export const CUES = {
   tick: { sound: "tick" }, soft: { sound: "tick", level: 0.55 }, catch: { sound: "catch" }, tap: { sound: "catch", level: 0.5 },
   clap: { sound: "clap" }, away: { sound: "away" },
+  /** Out of its sheath, and into the palm at the end of a long draw. */
+  draw: { sound: "draw" }, drawShort: { sound: "drawShort" }, seat: { sound: "seat" },
 } as const satisfies Record<string, KnifeCue>;
 
 /** On the backs of the fingers, off them, and on the finger again (ms). */
@@ -88,7 +90,7 @@ export const TRICK_MOVES: Record<Told, Moves> = {
       rest(860),
     ],
     turns: [[0, -4], [110, -3.8], [430, -1.4], [530, -1], [740, 0], [860, 0]],
-    cues: [[130, CUES.tick], [240, CUES.tick], [350, CUES.tick], [560, CUES.tick]],
+    cues: [[0, CUES.draw], [130, CUES.tick], [240, CUES.tick], [350, CUES.tick], [560, CUES.tick], [740, CUES.seat]],
     left: { from: 0, to: 560, way: [{ ms: 0, at: seen(0.2, 1.4, 0.3), turn: [[0.5, 0.6, -0.6], [0.4, -0.7, -0.5]], shut: 0.3 }, { ms: 560, at: seen(0.2, 1.4, 0.3), turn: [[0.5, 0.6, -0.6], [0.4, -0.7, -0.5]], shut: 0.3 }] },
   },
   otherDraw: {
@@ -104,13 +106,13 @@ export const TRICK_MOVES: Record<Told, Moves> = {
       rest(860),
     ],
     turns: [[0, -4], [100, -3.8], [320, -2.2], [420, -1.78], [490, -1.72], [740, 0], [860, 0]],
-    cues: [[120, CUES.tick], [230, CUES.tick], [360, CUES.soft], [610, CUES.tick]],
+    cues: [[0, CUES.draw], [120, CUES.tick], [230, CUES.tick], [360, CUES.soft], [610, CUES.tick], [740, CUES.seat]],
     left: { from: 0, to: 620, way: [{ ms: 0, at: seen(0.2, 1.4, 0.3), turn: [[0.5, 0.6, -0.6], [0.4, -0.7, -0.5]], shut: 0.3 }, { ms: 620, at: seen(0.2, 1.4, 0.3), turn: [[0.5, 0.6, -0.6], [0.4, -0.7, -0.5]], shut: 0.3 }] },
   },
   shortDraw: {
     way: [{ ms: 0, at: seen(0.95, 1.05, 0.33), turn: FLAT, ...LOOSE }, { ms: 110, at: seen(0.7, 0.76, 0.35), turn: OVER, ...HOOK }],
     turns: [[0, -1], [110, -0.15]],
-    cues: [[60, CUES.tick]],
+    cues: [[0, CUES.drawShort]],
   },
   wheel: {
     way: [
@@ -312,9 +314,6 @@ export const SPIN_WAY: readonly PoseKey[] = [
   { ms: 0, at: seen(0.7, 0.75, 0.36), turn: PALM, ...HOOK }, { ms: 1000, at: seen(0.69, 0.7, 0.355), turn: PALM, ...HOOK },
 ];
 export const SPIN_LIVES = { circle: 0.003, more: 0.007, trembles: 0.0022, often: 3, dip: 0.022, dips: 170 };
-/** One for each turn, at a quarter of it: quieter and a little brighter the faster it goes. The same objects every time. */
-const SPIN_TICKS: readonly KnifeCue[] = [0, 1, 2, 3, 4, 5].map((n) => ({ sound: "tick", level: 0.7 - 0.08 * n, rate: 1 + 0.024 * n }));
-export const spinTick = (wild: number): KnifeCue => SPIN_TICKS[Math.round(wild * (SPIN_TICKS.length - 1))];
 
 // In a long look every turn is heard as it goes by, and the grip as the fist shuts on it.
 for (const look of ["chain", "bothHands"] as const) {

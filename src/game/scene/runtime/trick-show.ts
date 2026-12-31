@@ -9,7 +9,7 @@ import { between, createSpot, FLAT, heldBy, type Spot, turnAbout } from "./knife
 import { type KnifeFrame, type KnifePose, type OpenHand } from "./knife-pose";
 import { handOnKnife } from "./melee-model";
 import type { SpinView } from "../../melee/knife-spin";
-import { CUES, LIES, type Motion, type Moves, SPIN_LIVES, SPIN_WAY, spinTick, type Told, TRICK_MOVES } from "./trick-moves";
+import { CUES, LIES, type Motion, type Moves, SPIN_LIVES, SPIN_WAY, type Told, TRICK_MOVES } from "./trick-moves";
 import { createPosed, type Posed, PoseWay, NumberWay, toTurn, toWay } from "./trick-way";
 
 export { toTurn, toWay };
@@ -319,9 +319,9 @@ export class TrickShow {
       return;
     }
     if (motion === "spin") {
-      const { turns, wild, caughtMs } = this.spun;
+      const { turns, caughtMs } = this.spun;
       const goes = Math.floor(turns + 0.75);
-      if (goes > this.heard && caughtMs < 0) out.sounds.push(spinTick(wild));
+      if (goes > this.heard && caughtMs < 0) out.sounds.push(CUES.tick);
       this.heard = goes;
       if (caughtMs >= 0 && !this.caught) {
         out.sounds.push(CUES.tap);
