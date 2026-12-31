@@ -134,7 +134,7 @@ describe("a hit with the hand", () => {
           assert.ok(melee.started);
           told.push(melee.view.blow);
           let now = ms;
-          for (; now < ms + MELEE.flying.nextMs; now += step) melee.step(EMPTY, now, () => true);
+          for (; now < ms + Math.max(MELEE.flying.nextMs, MELEE.knife.nextMs); now += step) melee.step(EMPTY, now, () => true);
           return now;
         };
         let now = 1000;
@@ -153,7 +153,7 @@ describe("a hit with the hand", () => {
       assert.deepEqual([landMs, openMs, wholeMs, nextMs], [110, 30, 390, 400], "the fist keeps its times");
       for (const key of ["head", "body", "leg", "reach", "fireMs"]) assert.equal(row[key], MELEE.punch[key]);
       for (const key of ["landMs", "openMs", "wholeMs", "nextMs"]) assert.equal(row[key], MELEE.knife[key]);
-      assert.ok(row.landMs >= 180 && row.landMs <= 230 && row.nextMs >= 540 && row.nextMs <= 620, "slow enough to be seen");
+      assert.ok(row.landMs >= 210 && row.landMs <= 250 && row.nextMs >= 580 && row.nextMs <= 660, "slow enough to be seen");
       MELEE.punch.head = 77;
       try {
         assert.equal(row.head, 77);
@@ -252,7 +252,7 @@ describe("a hit with the hand", () => {
       assert.deepEqual(at(6000, GUN), ["fists", "left"]);
       assert.deepEqual(at(7000, EMPTY), ["fantail", "right"]);
       melee.inEmptyHand = "fists";
-      assert.deepEqual(at(7600, EMPTY), ["fists", "left"]);
+      assert.deepEqual(at(7700, EMPTY), ["fists", "left"]);
       melee.reset();
       assert.equal(melee.view.item, "fists");
     });

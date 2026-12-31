@@ -70,7 +70,7 @@ export const MELEE = {
    * A light strike of a knife on the ground, in place of `punch`: slower, so that he sees the hand go back, across and home.
    * Only the times: all else is the fist's row, also once that is tuned (`getMeleeRow`).
    */
-  knife: { landMs: 200, openMs: 30, wholeMs: 590, nextMs: 580 },
+  knife: { landMs: 230, openMs: 30, wholeMs: 640, nextMs: 620 },
 } satisfies Record<"fist" | "forgives" | "below" | "waitMs" | "stepIn" | "heavyStepIn" | "viewPush", number> & Record<FistRowId, MeleeRow> & { knife: MeleeTimes };
 
 const KNIFE_ROW: Readonly<MeleeRow> = {
@@ -91,7 +91,7 @@ export const getMeleeRow = (id: MeleeRowId): Readonly<MeleeRow> => (id === "knif
  * At this share of the way to its landing it is drawn back and has not set off: there it waits. Whoever draws it goes by
  * the same number, so that nothing is on its way while it waits.
  */
-export const WAITS_AT: Record<MeleeRowId, number> = { punch: 0.38, knife: 0.6, heavy: 0.5, flying: 0.45, flyingHeavy: 0.5 };
+export const WAITS_AT: Record<MeleeRowId, number> = { punch: 0.38, knife: 0.7, heavy: 0.5, flying: 0.45, flyingHeavy: 0.5 };
 /** Whom he steps toward: nobody further than this from his aim (degrees). A fist waits for somebody up to the other one from it. */
 export const STEP_AIM_DEG = 15;
 export const WAIT_AIM_DEG = 25;
