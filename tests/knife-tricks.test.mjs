@@ -342,6 +342,12 @@ async function createPlayer(id, own) {
 }
 
 describe("the tricks on a body", () => {
+  test("a knife that was never out is drawn without a state: nothing throws, nothing shows", () => {
+    const knife = { look: TRICK_LOOK, model: { root: new THREE.Group(), ring: new THREE.Group(), light() {}, fan() {} }, trail: { step() {}, clear() {} } };
+    new KnifeHand().draw(knife, createKnifeBody(), false);
+    assert.equal(knife.model.root.visible, false);
+  });
+
   for (const id of TRICK_BODIES) {
     for (const own of [1, 0]) {
       test(`tapped at random, in a run and with blows between: neither hand, elbow nor knife jumps: ${id}, ${own ? "his own eyes" : "from outside"}`, async () => {

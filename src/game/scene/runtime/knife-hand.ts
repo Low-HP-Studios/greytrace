@@ -79,6 +79,8 @@ export const createKnifeBody = (): KnifeBody => ({
   sprints: false, speed: 0, verticalSpeed: 0, low: 0, tuck: 0, atWall: 0, scale: 1,
 });
 
+/** As others see it, a knife that is put away is gone after this. */
+const GONE_OUTSIDE_MS = 90;
 /** How long what was cut short is still mixed in (seconds). */
 const SOFT = { striking: 0.06, going: 0.1, held: 0.12, coming: 0.1, looking: 0.16, away: 0.1 } satisfies Record<KnifeView["doing"], number>;
 const STILL_SEEN_MS = 100;
@@ -304,6 +306,10 @@ export class KnifeHand {
     this.goHome(chain, body);
     this.sleeve = this.sleeveWas * smoothstep(this.leadLeft);
   }
+
+  /** The knife in the hand as it was last drawn there. */
+  private readonly lastInHand = new THREE.Vector3();
+  private readonly lastInHandTurn = new THREE.Quaternion();
 
   private keepJoint({ upper }: ArmChain, { eye, turn }: Readonly<KnifeBody>): void {
     this.joint.setFromMatrixPosition(upper.matrixWorld).sub(eye).applyQuaternion(_r.copy(turn).invert());
@@ -589,11 +595,16 @@ export class KnifeHand {
    * Last of all: the knife is in the hand as that turned out, or on its own way. `visible`: he is drawn at all. Also without
    * a knife in the picture, with the time of the frame (`nowMs`): the streak has to end.
    */
-  draw({ model, trail }: LoadedKnife, body: Readonly<KnifeBody>, visible: boolean): void {
+  draw({ look, model, trail }: LoadedKnife, body: Readonly<KnifeBody>, visible: boolean): void {
     const { shown, out } = this;
     const { root } = model;
     const chain = this.skeleton?.right;
     root.visible = visible && out.shown && chain !== undefined;
+    // From outside a karambit goes with the hand the gun has taken, by its ring, and is gone before that has the grip:
+    // on a way of its own it would hang in the air beside him.
+    // (Before the first play there is no state to ask: only a knife that is drawn has one.)
+    const goes = root.visible && look.carried === "reverse" && body.doing.doing === "going" && body.own < 0.5 && body.softView;
+    if (goes && body.doing.ms > GONE_OUTSIDE_MS) root.visible = false;
     if (root.visible && chain) {
       root.position.copy(_knifeAt).applyQuaternion(body.turn).add(body.eye);
       root.quaternion.copy(body.turn).multiply(_knifeTurn);
@@ -605,6 +616,18 @@ export class KnifeHand {
         root.position.lerp(_w.copy(shown.inHand).applyQuaternion(_q).add(_v), shown.hand);
         root.quaternion.slerp(_r.copy(_q).multiply(shown.inHandTurn), shown.hand);
       }
+      if (look.carried === "reverse") {
+        chain.hand.updateWorldMatrix(true, false);
+        chain.hand.matrixWorld.decompose(_v, _q, _size);
+        if (goes) {
+          root.position.copy(this.lastInHand).applyQuaternion(_q).add(_v);
+          root.quaternion.copy(_q).multiply(this.lastInHandTurn);
+        } else if (body.doing.doing !== "going") {
+          _r.copy(_q).invert();
+          this.lastInHand.subVectors(root.position, _v).applyQuaternion(_r);
+          this.lastInHandTurn.copy(_r).multiply(root.quaternion);
+        }
+      }
       root.updateMatrixWorld(true);
       _back.copy(body.turn).invert();
       this.drawnAt.subVectors(root.position, body.eye).applyQuaternion(_back);
@@ -612,7 +635,7 @@ export class KnifeHand {
       this.drawnTurn.copy(_back).multiply(root.quaternion);
       model.ring.rotation.y = shown.ring;
       model.light(out.lights);
-      model.fan(this.fan.opening);
+      if (look.fan) model.fan(this.fan.opening);
     }
     this.trail = trail;
     if (body.strike) trail.step(body.strike, model, root.visible, body.nowMs);
