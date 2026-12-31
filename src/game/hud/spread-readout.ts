@@ -1,11 +1,15 @@
 import { MathUtils } from "three";
 import { registerProbeSource } from "../scene/runtime/behaviour-probe";
+import type { WeaponId } from "../weapons/catalog";
+import { getGunCrosshair, type GunCrosshairShape } from "./gun-crosshairs";
 
 /**
  * Shows the ring every hip shot lands in. It closes while the sight comes up,
  * so it goes straight into CSS variables on one HUD element (never React
  * state): `--ch-spread` is its radius in CSS pixels, `--ch-shown` how visible
  * the crosshair is. It is gone when the sight is in place and the shot exact.
+ * `data-shape` names the crosshair of the gun in the picture, if it has its own
+ * (gun-crosshairs.ts): shape and size change in the same frame as the gun.
  */
 
 /** Share of the screen height the radius may reach. */
@@ -21,27 +25,60 @@ const AWAY_BY = 0.05;
 const DEG = Math.PI / 180;
 
 let element: HTMLElement | null = null;
+let shape: GunCrosshairShape | null = null;
 let radius = 0;
+let shown = 1;
+/** The size belongs to another crosshair: the next one is taken as it is, not eased to. */
+let isFresh = true;
 let writtenRadius = -1;
-let writtenShown = -1;
 let writtenAway = false;
 
 // Dev (?behaviour): the exact radius, and what the HUD element was given.
 registerProbeSource("hud", "spread", () => ({
+  shape,
   radius,
   shown: element?.style.getPropertyValue("--ch-spread") ?? null,
   crosshair: element?.style.getPropertyValue("--ch-shown") ?? null,
 }));
 
-/** Ref callback for the element that wraps the crosshair. */
+/** Ref callback for the element that wraps the crosshair. A new one starts with what is true now, not with a guess. */
 export function setSpreadElement(next: HTMLElement | null) {
   element = next;
-  writtenRadius = -1;
-  writtenShown = -1;
   writtenAway = false;
+  writeShape();
+  writeRadius();
+  writeShown();
 }
 
+function writeShape() {
+  if (shape) element?.setAttribute("data-shape", shape);
+  else element?.removeAttribute("data-shape");
+}
+
+function writeRadius() {
+  writtenRadius = radius;
+  element?.style.setProperty("--ch-spread", radius.toFixed(1));
+}
+
+function writeShown() {
+  element?.style.setProperty("--ch-shown", String(shown));
+}
+
+/** In the menu no frame runs: the first picture of play has to find the crosshair of this gun. */
+export function showCrosshairAhead(gun: WeaponId | null) {
+  shape = getGunCrosshair(gun);
+  isFresh = true;
+  shown = 1;
+  writeShape();
+  writeShown();
+}
+
+/** Radius of a cone on the screen, in the unit of `viewHeight`. */
+export const coneRadius = (coneDegrees: number, cameraFov: number, viewHeight: number) =>
+  Math.min(MAX_RADIUS, Math.tan(coneDegrees * DEG) / (2 * Math.tan((cameraFov * DEG) / 2))) * viewHeight;
+
 /**
+ * @param gun the gun in the picture, null: empty hands or a knife
  * @param coneDegrees largest angle between the aim and a shot right now
  * @param raised how far the sight is up, 1: in place
  * @param cameraFov vertical field of view on screen, degrees
@@ -49,6 +86,7 @@ export function setSpreadElement(next: HTMLElement | null) {
  *   on something else (`data-away`, App.css)
  */
 export function publishSpread(
+  gun: WeaponId | null,
   coneDegrees: number,
   raised: number,
   cameraFov: number,
@@ -56,22 +94,23 @@ export function publishSpread(
   delta: number,
   away = 0,
 ) {
-  if (!element) return;
-  const target = Math.min(
-    MAX_RADIUS,
-    Math.tan(coneDegrees * DEG) / (2 * Math.tan((cameraFov * DEG) / 2)),
-  ) * viewHeight;
-  radius = MathUtils.damp(radius, target, target > radius ? OPEN_RATE : CLOSE_RATE, delta);
-  if (Math.abs(radius - writtenRadius) >= 0.25) {
-    writtenRadius = radius;
-    element.style.setProperty("--ch-spread", radius.toFixed(1));
+  const nextShape = getGunCrosshair(gun);
+  if (nextShape !== shape) {
+    shape = nextShape;
+    isFresh = true;
+    writeShape();
   }
+  const target = coneRadius(coneDegrees, cameraFov, viewHeight);
+  radius = isFresh ? target : MathUtils.damp(radius, target, target > radius ? OPEN_RATE : CLOSE_RATE, delta);
+  isFresh = false;
+  if (Math.abs(radius - writtenRadius) >= 0.25) writeRadius();
   const onAim = away === 0 ? 1 : MathUtils.clamp(1 - away / AWAY_BY, 0, 1);
-  const shown = Math.round(MathUtils.clamp((1 - raised) / FADE_FROM, 0, 1) * onAim * 20) / 20;
-  if (shown !== writtenShown) {
-    writtenShown = shown;
-    element.style.setProperty("--ch-shown", String(shown));
+  const nextShown = Math.round(MathUtils.clamp((1 - raised) / FADE_FROM, 0, 1) * onAim * 20) / 20;
+  if (nextShown !== shown) {
+    shown = nextShown;
+    writeShown();
   }
+  if (!element) return;
   if ((onAim === 0) !== writtenAway) {
     writtenAway = onAim === 0;
     element.parentElement?.toggleAttribute("data-away", writtenAway);

@@ -485,6 +485,49 @@ code {
   left: calc(var(--ch-outer-gap-across) * 1px);
 }
 
+.crosshair-middle {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* The crosshair of a kind of gun stands in for the player's own while such a gun is in the picture. */
+.spread-readout.has-special[data-shape] > .own-crosshair,
+.spread-readout > .gun-crosshair {
+  display: none;
+}
+
+.spread-readout[data-shape="shotgun"] > .gun-crosshair.shotgun,
+.spread-readout[data-shape="sniper"] > .gun-crosshair.sniper {
+  display: block;
+}
+
+/* The inner side of the dark edge lies on the real ring. In a stretched picture that is wider than high. */
+.gun-crosshair {
+  --ch-up: var(--ch-spread, 0);
+  --ch-across: calc(var(--ch-spread, 0) * var(--picture-stretch, 1));
+}
+
+.crosshair-ring {
+  transform: scale(
+    calc(var(--ch-across) + var(--ch-edge) + var(--ch-half)),
+    calc(var(--ch-up) + var(--ch-edge) + var(--ch-half))
+  );
+  vector-effect: non-scaling-stroke;
+}
+
+/* Never nearer than 6 px, or a small ring would look like a mark to aim with. */
+.crosshair-post {
+  transform: translateX(calc((max(var(--ch-across), 6) + var(--ch-edge)) * 1px));
+}
+
+.crosshair-post.is-down {
+  transform: translateX(calc((max(var(--ch-up), 6) + var(--ch-edge)) * 1px));
+}
+
 /* Bolt cycle (hud/RechamberRing.tsx). Plain strokes: a masked gradient here
    built its shader at the first shot and froze that frame for 60 ms. */
 .rechamber-ring {
@@ -570,6 +613,35 @@ code {
 
 .crosshair-preview-instance {
   position: absolute;
+}
+
+/* The two shapes of the guns, as large as they are in play. */
+.gun-crosshair-previews {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.gun-crosshair-previews figure {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.gun-crosshair-previews figcaption {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.gun-crosshair-stage {
+  position: relative;
+  height: 104px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #1b1e22;
+}
+
+.gun-crosshair-previews.is-off {
+  opacity: 0.4;
 }
 
 /* The marks in the sights on a suit, on sand and on the sky (settings/tabs/SightSettings.tsx). */
@@ -705,8 +777,7 @@ code {
 /* Not zero: the browser would skip drawing it. */
 .crosshair-ahead {
   position: absolute;
-  left: 50%;
-  top: 50%;
+  inset: 0;
   opacity: 0.01;
 }
 

@@ -193,7 +193,7 @@ import { KNIFE_TIMES } from "./runtime/knife-show";
 import { gunAside, gunIsFree, PunchHand, viewNod } from "./runtime/punch-hand";
 import { isReallyInAir, type PunchLook, Punches } from "./runtime/punches";
 import { footstepSurfaceAt } from "./beach/beach-layout";
-import { publishSpread } from "../hud/spread-readout";
+import { publishSpread, showCrosshairAhead } from "../hud/spread-readout";
 import { publishLoadoutHud } from "../hud/loadout-hud-store";
 import { publishSlideWait } from "../hud/slide-wait";
 import { StanceTracker } from "../hud/stance";
@@ -1179,6 +1179,7 @@ export const GameplayRuntime = forwardRef<
     publishLoadoutHud(
       weapon.getLoadoutState(), weapon.getSwitchState(nowMs), weapon.getReloadState(nowMs), "stand", false, nowMs,
     );
+    showCrosshairAhead(weapon.getRaisedWeaponId());
   }, []);
 
   useEffect(() => {
@@ -2833,6 +2834,7 @@ export const GameplayRuntime = forwardRef<
     }
     if (presentation.phase === "playing") {
       publishSpread(
+        weapon.getRaisedWeaponId(),
         weapon.getCurrentSpreadDegrees(nowMs),
         controller.getAdsLerp(),
         (camera as THREE.PerspectiveCamera).fov,

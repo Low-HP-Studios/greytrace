@@ -1,10 +1,19 @@
-import type { Dispatch, SetStateAction } from "react";
+import type { CSSProperties, Dispatch, SetStateAction } from "react";
+import { GunCrosshair } from "../../hud/Crosshair";
 import { MenuSection, RangeField, SwitchRow } from "../../SettingsPanels";
-import type { GameSettings } from "../../types";
+import type { CrosshairSettings, GameSettings } from "../../types";
 import {
   CROSSHAIR_COLOR_HEX,
   CROSSHAIR_COLOR_OPTIONS,
 } from "../crosshair-colors";
+import { ChipField } from "../pad/ChipField";
+import { findReadyCrosshair, READY_CROSSHAIRS } from "../ready-crosshairs";
+
+/** Radius of the ring in the two small pictures: about the Breach's on a screen 1080 high, and between the two snipers'. */
+const GUN_PREVIEWS = [
+  { shape: "shotgun", label: "Shotgun", ring: 32 },
+  { shape: "sniper", label: "Snipers", ring: 22 },
+] as const;
 
 type NormalCrosshairSettingsProps = {
   settings: GameSettings;
@@ -12,12 +21,23 @@ type NormalCrosshairSettingsProps = {
 };
 
 export function NormalCrosshairSettings({ settings, setSettings }: NormalCrosshairSettingsProps) {
+  const change = (crosshair: Partial<CrosshairSettings>) =>
+    setSettings((prev) => ({ ...prev, crosshair: { ...prev.crosshair, ...crosshair } }));
+  const { centerDot, special } = settings.crosshair;
   return (
     <>
         <MenuSection
           title="Base crosshair"
           blurb="Choose the shape, color, and spacing for the main reticle."
         >
+          <ChipField
+            label="Ready-made"
+            hint="Picking one replaces your crosshair"
+            value={findReadyCrosshair(settings.crosshair)}
+            options={READY_CROSSHAIRS.map(({ id, label }) => ({ value: id, label }))}
+            onPick={(id) => change({ ...READY_CROSSHAIRS.find((ready) => ready.id === id)?.crosshair, special })}
+          />
+
           <div className="field-row">
             <div>
               <div className="field-label">Primary color</div>
@@ -73,6 +93,13 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
                 },
               }))}
           />
+          <ChipField
+            label="Center shape"
+            hint="A round dot, or two small bars"
+            value={centerDot.shape}
+            options={[{ value: "round", label: "Dot" }, { value: "bars", label: "Bars" }]}
+            onPick={(shape) => change({ centerDot: { ...centerDot, shape } })}
+          />
           <RangeField
             label="Center size"
             value={settings.crosshair.centerDot.size}
@@ -91,24 +118,18 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
                 },
               }))}
           />
-          <RangeField
-            label="Center thickness"
-            value={settings.crosshair.centerDot.thickness}
-            min={1}
-            max={12}
-            step={0.5}
-            onChange={(value) =>
-              setSettings((prev) => ({
-                ...prev,
-                crosshair: {
-                  ...prev.crosshair,
-                  centerDot: {
-                    ...prev.crosshair.centerDot,
-                    thickness: value,
-                  },
-                },
-              }))}
-          />
+          {centerDot.shape === "bars"
+            ? (
+              <RangeField
+                label="Center thickness"
+                value={centerDot.thickness}
+                min={1}
+                max={12}
+                step={0.5}
+                onChange={(thickness) => change({ centerDot: { ...centerDot, thickness } })}
+              />
+            )
+            : null}
     
           <SwitchRow
             label="Inner lines"
@@ -308,12 +329,34 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
         </MenuSection>
     
         <MenuSection
+          title="Guns"
+          blurb="These show where the hip shots of the gun really land."
+        >
+          <SwitchRow
+            label="Special crosshairs"
+            hint="The shotgun and the snipers get a shape of their own"
+            checked={special}
+            onChange={(checked) => change({ special: checked })}
+          />
+          <div className={`gun-crosshair-previews${special ? "" : " is-off"}`}>
+            {GUN_PREVIEWS.map(({ shape, label, ring }) => (
+              <figure key={shape}>
+                <div className="gun-crosshair-stage" style={{ "--ch-spread": ring } as CSSProperties}>
+                  <GunCrosshair shape={shape} crosshair={settings.crosshair} />
+                </div>
+                <figcaption>{label}</figcaption>
+              </figure>
+            ))}
+          </div>
+        </MenuSection>
+
+        <MenuSection
           title="Spread"
-          blurb="Every hip shot lands inside the lines. How far they stand apart depends only on the gun, and they close as you aim."
+          blurb="With lines, every hip shot lands inside them. How far they stand apart depends only on the gun, and they close as you aim."
         >
           <SwitchRow
             label="Show real spread"
-            hint="The gaps above are the smallest it closes to. Off draws a fixed crosshair."
+            hint="The gaps above are the smallest it closes to. Off draws fixed lines. A dot always stays the same."
             checked={settings.crosshair.dynamic.enabled}
             onChange={(checked) =>
               setSettings((prev) => ({
