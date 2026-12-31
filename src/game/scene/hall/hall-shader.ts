@@ -25,15 +25,20 @@ export const HALL_UNIFORMS = {
   uLevel: { value: new THREE.Vector3(0, 1, 0) },
   /** 1: all details; 0: a phone and the Low preset, without the finest. */
   uFine: { value: 1 },
+  /** Pixels of the drawn picture: how wide a far lamp has to be at least. */
+  uPicture: { value: new THREE.Vector2(1920, 1080) },
 };
 
 const LOOKS = Object.entries(LOOK).map(([name, value]) => `const int L_${name.toUpperCase()} = ${value};`).join("\n");
 
 const VERTEX = /* glsl */ `
+  ${LOOKS}
   attribute vec4 tint;
   attribute vec4 face;
   attribute vec4 light;
   attribute vec3 writing;
+  uniform vec2 uPicture;
+  varying float vShown;
   varying vec3 vPos;
   varying vec3 vNormal;
   varying vec2 vMetre;
@@ -56,6 +61,32 @@ const VERTEX = /* glsl */ `
     vec4 worldPosition = vec4(position, 1.0);
     vec4 mvPosition = viewMatrix * worldPosition;
     gl_Position = projectionMatrix * mvPosition;
+    vShown = 1.0;
+    int look = int(tint.a + 0.5);
+    if (look == L_LAMP || look == L_GLOW) {
+      // A thin light far away is never drawn thinner than a pixel and a half, only weaker: without
+      // smoothing (Low, a phone) it would fall to pieces.
+      vec3 v = abs(normal.y) > 0.5 ? vec3(0.0, 0.0, -sign(normal.y)) : vec3(0.0, 1.0, 0.0);
+      vec3 u = cross(v, normal);
+      bool upright = face.z < face.w;
+      vec3 thin = upright ? u * face.x : v * face.y;
+      vec3 along = upright ? v * (face.y > 0.0 ? -1.0 : 1.0) : u * (face.x > 0.0 ? -1.0 : 1.0);
+      vec4 middle = projectionMatrix * viewMatrix * vec4(position - thin, 1.0);
+      vec4 inward = projectionMatrix * viewMatrix * vec4(position - thin + along * 0.5, 1.0);
+      if (middle.w > 0.2 && inward.w > 0.2 && gl_Position.w > 0.2) {
+        vec2 at = middle.xy / middle.w * uPicture * 0.5;
+        vec2 way = inward.xy / inward.w * uPicture * 0.5 - at;
+        vec2 out2 = gl_Position.xy / gl_Position.w * uPicture * 0.5 - at;
+        vec2 side = normalize(vec2(-way.y, way.x) + vec2(1e-6));
+        float far = dot(out2, side);
+        if (abs(far) < 0.75) {
+          vShown = max(0.3, abs(far) / 0.75);
+          gl_Position.xy = (at + side * (far < 0.0 ? -0.75 : 0.75)) / (uPicture * 0.5) * middle.w;
+          gl_Position.zw = middle.zw;
+          gl_Position.z -= 2e-5 * middle.w;
+        }
+      }
+    }
     #include <shadowmap_vertex>
     #include <fog_vertex>
   }
@@ -70,6 +101,7 @@ const FRAGMENT = /* glsl */ `
   #include <shadowmap_pars_fragment>
   #include <shadowmask_pars_fragment>
   ${LOOKS}
+  varying float vShown;
   varying vec3 vPos;
   varying vec3 vNormal;
   varying vec2 vMetre;
@@ -168,7 +200,7 @@ const FRAGMENT = /* glsl */ `
     if (look == L_LAMP) {
       float on = lampLit(h, vPos.z);
       float ends = smoothstep(0.0, 0.05, edge.y) * 0.25 + 0.75;
-      gl_FragColor = vec4(uLamp * mix(0.05, 2.6 * ends, on), 1.0);
+      gl_FragColor = vec4(uLamp * mix(0.05, 2.6 * ends, on) * vShown, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       #include <fog_fragment>
@@ -460,7 +492,7 @@ const FRAGMENT = /* glsl */ `
       blur = 0.012;
       light.a = 1.0;
     } else if (look == L_GLOW) {
-      gl_FragColor = vec4(uAccent * mix(0.55, 1.35, on), 1.0);
+      gl_FragColor = vec4(uAccent * mix(0.55, 1.35, on) * vShown, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       #include <fog_fragment>

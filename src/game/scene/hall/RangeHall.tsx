@@ -18,6 +18,11 @@ const SOLID = { bulletHittable: true };
 /** Outlives a rebuilt canvas: the same hall stays lit. */
 const levels = new HallLevels();
 
+/** The picture gets smaller and larger in play (dynamic resolution). */
+const readPicture = (gl: THREE.WebGLRenderer) => {
+  gl.getDrawingBufferSize(HALL_UNIFORMS.uPicture.value);
+};
+
 /**
  * The three halls of the range (halls.ts): one mesh with one shader, and beside
  * it the plain blocks bullets meet, which are never drawn. All of it is made
@@ -87,7 +92,7 @@ export function RangeHall({ quality, shadows, startX, playing, runtimeRef }: {
 
   return (
     <group name="range-hall">
-      <mesh geometry={made.geometry} material={made.material} receiveShadow={shadows} userData={DRAWN} />
+      <mesh geometry={made.geometry} material={made.material} receiveShadow={shadows} userData={DRAWN} onBeforeRender={readPicture} />
       <mesh geometry={made.hits} material={made.plain} visible={false} userData={SOLID} />
       <WallNote />
     </group>
