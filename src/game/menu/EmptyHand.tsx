@@ -65,7 +65,7 @@ export function MeleeUse({ look, keys }: { look: MeleeLook | null; keys: Control
   const strikes = look ? "Slash, slash back, rip" : "Left, right, left";
   const hard = look ? "A big slash down: slow but hard" : "A heavy punch: slower, hits much harder";
   const flies = look ? "In the air: a flying slash. It hits harder" : "In the air: a flying punch. It hits harder";
-  const looks = look ? "A long look. Keep pressing for tricks" : "Box the air. Again and again: your rhythm";
+  const looks = look ? "A long look. Again for tricks, fast to spin it" : "Box the air. Again and again: your rhythm";
   const rows: { id: string; caps: ReactNode; text: string }[] = [];
   if (byKeys) {
     if (keys.unarm) rows.push({ id: "unarm", caps: <Cap code={keys.unarm} />, text: look ? "Guns away, knife out" : "Guns away" });

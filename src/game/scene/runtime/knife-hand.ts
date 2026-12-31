@@ -175,8 +175,6 @@ export class KnifeHand {
   /** In this change the flow has the hand and the knife. */
   private flows = false;
   private before: KnifeView["doing"] = "away";
-  /** In the last frame it went round the finger while it was only carried. */
-  private turned = false;
   /**
    * What the knife was off by when the motion changed. It turns on meanwhile: mixed with one that stands still it would flip
    * over past half a turn.
@@ -224,7 +222,7 @@ export class KnifeHand {
   constructor() {
     this.fingers = { fingers: this.shown.fingers, share: 0, left: 0, spread: 0, grips: 0, leftFingers: null };
     this.frame = {
-      look: null as unknown as MeleeLook, rest: null as unknown as KnifeFrame["rest"], holds: null as unknown as KnifeFrame["holds"], down: new THREE.Vector3(0, -1, 0), speed: 0, dt: 0, own: 1, stance: null as unknown as KnifeStance, aim: new THREE.Vector3(), meets: "none",
+      look: null as unknown as MeleeLook, rest: null as unknown as KnifeFrame["rest"], holds: null as unknown as KnifeFrame["holds"], down: new THREE.Vector3(0, -1, 0), speed: 0, dt: 0, own: 1, stance: null as unknown as KnifeStance, moving: this.carry.moving, aim: new THREE.Vector3(), meets: "none",
       shoulder: new THREE.Vector3(), arm: 0.5, last: null,
     };
     this.lastHands = { wrist: this.shown.wrist, quat: this.shown.quat, left: this.left.hands[0] };
@@ -246,7 +244,6 @@ export class KnifeHand {
     this.before = "away";
     this.tricks.reset();
     this.carry.reset();
-    this.turned = false;
     this.fan.reset();
     this.left.reset();
     this.fingers.left = this.fingers.spread = this.fingers.grips = 0;
@@ -349,13 +346,7 @@ export class KnifeHand {
     else if (view.doing === "away") {
       out.shown = false;
       out.hand = 0;
-    } else {
-      this.tricks.pose(view, frame, out);
-      if (view.doing === "held") this.carry.twirl(holds, out);
-      // Cut in the middle of a turn the trick does not know of.
-      else if (this.turned) out.softened = false;
-    }
-    this.turned = view.doing === "held" && this.carry.spins;
+    } else this.tricks.pose(view, frame, out);
 
     this.left.step(out.left, view.doing, view.serial !== this.serial, nowMs, dt);
     this.fingers.left = this.left.hands[0].weight;

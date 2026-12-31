@@ -11,6 +11,8 @@ import type { PoseKey, Turned } from "./trick-way";
  * flat side, and every move is quick and is followed by a rest in which hand and knife only drift.
  */
 export type Motion = "held" | "draw" | "otherDraw" | "shortDraw" | TrickId;
+/** All but the two that have no times of their own. */
+export type Told = Exclude<Motion, "held" | "spin">;
 export type Moves = {
   way: readonly PoseKey[];
   /** Whole turns round the finger: 0 as it lies in the fist, and the edge leads when it grows. */
@@ -73,7 +75,7 @@ const HANGS: Turned = [[-0.62, -0.72, -0.3], [0.1, 0.25, -0.96]];
 const FROM_ABOVE: Place = [0.62, 0.62, 0.45];
 const FROM_RIGHT: Place = [0.93, -0.2, 0.3];
 
-export const TRICK_MOVES: Record<Exclude<Motion, "held">, Moves> = {
+export const TRICK_MOVES: Record<Told, Moves> = {
   draw: {
     way: [
       { ms: 0, at: seen(1.02, 0.98, 0.33), turn: FLAT, ...FIST, fore: FROM_RIGHT },
@@ -301,6 +303,18 @@ export const TRICK_MOVES: Record<Exclude<Motion, "held">, Moves> = {
     },
   },
 };
+
+/**
+ * Round the finger for as long as he presses: the hand in a calm one and in a crazy one (`ms` 0 to 1000). It goes round a
+ * small circle with the knife, which grows, and trembles at the top (metres, and turns of that for one of the knife).
+ */
+export const SPIN_WAY: readonly PoseKey[] = [
+  { ms: 0, at: seen(0.7, 0.75, 0.36), turn: PALM, ...HOOK }, { ms: 1000, at: seen(0.69, 0.7, 0.355), turn: PALM, ...HOOK },
+];
+export const SPIN_LIVES = { circle: 0.003, more: 0.007, trembles: 0.0022, often: 3, dip: 0.022, dips: 170 };
+/** One for each turn, at a quarter of it: quieter and a little brighter the faster it goes. The same objects every time. */
+const SPIN_TICKS: readonly KnifeCue[] = [0, 1, 2, 3, 4, 5].map((n) => ({ sound: "tick", level: 0.7 - 0.08 * n, rate: 1 + 0.024 * n }));
+export const spinTick = (wild: number): KnifeCue => SPIN_TICKS[Math.round(wild * (SPIN_TICKS.length - 1))];
 
 // In a long look every turn is heard as it goes by, and the grip as the fist shuts on it.
 for (const look of ["chain", "bothHands"] as const) {
