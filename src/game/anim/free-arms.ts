@@ -68,6 +68,10 @@ const ARM_LAG = 0.03;
 export const EASY_HAND: FingerBends = {
   Thumb: [34, 10, 4, 12, 14], Index: [3, 20, 26, 14], Middle: [0, 27, 31, 17], Ring: [-2, 33, 35, 19], Pinky: [-5, 38, 36, 19],
 };
+/** Open beside a knife: the fingers apart and nearly straight, the thumb well away from them. */
+export const SPREAD_HAND: FingerBends = {
+  Thumb: [2, -10, 0, 8, 10], Index: [13, 9, 15, 8], Middle: [2, 7, 13, 8], Ring: [-8, 11, 17, 9], Pinky: [-19, 15, 20, 11],
+};
 export const RUNNING_HAND: FingerBends = {
   Thumb: [46, 26, 8, 30, 34], Index: [1, 60, 76, 38], Middle: [0, 66, 80, 42], Ring: [-1, 70, 82, 42], Pinky: [-3, 72, 80, 40],
 };

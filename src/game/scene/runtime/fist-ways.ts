@@ -339,7 +339,7 @@ export type ShownHand = {
   shut: number;
   lead: number;
 };
-const createShownHand = (): ShownHand => ({
+export const createShownHand = (): ShownHand => ({
   at: new THREE.Vector3(), knuckles: new THREE.Vector3(), palm: new THREE.Vector3(), elbow: new THREE.Vector3(), weight: 0, shut: 1, lead: 0,
 });
 

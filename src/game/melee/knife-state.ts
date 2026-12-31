@@ -1,6 +1,7 @@
 import type { RandomSource } from "../../sim/contracts";
 import { gameRandom } from "../game-random";
 import { nextBeat, PRESS_WAITS_MS, ROW, TRICK_TIMES, TRICKS, type TrickId, TrickRow } from "./knife-tricks";
+import type { KnifeStance } from "./knife-stance";
 import type { MeleeView } from "./melee";
 
 /**
@@ -47,6 +48,8 @@ export type KnifeSituation = {
   empty: boolean;
   /** Something that goes before a trick: a climb, a menu. */
   busy: boolean;
+  /** How he goes, for what depends on it: a crouch, a sprint, a jump. */
+  stance?: Readonly<KnifeStance>;
   strike: Readonly<Pick<MeleeView, "active" | "item" | "serial">>;
 };
 
