@@ -46,11 +46,11 @@ describe("the left hand beside a knife", () => {
         const spins = turn.angleTo(turnOf(hand)) * rate;
         assert.ok(spins < 40, `${rate}: ${spins.toFixed(0)} rad/s`);
         [last, turn] = [hand.at.clone(), turnOf(hand)];
-        if (i === rate / 10) after.push(hand.at.clone());
+        if (i - 1 === Math.round(rate / 10)) after.push(hand.at.clone());
       }
       assert.ok(hand.at.distanceTo(to.at) < 1e-3, `${rate}: it is there after half a second`);
     }
-    for (const at of after) assert.ok(at.distanceTo(after[0]) < 0.012, `${at.distanceTo(after[0]).toFixed(3)} m apart after 0.1 s`);
+    for (const at of after) assert.ok(at.distanceTo(after[0]) < 0.012, `${at.distanceTo(after[0]).toFixed(3)} m apart 0.1 s after the jump`);
   });
 
   test("a sweep as fast as an arm is shown without any delay", () => {

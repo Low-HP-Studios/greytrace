@@ -119,7 +119,7 @@ const ELBOW_TURNS = 40;
 const SHOULDER_HOME = 0.12;
 
 /**
- * It is before his chest in both views, the fist upright and the claw out at its bottom: his one fierce stance. From
+ * It is before his chest in both views, the back of the hand up and the claw standing up behind the fist. From
  * outside the same place a little further in, and not all of a look up or down (metres, shares).
  */
 const STANCE = {
