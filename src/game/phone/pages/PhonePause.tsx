@@ -8,7 +8,7 @@ import { REPORT_OPEN } from "../../internal";
 import { openGunRack, resumeSession } from "../../session";
 import { ChipField } from "../../settings/pad/ChipField";
 import { SettingsModal } from "../../settings/SettingsModal";
-import { BUTTON_HINT, DEFAULT_TOUCH_SETTINGS, TOUCH_LIMITS, type TouchSettings } from "../../settings/touch/touch-settings";
+import { DEFAULT_TOUCH_SETTINGS, getButtonHint, TOUCH_LIMITS, type TouchSettings } from "../../settings/touch/touch-settings";
 import { TILTS, useTiltChoice } from "../../settings/touch/use-tilt-choice";
 import { RangeField } from "../../SettingsPanels";
 import { closeOnBack } from "../close-on-back";
@@ -94,7 +94,7 @@ export function PhonePause(props: PhonePauseProps) {
           : null}
         {hasEditor ? <button type="button" className="gt-btn" onClick={() => openLayoutEditor(windowMode)}>Edit buttons</button> : null}
         <button type="button" className={`gt-btn gt-btn--quiet${hasEditor ? "" : " is-wide"}`} onClick={onReturnToLobby}>Back to menu</button>
-        {hasEditor && !run ? <p className="gt-pp-hint">{BUTTON_HINT}</p> : null}
+        {hasEditor && !run ? <p className="gt-pp-hint">{getButtonHint(touch)}</p> : null}
       </div>
 
       <section className={`gt-pp-quick gt-settings-content${REPORT_OPEN ? " has-report" : ""}`} aria-label="Quick settings">

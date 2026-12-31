@@ -8,7 +8,7 @@ const { PadReader } = await loadModule("/src/game/input/pad/pad-reader.ts");
 const { PadPlay } = await loadModule("/src/game/input/pad/pad-play.ts");
 const { PadButtons } = await loadModule("/src/game/input/pad/pad-buttons.ts");
 const { createPadState, readPad } = await loadModule("/src/game/input/pad/pad-state.ts");
-const { DEFAULT_PAD_SETTINGS } = await loadModule("/src/game/input/pad/pad-settings.ts");
+const { DEFAULT_PAD_SETTINGS, PAD_LAYOUTS } = await loadModule("/src/game/input/pad/pad-settings.ts");
 const { getPadInfo } = await loadModule("/src/game/input/pad/pad-info.ts");
 const { handSettings, setHandSettings } = await loadModule("/src/game/input/hand-settings.ts");
 const { Hands, hands } = await loadModule("/src/game/input/hands.ts");
@@ -17,6 +17,7 @@ const { PAD } = await loadModule("/src/game/input/pad/pad-numbers.ts");
 const { DoubleInput } = await loadModule("/src/game/input/double-input.ts");
 const { beginPlay, getSession, openGunRack, pauseSession, quitToMenu, resumeWith, subscribeSession } = await loadModule("/src/game/session.ts");
 const { dispatchRun } = await loadModule("/src/game/challenges/run-store.ts");
+const { gameNow, setGameFrozen } = await loadModule("/src/game/game-clock.ts");
 
 const near = (actual, expected, within = 1e-9) =>
   assert.ok(Math.abs(actual - expected) <= within, `${actual} instead of ${expected}`);
@@ -227,7 +228,7 @@ function player(settings = {}) {
 
 test("pad play: both layouts bring every button to its action", () => {
   for (const [layout, pairs] of [
-    ["standard", { r2: "fire", l2: "aim", south: "jump", east: "crouch", west: "reload", north: "otherGun", l1: "peekLeft", r1: "peekRight", r3: "zoomOrView", up: "inspect", down: "reset", left: "help", right: "botLevel", view: "guns", menu: "pause" }],
+    ["standard", { r2: "fire", l2: "aim", south: "jump", east: "crouch", west: "reload", north: "otherGun", l1: "peekLeft", r1: "peekRight", r3: "zoomOrView", up: "inspect", down: "reset", left: "melee", right: "botLevel", view: "guns", menu: "pause" }],
     ["thumbs", { south: "peekLeft", east: "peekRight", l1: "jump", r1: "zoomOrView", r3: "crouch", menu: "pause" }],
   ]) {
     const { pad, events, step, end } = player({ layout });
@@ -269,6 +270,56 @@ test("pad play: the button for the other gun changes at once and empties the han
   step(400);
   assert.deepEqual(events.slice(3), ["otherGun-", "otherGun+", "otherGun-"]);
   end();
+});
+
+test("pad play: the button for the bot level steps it on a tap, and opens the help when held", () => {
+  const { pad, store, events, step, play, buttons, end } = player();
+  const down = (ms) => { pad.set("right"); step(); assert.deepEqual(events, [], "nobody knows yet which it is"); step(ms); };
+  const up = () => { pad.set("right", 0); step(); };
+  const took = () => events.splice(0);
+  down(100);
+  up();
+  assert.deepEqual(took(), ["botLevel+", "botLevel-"]);
+  down(PAD.helpHoldMs - 16);
+  assert.deepEqual(took(), [], "a moment before");
+  step(20);
+  assert.deepEqual(took(), ["help+", "help-"]);
+  for (let i = 0; i < 100; i += 1) step();
+  up();
+  assert.deepEqual(took(), [], "once, and letting go is no tap");
+  // No reading between the press and a late release: it was held all the same.
+  pad.set("right");
+  step();
+  pad.set("right", 0);
+  step(900);
+  assert.deepEqual(took(), ["help+", "help-"]);
+  // Whatever covers the game meanwhile: neither comes later.
+  for (const ms of [50, 900]) {
+    down(50);
+    buttons.arm();
+    play.stop();
+    step(ms);
+    up();
+    step(900);
+    assert.deepEqual(took(), []);
+  }
+  assert.equal(store.held("help") || store.held("botLevel"), false);
+  end();
+});
+
+test("pad play: melee is one press, however long it is held, and goes where it was moved", () => {
+  const { pad, events, step, end } = player();
+  pad.set("left");
+  for (let i = 0; i < 60; i += 1) step();
+  assert.deepEqual(events, ["melee+"]);
+  pad.set("left", 0);
+  step();
+  end();
+  const moved = player({ layout: "own", buttons: { ...PAD_LAYOUTS.standard, melee: "r3", zoomOrView: "left" } });
+  moved.pad.set("r3");
+  moved.step();
+  assert.deepEqual(moved.events, ["melee+"]);
+  moved.end();
 });
 
 test("pad play: one press sprints until the stick, the sight or a second press ends it", () => {
@@ -368,6 +419,8 @@ describe("a controller with the page", () => {
   let stop;
   let frames;
   let clicks;
+  /** How far the game's clock is behind the real one when a test begins. */
+  let behindMs;
   const playing = () => getSession().phase === "playing" && getSession().overlay === "none";
   const event = (type, gamepad) => {
     const made = new Event(type);
@@ -382,9 +435,9 @@ describe("a controller with the page", () => {
   };
 
   beforeEach(() => {
-    // The clock stands, so that no pause here takes time from the game's clock, which all files share.
+    // The clock stands, so that no pause here takes time from the game's clock, which all files share. A test may move it.
     mock.method(performance, "now", () => 50_000);
-    for (const key of ["window", "document", "Element", "requestAnimationFrame"]) saved[key] = globalThis[key];
+    for (const key of ["window", "document", "Element", "requestAnimationFrame", "cancelAnimationFrame"]) saved[key] = globalThis[key];
     saved.navigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
     pad = makePad();
     list = makePads(pad);
@@ -403,9 +456,12 @@ describe("a controller with the page", () => {
     });
     globalThis.Element = Element;
     globalThis.requestAnimationFrame = (callback) => frames.push(callback);
+    // For the message about sound, which comes when he plays for longer.
+    globalThis.cancelAnimationFrame = () => undefined;
     Object.defineProperty(globalThis, "navigator", { configurable: true, value: { getGamepads: list.getGamepads } });
     stop = new AbortController();
     quitToMenu();
+    behindMs = performance.now() - gameNow();
     attachHands(stop.signal, { pads: true, touches: true });
   });
   afterEach(() => {
@@ -414,10 +470,15 @@ describe("a controller with the page", () => {
     for (const index of [0, 1, 2]) padReader.disconnect(index);
     for (const frame of frames.splice(0)) frame();
     quitToMenu();
+    // A test that lets time go by in a pause gives it back, or the files after this one play that much late.
+    const shownMs = gameNow();
+    setGameFrozen(true);
+    performance.now.mock.mockImplementation(() => shownMs + behindMs);
+    setGameFrozen(false);
     stop.abort();
     hands.used("mouse");
     hands.letGo(0);
-    for (const key of ["window", "document", "Element", "requestAnimationFrame"]) globalThis[key] = saved[key];
+    for (const key of ["window", "document", "Element", "requestAnimationFrame", "cancelAnimationFrame"]) globalThis[key] = saved[key];
     if (saved.navigator) Object.defineProperty(globalThis, "navigator", saved.navigator);
     else delete globalThis.navigator;
     mock.restoreAll();
@@ -620,6 +681,39 @@ describe("a controller with the page", () => {
     press("south");
     assert.equal(getSession().phase, "menu");
     assert.deepEqual([getPadInfo().id, getPadInfo().unknown], [null, true]);
+  });
+
+  test("pad: the button for the help held into a pause, a lost window or an unplugged controller does nothing later", () => {
+    play();
+    let nowMs = 60_000;
+    performance.now.mock.mockImplementation(() => nowMs);
+    const heard = [];
+    const stopHearing = hands.onAction((action, down) => { if (down) heard.push(action); });
+    const goOn = (ms) => { nowMs += ms; pollHands(); };
+    const covers = {
+      pause: [pauseSession, () => resumeWith("pad")],
+      rack: [openGunRack, () => resumeWith("pad")],
+      "lost window": [() => { document.focused = false; pollHands(); }, () => { document.focused = true; }],
+      unplugged: [
+        () => { list.pads = []; event("gamepaddisconnected", pad); },
+        () => { list.pads = [pad]; event("gamepadconnected", pad); pollHands(); resumeWith("pad"); },
+      ],
+    };
+    for (const [name, [cover, back]] of Object.entries(covers)) {
+      pad.set("right");
+      pollHands();
+      cover();
+      goOn(2000);
+      back();
+      goOn(100);
+      pad.set("right", 0);
+      goOn(100);
+      assert.deepEqual(heard, [], name);
+      assert.ok(playing(), name);
+      press("right");
+      assert.deepEqual(heard.splice(0), ["botLevel"], `${name}: and then it works again`);
+    }
+    stopHearing();
   });
 
   test("pad: a loop of its own runs only in the menu and while the range stands", () => {

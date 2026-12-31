@@ -18,8 +18,8 @@ import { PRACTICE_TARGET_HEIGHT } from "../scene-constants";
  * and against the sun's shadow box for the shadow map. A character just out of
  * view is therefore not drawn but still casts its shadow into the view.
  *
- * Hit tests never see any of this: the hitboxes are fitted to the full mesh
- * and move with the bones (hitboxes.ts).
+ * A shot is tested against the mesh worn at that moment (drawn-body.ts); the
+ * hitboxes are fitted to the full mesh and move with the bones (hitboxes.ts).
  */
 
 /** Level 0 is the full mesh. */

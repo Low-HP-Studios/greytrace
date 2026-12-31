@@ -158,7 +158,7 @@ blender --background --factory-startup --python scripts/blender/make_base_clothe
 All measures are in `base_clothes/specs.py` (room at chest and waist, sleeve length, flare, colors, frames). The
 result is the same bytes every time. `cloth_base_top` and `cloth_base_bottom` are the names the game goes by.
 
-**What can be hit does not grow with loose clothes.** The hitboxes of the two bodies are fixed numbers in
+**A shot meets the drawn body, clothes too** (`src/game/scene/runtime/drawn-body.ts`). The hitboxes, for bounds and the aim assist, do not grow with loose clothes: those of the two bodies are fixed numbers in
 `src/game/hitbox-fits.json`, measured by `node scripts/characters/measure-hitboxes.mjs` on `forms/<mesh>.glb`, the
 form before the chest is calmed. Run it only when a body itself changes, not for clothes.
 

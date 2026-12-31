@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 import { makeGlass, MM, PHONE } from "./made-glass.mjs";
 
-const { getMoreButtons, getTouchLayout, READY_LAYOUTS } = await loadModule("/src/game/input/touch/layouts.ts");
+const { getMoreButtons, getTouchLayout, placePlates, READY_LAYOUTS } = await loadModule("/src/game/input/touch/layouts.ts");
 const { TOUCH } = await loadModule("/src/game/input/touch/touch-numbers.ts");
 const { placeAt, placeSign, placeSpot } = await loadModule("/src/sim/input/touch/layout.ts");
 const { handSettings, setHandSettings } = await loadModule("/src/game/input/hand-settings.ts");
@@ -219,6 +219,82 @@ test("plates: in a fight no finger puts the gun away, nor one that rests or slid
   made.heard.length = 0;
   made.up(1);
   assert.deepEqual(made.heard, []);
+});
+
+/** From the middle of a button, as a finger does it: one that began on a button turns the view only after some points. */
+const slideLeft = (made, x, y) => {
+  for (let way = 6; way <= 60; way += 6) made.move(1, x - way, y);
+};
+
+test("melee: it strikes as the finger comes down, once a press, and the same finger turns the view", () => {
+  const made = makeGlass();
+  made.press(1, "melee");
+  assert.deepEqual(made.heard, ["melee down", "melee up"]);
+  assert.ok(made.glass.isDown("melee"));
+  made.pass(600);
+  const [x, y] = made.at("melee");
+  slideLeft(made, x, y);
+  made.pass(50);
+  assert.ok(made.turned[0] > 0.2, `${made.turned[0]}`);
+  made.up(1);
+  assert.equal(made.heard.length, 2);
+  assert.ok(!made.glass.isDown("melee"));
+  made.press(1, "melee");
+  assert.equal(made.heard.length, 4);
+});
+
+test("melee: a finger left there through a pause or at Go strikes nobody, and after Go it still turns the view", () => {
+  const made = makeGlass();
+  made.press(1, "melee");
+  made.hands.letGo(made.ms);
+  made.pass(200);
+  const [x, y] = made.at("melee");
+  slideLeft(made, x, y);
+  made.pass(50);
+  made.up(1);
+  assert.deepEqual([made.heard, made.turned[0]], [["melee down", "melee up"], 0]);
+  made.press(1, "melee");
+  made.hands.letGo(made.ms, GO_KEEPS, true);
+  made.pass(50);
+  assert.ok(!made.glass.isDown("melee"));
+  slideLeft(made, x, y);
+  made.pass(50);
+  assert.ok(made.turned[0] > 0.2);
+  assert.equal(made.heard.length, 4);
+});
+
+test("melee: until the strike is over a tap on the gun in the hands does nothing, one on the other gun takes it", () => {
+  const made = makeGlass();
+  made.press(2, "melee");
+  made.up(2);
+  made.pass(80);
+  assert.deepEqual(tapOn(made, "longGun"), []);
+  assert.deepEqual(tapOn(made, "shortGun"), ["sidearm down"]);
+  made.pass(TOUCH.awayAfterMeleeMs);
+  assert.deepEqual(tapOn(made, "longGun"), ["unarm down"]);
+  // The strike begins while the finger is on the plate.
+  made.press(1, "longGun");
+  made.press(2, "melee");
+  made.heard.length = 0;
+  made.up(1);
+  assert.deepEqual(made.heard, []);
+});
+
+test("melee: every ready layout has it, 44 points and more, clear of the guns with small and large buttons", () => {
+  const glasses = { "844x331": { left: 59, top: 0, right: 785, bottom: 310 }, "933x420": { left: 54, top: 0, right: 913, bottom: 420 }, "879x257": { left: 20, top: 0, right: 859, bottom: 242 }, ...SMALL_PHONES };
+  for (const layout of Object.keys(READY_LAYOUTS)) {
+    assert.ok(READY_LAYOUTS[layout].melee.size * MM >= 44 && READY_LAYOUTS[layout].melee.look, layout);
+    for (const [glass, area] of Object.entries(glasses)) {
+      for (const size of [0.7, 1, 1.3, 1.6]) {
+        for (const mirror of [false, true]) {
+          const perMm = MM * size;
+          const plates = placePlates(area, perMm, { layout, own: {}, mirror });
+          const fist = placeSpot("melee", READY_LAYOUTS[layout].melee, area, perMm, mirror);
+          assert.ok(apartOf(fist, plates) > 0, `${layout} ${glass} ${size}: ${apartOf(fist, plates).toFixed(1)}`);
+        }
+      }
+    }
+  }
 });
 
 test("fingers: a reload ends a tapped sight, a held one and one tapped during the reload stay", () => {

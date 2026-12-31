@@ -26,6 +26,10 @@
  *   layouts  two, three and four fingers: no button lies on another one, nor the sheet under More or the sign for the sprint
  *   round    a finger counts inside the circle of a button and not in the corner beside it
  *   plates   a tap takes the other gun, a tap on the one in the hands puts it away, and not in a fight
+ *   melee    the melee button in every layout: the fist beside a gun and the knife in the empty hand, one strike a press, a
+ *            flying one out of a run, its finger turns the view, in a reload, with the sight up, the plates of the guns in
+ *            the middle of a strike, through a pause, and Fire with empty hands, also held. It goes by the game's clock
+ *            and by what the game did, so it may run beside other scripts and with --cpu 5
  *   editor   the player's own layout: from the pause and from the settings of the menu, move, size, opacity, add,
  *            remove, undo, reset, try it, and what of it is there after loading again. How long a drag takes to show
  *   rack     the gun rack and the pause with fingers only: slide, hold, take, undo, sight, finish, settings, back
@@ -141,7 +145,7 @@ function madeScreen() {
   port2.postMessage(0);
 }
 
-async function start({ base, chrome, width, height, as = "android", cpu = 1, scale = 1, insets = null, angle = 90, query = "touch&report&behaviour&movedebug", storage = {}, touch = {}, sensor = false, early = null, letters = false, line = null, blocked = [], waits = true, trust = null }) {
+async function start({ base, chrome, width, height, as = "android", cpu = 1, scale = 1, insets = null, angle = 90, query = "touch&report&behaviour&movedebug", storage = {}, touch = {}, loadout = null, sensor = false, early = null, letters = false, line = null, blocked = [], waits = true, trust = null }) {
   const puppeteer = require(require.resolve("puppeteer-core", { paths: [process.cwd(), __dirname] }));
   const isTablet = height > 600;
   const usual = isTablet ? { top: 24, bottom: 20, left: 0, right: 0 } : SMALL_EDGES[width] ? SMALL_EDGES[width] : as === "iphone" ? { top: 0, bottom: 21, left: 59, right: 59 } : { top: 0, bottom: 0, left: 54, right: 0 };
@@ -159,6 +163,8 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
     page.on("pageerror", (error) => errors.push(String(error)));
     page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
     await page.evaluateOnNewDocument(inPage, false);
+    // The browser keeps 250 addresses, fewer than the dev server has files: `inModule` looks them up there.
+    await page.evaluateOnNewDocument(() => performance.setResourceTimingBufferSize(5000));
     if (as === "iphone") await page.evaluateOnNewDocument(asOnIphone);
     if (sensor) await page.evaluateOnNewDocument(madeSensor);
     if (early) await page.evaluateOnNewDocument(early);
@@ -178,7 +184,7 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
       sessionStorage.setItem("scene", "1");
       for (const [key, text] of Object.entries(entries)) localStorage.setItem(key, text);
       // The page before the first play was answered long ago, but for the scene that looks at it.
-    }, { "greytrace.settings.v2": JSON.stringify({ phoneVersion: 2, settings: { fpsCap: 60, touch: { asked: true, ...touch } } }), ...storage });
+    }, { "greytrace.settings.v2": JSON.stringify({ phoneVersion: 2, settings: { fpsCap: 60, touch: { asked: true, ...touch }, ...(loadout && { loadout }) } }), ...storage });
     /** The glass as it is now; the camera of the phone and the bar at its lower edge are the safe edges. */
     const setGlass = async (next = {}) => {
       const now = { width, height, insets: edges, angle, ...next };
@@ -326,6 +332,73 @@ async function aimAt({ page, glass, width, height }, id, ms = 6000) {
 }
 
 const reloaded = (page) => page.waitForFunction(() => !window.__behaviour.sample().values.player.weapon.reload.active, { timeout: 9000 });
+
+/**
+ * Writes down in the page, frame by frame and by the game's own clock, every strike of a hand and the last whole touch.
+ * So a check can ask what the game did and not what is there at the moment this script gets round to look.
+ */
+async function watchStrikes({ page, inModule, until }) {
+  await inModule("/game/game-clock.ts", ({ gameNow }) => { window.__gameNow = gameNow; });
+  const rules = {
+    ...await inModule("/melee/melee-data.ts", ({ MELEE, BLOWS_START_AGAIN_MS }) => ({ punch: MELEE.punch, flying: MELEE.flying, againMs: BLOWS_START_AGAIN_MS })),
+    ...await inModule("/touch-numbers.ts", ({ TOUCH }) => ({ tapMs: TOUCH.tapMs, awayAfterMeleeMs: TOUCH.awayAfterMeleeMs })),
+  };
+  await page.evaluate((times) => {
+    const log = window.__strikes = { all: [], touch: null };
+    const downs = new Map();
+    const stamp = (event) => window.__gameNow() - (performance.now() - event.timeStamp);
+    window.addEventListener("touchstart", (event) => { for (const { identifier } of event.changedTouches) downs.set(identifier, stamp(event)); }, { capture: true, passive: true });
+    window.addEventListener("touchend", (event) => { for (const { identifier } of event.changedTouches) log.touch = { down: downs.get(identifier), up: stamp(event) }; }, { capture: true, passive: true });
+    let lastMs = window.__gameNow();
+    let before = null;
+    let slowest = 0;
+    const look = () => {
+      const { player: { melee, knife, weapon, aim, movement }, targets } = window.__behaviour.sample().values;
+      const nowMs = window.__gameNow();
+      slowest = Math.max(slowest, nowMs - lastMs);
+      lastMs = nowMs;
+      let strike = log.all.at(-1);
+      if (strike && (!melee.kind || strike.serial !== melee.serial)) strike.over = true;
+      if (melee.kind && strike?.serial !== melee.serial) {
+        const { serial, kind, hand, armed } = melee;
+        // `slowest`: the longest frame since the strike before, so far a time in here can be off.
+        strike = { serial, kind, hand, armed, blow: knife?.blow, at: nowMs - melee.phase * times[kind].wholeMs, slowest, before, air: !movement.grounded, struck: "none", target: "", left: null, over: false };
+        log.all.push(strike);
+        slowest = 0;
+      }
+      // What is left of the target is told a frame or two after the hit.
+      if (melee.kind && melee.landed && melee.struck !== "none") {
+        Object.assign(strike, { struck: melee.struck, target: melee.target, left: Math.min(strike.left ?? 100, targets.all[melee.target]?.[0] ?? 100) });
+      }
+      before = { reloading: weapon.reload.active, rounds: weapon.ammo[0], sight: aim.adsBlend, air: !movement.grounded };
+      requestAnimationFrame(look);
+    };
+    look();
+  }, rules);
+  return {
+    rules,
+    count: () => page.evaluate(() => window.__strikes.all.length),
+    /** The strike with this number, once it is over; null when it does not come. */
+    strike: async (number) => {
+      await until((at) => window.__strikes.all[at]?.over, number, 6000).catch(() => undefined);
+      return page.evaluate((at) => window.__strikes.all[at] ?? null, number);
+    },
+    all: (from) => page.evaluate((at) => window.__strikes.all.slice(at), from),
+    /** When the last finger that was lifted came and went. */
+    touch: () => page.evaluate(() => window.__strikes.touch),
+  };
+}
+
+/**
+ * Does it again while the made-up fingers came too late for what it wants to see: on a busy computer they do, and
+ * that says nothing about the game. `run` tells it with `inTime`; what it saw the last time is what counts.
+ */
+async function inTime(run, times = 8) {
+  for (let i = 1; ; i += 1) {
+    const seen = await run();
+    if (seen.inTime || i === times) return { ...seen, note: seen.inTime ? "" : `, the fingers were too late ${times} times` };
+  }
+}
 
 const scenes = {
   async alone(options, check, shoot) {
@@ -811,7 +884,9 @@ const scenes = {
         await page.evaluate(() => window.__moveDebug.teleport(3, 0, 4));
         // From the middle of the ring at rest, and from places where a thumb lands higher and lower.
         const [x, y] = await spot("stick");
-        for (const [name, dx, dy] of [["rest", 0, 0], ["high", 24, -34], ["low", 40, 20]]) {
+        // Always toward the middle of the glass.
+        const inward = options.touch.mirror ? -1 : 1;
+        for (const [name, dx, dy] of [["rest", 0, 0], ["high", 24 * inward, -34], ["low", 40 * inward, 20]]) {
           await glass.down(1, x + dx, Math.min(height - 24, y + dy));
           await glass.slide(1, x + dx, Math.max(8, y + dy - 16.5 * PER_MM), 150);
           await wait(250);
@@ -889,6 +964,263 @@ const scenes = {
       check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
     } finally {
       await game.close();
+    }
+  },
+
+  async melee(options, check, shoot) {
+    for (const layout of options.touch.layout ? [options.touch.layout] : ["two", "three", "four"]) {
+      const game = await start({ ...options, touch: { ...options.touch, layout }, loadout: { primary: "forge", sidearm: "wren", melee: "rigger" } });
+      const { page, glass, spot, press, tap, tapPage, state, until, width, height } = game;
+      const say = (what, isGood, note) => check(`${layout}: ${what}`, isGood, note);
+      /** True once it is so, false when it never is: the check then says it. */
+      const comes = (condition, arg, ms = 6000) => until(condition, arg, ms).then(() => true, () => false);
+      const hasGun = (id) => comes((gun) => {
+        const { weapon } = window.__behaviour.sample().values.player;
+        return !weapon.switch.active && (gun === null ? !weapon.weaponRaised : weapon.weaponRaised && weapon.id === gun);
+      }, id);
+      const holdsKnife = () => comes(() => window.__behaviour.sample().values.player.knife?.doing === "held");
+      const sightIs = (raise, ms) => comes((share) => window.__behaviour.sample().values.player.aim.adsBlend === share, raise, ms);
+      const isLoaded = (rounds) => comes((full) => {
+        const { ammo, reload } = window.__behaviour.sample().values.player.weapon;
+        return !reload.active && ammo[0] === full;
+      }, rounds, 12_000);
+      /** So near before a dummy that a hand reaches it. */
+      const standBefore = async (id) => {
+        await page.evaluate((name) => {
+          const { head } = window.__behaviour.sample().values.dummies[name];
+          const [x, , z] = head.length === 12 ? head.slice(9) : head;
+          window.__moveDebug.teleport(x, 0, z + 0.95);
+        }, id);
+        await wait(250);
+      };
+      try {
+        await tapPage(".gt-play");
+        await game.playing();
+        await shoot(game, `${layout}-ready`);
+        const { rules, count, strike, all, touch } = await watchStrikes(game);
+        /** Nothing holds the plates or the next row of the knife any more. */
+        const calm = () => wait(rules.flying.nextMs + rules.againMs);
+        /** The button for as short as it goes, and the strike it makes. */
+        const melee = async () => {
+          const from = await count();
+          await tap("melee", 60);
+          return strike(from);
+        };
+        /** The button, and at once a plate, in the middle of the strike if the fingers are quick enough. */
+        const meleeThen = async (plate) => {
+          const [button, gun] = [await spot("melee"), await spot(plate)];
+          const from = await count();
+          await glass.down(2, ...button);
+          // Both in one frame would be the gun alone.
+          await page.waitForFunction((at) => window.__strikes.all.length > at, { polling: "raf", timeout: 1500 }, from).catch(() => undefined);
+          await glass.up(2);
+          await glass.tapAt(...gun, 60);
+          const finger = await touch();
+          const made = await strike(from);
+          return { made, finger, isInIt: made !== null && finger.down > made.at && finger.down < made.at + rules.punch.wholeMs };
+        };
+        /** A tap that stayed one. A finger that lay longer does something else. */
+        const quickTap = (place) => inTime(async () => {
+          await tap(place, 60);
+          const { down, up } = await touch();
+          const isTap = up - down < rules.tapMs;
+          if (!isTap) await wait(500);
+          return { inTime: isTap };
+        });
+
+        await standBefore("t1");
+        const { ammo, gun: first } = await state();
+        const start = await count();
+        await press(2, "melee");
+        await comes((from) => window.__strikes.all.length > from, start);
+        await shoot(game, `${layout}-punch`);
+        const isDown = await page.evaluate(() => document.querySelector("[data-place=melee]").hasAttribute("data-down"));
+        await wait(1300);
+        const punch = await strike(start);
+        say("beside a gun the left fist strikes as the finger comes down", punch?.armed && punch.hand === "left" && punch.kind === "punch" && isDown, `${punch?.hand} ${punch?.kind}`);
+        say("it lands", punch?.target === "t1" && punch.left === 70, `100 to ${punch?.left}`);
+        say("held it stays one strike, and no shot goes off", await count() === start + 1 && String((await state()).ammo) === String(ammo));
+        const [mx, my] = await spot("melee");
+        const from = (await state()).view.yaw;
+        await glass.slide(2, mx - 60, my, 150);
+        await wait(150);
+        const turned = ((await state()).view.yaw - from) * (180 / Math.PI);
+        await glass.up(2);
+        say("the same finger turns the view", turned > 8, `${turned.toFixed(1)} degrees`);
+
+        // Out of a run: sprint, jump, strike.
+        const [sx, sy] = [width * (options.touch.mirror ? 0.8 : 0.2), height * 0.66];
+        const flies = await inTime(async () => {
+          await page.evaluate(() => window.__moveDebug.teleport(3, 0, 6));
+          await wait(300);
+          const [jump, button, number] = [await spot("jump"), await spot("melee"), await count()];
+          await glass.down(1, sx, sy);
+          await glass.slide(1, sx, Math.max(6, sy - 17 * PER_MM));
+          await wait(650);
+          await glass.down(3, ...jump);
+          await comes(() => window.__moveDebug.state().vy > 0 && window.__moveDebug.state().y > 0.2, null, 1500);
+          await glass.down(2, ...button);
+          await comes((at) => window.__strikes.all.length > at, number, 1500);
+          await shoot(game, `${layout}-flying`);
+          for (const id of [2, 3, 1]) await glass.up(id);
+          await glass.tapAt(sx, sy);
+          const made = await strike(number);
+          return { made, inTime: made === null || (made.before.air && made.air) };
+        });
+        say("sprint, jump and the button: a flying punch", flies.made?.kind === "flying" && flies.made.armed, `${flies.made?.kind}${flies.note}`);
+        await calm();
+
+        // In a reload.
+        const inReload = await inTime(async () => {
+          await tap("fire", 60);
+          await comes((full) => window.__behaviour.sample().values.player.weapon.ammo[0] < full, ammo[0]);
+          await wait(400);
+          await tap("reload");
+          const loads = await comes(() => window.__behaviour.sample().values.player.weapon.reload.active);
+          const made = await melee();
+          // Struck once the magazine is in, only the bolt is left to do: that is another case.
+          const isBefore = made?.before.reloading && made.before.rounds < ammo[0];
+          await wait(700);
+          return { made, full: await isLoaded(ammo[0]), inTime: !loads || made === null || isBefore };
+        });
+        say("in a reload it strikes, and the reload is made after it", inReload.made?.armed && inReload.made.before.reloading && inReload.full, `${(await state()).ammo[0]} rounds${inReload.note}`);
+
+        // With the sight up.
+        await quickTap("aim");
+        const isUp = await sightIs(1);
+        const aimed = await melee();
+        say("with the sight up it strikes, too", isUp && aimed?.armed && aimed.before.sight === 1, isUp ? "" : "it did not come up");
+        await wait(400);
+        if ((await state()).aiming) await quickTap("aim");
+        await sightIs(0);
+        await calm();
+
+        // The plates in the middle of a strike.
+        const kept = await inTime(async () => {
+          const { made, finger } = await meleeThen("longGun");
+          await wait(1200);
+          const { gun } = await state();
+          const isEarly = made === null || (finger.up - finger.down < rules.tapMs && finger.up < made.at + rules.awayAfterMeleeMs);
+          if (!isEarly && gun === null) {
+            await tap("longGun");
+            await hasGun(first);
+          }
+          await calm();
+          return { made, gun, inTime: isEarly };
+        });
+        say("a tap on the gun in the hands does not put it away in the middle of a strike", kept.made !== null && kept.gun === first, `${kept.gun}${kept.note}`);
+        const other = await inTime(async () => {
+          const { made, isInIt } = await meleeThen("shortGun");
+          const isThere = await hasGun("wren");
+          await calm();
+          if (!isInIt && isThere && made) {
+            await tap("longGun");
+            await hasGun(first);
+            await calm();
+            return { made, isThere, inTime: false };
+          }
+          return { made, isThere, inTime: true };
+        });
+        say("one on the other gun takes it", other.made !== null && other.isThere && (await state()).gun === "wren", `${(await state()).gun}${other.note}`);
+        await quickTap("shortGun");
+        say("and after it the gun goes away, and the knife is there", await hasGun(null) && await holdsKnife());
+
+        // The knife.
+        await standBefore("t2");
+        await shoot(game, `${layout}-knife`);
+        const cuts = await inTime(async () => {
+          await calm();
+          const number = await count();
+          for (let i = 0; i < 3; i += 1) await melee();
+          const row = await all(number);
+          // One that comes too long after the last begins with the slash again: that is the rule.
+          const isRow = row.every(({ at, slowest }, i) => i === 0 || at - row[i - 1].at + slowest < rules.punch.nextMs + rules.againMs);
+          return { row, inTime: isRow };
+        });
+        const blows = cuts.row.map(({ blow, armed }) => (armed ? "fist" : blow)).join();
+        say("with empty hands the knife: slash, back, stab", blows === "slash,back,stab", blows + cuts.note);
+        const cut = cuts.row.find(({ target }) => target === "t2");
+        say("it cuts", cut?.left < 100, `100 to ${cut?.left}`);
+        await calm();
+        const slash = await count();
+        await press(2, "melee");
+        await comes((at) => window.__strikes.all.length > at, slash);
+        await shoot(game, `${layout}-slash`);
+        await glass.up(2);
+        await strike(slash);
+
+        const stab = await inTime(async () => {
+          await calm();
+          await standBefore("t3");
+          const [button, number] = [await spot("melee"), await count()];
+          await tap("jump", 60);
+          // Up there he strikes over the head: on the way down it meets the chest.
+          const falls = await page.waitForFunction(() => window.__moveDebug.state().vy < 0 && window.__moveDebug.state().y < 0.9, { polling: "raf", timeout: 2000 }).then(() => true, () => false);
+          if (!falls) return { made: null, inTime: false };
+          await glass.down(2, ...button);
+          await comes((at) => window.__strikes.all.length > at, number, 1500);
+          await shoot(game, `${layout}-stab`);
+          await glass.up(2);
+          const made = await strike(number);
+          // Begun just over the ground it is cut before it can land.
+          return { made, inTime: made === null || (made.before.air && made.air && (made.kind !== "flying" || made.struck === "target")) };
+        });
+        say("a flying stab", stab.made?.kind === "flying" && stab.made.blow === "flying" && stab.made.target === "t3" && stab.made.left < 100, `${stab.made?.kind} ${stab.made?.blow}, 100 to ${stab.made?.left}${stab.note}`);
+        await calm();
+
+        // Fire does it, too, and goes on while it is held.
+        const held = await count();
+        await press(2, "fire");
+        await comes((at) => window.__strikes.all.length >= at, held + 4, 10_000);
+        const many = (await all(held)).slice(0, 4);
+        const gaps = many.slice(1).map(({ at, slowest }, i) => ({ ms: at - many[i].at, off: 2 * slowest + 10 }));
+        say("Fire held with empty hands goes on striking, each as soon as the hand is free", gaps.length === 3 && gaps.every(({ ms, off }) => Math.abs(ms - rules.punch.nextMs) < off), gaps.map(({ ms }) => Math.round(ms)).join(", "));
+        // A gun taken with the trigger still held, in the middle of it.
+        await tap("longGun");
+        const isTaken = await hasGun(first);
+        const last = await count();
+        await wait(1400);
+        say("a gun taken meanwhile comes, and the hand strikes no more", isTaken && await count() === last, `${(await state()).gun}, ${last - held} strikes`);
+        await glass.up(2);
+        await tap("reload");
+        await wait(300);
+        await isLoaded(ammo[0]);
+        const taken = await inTime(async () => {
+          await calm();
+          await quickTap("longGun");
+          await hasGun(null);
+          await holdsKnife();
+          const { made, isInIt } = await meleeThen("longGun");
+          return { made, isThere: await hasGun(first), inTime: made === null || isInIt };
+        });
+        await tap("fire", 60);
+        const fires = await comes((full) => window.__behaviour.sample().values.player.weapon.ammo[0] < full, ammo[0]);
+        say("taken in the middle of a slash it comes, and fires", taken.made?.armed === false && taken.isThere && fires, `${(await state()).ammo[0]} of ${ammo[0]}${taken.note}`);
+        await calm();
+
+        // A finger that lay there through the pause.
+        const [lies, resumes] = [await count(), () => comes(() => document.querySelector(".app-shell.playing.phase-playing") && document.querySelector(".touch-hud [data-place=melee]"))];
+        await press(2, "melee");
+        await strike(lies);
+        const paused = await count();
+        await tap("pause");
+        await comes(() => window.__behaviour.sample().values.session.all.pauseMenuOpen);
+        await wait(300);
+        await tapPage("Resume");
+        await resumes();
+        await wait(700);
+        const on = await state();
+        const [px, py] = await spot("melee");
+        await glass.slide(2, px - 50, py, 150);
+        await wait(150);
+        const after = await state();
+        say("a finger still there after a pause strikes nobody and turns nothing", paused === lies + 1 && await count() === paused && after.playing && Math.abs(after.view.yaw - on.view.yaw) < 0.001);
+        await glass.up(2);
+        say("a new touch does", await melee() !== null && await count() === paused + 1);
+        say("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+      } finally {
+        await game.close();
+      }
     }
   },
 
@@ -1978,6 +2310,15 @@ const scenes = {
       const { weapon } = window.__behaviour.sample().values.player;
       return weapon.weaponRaised && weapon.id === id;
     }, { timeout: ms, polling: 50 }, gun).then(() => true, () => false);
+    /** What `read` says as soon as it is `right`, or what it still says after a while. */
+    const soon = async (read, isRight, ms = 6000) => {
+      for (const end = Date.now() + ms; ;) {
+        const seen = await read();
+        if (isRight(seen) || Date.now() > end) return seen;
+        await wait(50);
+      }
+    };
+    const handIs = async (gun) => (await soon(rack, ({ hand }) => hand === gun)).hand === gun;
     try {
       await tapPage("Guns");
       await wait(3500);
@@ -2012,25 +2353,21 @@ const scenes = {
       const [other, third] = Object.keys(slid.seen).filter((gun) => gun !== first.hand);
       await glass.down(1, ...slid.seen[other]);
       await wait(550);
-      const held = await rack();
+      const held = await soon(rack, ({ shown }) => shown === other);
       await glass.up(1);
       await wait(200);
       const after = await rack();
       check("held it only shows the gun", held.shown === other && after.shown === other && after.hand === first.hand, `${other} shown, ${after.hand} in hand`);
       await shoot(game, "hold");
       await tapPage(".gt-pr-take");
-      await wait(300);
-      check("and its button takes it", (await rack()).hand === other);
+      check("and its button takes it", await handIs(other));
       await tapPage("Undo");
-      await wait(300);
-      check("undo", (await rack()).hand === first.hand);
+      check("undo", await handIs(first.hand));
       await glass.tapAt(...slid.seen[third]);
-      await wait(300);
-      check("a tap takes a gun", (await rack()).hand === third, third);
+      check("a tap takes a gun", await handIs(third), third);
       await tapPage('.gt-pr-sight:not(.is-on)');
       await tapPage('.gt-pr-tile:not(.is-on)');
-      await wait(300);
-      const dressed = await rack();
+      const dressed = await soon(rack, ({ sight, finish }) => sight && finish !== "Factory");
       check("sight and finish", dressed.sight && dressed.finish !== "Factory", `${dressed.sight}, ${dressed.finish}`);
       await shoot(game, "dressed");
       await tapPage(RACK_DONE);
@@ -2054,23 +2391,24 @@ const scenes = {
         await wait(500);
       };
       await take(slow);
-      check("on a slow line its plate says so", (await plate()).loads, (await plate()).text.replace(/\s+/g, " "));
+      const waits = await soon(plate, ({ loads }) => loads, 2000);
+      check("on a slow line its plate says so", waits.loads, waits.text.replace(/\s+/g, " "));
       await shoot(game, "loading");
-      check("then the gun is there", await inHand(slow) && !(await plate()).loads);
+      check("then the gun is there", await inHand(slow, 12_000) && !(await soon(plate, ({ loads }) => !loads, 2000)).loads);
       await cdp.send("Fetch.disable");
       cdp.off("Fetch.requestPaused", slowly);
       await cdp.send("Network.enable");
       await cdp.send("Network.setBlockedURLs", { urls: [`*/assets/phone/*wpn_${without}*`] });
       await take(without);
-      check("without the phone's file it is the PC's", await inHand(without), without);
+      check("without the phone's file it is the PC's", await inHand(without, 15_000), without);
       check("and no word about it", !(await state()).text.includes("did not load"));
       await cdp.send("Network.setBlockedURLs", { urls: [`*wpn_${gone}*`] });
       await take(gone);
-      await wait(300);
-      check("without both he is told", (await state()).text.includes("did not load") && (await plate()).loads);
+      const told = await soon(state, ({ text }) => text.includes("did not load"));
+      check("without both he is told", told.text.includes("did not load") && (await soon(plate, ({ loads }) => loads, 2000)).loads);
       await shoot(game, "missing");
       await cdp.send("Network.setBlockedURLs", { urls: [] });
-      check("and the gun comes as soon as the line is back", await inHand(gone, 9000), gone);
+      check("and the gun comes as soon as the line is back", await inHand(gone, 15_000), gone);
 
       // ── The pause ───────────────────────────────────────
       await tap("pause");
@@ -2079,8 +2417,8 @@ const scenes = {
       const was = await speed();
       await page.evaluate(() => document.querySelector(".gt-pp-quick button:last-of-type").dataset.test = "");
       await tapPage(".gt-pp-quick [data-test]");
-      await wait(400);
-      check("a tap on + turns further", (await speed()) > (was ?? 0), `${was} to ${await speed()}`);
+      const faster = await soon(speed, (now) => now > (was ?? 0));
+      check("a tap on + turns further", faster > (was ?? 0), `${was} to ${faster}`);
       await tapPage("All settings");
       await wait(300);
       const goBack = () => page.evaluate(() => history.back());
@@ -2089,17 +2427,16 @@ const scenes = {
       const paused = await state();
       check("Android's back closes the settings and leaves the pause", paused.session.pauseMenuOpen && paused.text.includes("All settings") && !(await page.evaluate(() => document.querySelector(".gt-settings-tab"))));
       await tapPage("Gun rack");
+      check("the rack from the pause", (await soon(state, ({ session }) => session.gunPickerOpen)).session.gunPickerOpen);
       await wait(400);
-      check("the rack from the pause", (await state()).session.gunPickerOpen);
       await goBack();
       await wait(500);
-      const back = await state();
+      const back = await soon(state, ({ playing }) => playing);
       check("back again plays on", back.playing && !back.session.gunPickerOpen && !back.session.pauseMenuOpen);
       await tap("pause");
       await wait(300);
       await tapPage("Resume");
-      await wait(400);
-      check("resume", (await state()).playing);
+      check("resume", (await soon(state, ({ playing }) => playing)).playing);
       check("the mouse was never asked for", (await state()).mouseAsked === 0);
       const errors = game.errors.filter((error) => !/ERR_BLOCKED_BY_CLIENT|Failed to load resource/.test(error));
       check("no errors", errors.length === 0, errors.slice(0, 3).join(" | "));
@@ -2609,7 +2946,7 @@ async function main() {
     width, height, letters,
     insets: option("insets", null)?.split(",").map(Number).reduce((all, edge, at) => ({ ...all, [["left", "top", "right", "bottom"][at]]: edge }), {}) ?? null,
     angle: Number(option("angle", 90)),
-    touch: Object.fromEntries((option("touch", null)?.split(",") ?? []).map((part) => part.split("="))),
+    touch: Object.fromEntries((option("touch", null)?.split(",") ?? []).map((part) => part.split("=")).map(([name, text]) => [name, /^(true|false|[\d.]+)$/.test(text) ? JSON.parse(text) : text])),
     as: option("as", "android"), cpu: Number(option("cpu", 1)), scale: Number(option("scale", 1)),
     files: option("files", null),
     dist: option("dist", path.join(__dirname, "../../dist")),

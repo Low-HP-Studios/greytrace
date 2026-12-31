@@ -81,7 +81,10 @@ export const getSizeLimits = (place: TouchPlace): readonly [number, number] =>
   place === "stick" ? TOUCH_LIMITS.stickSize : place === "plates" ? TOUCH_LIMITS.platesSize : TOUCH_LIMITS.buttonSize;
 
 /** What the pictures on the buttons do not say. */
-export const BUTTON_HINT = "Hold the eye and slide to look around. Tap the gun in your hands to put it away.";
+const BUTTON_HINT = "Hold the eye and slide to look around. Tap the gun in your hands to put it away.";
+const HAS_MELEE = "Tap the fist button to strike. It hits harder in a jump.";
+/** A layout he saved before there was such a button stays as it is. */
+const LACKS_MELEE = "Your layout has no fist button. Add Melee under Edit buttons.";
 
 /** Letters of a layout's name. */
 export const LONGEST_LAYOUT_NAME = 14;
@@ -101,6 +104,16 @@ export function getLayoutName({ ownAbout }: Pick<TouchSettings, "ownAbout">, lay
   if (!isOwnLayout(layout)) return READY_LABELS[layout];
   return ownAbout[layout].name || `My layout ${OWN_NAMES.indexOf(layout) + 1}`;
 }
+
+/** Every text that names the fist button asks this: a layout of his own may be without it. */
+export function hasFistButton({ layout, own }: Pick<TouchSettings, "layout" | "own">): boolean {
+  const his = isOwnLayout(layout) ? own[layout] : null;
+  return !his || his.melee !== undefined;
+}
+
+/** For the Touch tab and the pause. */
+export const getButtonHint = (touch: Pick<TouchSettings, "layout" | "own">): string =>
+  `${BUTTON_HINT} ${hasFistButton(touch) ? HAS_MELEE : LACKS_MELEE}`;
 
 const NOTHING_ABOUT: OwnAbout = { name: "", from: "two" };
 

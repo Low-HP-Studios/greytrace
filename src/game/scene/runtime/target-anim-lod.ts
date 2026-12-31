@@ -80,6 +80,18 @@ function isShown(object: THREE.Object3D): boolean {
   return true;
 }
 
+/** Whether the graphics card has the bones of the last pose; its owner is asked per skeleton. */
+const isUploaded = new WeakMap<THREE.Skeleton, () => boolean>();
+
+/**
+ * Brings `boneMatrices` up to the last pose, where that has not been drawn: a body
+ * outside the picture, which a fast turn may put under the crosshair. A drawn one stays
+ * as it was drawn.
+ */
+export function settleSkeleton(skeleton: THREE.Skeleton): void {
+  if (!isUploaded.get(skeleton)?.()) skeleton.update();
+}
+
 /**
  * Shares the character's skeletons (see skeleton-share.ts) and lets `lod`
  * freeze its bones between steps. Call once per character instance.
@@ -116,6 +128,7 @@ export function attachTargetAnimLod(lod: TargetAnimLod, character: THREE.Object3
       uploadedPose.set(skeleton, lod.poses);
       baseUpdate.call(this);
     };
+    isUploaded.set(skeleton, () => uploadedPose.get(skeleton) === lod.poses);
   }
   // three skips the skeleton of a character it draws when the shadow pass of
   // the frame before updated it, and counts on the next shadow pass to do it.
@@ -125,7 +138,7 @@ export function attachTargetAnimLod(lod: TargetAnimLod, character: THREE.Object3
     const mesh = child as THREE.SkinnedMesh;
     if (!mesh.isSkinnedMesh) return;
     mesh.onBeforeRender = () => {
-      if (uploadedPose.get(mesh.skeleton) !== lod.poses) mesh.skeleton.update();
+      settleSkeleton(mesh.skeleton);
     };
   });
 }
