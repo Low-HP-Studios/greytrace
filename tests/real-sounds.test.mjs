@@ -113,15 +113,15 @@ describe("the player's own feet", () => {
     const feet = new SurfaceStepPlayer(context, {});
     await withFiles(() => feet.preload());
     const listen = (run) => { heard.length = 0; run(); return heard.map(({ file }) => file); };
-    const walk = (surface, foot, rate = 1) => listen(() => { for (let i = 0; i < 12; i += 1) feet.play(surface, foot, rate); });
+    const walk = (surface, foot, sprints = false) => listen(() => { for (let i = 0; i < 12; i += 1) feet.play(surface, foot, 1.1, sprints); });
     assert.deepEqual(new Set(walk("concrete", "left")), new Set(["concrete_1.ogg", "concrete_3.ogg"]));
     assert.deepEqual(new Set(walk("rubber", "right")), new Set(["rubber_2.ogg", "rubber_4.ogg"]));
     for (const files of [walk("concrete", "left"), walk("rubber", "right"), walk("sand", "left"), walk("water", "right")]) {
       assert.ok(files.every((file, i) => file !== files[i - 1]), files.join());
     }
-    assert.deepEqual(new Set(walk("concrete", "right", 1.22)), new Set(["moves.flac"]));
+    assert.deepEqual(new Set(walk("concrete", "right", true)), new Set(["moves.flac"]));
     assert.ok(heard.every(({ from }) => from === MOVE_SHEET.slotS || from === 3 * MOVE_SHEET.slotS), "the right foot");
-    assert.ok(walk("sand", "right", 1.22).every((file) => file.startsWith("sand")));
+    assert.ok(walk("sand", "right", true).every((file) => file.startsWith("sand")));
 
     listen(() => feet.land("concrete"));
     assert.ok(!heard[0].next.filter);

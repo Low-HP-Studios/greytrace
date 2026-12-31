@@ -2358,7 +2358,7 @@ export const GameplayRuntime = forwardRef<
         } else {
           stepsBeforeSometimesRef.current -= 1;
         }
-        audio.playFootstep(footstepVariant, footstepPlaybackRate, groundUnder(playerPosition));
+        audio.playFootstep(footstepVariant, footstepPlaybackRate, groundUnder(playerPosition), sprinting);
       }
       if (headBone) {
         if (!characterHeadBaseQuatRef.current) {

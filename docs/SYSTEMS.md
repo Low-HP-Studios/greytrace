@@ -128,9 +128,9 @@
 ### Responsibilities
 
 - Create/resume WebAudio context on user gesture
-- Per-gun sound sets (`src/game/audio/gun-sounds.ts`, files in `public/assets/audio/weapons/<gun>/`): shot variations, tail, casings, belt links, heat hiss, bolt/pump/cylinder, scheduled per shot and at the end of a string of shots, with small voice pools
-- Footstep cadence by movement/sprint state
-- Hit confirmation sound
+- Per-gun sound sets (`src/game/audio/gun-sounds.ts`, files in `public/assets/audio/weapons/<gun>/`): shot variations, tail, heat hiss, bolt/pump/cylinder, scheduled per shot and at the end of a string of shots, with small voice pools
+- Footstep cadence by movement/sprint state; steps, jump, landing and slide by the ground (`surface-steps.ts`)
+- Hits, bullets in walls (`hit-sounds.ts`), cases and belt links (`case-sounds.ts`)
 - Synth fallbacks for reload, dry fire, kill confirm, and shots until a gun's set has loaded
 
 ### Current limitations

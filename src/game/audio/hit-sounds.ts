@@ -22,7 +22,7 @@ export const WALL_HEARD = {
   fullM: 4,
   goneM: 24,
   /** Of a spray only every so many milliseconds one, and of the pellets of one shot only the first. */
-  apartMs: 90,
+  apartMs: 150,
 };
 
 /** Up to 3% higher or lower. */

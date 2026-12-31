@@ -369,9 +369,9 @@ export class AudioManager {
   }
 
   /** `sometimes`: a foot whose side does not matter. `rate`: how fast his feet go, 1 for a walk. */
-  playFootstep(variant: FootstepVariant, rate = 1, surface: FootstepSurfaceKind = 'default') {
+  playFootstep(variant: FootstepVariant, rate = 1, surface: FootstepSurfaceKind = 'default', sprints = false) {
     const foot: Foot = variant === 'sometimes' ? (Math.random() < 0.5 ? 'left' : 'right') : variant;
-    this.feet?.play(groundOf(surface), foot, rate);
+    this.feet?.play(groundOf(surface), foot, rate, sprints);
   }
 
   playCrouchEnter() {

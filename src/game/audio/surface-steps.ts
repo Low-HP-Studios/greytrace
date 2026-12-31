@@ -32,8 +32,6 @@ const SOFTER: Record<StepSurface, { hz: number; level: number } | null> = {
   sand: { hz: 1300, level: 0.75 },
   water: { hz: 800, level: 0.65 },
 };
-/** How fast a sprint asks for its steps (`resolveFootstepPlaybackRate`): the running takes are made at that pace. */
-const RUN_FROM = 1.2;
 /** A slide without the push: duller, softer and shorter. */
 const PLAIN_SLIDE = { rate: 0.94, hz: 800, level: 0.7, lastsS: 0.5 };
 const between = (from: number, to: number) => from + Math.random() * (to - from);
@@ -64,9 +62,9 @@ export class SurfaceStepPlayer {
     return this.loading;
   }
 
-  /** One step. `rate`: how fast his feet go, 1 for a walk. False when its sounds are not there yet. */
-  play(surface: StepSurface, foot: Foot, rate: number): boolean {
-    if (surface === 'concrete' && rate >= RUN_FROM && this.moves.isLoaded) {
+  /** One step. `rate`: how fast his feet go, 1 for a walk. `sprints`: harder ones. False when its sounds are not there yet. */
+  play(surface: StepSurface, foot: Foot, rate: number, sprints = false): boolean {
+    if (surface === 'concrete' && sprints && this.moves.isLoaded) {
       this.moves.play(this.context, this.destination, 'run', { foot, rate: between(0.97, 1.03), level: between(0.9, 1) });
       return true;
     }
