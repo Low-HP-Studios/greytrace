@@ -78,7 +78,7 @@ describe("target store", () => {
     assert.equal(find("t1").disabled, true);
   });
 
-  test("targets: another full health keeps the share of the hurt ones and leaves small drones alone", () => {
+  test("targets: another full health keeps the share of the hurt ones and leaves targets with a health of their own alone", () => {
     store.setFullHealth(100);
     assert.deepEqual(store.getAll(), SPAWNED);
     store.hit("b1", 40, 0);

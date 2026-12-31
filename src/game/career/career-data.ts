@@ -133,6 +133,11 @@ export function getRecord(data: CareerData, id: ChallengeId, device: Device = "m
   return record && record.rules === rulesFor(id, device) ? record : null;
 }
 
+/** There were runs, but under older rules: the page says why they are gone. On 31 December 2026 the guns changed. */
+export function wasReset(data: CareerData, id: ChallengeId, device: Device = "mouse"): boolean {
+  return countRuns(data.runs[id] ?? null) > 0 && !getRecord(data, id, device);
+}
+
 /** All finished runs of a challenge. */
 export function countRuns(record: ChallengeRecord | null): number {
   let count = 0;

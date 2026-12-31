@@ -66,7 +66,8 @@ test("the kick is the gun's path, the same for every spray, with right to the ri
       assert.ok(Math.abs(kick.pitch - up * DEG) < 1e-12, `${id} up, shot ${shot}`);
       assert.ok(Math.abs(kick.yaw + right * DEG) < 1e-12, `${id} right, shot ${shot}`);
       assert.equal(kick.hop, (definition.hopUp ?? 0) * DEG);
-      assert.equal(kick.ownReturn, ["wren", "lancer", "viper", "hush", "breach", "arc", "forge", "tally"].includes(id));
+      // No aim comes back by itself: what he pulls stays.
+      assert.equal(kick.ownReturn, false);
     });
   }
 });
@@ -89,14 +90,14 @@ test("every hip shot lands inside the ring the HUD draws, and they fill it", () 
   }
 });
 
-test("the Grinder's ring closes from 4.5 to 1.5 degrees over 15 shots", () => {
+test("the Grinder's ring closes from 2 to 0.8 degrees over 15 shots", () => {
   const weapon = (shots) => {
     const range = fire("grinder", shots);
     return range.weapon.getCurrentSpreadDegrees(range.now());
   };
-  assert.ok(Math.abs(weapon(5) - 3.5) < 1e-9);
-  assert.ok(Math.abs(weapon(15) - 1.5) < 1e-9);
-  assert.ok(Math.abs(weapon(40) - 1.5) < 1e-9);
+  assert.ok(Math.abs(weapon(5) - 1.6) < 1e-9);
+  assert.ok(Math.abs(weapon(15) - 0.8) < 1e-9);
+  assert.ok(Math.abs(weapon(40) - 0.8) < 1e-9);
 });
 
 test("the Breach's nine pellets always make the same picture, aimed or not", () => {

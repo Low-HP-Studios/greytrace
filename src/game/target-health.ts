@@ -9,7 +9,7 @@ export function healthTrial(search: string, allowed: boolean): number {
   return allowed && TRIAL_HEALTH.includes(wanted) ? wanted : DEFAULT_HEALTH;
 }
 
-/** Health of every dummy, bot and large drone, as the page was loaded. */
+/** Health of every dummy, bot and drone, as the page was loaded. */
 export const TARGET_HEALTH = healthTrial(
   typeof window === "undefined" ? "" : window.location.search,
   INTERNAL_CONTENT,

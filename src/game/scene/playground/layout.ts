@@ -92,9 +92,9 @@ export const PLAYGROUND_AREAS: readonly PlaygroundArea[] = [
   {
     id: "drones",
     name: "Drone range",
-    description: "Small drones fly figure-eights, wander, dive and dart across the sky.",
+    description: "Eight calm drones, close together: pull your spray from one to the next.",
     accent: PLAYGROUND_ACCENTS.drones,
-    spawn: { position: [-56, 0, FIRING_LINE_Z], yaw: YAW_NEG_Z, pitch: 0.28 },
+    spawn: { position: [-56, 0, FIRING_LINE_Z], yaw: YAW_NEG_Z, pitch: 0.03 },
   },
 ];
 
@@ -369,14 +369,13 @@ const BOT_ARENA_VOLUMES: BlockingVolume[] = [
 
 // ── Drone field ───────────────────────────────────────────────
 
-const DRONE_PAD: readonly [number, number] = [-56, FIRING_LINE_Z];
+export const DRONE_PAD: readonly [number, number] = [-56, FIRING_LINE_Z];
 
-/** No wall behind it: the drones fly against the open sky over the sea. */
 const DRONE_LANE: Rect = { minX: -78, maxX: RANGE_LANE.minX - WALL_THICKNESS, minZ: -40, maxZ: FIRING_LINE_Z };
 
 export const DRONE_FIELD = {
-  /** Drones fly inside this box (x, y, z ranges). */
-  flight: { minX: -76, maxX: -36, minY: 3.5, maxY: 20, minZ: -36, maxZ: -8 },
+  /** The drones stay over this part of the floor. */
+  flight: { minX: DRONE_PAD[0] - 11, maxX: DRONE_PAD[0] + 11, minZ: -25, maxZ: -10.5 } as Rect,
   floor: { ...DRONE_LANE, maxZ: LANE_BACK_Z } as Rect,
 };
 
@@ -581,15 +580,11 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     title: "BOT RANGE",
     lines: ["Plates right: on/off, speed, level", "Target range: walk left"],
   },
-  // The drone field's spawn looks up: further out and larger, under the lowest drones.
   {
-    position: [DRONE_PAD[0] - 5.2, 0, FIRING_LINE_Z - 14],
-    yaw: yawFacing(0, 1),
-    width: 3.2,
-    height: 1.6,
+    ...besideFirstView(DRONE_PAD),
     mount: "ground",
     title: "DRONE RANGE",
-    lines: ["Right: on/off, challenge", "Target range: walk right", "Dashing drones: shoot when they stop."],
+    lines: ["Right: on/off, challenge", "Target range: walk right"],
   },
   // On the walls between the areas, for a player who looks along the line.
   {
@@ -659,11 +654,10 @@ export const PLAYGROUND_FLOOR_MARKINGS: readonly FloorMarking[] = [
 // ── Bot and drone target entries ─────────────────────────────
 
 export type BotPattern = "adad" | "runline" | "peek" | "mixed";
-export type DronePathKind = "figure8" | "wander" | "dive" | "dart";
-export type DroneSize = "small" | "large";
 
 export type BotSpec = { id: string; pattern: BotPattern };
-export type DroneSpec = { id: string; path: DronePathKind; size: DroneSize; hp: number };
+/** `place`: x, y, z of its middle; it hangs there, or glides to both sides of it. */
+export type DroneSpec = { id: string; way: "hang" | "glide"; place: readonly [number, number, number] };
 
 export const PLAYGROUND_BOTS: readonly BotSpec[] = [
   { id: "bot1", pattern: "adad" },
@@ -674,15 +668,24 @@ export const PLAYGROUND_BOTS: readonly BotSpec[] = [
   { id: "bot6", pattern: "mixed" },
 ];
 
+/** Metres ahead of the drone pad, to its right, and up. */
+const fromDronePad = (ahead: number, right: number, up: number) =>
+  [DRONE_PAD[0] + right, up, DRONE_PAD[1] - ahead] as const;
+
+/**
+ * Four hang and four glide, 12 to 24 m out and 2 to 11 degrees from one to the
+ * next: a sprayed gun is pulled across them. None passes in front of another as
+ * seen from the pad (tests/drones.test.mjs).
+ */
 export const PLAYGROUND_DRONES: readonly DroneSpec[] = [
-  { id: "drone1", path: "figure8", size: "large", hp: TARGET_HEALTH },
-  { id: "drone2", path: "figure8", size: "large", hp: TARGET_HEALTH },
-  { id: "drone3", path: "wander", size: "small", hp: 1 },
-  { id: "drone4", path: "wander", size: "small", hp: 1 },
-  { id: "drone5", path: "dive", size: "small", hp: 1 },
-  { id: "drone6", path: "dive", size: "small", hp: 1 },
-  { id: "drone7", path: "dart", size: "small", hp: 1 },
-  { id: "drone8", path: "dart", size: "small", hp: 1 },
+  { id: "drone1", way: "hang", place: fromDronePad(12.3, 5.2, 2.97) },
+  { id: "drone2", way: "glide", place: fromDronePad(12.2, -4.2, 3.06) },
+  { id: "drone3", way: "glide", place: fromDronePad(14.7, -0.2, 1.74) },
+  { id: "drone4", way: "hang", place: fromDronePad(15, -1.5, 2.91) },
+  { id: "drone5", way: "glide", place: fromDronePad(17.9, 1.5, 3.06) },
+  { id: "drone6", way: "glide", place: fromDronePad(20.5, -8.5, 2.49) },
+  { id: "drone7", way: "hang", place: fromDronePad(21.2, 5.4, 1.78) },
+  { id: "drone8", way: "hang", place: fromDronePad(23.2, -5.3, 2.6) },
 ];
 
 /** Where the bots stand when the arena first starts, in metres ahead of the pad and to its right. */
@@ -715,21 +718,16 @@ export function createPlaygroundTargets(): TargetState[] {
       respawnMs: BOT_RESPAWN_MS,
     };
   });
-  const f = DRONE_FIELD.flight;
-  const drones = PLAYGROUND_DRONES.map((drone, index): TargetState => ({
+  const drones = PLAYGROUND_DRONES.map((drone): TargetState => ({
     id: drone.id,
     kind: "drone",
-    position: [
-      f.minX + (index + 0.5) * ((f.maxX - f.minX) / PLAYGROUND_DRONES.length),
-      (f.minY + f.maxY) / 2,
-      (f.minZ + f.maxZ) / 2,
-    ],
+    position: [...drone.place],
     facingYaw: 0,
     radius: 0,
     hitUntil: 0,
     disabled: false,
-    hp: drone.hp,
-    maxHp: drone.hp,
+    hp: TARGET_HEALTH,
+    maxHp: TARGET_HEALTH,
     respawnMs: DRONE_RESPAWN_MS,
   }));
   return [...bots, ...drones];

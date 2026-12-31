@@ -79,7 +79,7 @@ export type Kick = {
 };
 
 /** Reach of the drawn path in degrees from which the word changes: a spray adds up, one shot does not. */
-const SPRAY_LIMITS = { medium: 3, strong: 4.8 };
+const SPRAY_LIMITS = { medium: 3.3, strong: 4.8 };
 const SHOT_LIMITS = { medium: 1.2, strong: 3 };
 
 /** A smaller jump, in degrees, is part of how the shot feels and nothing to be told. */

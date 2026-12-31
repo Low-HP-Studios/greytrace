@@ -117,7 +117,6 @@ export const HANDS_TAB: TuningTab = {
         aim("nearTo", 1, { name: "Close targets get less", hint: "Nearer than this. They are large already.", unit: "m", step: 0.5, min: 1, max: 40 }),
         aim("nearLeast", 100, { ...PERCENT, name: "Left right before you", hint: "Of all the help, at no distance.", min: 0, max: 100 }),
         aim("goneAt", 1, { name: "Gone at", hint: "This many times the gun's best distance. It fades from there on.", unit: "x", step: 0.05, min: 1.1, max: 4 }),
-        aim("droneSlow", 100, { ...PERCENT, name: "Slows on drones", hint: "They are small and quick: slowed, you lose them.", min: 0, max: 100 }),
         aim("scoped", 100, { ...PERCENT, name: "Slows in a scope", hint: "Of what it does without, from 3x on.", min: 0, max: 100 }),
         aim("scopedFollow", 100, { ...PERCENT, name: "Follows in a scope", hint: "Of what it does without, from 3x on.", min: 0, max: 100 }),
         aim("scopeUp", 100, { ...PERCENT, name: "Scope counts from", hint: "How far it is up by then.", min: 0, max: 95 }),
