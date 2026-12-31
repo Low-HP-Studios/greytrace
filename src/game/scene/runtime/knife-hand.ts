@@ -36,7 +36,7 @@ const { clamp, lerp } = THREE.MathUtils;
 export type LoadedKnife = {
   look: MeleeLook;
   model: MeleeModel;
-  trail: KnifeTrail;
+  trail: KnifeTrail & { spins?: number };
 };
 
 /** Whose hand it is, in this frame. */
@@ -692,6 +692,7 @@ export class KnifeHand {
       if (look.fan) model.fan(this.fan.opening);
     }
     this.trail = trail;
+    trail.spins = out.spins;
     if (body.strike) trail.step(body.strike, model, root.visible, body.nowMs);
   }
 }
@@ -705,7 +706,7 @@ function moveShoulder({ upper }: Pick<ArmChain, "upper">, by: THREE.Vector3): vo
 }
 
 const RESTING = {
-  toShare: 0, free: false, bends: false, hand: 1, shown: true, shoulder: 0, elbowShare: 0, arm: 0, flat: 0, grown: 0, claps: false, opens: 0, softened: false,
+  toShare: 0, free: false, bends: false, spins: 0, hand: 1, shown: true, shoulder: 0, elbowShare: 0, arm: 0, flat: 0, grown: 0, claps: false, opens: 0, softened: false,
 } as const;
 
 function keep(from: Shown, to: Shown): void {

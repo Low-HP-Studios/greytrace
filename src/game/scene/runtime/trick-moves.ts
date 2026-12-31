@@ -54,16 +54,18 @@ const rest = (ms: number): PoseKey => ({ ms, at: AT_REST, turn: REST, ...FIST })
 const LIFTED: Turned = [[-0.72, 0.5, -0.48], [0.28, -0.42, -0.86]];
 /** Up, the back of the hand to him and the finger leaning away: the knife turns over the fist like a plate that is tipped to him. */
 const UP: Turned = [[-0.28, 0.66, -0.7], [-0.5, -0.65, -0.45]];
-/** ... and with the thumb to him, the finger up to the left. */
-const LEANS: Turned = [[-0.5, 0.5, -0.71], [-0.72, 0.1, 0.55]];
+/** ... and seen from the thumb, the palm to the left. */
+const LEANS: Turned = [[-0.15, 0.5, -0.85], [-0.98, -0.1, 0.1]];
 /** The open palm to him. */
 const PALM: Turned = [[-0.24, 0.88, -0.4], [-0.45, 0.2, 0.86]];
 /** The knuckles ahead: the knife turns before the fist like a wheel. */
-const AHEAD: Turned = [[-0.35, 0.18, -0.92], [-0.62, -0.7, 0.1]];
+const AHEAD: Turned = [[-0.5, 0.16, -0.85], [-0.25, -0.95, -0.05]];
 /** The back of the open hand to him, the knife behind the fingers. */
 const OVER: Turned = [[-0.5, 0.78, -0.38], [0.1, -0.25, -0.96]];
 /** Flat over the lower edge, the palm down. */
 const FLAT: Turned = [[-0.88, 0.12, -0.42], [-0.05, -0.95, -0.3]];
+/** Low across to the left, the back of the hand to him. */
+const ACROSS: Turned = [[-0.88, 0.22, -0.42], [-0.1, -0.5, -0.86]];
 /** Bent down under the edge. */
 const DOWN: Turned = [[-0.75, -0.35, -0.55], [0.3, -0.85, -0.4]];
 /** From above, the fingers down and the back of the hand to him: the knife hangs from the finger. */
@@ -93,13 +95,13 @@ export const TRICK_MOVES: Record<Exclude<Motion, "held">, Moves> = {
       { ms: 60, at: seen(0.68, 0.84, 0.34), turn: FLAT, ...LOOSE },
       { ms: 150, at: seen(0.8, 0.78, 0.34), turn: UP, ...POINT },
       { ms: 300, at: seen(0.8, 0.8, 0.34), turn: UP, ...POINT },
-      { ms: 430, at: seen(0.36, 0.84, 0.36), turn: FLAT, ...HOOK, fore: FROM_RIGHT },
-      { ms: 480, at: seen(0.35, 0.85, 0.36), turn: FLAT, ...HOOK, fore: FROM_RIGHT },
+      { ms: 420, at: seen(0.4, 0.8, 0.36), turn: ACROSS, ...HOOK, fore: FROM_RIGHT },
+      { ms: 490, at: seen(0.38, 0.81, 0.36), turn: ACROSS, ...HOOK, fore: FROM_RIGHT },
       { ms: 610, at: seen(0.66, 0.78, 0.36), turn: OVER, ...HOOK },
       { ms: 750, at: seen(0.69, 0.8, 0.34), turn: OVER, ...HOOK },
       rest(860),
     ],
-    turns: [[0, -4], [100, -3.8], [320, -2], [430, -1.5], [480, -1.5], [740, 0], [860, 0]],
+    turns: [[0, -4], [100, -3.8], [320, -2.2], [420, -1.78], [490, -1.72], [740, 0], [860, 0]],
     cues: [[120, CUES.tick], [230, CUES.tick], [360, CUES.soft], [610, CUES.tick]],
     left: { from: 0, to: 620, way: [{ ms: 0, at: seen(0.2, 1.4, 0.3), turn: [[0.5, 0.6, -0.6], [0.4, -0.7, -0.5]], shut: 0.3 }, { ms: 620, at: seen(0.2, 1.4, 0.3), turn: [[0.5, 0.6, -0.6], [0.4, -0.7, -0.5]], shut: 0.3 }] },
   },
@@ -240,8 +242,8 @@ export const TRICK_MOVES: Record<Exclude<Motion, "held">, Moves> = {
       rest(6900),
     ],
     turns: [
-      [0, 0], [160, 0.1], [300, 0.6], [700, 2.85], [850, 3], [1000, 3.4], [1400, 4.9], [1600, 5], [1720, 5.3], [2100, 6.9], [2280, 7], [2420, 7.4], [2850, 8.9], [3060, 9],
-      [3180, 8.7], [3560, 7.1], [3780, 7], [3930, 7.1], [4350, 7.9], [4700, 8], [4850, 8.2], [5030, 9], [5450, 11.6], [5750, 12], [6900, 12],
+      [0, 0], [160, 0.1], [300, 0.6], [680, 2.42], [850, 2.52], [1000, 3.4], [1400, 4.9], [1600, 5], [1720, 5.3], [2100, 6.9], [2280, 7], [2420, 7.4], [2850, 9.38], [3040, 9.52],
+      [3180, 9.2], [3560, 7.12], [3780, 7], [3930, 7.1], [4350, 7.9], [4700, 8], [4850, 8.2], [5030, 9], [5450, 11.6], [5750, 12], [6900, 12],
     ],
     cues: [],
     left: { from: 0, to: 6500, way: [{ ms: 0, at: seen(0.2, 1.4, 0.3), turn: [[0.5, 0.6, -0.6], [0.4, -0.7, -0.5]], shut: 0.3 }, { ms: 6500, at: seen(0.2, 1.4, 0.3), turn: [[0.5, 0.6, -0.6], [0.4, -0.7, -0.5]], shut: 0.3 }] },
@@ -261,11 +263,11 @@ export const TRICK_MOVES: Record<Exclude<Motion, "held">, Moves> = {
       { ms: 4500, at: seen(0.56, 0.72, 0.28), turn: [[-0.12, 0.92, -0.38], [-0.1, 0.35, 0.93]], ...HOOK },
       { ms: 5400, at: seen(0.57, 0.73, 0.285), turn: PALM, ...HOOK },
       { ms: 5700, at: seen(0.6, 0.74, 0.31), turn: PALM, ...HOOK },
-      { ms: 6000, at: seen(0.68, 0.86, 0.33), turn: LEANS, ...HOOK },
-      { ms: 6300, at: seen(0.63, 0.8, 0.33), turn: [[-0.85, 0.35, -0.4], [-0.1, 0.8, -0.5]], ...HOOK },
-      { ms: 7300, at: seen(0.62, 0.79, 0.33), turn: [[-0.8, 0.45, -0.4], [-0.1, 0.75, -0.5]], ...HOOK },
-      { ms: 8200, at: seen(0.63, 0.8, 0.33), turn: [[-0.85, 0.35, -0.4], [-0.1, 0.8, -0.5]], ...HOOK },
-      { ms: 8450, at: seen(0.72, 0.8, 0.34), turn: PALM, ...HOOK },
+      { ms: 6000, at: seen(0.67, 0.78, 0.32), turn: OVER, ...HOOK },
+      { ms: 6300, at: seen(0.6, 0.69, 0.31), turn: [[-0.85, 0.35, -0.4], [-0.1, 0.8, -0.5]], ...HOOK },
+      { ms: 7300, at: seen(0.59, 0.68, 0.305), turn: [[-0.8, 0.45, -0.4], [-0.1, 0.75, -0.5]], ...HOOK },
+      { ms: 8200, at: seen(0.6, 0.69, 0.31), turn: [[-0.85, 0.35, -0.4], [-0.1, 0.8, -0.5]], ...HOOK },
+      { ms: 8450, at: seen(0.72, 0.74, 0.34), turn: PALM, ...HOOK },
       { ms: 8850, at: seen(0.67, 0.72, 0.35), turn: PALM, ...HOOK },
       { ms: 9250, at: seen(0.67, 0.7, 0.36), turn: PALM, ...HOOK },
       { ms: 9420, at: seen(0.69, 0.74, 0.36), turn: UP, ...POINT },
@@ -285,13 +287,13 @@ export const TRICK_MOVES: Record<Exclude<Motion, "held">, Moves> = {
       way: [
         { ms: 0, at: seen(0.2, 1.4, 0.3), turn: [[0.5, 0.6, -0.6], [0.4, -0.7, -0.5]], shut: 0.3 },
         { ms: 5200, at: seen(0.2, 1.4, 0.3), turn: [[0.5, 0.6, -0.6], [0.4, -0.7, -0.5]], shut: 0 },
-        { ms: 5650, at: seen(0.42, 0.8, 0.31), turn: [[0.3, 0.8, -0.4], [0.6, 0.2, 0.75]], shut: 0 },
-        { ms: 5850, at: seen(0.42, 0.76, 0.31), turn: [[0.1, 0.92, -0.36], [0.3, 0.3, 0.9]], points: 1 },
-        { ms: 6300, at: seen(0.4, 0.74, 0.31), turn: [[0.05, 0.93, -0.36], [0.15, 0.3, 0.93]], points: 1 },
-        { ms: 7300, at: seen(0.41, 0.73, 0.305), turn: [[0.18, 0.9, -0.36], [0.4, 0.25, 0.88]], points: 1 },
-        { ms: 8200, at: seen(0.4, 0.74, 0.31), turn: [[0.05, 0.93, -0.36], [0.15, 0.3, 0.93]], points: 1 },
-        { ms: 8400, at: seen(0.42, 0.84, 0.31), turn: [[0.05, 0.93, -0.36], [0.15, 0.3, 0.93]], points: 1 },
-        { ms: 8560, at: seen(0.44, 0.68, 0.33), turn: [[0.4, 0.85, -0.3], [0.5, 0.3, 0.8]], shut: 0 },
+        { ms: 5650, at: seen(0.4, 0.74, 0.3), turn: [[0.3, 0.8, -0.4], [0.6, 0.2, 0.75]], shut: 0 },
+        { ms: 5850, at: seen(0.38, 0.66, 0.29), turn: [[0.1, 0.92, -0.36], [0.3, 0.3, 0.9]], points: 1 },
+        { ms: 6300, at: seen(0.37, 0.63, 0.29), turn: [[0.05, 0.93, -0.36], [0.15, 0.3, 0.93]], points: 1 },
+        { ms: 7300, at: seen(0.38, 0.62, 0.285), turn: [[0.18, 0.9, -0.36], [0.4, 0.25, 0.88]], points: 1 },
+        { ms: 8200, at: seen(0.37, 0.63, 0.29), turn: [[0.05, 0.93, -0.36], [0.15, 0.3, 0.93]], points: 1 },
+        { ms: 8400, at: seen(0.38, 0.72, 0.29), turn: [[0.05, 0.93, -0.36], [0.15, 0.3, 0.93]], points: 1 },
+        { ms: 8560, at: seen(0.42, 0.56, 0.32), turn: [[0.4, 0.85, -0.3], [0.5, 0.3, 0.8]], shut: 0 },
         { ms: 8900, at: seen(0.25, 1.3, 0.3), turn: [[0.5, 0.6, -0.6], [0.4, -0.7, -0.5]], shut: 0.2 },
         { ms: 11100, at: seen(0.2, 1.4, 0.3), turn: [[0.5, 0.6, -0.6], [0.4, -0.7, -0.5]], shut: 0.3 },
       ],

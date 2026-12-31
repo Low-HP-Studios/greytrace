@@ -40,6 +40,8 @@ export type KnifePose = {
   /** The motion bends the fingers itself (`fingers`), whatever the holds say. */
   bends: boolean;
   readonly fingers: THREE.Quaternion[];
+  /** So fast it turns round the finger (radians a second), for the streak of its edge. */
+  spins: number;
   /** 0-1: the arm goes with it. At 0 the arm is as if the hand were empty, and the knife is where `at` says without a hand. */
   hand: number;
   /** Drawn at all. */
@@ -78,7 +80,7 @@ export type KnifePose = {
 export const createKnifePose = (): KnifePose => ({
   at: new THREE.Vector3(), turn: new THREE.Quaternion(), hold: "reverse", toHold: "reverse", toShare: 0, hand: 1, shown: true,
   free: false, wrist: new THREE.Vector3(), palm: new THREE.Quaternion(), bends: false, fingers: Array.from({ length: GRIP_JOINTS }, () => new THREE.Quaternion()),
-  shoulder: 0, elbow: new THREE.Vector3(0.35, -0.9, 0), elbowShare: 0, arm: 0, fore: new THREE.Vector3(0.4, -0.7, 0.6), left: createOpenHand(), lights: [], flat: 0, grown: 0, claps: false, opens: 0, softened: false, sounds: [],
+  spins: 0, shoulder: 0, elbow: new THREE.Vector3(0.35, -0.9, 0), elbowShare: 0, arm: 0, fore: new THREE.Vector3(0.4, -0.7, 0.6), left: createOpenHand(), lights: [], flat: 0, grown: 0, claps: false, opens: 0, softened: false, sounds: [],
 });
 
 /** What they are told. The same object in every frame: read it, never write it, never keep it. */

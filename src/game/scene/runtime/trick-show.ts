@@ -166,6 +166,7 @@ export class TrickShow {
     if (now.motion !== "held" || (now.fade && view.ms < HOME_MS)) {
       this.at(now, view.ms, holds, this.shown);
       this.write(holds, out);
+      if (now.motion !== "held") out.spins = this.spinSpeed(now, view.ms);
       if (now.motion !== "held") this.leftHand(now.motion, view.ms * now.pace, out.left);
     }
     if (view.doing === "coming") {
@@ -213,6 +214,12 @@ export class TrickShow {
   private toSeen(spot: Spot): void {
     spot.at.add(this.seenAt).sub(SEEN.neck).applyQuaternion(this.seenTurn).add(SEEN.neck);
     spot.turn.premultiply(this.seenTurn);
+  }
+
+  /** Round the finger (radians a second). */
+  private spinSpeed({ motion, pace }: Part, realMs: number): number {
+    const { turns } = this.tracks.get(motion as Exclude<Motion, "held">)!;
+    return ((turns.at(realMs * pace + MOMENT_MS) - turns.at(realMs * pace)) / MOMENT_MS) * 1000 * pace * TURN;
   }
 
   /** The left hand, where the motion has something for it. */
