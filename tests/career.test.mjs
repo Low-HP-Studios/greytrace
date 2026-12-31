@@ -276,8 +276,11 @@ describe("what the page may say", () => {
   });
 
   test("no head hits or hits to kill where they mean nothing", () => {
-    const [drone] = gunRows(withGun([90, 50, 0, 40, 0, 0, 0], "air"), "air");
-    assert.deepEqual([drone.heads, drone.hitsToKill, drone.bestPossible, drone.kills], [null, null, null, 40]);
+    // Drones from before they had a health and a head: kills, none of them clean.
+    const [old] = gunRows(withGun([90, 50, 0, 40, 0, 0, 0], "air"), "air");
+    assert.deepEqual([old.heads, old.hitsToKill, old.kills], [null, null, 40]);
+    const [drone] = gunRows(withGun([90, 50, 9, 12, 10, 35, 20], "air"), "air");
+    assert.deepEqual([drone.heads, drone.hitsToKill, drone.bestPossible], [null, 3.5, 2]);
     const data = withGun([100, 60, 30, 20, 20, 60, 20]);
     data.guns.breach = withGun([100, 80, 80, 30, 30, 40, 30], "standing", "breach").guns.breach;
     assert.equal(gunRows(data, "standing").find((row) => row.gun === "breach").heads, null);

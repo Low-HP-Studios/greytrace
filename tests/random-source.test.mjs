@@ -7,7 +7,7 @@ const { createRandom } = await loadModule("/src/sim/random.ts");
 const { WeaponSystem } = await loadModule("/src/game/Weapon.ts");
 const brain = await loadModule("/src/game/scene/playground/bot-brain.ts");
 const flight = await loadModule("/src/game/scene/playground/drone-flight.ts");
-const { BOT_ARENA, BOT_PAD, DRONE_FIELD } = await loadModule("/src/game/scene/playground/layout.ts");
+const { BOT_ARENA, BOT_PAD, DRONE_PAD, PLAYGROUND_DRONES } = await loadModule("/src/game/scene/playground/layout.ts");
 const { BOT_DIFFICULTIES } = await loadModule("/src/game/scene/playground/playground-store.ts");
 
 /** Runs `play` with a seed; a draw from Math.random fails. */
@@ -50,11 +50,11 @@ test("a seeded bot run repeats exactly", () => {
 test("a seeded drone flight repeats exactly", () => {
   assertRepeats((random) => {
     const path = [];
-    for (const kind of ["figure8", "wander", "dive", "dart"]) {
-      const sim = flight.createDroneSim(kind, "medium", DRONE_FIELD.flight, random);
+    for (const spec of PLAYGROUND_DRONES) {
+      const sim = flight.createDroneSim(spec, DRONE_PAD, random);
       for (let frame = 0; frame < 1800; frame += 1) {
-        if (frame === 900) flight.respawnDroneSim(sim, DRONE_FIELD.flight, random);
-        flight.stepDroneSim(sim, 1 / 60, DRONE_FIELD.flight, random);
+        if (frame === 900) flight.respawnDroneSim(sim, random);
+        flight.stepDroneSim(sim, 1 / 60);
         path.push([sim.x, sim.y, sim.z, sim.bank]);
       }
     }

@@ -44,8 +44,8 @@ export const MENU_MODES: readonly MenuMode[] = [
   {
     id: "drone-range",
     name: "Drone range",
-    summary: "Fast airborne targets on changing paths for vertical tracking and target switching.",
-    focus: ["Air tracking", "Switching"],
+    summary: "Eight calm drones, close together, for pulling your spray from one to the next.",
+    focus: ["Spray transfer", "Switching"],
     mapId: "drones",
   },
   {

@@ -88,8 +88,12 @@ describe("aim assist in the game", () => {
     });
     assert.deepEqual(ASSIST_STRENGTHS.map(strengthOf), [0, 0.35, 0.65, 1]);
     for (let i = 1; i < turns.length; i += 1) assert.ok(turns[i].yaw < turns[i - 1].yaw, `${i}`);
-    // A drone is not slowed: what the hand did stays the hand's.
-    for (const { ownYaw, ownPitch } of turns) assert.deepEqual([ownYaw, ownPitch], [-0.004, 0.001]);
+    // Slowed the more it says, and along the hand's own way.
+    for (let i = 0; i < turns.length; i += 1) {
+      const { ownYaw, ownPitch } = turns[i];
+      assert.ok(ownYaw >= -0.004 && ownYaw < 0 && Math.abs(ownYaw / ownPitch + 4) < 1e-9);
+      if (i > 0) assert.ok(ownYaw > turns[i - 1].ownYaw);
+    }
   });
 
   test("a stick at rest: the view stays, also while the player walks past somebody", () => {

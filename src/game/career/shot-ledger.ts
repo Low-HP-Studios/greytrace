@@ -109,7 +109,7 @@ export class ShotLedger {
     }
     if (killed) {
       entry.kills += 1;
-      if (life.clean && entry.kind !== "air") {
+      if (life.clean) {
         entry.cleanKills += 1;
         entry.cleanHits += life.hits;
         entry.cleanBest += hitsToKill(bullet.weaponId, "head", distance);

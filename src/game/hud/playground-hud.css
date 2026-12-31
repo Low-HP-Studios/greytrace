@@ -59,7 +59,7 @@
   }
 }
 
-/* Aiming at a drone up there, nothing stands in front of it. */
+/* While he aims, nothing stands in front of what he aims at. */
 .app-shell.aiming .pg-hud__help {
   opacity: 0;
 }

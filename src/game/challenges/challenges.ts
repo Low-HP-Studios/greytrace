@@ -21,12 +21,14 @@ export type Challenge = {
   target: "target" | "bot" | "drone";
   /**
    * Raise it when the targets, the guns or the score change: scores made before
-   * are then no longer shown as the best. 2: the guns of 31 December 2026.
+   * are then no longer shown as the best. 2: the guns of 31 December 2026; 3: the calm drones.
    */
   rules: number;
   /** All of them are there at once; First shot has none, it brings up one after the other. */
   cast: readonly string[];
   pattern?: BotPattern;
+  /** Comes back this long after it fell; without it `RUN_RESPAWN_MS`. Drones wait longer, so that one has to go on to the next. */
+  respawnMs?: number;
   /**
    * Runs go through these in turn, so no order can be learned by heart. Picked
    * by scripts/challenges/pick-seeds.mjs from 200: all are about equally hard.
@@ -36,7 +38,7 @@ export type Challenge = {
 
 export const RUN_MS = 45_000;
 export const RUN_SECONDS = RUN_MS / 1000;
-/** A bot or drone is back this soon after it was hit. */
+/** A target is back this soon after it fell. */
 export const RUN_RESPAWN_MS = 500;
 
 export const CHALLENGES: readonly Challenge[] = [
@@ -79,12 +81,13 @@ export const CHALLENGES: readonly Challenge[] = [
     id: "drone-hunt",
     name: "Drone hunt",
     area: "drones",
-    what: "Four small drones that wander, dive and dash. One hit each.",
-    task: "One hit breaks a drone.",
+    what: "Eight drones that hang or glide. Pull your spray from one to the next.",
+    task: "Go from drone to drone. The bright ball is the head.",
     target: "drone",
-    rules: 2,
-    cast: ["drone3", "drone4", "drone5", "drone7"],
-    seeds: [48, 41, 179, 79, 110, 174, 46, 18, 32, 198, 69, 199],
+    rules: 3,
+    cast: ["drone1", "drone2", "drone3", "drone4", "drone5", "drone6", "drone7", "drone8"],
+    respawnMs: 2500,
+    seeds: [28, 194, 145, 179, 48, 188, 195, 118, 86, 11, 152, 178],
   },
 ];
 
