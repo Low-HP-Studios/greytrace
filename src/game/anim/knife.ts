@@ -19,13 +19,16 @@ export const KNIFE_LOOK: Record<MeleeBlow, KnifeLook> = {
   back: { side: -1, wind: 0.9, bodyLeads: 0.85, stopMs: 25, home: 0.86, hips: 5 * DEG, chest: 13 * DEG, front: 3 * DEG, arch: 1 * DEG, shoulder: 8 * DEG },
   stab: { side: 1, wind: 0.35, bodyLeads: 0.85, stopMs: 45, home: 0.86, hips: 11 * DEG, chest: 30 * DEG, front: 8 * DEG, arch: 2 * DEG, shoulder: 15 * DEG },
   flying: { side: 1, wind: 0.95, bodyLeads: 0.9, stopMs: 75, home: 0.9, hips: 20 * DEG, chest: 42 * DEG, front: 25 * DEG, arch: 9 * DEG, shoulder: 18 * DEG },
+  // Out of the hips, a stop in him, and torn out.
+  hook: { side: 1, wind: 0.75, bodyLeads: 0.82, stopMs: 70, home: 0.88, hips: 25 * DEG, chest: 44 * DEG, front: 13 * DEG, arch: 5 * DEG, shoulder: 20 * DEG },
+  talon: { side: 1, wind: 0.8, bodyLeads: 0.86, stopMs: 85, home: 0.88, hips: 14 * DEG, chest: 30 * DEG, front: 36 * DEG, arch: 15 * DEG, shoulder: 22 * DEG },
 };
 
 /** So much further, in about this time (ms). */
 const GOES_ON = 0.35;
 const GOES_ON_MS = 70;
 /** How much of the punch's left arm, drawn back beside the chest, there is. */
-const LEFT_BACK: Record<MeleeBlow, number> = { slash: 0.5, back: 0.2, stab: 0.7, flying: 1 };
+const LEFT_BACK: Record<MeleeBlow, number> = { slash: 0.5, back: 0.2, stab: 0.7, hook: 0.9, flying: 1, talon: 1 };
 
 /**
  * Once per frame of a strike, after the punch has written `cue` from the numbers above for the right hand: whatever this

@@ -8,7 +8,9 @@ import { type MeleeHold, type MeleeLook, type MeleeRest, readLights } from "../.
 import { normalizeBoneName } from "../CharacterModel";
 import { type ArmChain, resetArmStretch, solveArmIK } from "./arm-ik";
 import { createKnifePose, type KnifeFrame, type KnifePose, spinKnife, turnTo } from "./knife-pose";
+import { ClawStrikes } from "./claw-strikes";
 import { KnifeFan } from "./knife-fan";
+import { KnifeFlow } from "./knife-flow";
 import { KnifeShow } from "./knife-show";
 import { KnifeStrikes, type KnifeTrail } from "./knife-strikes";
 import { handOnKnife, type MeleeModel } from "./melee-model";
@@ -84,6 +86,13 @@ const GONE_OUTSIDE_MS = 90;
 /** How long what was cut short is still mixed in (seconds). */
 const SOFT = { striking: 0.06, going: 0.1, held: 0.12, coming: 0.1, looking: 0.16, away: 0.1 } satisfies Record<KnifeView["doing"], number>;
 const STILL_SEEN_MS = 100;
+/**
+ * A karambit goes over from one motion into the next one with its speed (`KnifeFlow`): how fast it takes over (a second), and
+ * how long fingers and elbow take (seconds).
+ */
+const FLOWS: Partial<Record<KnifeView["doing"], { pace: number; seconds: number }>> = {
+  striking: { pace: 62, seconds: 0.08 }, held: { pace: 21, seconds: 0.2 }, looking: { pace: 30, seconds: 0.14 },
+};
 /** On Classic V changes the view in one frame. */
 const VIEW_SECONDS = 0.24;
 
@@ -124,7 +133,7 @@ const SEEN = {
  * outside the same place a little further in, and not all of a look up or down (metres, shares).
  */
 const STANCE = {
-  shift: [0.15, 0.03, 0.03], tilts: 0.5, neck: [0.1, -0.2, 0.05],
+  shift: [0.035, -0.06, 0.045], tilts: 0.5, neck: [0.1, -0.2, 0.05],
   /** At a wall, over an edge, and down on his legs: nearer to him, and lower or higher. */
   atWall: [0.03, -0.05, 0.13], tuck: [0.03, 0.04, 0.1], low: [0, 0.02, 0.03],
 } as const;
@@ -149,13 +158,15 @@ type Shown = {
   real: number;
   ring: number;
   elbowShare: number;
+  arm: number;
+  readonly fore: THREE.Vector3;
 };
 const createShown = (): Shown => ({
   wrist: new THREE.Vector3(), quat: new THREE.Quaternion(), inHand: new THREE.Vector3(), inHandTurn: new THREE.Quaternion(),
   fingers: Array.from({ length: GRIP_JOINTS }, () => new THREE.Quaternion()), elbow: new THREE.Vector3(),
-  hand: 0, shoulder: 0, real: 0, ring: 0, elbowShare: 0,
+  hand: 0, shoulder: 0, real: 0, ring: 0, elbowShare: 0, arm: 0, fore: new THREE.Vector3(),
 });
-const EVEN = ["hand", "shoulder", "real", "ring", "elbowShare"] as const;
+const EVEN = ["hand", "shoulder", "real", "ring", "elbowShare", "arm"] as const;
 
 const RIGHT = new THREE.Vector3(1, 0, 0);
 const BACK = new THREE.Vector3(0, 0, 1);
@@ -187,6 +198,7 @@ export class KnifeHand {
   /** What the last `pose` came to, for tests. */
   readonly out: KnifePose = createKnifePose();
   readonly strikes = new KnifeStrikes();
+  readonly claws = new ClawStrikes();
   readonly show = new KnifeShow();
   readonly tricks = new TrickShow();
   readonly fan = new KnifeFan();
@@ -201,6 +213,10 @@ export class KnifeHand {
   /** What was shown when the motion changed, and how much of the way from there is done. */
   private readonly was: Shown = createShown();
   private t = 1;
+  private readonly flow = new KnifeFlow();
+  /** In this change the flow has the hand and the knife. */
+  private flows = false;
+  private before: KnifeView["doing"] = "away";
   /**
    * What the knife was off by when the motion changed. It turns on meanwhile: mixed with one that stands still it would flip
    * over past half a turn.
@@ -239,6 +255,7 @@ export class KnifeHand {
   private sleeveWas = 0;
   /** The streak that is in the world now. */
   private trail: KnifeTrail | null = null;
+  private readonly elbow = new THREE.Vector3();
   /** What his legs push it away by now. */
   private readonly push = new THREE.Vector3();
   /** From one joint to the next, and how thick there. */
@@ -264,6 +281,9 @@ export class KnifeHand {
   reset(): void {
     this.undo();
     this.strikes.reset();
+    this.claws.reset();
+    this.flow.stop();
+    this.before = "away";
     this.show.reset();
     this.tricks.reset();
     this.fan.reset();
@@ -319,10 +339,7 @@ export class KnifeHand {
   private goHome({ upper }: ArmChain, body: Readonly<KnifeBody>): void {
     if (this.leadLeft <= 0 || !upper.parent) return;
     this.leadLeft = Math.max(0, this.leadLeft - body.dt / SHOULDER_HOME);
-    upper.parent.matrixWorld.decompose(_v, _q, _size);
-    _v.copy(this.lead).multiplyScalar(smoothstep(this.leadLeft) / _size.x).applyQuaternion(body.turn).applyQuaternion(_q.invert());
-    upper.position.add(_v);
-    upper.updateMatrixWorld(true);
+    moveShoulder({ upper }, _v.copy(this.lead).multiplyScalar(smoothstep(this.leadLeft)).applyQuaternion(body.turn));
   }
 
   /** Works out this frame. `skeleton`: its arms and chest as the body motion or the clip has them. */
@@ -367,14 +384,17 @@ export class KnifeHand {
     readLights(look.light, count.hits(nowMs), count.sinceKill(nowMs), out.lights);
     if (carried === "reverse") this.stand(body, out);
     else this.carry(holds.fist, body, skeleton, right, out);
-    if (view.doing === "striking") this.strikes.pose(strike, row, frame, out);
+    if (view.doing === "striking") (carried === "reverse" ? this.claws : this.strikes).pose(strike, row, frame, out);
     else if (view.doing === "away") {
       out.shown = false;
       out.hand = 0;
     } else (carried === "reverse" ? this.tricks : this.show).pose(view, frame, out);
 
+    let begins = 0;
     if (view.serial !== this.serial || body.firstPerson !== this.firstPerson) {
       const turned = view.serial === this.serial;
+      const flows = carried === "reverse" && !turned && FLOWS[this.before] ? FLOWS[view.doing] : undefined;
+      this.before = view.doing;
       if (turned ? !body.softView : !out.softened) {
         keep(this.shown, was);
         this.fromAt.copy(this.drawnAt);
@@ -384,17 +404,26 @@ export class KnifeHand {
         this.seconds = turned ? VIEW_SECONDS : SOFT[view.doing];
         this.measures = true;
         this.spins = turned || view.doing === "coming";
+        this.flows = flows !== undefined;
+        if (flows) {
+          begins = flows.pace;
+          this.seconds = flows.seconds;
+        }
       }
       this.serial = view.serial;
       this.firstPerson = body.firstPerson;
     }
     this.t = Math.min(1, this.t + dt / this.seconds);
     this.mix(look, holds, out);
+    if (carried === "reverse") {
+      if (view.doing === "going" || view.doing === "away" || (this.t < 1 && !this.flows)) this.flow.stop();
+      this.flow.step(this.shown, begins, dt);
+    }
     if (body.own < 1 && out.shown) this.keepOffLegs(body);
     else this.push.set(0, 0, 0);
     this.fingers.share = this.shown.hand;
     this.stands = carried === "reverse" && view.doing !== "going" && view.doing !== "away" ? this.shown.hand : 0;
-    if (look.fan) this.fan.step(this.shown.inHandTurn, out.grown, out.claps, strike.landed && strike.strike.kind !== "none" ? strike.serial : null, nowMs, dt);
+    if (look.fan) this.fan.step(this.shown.inHandTurn, out.grown, out.claps, out.opens, nowMs, dt);
     // (Drawn into the picture only by his own eyes.)
     this.away = this.shown.real * body.own;
   }
@@ -459,6 +488,7 @@ export class KnifeHand {
     shown.inHand.subVectors(_knifeAt, shown.wrist).applyQuaternion(_q);
     shown.inHandTurn.copy(_q).multiply(_knifeTurn);
     shown.elbow.copy(out.elbow);
+    shown.fore.copy(out.fore);
     for (const key of EVEN) shown[key] = out[key];
     if (this.t >= 1) return;
     const left = 1 - smoothstep(this.t);
@@ -468,7 +498,11 @@ export class KnifeHand {
       this.freeOff.copy(_knifeTurn).invert().premultiply(this.fromTurn);
       this.measures = false;
     }
-    if (was.hand > 0) {
+    if (this.flows) {
+      for (let i = 0; i < GRIP_JOINTS; i += 1) shown.fingers[i].slerp(was.fingers[i], left);
+      shown.elbow.lerp(was.elbow, left);
+      shown.fore.lerp(was.fore, left);
+    } else if (was.hand > 0) {
       // A hand that lets go of it leaves from where it had it.
       const stays = shown.hand > 0 ? left : 1;
       shown.wrist.lerp(was.wrist, stays);
@@ -482,6 +516,7 @@ export class KnifeHand {
       }
       for (let i = 0; i < GRIP_JOINTS; i += 1) shown.fingers[i].slerp(was.fingers[i], stays);
       shown.elbow.lerp(was.elbow, stays);
+      shown.fore.lerp(was.fore, stays);
     }
     for (const key of EVEN) shown[key] = lerp(shown[key], was[key], left);
     _knifeAt.lerp(this.fromAt, left);
@@ -566,12 +601,26 @@ export class KnifeHand {
     this.upperRest.copy(chain.upper.position);
     this.moved = chain;
     this.goHome(chain, body);
-    if (shown.shoulder > 0) {
-      const most = lerp(SHOULDER.seen, SHOULDER.own, body.own) * shown.shoulder * body.scale;
-      this.sleeve = bringShoulder(chain, _right, -1, targets.rightWrist, most, SHOULDER.down * body.own * shown.shoulder, body.own) ?? 0;
+    // (`frame.arm` is both of them in the world.)
+    const size = this.frame.arm / (chain.foreOffset + chain.handOffset);
+    const [upper, fore] = [chain.foreOffset * size, chain.handOffset * size];
+    const lays = shown.arm * body.own;
+    if (lays > 0) {
+      // Where he sees it come from; the shoulder is as near to its own place as that lets it be.
+      this.elbow.copy(shown.fore).normalize().applyQuaternion(body.turn).multiplyScalar(fore).add(targets.rightWrist);
+      _v.setFromMatrixPosition(chain.upper.matrixWorld).sub(this.elbow);
+      _v.multiplyScalar((upper / Math.max(_v.length(), 1e-3) - 1) * lays);
+      moveShoulder(chain, _v);
+      this.sleeve = smoothstep(lays * 2);
       this.led = true;
-      this.keepJoint(chain, body);
     }
+    if (shown.shoulder * (1 - lays) > 0) {
+      const most = lerp(SHOULDER.seen, SHOULDER.own, body.own) * shown.shoulder * (1 - lays) * body.scale;
+      const sleeve = bringShoulder(chain, _right, -1, targets.rightWrist, most, SHOULDER.down * body.own * shown.shoulder * (1 - lays), body.own) ?? 0;
+      this.sleeve = Math.max(this.sleeve, sleeve);
+      this.led = true;
+    }
+    if (this.led) this.keepJoint(chain, body);
     const { twist } = chain;
     chain.twist = this.twist;
     beginStanceFrame(body.dt);
@@ -583,6 +632,11 @@ export class KnifeHand {
       _w.setFromMatrixPosition(chain.hand.matrixWorld).sub(_v).normalize();
       _bend.addScaledVector(_w, -_bend.dot(_w)).normalize();
       _pole.copy(shown.elbow).normalize().applyQuaternion(body.turn);
+      if (lays > 0) {
+        _joint.subVectors(this.elbow, _v);
+        _joint.addScaledVector(_w, -_joint.dot(_w)).normalize();
+        _pole.lerp(_joint, body.own);
+      }
       _pole.lerpVectors(_bend, _pole, shown.elbowShare);
       solveArmIK(chain, targets.rightWrist, targets.rightQuat, _pole, shown.hand);
     }
@@ -642,6 +696,14 @@ export class KnifeHand {
   }
 }
 
+/** By a way in the world. */
+function moveShoulder({ upper }: Pick<ArmChain, "upper">, by: THREE.Vector3): void {
+  if (!upper.parent) return;
+  upper.parent.matrixWorld.decompose(_w, _q, _size);
+  upper.position.add(by.multiplyScalar(1 / _size.x).applyQuaternion(_q.invert()));
+  upper.updateMatrixWorld(true);
+}
+
 const _bladeWay: [number, number, number] = [0, 0, 0];
 function mixed(a: readonly [number, number, number], b: readonly [number, number, number], t: number, out: [number, number, number]) {
   for (let i = 0; i < 3; i += 1) out[i] = lerp(a[i], b[i], t);
@@ -649,7 +711,7 @@ function mixed(a: readonly [number, number, number], b: readonly [number, number
 }
 
 const RESTING = {
-  toShare: 0, spin: 0, free: false, ring: 0, hand: 1, shown: true, shoulder: 0, real: 0, elbowShare: 0, flat: 0, grown: 0, claps: false, softened: false,
+  toShare: 0, spin: 0, free: false, ring: 0, hand: 1, shown: true, shoulder: 0, real: 0, elbowShare: 0, arm: 0, flat: 0, grown: 0, claps: false, opens: 0, softened: false,
 } as const;
 
 function keep(from: Shown, to: Shown): void {
@@ -658,6 +720,7 @@ function keep(from: Shown, to: Shown): void {
   to.inHand.copy(from.inHand);
   to.inHandTurn.copy(from.inHandTurn);
   to.elbow.copy(from.elbow);
+  to.fore.copy(from.fore);
   for (let i = 0; i < GRIP_JOINTS; i += 1) to.fingers[i].copy(from.fingers[i]);
   for (const key of EVEN) to[key] = from[key];
 }

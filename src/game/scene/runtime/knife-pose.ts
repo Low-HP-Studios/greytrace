@@ -6,7 +6,7 @@ import type { MeleeHold, MeleeLook, MeleeRest } from "../../weapons/melee-looks"
 
 /**
  * What the makers of the knife's motions write and `knife-hand.ts` puts on the bones and the model: `knife-strikes.ts`
- * for what it does to others, `knife-show.ts` for the draw, the way away, the look at it and the small life at rest, and
+ * and, for a karambit, `claw-strikes.ts` for what it does to others, `knife-show.ts` for the draw, the way away, the look at it and the small life at rest, and
  * `trick-show.ts` in its place for a karambit.
  *
  * Everything is in the frame of his aim, in both views: the origin is his own eye, +X his right, +Y up, +Z back, so
@@ -42,6 +42,12 @@ export type KnifePose = {
   /** Which way the elbow goes, and how much of that (0-1): at 0 it finds its own way. */
   readonly elbow: THREE.Vector3;
   elbowShare: number;
+  /**
+   * 0-1: before his own eyes the forearm comes from exactly there, `fore` from the wrist to the elbow, and what is behind the
+   * elbow is out of the picture. The shoulder, which he does not see, is where that needs it.
+   */
+  arm: number;
+  readonly fore: THREE.Vector3;
   /** The bars and, last, the slot. Comes filled with what the hits and the last kill make of them. */
   readonly lights: number[];
   /** 0-1: the fingers are straight, for a knife that lies on their backs. */
@@ -49,6 +55,8 @@ export type KnifePose = {
   /** 0-1: how far a row of tricks has grown, and the boards of its fan clap shut in this frame. */
   grown: number;
   claps: boolean;
+  /** 0-1: from their place at rest all the way open, for a strike. */
+  opens: number;
   /** The motion that begins in this frame goes on from the one before by itself: nothing has to be mixed. */
   softened: boolean;
   /** Noises to begin in this frame. Comes empty. Use fixed objects, nothing new per frame. */
@@ -58,7 +66,7 @@ export type KnifePose = {
 export const createKnifePose = (): KnifePose => ({
   at: new THREE.Vector3(), turn: new THREE.Quaternion(), hold: "fist", toHold: "fist", toShare: 0, spin: 0, ring: 0, hand: 1, shown: true,
   free: false, wrist: new THREE.Vector3(), palm: new THREE.Quaternion(),
-  shoulder: 0, real: 0, elbow: new THREE.Vector3(0.35, -0.9, 0), elbowShare: 0, lights: [], flat: 0, grown: 0, claps: false, softened: false, sounds: [],
+  shoulder: 0, real: 0, elbow: new THREE.Vector3(0.35, -0.9, 0), elbowShare: 0, arm: 0, fore: new THREE.Vector3(0.4, -0.7, 0.6), lights: [], flat: 0, grown: 0, claps: false, opens: 0, softened: false, sounds: [],
 });
 
 /** What they are told. The same object in every frame: read it, never write it, never keep it. */

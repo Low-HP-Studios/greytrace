@@ -93,7 +93,7 @@ export function useMeleeKnife(id: MeleeLookId | undefined, shadows: boolean): Me
         mesh.frustumCulled = false;
       });
       model.root.visible = false;
-      made = { look, model, trail: new KnifeTrail(model) };
+      made = { look, model, trail: new KnifeTrail(model, look.carried === "reverse") };
       setKnife(made);
     })();
     return () => {

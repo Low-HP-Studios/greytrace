@@ -172,16 +172,20 @@ export type PunchCue = {
   other: 0 | 1;
   reach: number;
   pulled: number;
-  /** 0-1: the legs of the flying one; 0 the knee is up, 1 they have changed over. `knee`: the leg on the side of the fist. */
+  /**
+   * 0-1: the legs of the flying one; 0 the knee is up, 1 they have changed over. `knee`: the leg on the side of the fist.
+   * `both`: both knees come up, and stay there until he is through.
+   */
   legs: number;
   over: number;
   knee: 0 | 1;
+  both: boolean;
   /** What he does with his fists for himself: it has eased itself. Whoever has it puts it here. */
   show: Readonly<ShownTrunk> | null;
 };
 
 const createCue = (): PunchCue => ({
-  hipYaw: 0, chestYaw: 0, front: 0, ahead: 0, down: 0, forward: [0, 0], up: [0, 0], guard: 0, fists: 0, dash: 0, other: 1, reach: 0, pulled: 0, legs: 0, over: 0, knee: 0, show: null,
+  hipYaw: 0, chestYaw: 0, front: 0, ahead: 0, down: 0, forward: [0, 0], up: [0, 0], guard: 0, fists: 0, dash: 0, other: 1, reach: 0, pulled: 0, legs: 0, over: 0, knee: 0, both: false, show: null,
 });
 
 /** The numbers of a cue that may not jump when one punch overtakes another. */
@@ -196,8 +200,9 @@ export type PunchFrame = {
   empty: boolean;
   /** Whoever takes the arms over from a gun and back does it softly: the fists are up at once. */
   carried: boolean;
-  /** The right one has a knife: they do not come up. */
+  /** The right one has a knife: they do not come up. With `reverse` it is up before his chin like a fist, and he stands to it. */
   knife: boolean;
+  reverse?: boolean;
   /** In a run flat out (0-1) and in a slide the arms have work of their own: the guard gives way. */
   dash: number;
   sliding: boolean;
@@ -242,7 +247,8 @@ export class PunchMotion {
     const changed = view.active !== this.active || (view.active && view.serial !== this.serial);
     const flies = view.active && view.kind === "flying";
     const guards = frame.empty && !frame.knife;
-    easeTowards(this.guard, guards ? 1 : 0, guards ? GUARD_UP_SECONDS : GUARD_DOWN_SECONDS, dt);
+    const stands = guards || (frame.empty && frame.reverse === true);
+    easeTowards(this.guard, stands ? 1 : 0, stands ? GUARD_UP_SECONDS : GUARD_DOWN_SECONDS, dt);
     if (guards || frame.carried) setEased(this.fists, guards ? 1 : 0);
     else easeTowards(this.fists, 0, FISTS_DOWN_SECONDS, dt);
     cue.fists = this.fists.value < 1e-3 ? 0 : this.fists.value;
@@ -302,6 +308,7 @@ export class PunchMotion {
     cue.reach = flies ? Math.max(0, -beat.turn / look.wind) * view.share : 0;
     cue.pulled = view.active && !view.armed ? Math.min(1, into) : 0;
     cue.knee = view.active ? fist : cue.knee;
+    if (view.active) cue.both = view.item !== "fists" && view.blow === "talon";
     if (flies) cue.over = smoothstep(beat.out * 1.15);
     else if (this.legs.value < 0.01) cue.over = 0;
     const up = flies && view.share === 1 && frame.inAir && beat.home < 0.2;
@@ -336,11 +343,19 @@ type LegPlace = { along: number; up: number; pitch: number };
 const STRIKING: readonly [LegPlace, LegPlace] = [{ along: 0.2, up: 0.5, pitch: 24 * DEG }, { along: -0.6, up: 0.3, pitch: 78 * DEG }];
 const TRAILING: readonly [LegPlace, LegPlace] = [{ along: -0.44, up: 0.2, pitch: 64 * DEG }, { along: 0.12, up: 0.4, pitch: 26 * DEG }];
 
+/** Both drawn up under him, the one on the side of the claw a little higher, and thrust down and ahead as it lands. */
+const KNEES_UP: readonly [readonly [LegPlace, LegPlace], readonly [LegPlace, LegPlace]] = [
+  [{ along: 0.12, up: 0.56, pitch: 34 * DEG }, { along: 0.2, up: 0.44, pitch: 10 * DEG }],
+  [{ along: 0.02, up: 0.5, pitch: 44 * DEG }, { along: 0.06, up: 0.4, pitch: 26 * DEG }],
+];
+const KNEES_DROP = 0.9;
+
 const LEAST_UNDER_HIPS = 0.34;
 
 function placeLeg(body: HumanBody, i: number, cue: PunchCue, foot: FootPose): void {
-  const [from, to] = i === cue.knee ? STRIKING : TRAILING;
-  const { legs: share, over } = cue;
+  const [from, to] = cue.both ? KNEES_UP[i === cue.knee ? 0 : 1] : i === cue.knee ? STRIKING : TRAILING;
+  const { legs: share } = cue;
+  const over = cue.both ? cue.over * KNEES_DROP : cue.over;
   const leg = body.legs[i];
   const pitch = lerp(from.pitch, to.pitch, over);
   // The foot swings through under the hips, not in a straight line.

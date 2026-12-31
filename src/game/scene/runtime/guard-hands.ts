@@ -239,8 +239,8 @@ export class GuardHands {
     this.fromGun = 1;
   }
 
-  /** Both fists to their places, over the arms as they are (`wants` 0-1: by how much). Their matrices have to be current, and are when this returns. */
-  place(skeleton: StanceSkeleton, cue: Readonly<PunchCue>, body: Readonly<GuardBody>, wants = cue.fists): void {
+  /** Both fists to their places, over the arms as they are (`wants` 0-1: by how much, and `wantsRight` where that hand has a knife). Their matrices have to be current, and are when this returns. */
+  place(skeleton: StanceSkeleton, cue: Readonly<PunchCue>, body: Readonly<GuardBody>, wants = cue.fists, wantsRight = wants): void {
     const { left, right } = skeleton;
     const { dt } = body;
     if (body.clips && this.fromFists === 1) easeTowards(this.seen, body.own, VIEW_SECONDS, dt);
@@ -265,7 +265,11 @@ export class GuardHands {
     const share = wants * (1 - clamp(this.runs.value, 0, 1) * (1 - own));
     this.fromFists = this.leadLeft = 1;
     this.one(left, 0, cue, body, share);
-    this.one(right, 1, cue, body, share * (1 - smoothstep(this.slides.value)));
+    if (wantsRight > 0) this.one(right, 1, cue, body, wantsRight * (share / wants) * (1 - smoothstep(this.slides.value)));
+    else {
+      this.kept[1].twist.last = Number.NaN;
+      this.kept[1].written = false;
+    }
   }
 
   private one(chain: ArmChain, i: 0 | 1, cue: Readonly<PunchCue>, body: Readonly<GuardBody>, share: number): void {

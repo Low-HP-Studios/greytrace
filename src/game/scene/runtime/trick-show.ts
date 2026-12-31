@@ -401,7 +401,7 @@ export class TrickShow {
 const MOMENT_MS = 2;
 
 /** The knife in the hand's own frame: on the finger, or in the fist, turned so far round the finger. */
-function onFinger(holds: Record<MeleeHold, HandGrip>, closed: number, spin: number, out: Spot): Spot {
+export function onFinger(holds: Record<MeleeHold, HandGrip>, closed: number, spin: number, out: Spot): Spot {
   heldBy(ORIGIN, holds.axleReverse, out);
   turnAbout(out, _w.copy(RING), FLAT, HOME);
   if (closed > 0) {
@@ -464,12 +464,12 @@ function leave(t: number, own: number, out: KnifePose): void {
 }
 
 /** A turn as an axis times its angle, the short way round, and back. */
-function toWay(q: THREE.Quaternion, out: THREE.Vector3): THREE.Vector3 {
+export function toWay(q: THREE.Quaternion, out: THREE.Vector3): THREE.Vector3 {
   const half = Math.hypot(q.x, q.y, q.z);
   const size = half < 1e-9 ? 2 : (2 * Math.atan2(half, Math.abs(q.w))) / half;
   return out.set(q.x, q.y, q.z).multiplyScalar(q.w < 0 ? -size : size);
 }
-function toTurn(way: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
+export function toTurn(way: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
   const angle = way.length();
   if (angle < 1e-9) return out.identity();
   const s = Math.sin(angle / 2) / angle;
@@ -478,7 +478,7 @@ function toTurn(way: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
 
 /** What is left after `s` seconds of a value and its speed. */
 const left = (value: number, speed: number, pace: number, s: number) => (value + (speed + pace * value) * s) * Math.exp(-pace * s);
-const leftOf = (value: THREE.Vector3, speed: THREE.Vector3, pace: number, s: number, out: THREE.Vector3) =>
+export const leftOf = (value: THREE.Vector3, speed: THREE.Vector3, pace: number, s: number, out: THREE.Vector3) =>
   out.copy(value).multiplyScalar(1 + pace * s).addScaledVector(speed, s).multiplyScalar(Math.exp(-pace * s));
 
 const PER_SECOND = 1000 / MOMENT_MS;

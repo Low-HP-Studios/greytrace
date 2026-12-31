@@ -5,7 +5,7 @@ import type { MeleeView } from "../../melee/melee";
 import { MELEE, type MeleeBlow, type MeleeRow } from "../../melee/melee-data";
 import type { MeleeModel } from "./melee-model";
 import { type KnifeFrame, type KnifePose, turnTo } from "./knife-pose";
-import { REVERSE_BLOWS } from "./reverse-blows";
+import { VIEW_MODEL_DEPTH_VERTEX, viewModelDepth, viewModelKnife } from "./view-model";
 
 /**
  * The strikes of the knife: slash, slash back, stab, and the one in the air, and the trail of its edge. The trunk's
@@ -56,7 +56,7 @@ export type Blow = {
   over: boolean;
 };
 
-export const BLOWS: Record<MeleeBlow, Blow> = {
+const RIGGER: Record<Exclude<MeleeBlow, "hook" | "talon">, Blow> = {
   // From the upper right to the lower left.
   slash: {
     own: {
@@ -138,6 +138,8 @@ export const BLOWS: Record<MeleeBlow, Blow> = {
     meets: 0.152, sinks: 0.07, pastMs: 80, struckPast: 0.55, homeFrom: 130, homeTo: 470, homeShare: 1, over: true,
   },
 };
+/** Its heavy ones are the stab and the one in the air, with the times of theirs. */
+export const BLOWS: Record<MeleeBlow, Blow> = { ...RIGGER, hook: RIGGER.stab, talon: RIGGER.flying };
 
 /** From the landing until the hand is back, as `homeFrom` and `homeTo` were made for it (ms): they go along with the rules' own times. */
 const HOME_IN: Record<MeleeKindOf, number> = { punch: 380, flying: 530 };
@@ -145,7 +147,7 @@ const HOME_IN: Record<MeleeKindOf, number> = { punch: 380, flying: 530 };
 const OWN_AIR: Record<MeleeKindOf, number> = { punch: 0.8, flying: 0.86 };
 type MeleeKindOf = MeleeView["kind"];
 const SEEN_AIR: Record<MeleeBlow, Way> = {
-  slash: [-0.02, -0.16, -0.74], back: [0.02, -0.18, -0.74], stab: [0.02, -0.16, -0.86], flying: [0, -0.24, -0.84],
+  slash: [-0.02, -0.16, -0.74], back: [0.02, -0.18, -0.74], stab: [0.02, -0.16, -0.86], flying: [0, -0.24, -0.84], hook: [0.02, -0.16, -0.86], talon: [0, -0.24, -0.84],
 };
 /** This much of the way from there to the crosshair's line, where somebody met late will stand. */
 const TO_THE_LINE: Record<MeleeKindOf, number> = { punch: 0.2, flying: 0.3 };
@@ -161,7 +163,7 @@ const OVER = -175.5 * DEG;
 const HARD = { back: 0.022, ms: 18 };
 const SHAKE = { body: 0.005, wall: 0.009, flying: 1.6, ms: 26, everyMs: 41, turns: 9 };
 /** It stands this long in what it struck (ms). */
-const STOPS: Record<MeleeBlow, number> = { slash: 28, back: 28, stab: 50, flying: 80 };
+const STOPS: Record<MeleeBlow, number> = { slash: 28, back: 28, stab: 50, flying: 80, hook: 50, talon: 80 };
 /** It is all the way in after about this time (ms). */
 const SINK_MS = 14;
 /** No two are quite the same: the slope of its way (radians), and where it is drawn back to (metres). */
@@ -242,7 +244,7 @@ export class KnifeStrikes {
     const { own, dt } = frame;
     beat.read(view, row);
     const { drawn, out: goes, since } = beat;
-    const blow = (frame.look.carried === "reverse" ? REVERSE_BLOWS : BLOWS)[view.blow];
+    const blow = BLOWS[view.blow];
     const struck = view.landed ? view.strike.kind : "none";
 
     _target.copy(frame.aim);
@@ -323,7 +325,9 @@ export class KnifeStrikes {
 /** Gone after this time (ms), and drawn from this share of the way out until this long after the landing. */
 const TRAIL_MS = 105;
 const TRAIL_FROM = 0.12;
-const TRAIL_UNTIL_MS: Record<MeleeBlow, number> = { slash: 70, back: 70, stab: 1, flying: 1 };
+const TRAIL_UNTIL_MS: Record<MeleeBlow, number> = { slash: 70, back: 70, stab: 1, flying: 1, hook: 1, talon: 1 };
+/** A claw cuts with all of them, and tears on after the stop. */
+const CLAW_TRAIL_UNTIL_MS: Record<MeleeBlow, number> = { slash: 90, back: 90, stab: 90, flying: 130, hook: 190, talon: 210 };
 /** It stands: no new place of it (metres). */
 const TRAIL_STANDS = 0.012;
 /** Of the edge, from its end on: this much of it. */
@@ -338,10 +342,14 @@ const FAR = 0.8;
 
 const vertexShader = /* glsl */ `
   attribute vec2 trail; // from the end of the edge to its inside, and how much of it is left
+  uniform float gtViewModelScale;
+  uniform float gtViewModelDepth;
   varying vec2 vTrail;
   void main() {
     vTrail = trail;
     gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+    gl_Position.xy *= gtViewModelScale;
+    ${VIEW_MODEL_DEPTH_VERTEX}
   }
 `;
 const fragmentShader = /* glsl */ `
@@ -371,6 +379,8 @@ export class KnifeTrail {
   readonly root = new THREE.Group();
   private readonly geometry = new THREE.BufferGeometry();
   private readonly material = new THREE.ShaderMaterial({
+    // Drawn as large as the knife is, and before the walls with it.
+    uniforms: { gtViewModelScale: viewModelKnife, gtViewModelDepth: viewModelDepth },
     vertexShader, fragmentShader, transparent: true, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide,
   });
   private readonly position = new THREE.BufferAttribute(new Float32Array((PIECES + 1) * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage);
@@ -385,7 +395,7 @@ export class KnifeTrail {
   private readonly stood = new THREE.Matrix4();
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- one trail belongs to one model, whose edge comes with every `step`
-  constructor(_model: MeleeModel) {
+  constructor(_model: MeleeModel, private readonly claw = false) {
     const index: number[] = [];
     for (let i = 0; i < PIECES; i += 1) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     this.geometry.setAttribute("position", this.position);
@@ -418,7 +428,7 @@ export class KnifeTrail {
     }
     if (strikes && nowMs !== last) {
       beat.read(view, MELEE[view.row]);
-      if (view.share === 1 && beat.out > TRAIL_FROM && beat.since < TRAIL_UNTIL_MS[view.blow]) this.add(model, nowMs);
+      if (view.share === 1 && beat.out > TRAIL_FROM && beat.since < (this.claw ? CLAW_TRAIL_UNTIL_MS : TRAIL_UNTIL_MS)[view.blow]) this.add(model, nowMs);
     }
     // The oldest ones are over; one of them stays as the end of what is still seen.
     let over = 0;

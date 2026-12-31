@@ -277,7 +277,7 @@ export class Melee {
     if (item !== "fists") {
       now.hand = "right";
       const last = now.item === item && waited <= BLOWS_START_AGAIN_MS ? BLOWS_IN_TURN.indexOf(now.blow as typeof BLOWS_IN_TURN[number]) : -1;
-      now.blow = inAir ? "flying" : isHeavy ? "stab" : BLOWS_IN_TURN[(last + 1) % BLOWS_IN_TURN.length];
+      now.blow = inAir ? (isHeavy ? "talon" : "flying") : isHeavy ? "hook" : BLOWS_IN_TURN[(last + 1) % BLOWS_IN_TURN.length];
     }
     now.item = item;
     this.flown = inAir;
@@ -324,6 +324,7 @@ export class Melee {
         return;
       }
       const last = atMs + LOOK_MS > closesMs;
+      now.waits = false;
       if (look(atMs, last)) now.landed = this.landed = true;
       // Somebody stepped back at the last moment, and he goes after him.
       else if (this.looks === 0 && this.mayWait(atMs, 0, waits)) continue;

@@ -676,6 +676,7 @@ export const GameplayRuntime = forwardRef<
   const [knifeHand] = useState(() => new KnifeHand());
   punches.melee.inEmptyHand = holdsKnife ? knife.look.id : "fists";
   playerMotion.knife = holdsKnife;
+  playerMotion.reverse = holdsKnife && knife.look.carried === "reverse";
   // The aim assist of a controller looks at the same range.
   assistWorld.current = gunfire.game;
   gunfire.bullets.missRing = missRing;
@@ -2705,7 +2706,9 @@ export const GameplayRuntime = forwardRef<
     const ownShare = playerMotion.enabled ? playerMotion.ownViewShare : firstPerson ? 1 : 0;
     // (At once: in the frame in which a gun is gone the cue does not know of it yet, and the hands set off for them.)
     const fists = presentation.phase !== "playing" ? 0 : !displayedGun && !holdsKnife ? 1 : playerMotion.punch.cue.fists;
-    if (fists > 0) {
+    // Beside a karambit the left one alone: the right one has that before his chin.
+    const guards = presentation.phase === "playing" && !displayedGun && playerMotion.reverse ? 1 : fists;
+    if (guards > 0) {
       _guardBody.eye.copy(playerMotion.eyeSpot);
       _guardBody.turn.copy(camera.quaternion);
       _guardBody.yaw = controller.getAimYaw();
@@ -3228,14 +3231,14 @@ export const GameplayRuntime = forwardRef<
       stanceBlend.right = 0;
       stanceBlend.left = 0;
       const [leftShut, rightShut] = guardHands.closed;
-      const leftFist = Math.max(punchHand.closed[0], leftShut * fists * (motionPosing ? 1 - playerMotion.parkour.handShare : 1));
+      const leftFist = Math.max(punchHand.closed[0], leftShut * guards * (motionPosing ? 1 - playerMotion.parkour.handShare : 1));
       const rightFist = Math.max(punchHand.closed[1], rightShut * fists * (motionPosing ? 1 - playerMotion.parkour.rightShare : 1));
       gripFingersRef.current?.setFists(leftFist, rightFist, clampedDelta);
       if (motionPosing && stanceSkeleton && !displayedGun) {
         const { parkour } = playerMotion;
         playerChar?.updateMatrixWorld(true);
         viewChangeRef.current.putAway(stanceSkeleton.chest, clampedDelta);
-        guardHands.place(stanceSkeleton, playerMotion.punch.cue, _guardBody, fists);
+        guardHands.place(stanceSkeleton, playerMotion.punch.cue, _guardBody, guards, fists);
         parkour.placeFreeArms(stanceSkeleton, _gunHandTargets, characterModelScale, holdsKnife);
         if (knifeShown) knifeHand.take(knifeShown, _knifeBody, stanceSkeleton, ribRoomRef.current);
         parkour.keepHands(stanceSkeleton, null, firstPerson ? playerMotion.eyeSpot : null);
@@ -3252,9 +3255,9 @@ export const GameplayRuntime = forwardRef<
         const own = displayedGun || motionPosing
           ? 0
           : classicArmsRef.current?.update(controller, presentation.phase === "playing", clampedDelta) ?? 0;
-        if (fists > 0 && stanceSkeleton && !displayedGun) {
+        if (guards > 0 && stanceSkeleton && !displayedGun) {
           playerChar?.updateMatrixWorld(true);
-          guardHands.place(stanceSkeleton, playerMotion.punch.cue, _guardBody, fists);
+          guardHands.place(stanceSkeleton, playerMotion.punch.cue, _guardBody, guards, fists);
         }
         if (knifeShown && stanceSkeleton) {
           playerChar?.updateMatrixWorld(true);
@@ -3285,7 +3288,7 @@ export const GameplayRuntime = forwardRef<
       );
       const fade = fpBodyRef.current?.armFade;
       // (Of his fists he sees hand and forearm. In a strike the other shoulder comes ahead too.)
-      const sleeve = Math.max(punchHand.sleeve, displayedGun ? 0 : fists * ownShare, knifeShown ? knifeHand.sleeve : 0);
+      const sleeve = Math.max(punchHand.sleeve, displayedGun ? 0 : guards * ownShare, knifeShown ? knifeHand.sleeve : 0);
       if (fade && sleeve > fade.value) fade.value = sleeve;
     }
     if (knife) {
