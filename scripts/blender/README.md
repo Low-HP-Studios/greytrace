@@ -710,7 +710,7 @@ A knife is a look for the bare fist (`src/game/weapons/melee-looks/`). `knives/<
 `make_knife.py` bakes and exports it like a gun:
 
 ```bash
-blender --background --factory-startup --python scripts/blender/make_knife.py                    # about 25 s
+blender --background --factory-startup --python scripts/blender/make_knife.py                    # about 25 s; -- --knife fantail
 blender --background --factory-startup --python scripts/blender/make_knife_grips.py              # about 2 min, both bodies
 node <repo>/scripts/weapons/make-melee-pictures.cjs    # from a folder with puppeteer-core
 python scripts/phone/make-phone-set.py
@@ -718,7 +718,7 @@ pnpm test melee-looks
 ```
 
 - Out: `public/assets/weapons/melee/gt_melee_<knife>.glb`, at most 6,000 triangles, one set of three pictures of
-  1024 px packed as on the guns, about 1 MB.
+  1024 px packed as on the guns, 1 to 1.25 MB.
 - In the GLB the origin is the middle of the grip, +X the left flat, +Y the spine, +Z the tip, in metres.
 - Parts: `body`, `part_ring` (the shackle, turns about its own Y, 130 degrees to each side), `skin_light_1` to `3`
   (the first one next to the hand) and `skin_light_kill` (the slot). Empties: `socket_ring` (the middle of the
@@ -726,6 +726,13 @@ pnpm test melee-looks
 - The holds are written to `src/game/weapons/melee-looks/<knife>-holds.json`: `fist` and `reverse` are solved
   (skin at most 2 mm in the metal), `axle`, `axleReverse` and `roll` are set by hand in `grips/knife.py` and
   checked, the axle through a whole turn of the knife. `--views <folder>` draws them from six sides.
+- `--knife fantail`: the claw. Its four boards (`part_leaf_1` to `4`) are built shut, each a hollow shell with the origin on
+  its pin. `FAN` has the degrees at rest and wide open; the same numbers stand in `melee-looks/fantail.ts`. A bake
+  first turns them through from shut to wide and refuses when a board meets another one, the claw or the light
+  (`--turn` does only that, 5 s), and the holds are checked with the boards at every opening. The board in front lies over
+  the next one: raise a board's point (`top` in `leaf`) before you make it thicker. `skin_light_kill` is all of the light
+  under the boards. `part_ring` is one piece with the grip. `straight` keeps edges as edges, `soft` rounds them.
+- The owner chose the Fantail with its boards standing open: at rest it is 1, never shut.
 - The owner chose the Rigger's outline, boards, steps, bars and colors: repair, do not redesign. Its boards are
   large flat faces; as smooth as the narrow plates of the guns they flash bright turquoise in the sun.
 

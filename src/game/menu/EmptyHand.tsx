@@ -12,7 +12,7 @@ import { Tiles } from "./Choices";
 import { FISTS, FISTS_PICTURE, MELEE_CHOICES } from "./melee-choice";
 
 /**
- * Choosing what is in the player's hands without a gun (melee-choice.ts): two tiles, and how he uses the one chosen.
+ * Choosing what is in the player's hands without a gun (melee-choice.ts): a tile for each, and how he uses the one chosen.
  */
 
 const getTileStyle = ({ id }: { id: string }): CSSProperties => {
@@ -42,7 +42,8 @@ export function EmptyHandTiles({ current, onPick }: { current: MeleeLook | null;
         kind="melee"
         options={MELEE_CHOICES}
         current={current?.id ?? FISTS.id}
-        isWide={({ id }) => id !== FISTS.id}
+        // One knife shows its whole length; with more of them all stand in one row.
+        isWide={({ id }) => id !== FISTS.id && MELEE_CHOICES.length < 3}
         getStyle={getTileStyle}
         onPick={({ id }) => onPick(id)}
       />
