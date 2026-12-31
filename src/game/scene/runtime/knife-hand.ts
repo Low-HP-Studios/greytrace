@@ -510,7 +510,8 @@ export class KnifeHand {
     // (`frame.arm` is both of them in the world.)
     const size = this.frame.arm / (chain.foreOffset + chain.handOffset);
     const [upper, fore] = [chain.foreOffset * size, chain.handOffset * size];
-    const lays = shown.arm * body.own;
+    // (Not before the hand is on its way to the knife: the shoulder would be there in one frame.)
+    const lays = shown.arm * shown.hand * body.own;
     if (lays > 0) {
       // Where he sees it come from; the shoulder is as near to its own place as that lets it be.
       this.elbow.copy(shown.fore).normalize().applyQuaternion(body.turn).multiplyScalar(fore).add(targets.rightWrist);

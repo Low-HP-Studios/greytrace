@@ -61,6 +61,8 @@ const SHOW_SEEN = { up: 0.165, ahead: -0.06, lead: 0.14 };
 const SHOW_SHOULDER = { own: 0.19, seen: 0.1, down: 0.1 };
 /** When a gun takes the arms out of it the shoulder goes home in this time (seconds). */
 const SHOULDER_HOME = 0.12;
+/** A hand that is told exactly where to be takes its elbow round at most this fast: near the shoulder it would flip (radians a second). */
+const ELBOW_TURNS = 40;
 /** So much of a look up and down the others see in the fists. */
 const LOOK_SEEN = 0.45;
 /** No straighter than this share of the arm. */
@@ -125,6 +127,9 @@ type Kept = {
   readonly rest: THREE.Vector3;
   readonly lead: THREE.Vector3;
   moved: ArmChain | null;
+  /** Which way the elbow of an exact hand went in the last frame, in the frame of his view. */
+  readonly bent: THREE.Vector3;
+  bends: boolean;
 };
 const createTurns = () => [0, 1, 2, 3].map(() => new THREE.Quaternion());
 const createWays = () => [0, 1, 2, 3].map(() => new HandTurn());
@@ -132,7 +137,7 @@ const createKept = (): Kept => ({
   toFist: createWays(), toGun: createWays(),
   turns: createTurns(), gun: createTurns(), fist: createTurns(), written: false,
   twist: { last: Number.NaN, strained: 0, roll: 0, rate: new Float32Array(1) },
-  rest: new THREE.Vector3(), lead: new THREE.Vector3(), moved: null,
+  rest: new THREE.Vector3(), lead: new THREE.Vector3(), moved: null, bent: new THREE.Vector3(), bends: false,
 });
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -202,6 +207,7 @@ export class GuardHands {
     this.skeleton = null;
     for (const one of this.kept) {
       one.twist.last = Number.NaN;
+      one.bends = false;
       one.lead.set(0, 0, 0);
     }
     this.leadLeft = 0;
@@ -269,7 +275,10 @@ export class GuardHands {
     easeTowards(this.hangs, body.inAir ? clamp(-body.verticalSpeed * AIR.share, -AIR.most, AIR.most) : 0, AIR.seconds, dt);
     easeTowards(this.clears, body.clears, CLEARS_SECONDS, dt);
     if (!left || !right || wants <= 0) {
-      for (const one of this.kept) one.twist.last = Number.NaN;
+      for (const one of this.kept) {
+        one.twist.last = Number.NaN;
+        one.bends = false;
+      }
       return;
     }
     this.skeleton = skeleton;
@@ -366,7 +375,8 @@ export class GuardHands {
       _spot.lerp(toWorld(exact.knuckles, side, body.turn), whole);
       _palm.lerp(toWorld(exact.palm, side, body.turn), whole);
       _pole.normalize().lerp(toWorld(exact.elbow, side, body.turn), whole);
-    }
+      followElbow(kept, body);
+    } else kept.bends = false;
     if (!palmQuaternion(chain, _spot, _palm, _hand)) return;
     const { twist } = chain;
     chain.twist = kept.twist;
@@ -397,6 +407,24 @@ export class GuardHands {
     kept.lead.subVectors(_way, _joint).applyQuaternion(_parent.copy(body.turn).invert());
     _joint.copy(_way);
   }
+}
+
+/** `_pole`, square to the arm from `_joint` to `_wrist`, and no further round it than an elbow gets in this frame. */
+function followElbow(kept: Kept, { turn, dt }: Readonly<GuardBody>): void {
+  _way.subVectors(_wrist, _joint).normalize();
+  _aside.copy(_pole).addScaledVector(_way, -_pole.dot(_way));
+  if (_aside.lengthSq() < 1e-6) return;
+  _pole.copy(_aside.normalize());
+  _aside.copy(kept.bent).applyQuaternion(turn);
+  _aside.addScaledVector(_way, -_aside.dot(_way));
+  if (kept.bends && _aside.lengthSq() > 1e-3) {
+    _aside.normalize();
+    const goes = Math.atan2(_told.crossVectors(_aside, _pole).dot(_way), _aside.dot(_pole));
+    const most = ELBOW_TURNS * dt;
+    if (Math.abs(goes) > most) _pole.copy(_aside).applyAxisAngle(_way, clamp(goes, -most, most));
+  }
+  kept.bent.copy(_pole).applyQuaternion(_parent.copy(turn).invert());
+  kept.bends = true;
 }
 
 /** From one way it points to another, by a share: `to` is told out to the hand's own side, up and ahead. */

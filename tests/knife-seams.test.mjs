@@ -1,6 +1,7 @@
 // Where one motion of the knife cuts another: a strike, a look, a draw, a kick, each in a run, a crouch, a slide, a jump. No joint of either hand and no part of the knife may be somewhere else all at once.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { loadModule } from "../scripts/load-module.mjs";
 import { createClawFencer, FIGHTERS } from "./claw-fencer.mjs";
 
 /** Speed ahead, sprint, crouch; slides, flies. */
@@ -41,6 +42,24 @@ const SEAMS = {
 /** The most that is still a motion, before his own eyes and as the others see it (m/s): in steps of 2 ms a jump of 5 cm is over all of them. */
 const MOST = { hand: [24, 28], left: [21, 22], elbow: [28, 28], claw: [20, 30] };
 
+/** ... and over whole frames, whatever comes at whatever moment. */
+const ANY_TIME = 31;
+
+const { createRandom } = await loadModule("/src/sim/random.ts");
+
+/** His feet go on toward one of the `WAYS`. */
+function moves(he, [speed, sprint, crouch, slides = false, flies = false], dt) {
+  const { input } = he;
+  const share = 1 - Math.exp(-dt / 0.08);
+  he.speed += (speed - he.speed) * share;
+  input.velocityForward = he.speed;
+  input.sprint += (sprint - input.sprint) * share;
+  input.crouch += (crouch - input.crouch) * share;
+  input.sliding = slides;
+  input.grounded = !flies;
+  input.verticalSpeed = flies ? 2 : 0;
+}
+
 describe("where one motion of the knife cuts another", () => {
   for (const [name, does] of Object.entries(SEAMS)) {
     test(`${name}: nothing jumps`, async () => {
@@ -51,7 +70,6 @@ describe("where one motion of the knife cuts another", () => {
           // (Which of the long looks comes first.)
           he.state.row.looks = look;
           const from = he.draw(120);
-          const { input } = he;
           let way = WAYS.stands;
           he.speed = 0;
           let last = null;
@@ -62,15 +80,7 @@ describe("where one motion of the knife cuts another", () => {
               if (WAYS[what]) way = WAYS[what];
               else DOES[what](he, from + ms);
             }
-            const [speed, sprint, crouch, slides = false, flies = false] = way;
-            const share = 1 - Math.exp(-0.002 / 0.08);
-            he.speed += (speed - he.speed) * share;
-            input.velocityForward = he.speed;
-            input.sprint += (sprint - input.sprint) * share;
-            input.crouch += (crouch - input.crouch) * share;
-            input.sliding = slides;
-            input.grounded = !flies;
-            input.verticalSpeed = flies ? 2 : 0;
+            moves(he, way, 0.002);
             he.step(from + ms, 0.002);
             const { doing } = he.state.view;
             const now = { hand: he.joint("hand"), elbow: he.joint("fore"), left: he.joint("hand", "left") };
@@ -88,4 +98,51 @@ describe("where one motion of the knife cuts another", () => {
       }
     });
   }
+
+  test("whatever he does at any moment: nothing jumps, and all of it ends", async () => {
+    const [ways, does] = [Object.keys(WAYS), ["light", "light", "light", "heavy", "heavy", "look", "look", "gun", "knife"]];
+    for (const [i, id] of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((seed) => [seed, Object.keys(FIGHTERS)[seed % 2]])) {
+      const random = createRandom(i + 1);
+      const rate = [60, 144, 240][i % 3];
+      // One motion after the other, most of them cut by the next.
+      const todo = [];
+      for (let ms = 0; todo.length < 26;) {
+        ms += 30 + random() * 700;
+        const from = random() < 0.7 ? does : ways;
+        todo.push([ms, from[Math.floor(random() * from.length)]]);
+      }
+      const last = todo.at(-1)[0];
+      todo.push([last + 700, "knife"], [last + 700, "stands"]);
+      for (const own of [1, 0]) {
+        const he = await createClawFencer(id, own);
+        he.meets = ["none", "target", "wall"][i % 3];
+        const start = he.draw(rate);
+        const joints = () => ({ hand: he.joint("hand"), elbow: he.joint("fore"), left: he.joint("hand", "left"), otherElbow: he.joint("fore", "left"), ...(he.has && he.knife.model.root.visible ? { claw: he.tip() } : {}) });
+        const rest = joints();
+        const left = todo.slice();
+        let way = WAYS.stands;
+        let was = null;
+        he.speed = 0;
+        for (let ms = 0; ms < last + 6000 && !(ms > last + 1500 && he.state.view.doing === "held" && he.state.view.ms > 600); ms += 1000 / rate) {
+          while (left.length > 0 && ms >= left[0][0]) {
+            const [, what] = left.shift();
+            if (WAYS[what]) way = WAYS[what];
+            else DOES[what](he, start + ms);
+          }
+          moves(he, way, 1 / rate);
+          he.step(start + ms, 1 / rate);
+          const now = joints();
+          for (const [key, at] of Object.entries(now)) {
+            const pace = was?.[key] ? at.distanceTo(was[key]) * rate : 0;
+            // (NaN is over it too.)
+            assert.ok(pace < ANY_TIME && Number.isFinite(at.x + at.y + at.z), `${id}, own ${own}, run ${i} at ${rate} fps: ${key} after ${Math.round(ms)} ms (${he.state.view.doing}) at ${pace.toFixed(1)} m/s`);
+          }
+          was = now;
+        }
+        for (const key of ["hand", "left", "claw"]) assert.ok(was[key].distanceTo(rest[key]) < 0.02, `${id}, own ${own}, run ${i}: ${key} is back: ${was[key].distanceTo(rest[key]).toFixed(3)} m, ${he.state.view.doing}`);
+        const { cue } = he.trunk;
+        assert.ok(Math.abs(cue.view) < 1e-3 && cue.kick < 1e-3 && he.hand.crosses < 1e-3, `run ${i}: his picture is straight and his foot down`);
+      }
+    }
+  });
 });
