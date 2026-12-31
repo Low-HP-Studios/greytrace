@@ -7,14 +7,6 @@
     "Carl Gustav M45, 9mm, near distance, Free Firearm Sound Library G_31P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "../lancer/casing_1.wav",
-      "../lancer/casing_2.wav",
-      "../lancer/casing_3.wav",
-      "../lancer/casing_4.wav",
-      "../lancer/casing_5.wav",
-      "../lancer/casing_6.wav"
-    ],
     "hissShort": "../lancer/hiss_short.wav",
     "hissLong": "../lancer/hiss_long.wav",
     "sources": [

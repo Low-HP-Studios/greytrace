@@ -7,14 +7,6 @@
     "Smith & Wesson 642, .38 Special, mid distance, Free Firearm Sound Library V_22P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "../lancer/casing_1.wav",
-      "../lancer/casing_2.wav",
-      "../lancer/casing_3.wav",
-      "../lancer/casing_4.wav",
-      "../lancer/casing_5.wav",
-      "../lancer/casing_6.wav"
-    ],
     "hissShort": "hiss_short.wav",
     "cylinder": [
       "cyl_1.wav",

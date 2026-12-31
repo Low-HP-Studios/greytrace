@@ -9,12 +9,6 @@
     "AR-15, .223, near distance, Free Firearm Sound Library D_32P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "../pike/casing_1.wav",
-      "../pike/casing_2.wav",
-      "../pike/casing_3.wav",
-      "../pike/casing_4.wav"
-    ],
     "hissShort": "../pike/hiss_short.wav",
     "hissLong": "../pike/hiss_long.wav",
     "bolt": "../pike/bolt.wav",

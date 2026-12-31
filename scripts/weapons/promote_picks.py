@@ -131,15 +131,15 @@ def main() -> None:
         old.unlink()
     for src, dst in copies:
         dst.parent.mkdir(parents=True, exist_ok=True)
-        # Many cases at once have no picture in the game.
-        if src.name != "casing_cascade.wav":
+        # Cases and links are the same four files for all guns (scripts/audio/make_hit_sounds.py).
+        if not src.name.startswith(("casing_", "link_")):
             shutil.copy2(src, dst)
         # When cases and steam are heard is not the sounds' business there (src/game/scene/runtime/gun-leavings.ts).
         if dst.name == "info.json" and REVIEW_SOUNDS in src.parents:
             info = json.loads(dst.read_text(encoding="utf-8"))
             if dst in kept:
                 info = {**json.loads(kept[dst]), "extras": info.get("extras")}
-            for key in ("casingCascade", "casingDelayMs", "hissMinShots", "hissLongShots"):
+            for key in ("casings", "links", "casingCascade", "casingDelayMs", "hissMinShots", "hissLongShots"):
                 (info.get("extras") or {}).pop(key, None)
             dst.write_text(json.dumps(info, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 

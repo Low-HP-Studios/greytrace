@@ -9,12 +9,6 @@
     "Arisaka, .30-06, mid distance, Free Firearm Sound Library E_18P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "casing_1.wav",
-      "casing_2.wav",
-      "casing_3.wav",
-      "casing_4.wav"
-    ],
     "hissShort": "hiss_short.wav",
     "bolt": "bolt.wav",
     "sources": [

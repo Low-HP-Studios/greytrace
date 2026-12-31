@@ -7,22 +7,8 @@
     "Carl Gustav M45, 9mm, near distance, Free Firearm Sound Library G_31P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "../grinder/casing_1.wav",
-      "../grinder/casing_2.wav",
-      "../grinder/casing_3.wav",
-      "../grinder/casing_4.wav",
-      "../grinder/casing_5.wav",
-      "../grinder/casing_6.wav"
-    ],
     "hissShort": "../grinder/hiss_short.wav",
     "hissLong": "../grinder/hiss_long.wav",
-    "links": [
-      "../grinder/link_1.wav",
-      "../grinder/link_2.wav",
-      "../grinder/link_3.wav",
-      "../grinder/link_4.wav"
-    ],
     "sources": [
       "Freesound 210102 by GrayJoy (CC0)",
       "Freesound 318964 by GryffDavid (CC0)",

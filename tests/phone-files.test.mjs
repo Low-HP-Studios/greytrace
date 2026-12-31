@@ -54,7 +54,7 @@ test("every source is as it was when its phone file was made", () => {
 test("every sound is packed, and the packed one is as long", () => {
   const sounds = readdirSync(new URL("audio/", ASSETS), { recursive: true }).map((name) => `audio/${name.replaceAll("\\", "/")}`)
     .filter((name) => /\.(wav|ogg)$/.test(name));
-  assert.ok(sounds.length > 250);
+  assert.ok(sounds.length > 150);
   assert.deepEqual(sounds.filter((name) => !(name in SET)), [], MAKE_THEM);
   for (const name of sounds) {
     const packed = read(small(name));

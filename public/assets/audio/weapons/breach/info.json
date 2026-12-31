@@ -10,12 +10,6 @@
     "Winchester Model 12, 12 gauge, mid distance, Free Firearm Sound Library K_17P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "casing_1.wav",
-      "casing_2.wav",
-      "casing_3.wav",
-      "casing_4.wav"
-    ],
     "hissShort": "hiss_short.wav",
     "pump": "pump.wav",
     "sources": [

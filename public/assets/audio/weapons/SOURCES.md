@@ -62,3 +62,15 @@ recorded anyway.
 | tally | [210102](https://freesound.org/s/210102/) GrayJoy, [337236](https://freesound.org/s/337236/) Anthousai, [398077](https://freesound.org/s/398077/) SukritSen, [457294](https://freesound.org/s/457294/) brunoboselli, [460859](https://freesound.org/s/460859/) MPierluissi, [490309](https://freesound.org/s/490309/) Nox_Sound, [581083](https://freesound.org/s/581083/) magnuswaker, [675575](https://freesound.org/s/675575/) craigsmith, [862443](https://freesound.org/s/862443/) bassimat |
 | pike | [210102](https://freesound.org/s/210102/) GrayJoy, [318964](https://freesound.org/s/318964/) GryffDavid, [398077](https://freesound.org/s/398077/) SukritSen, [457294](https://freesound.org/s/457294/) brunoboselli, [490309](https://freesound.org/s/490309/) Nox_Sound, [581083](https://freesound.org/s/581083/) magnuswaker, [675575](https://freesound.org/s/675575/) craigsmith, [706404](https://freesound.org/s/706404/) AlexCoover, [802673](https://freesound.org/s/802673/) Walking.With.Microphones, [862443](https://freesound.org/s/862443/) bassimat |
 | grinder | [210102](https://freesound.org/s/210102/) GrayJoy, [318964](https://freesound.org/s/318964/) GryffDavid, [337236](https://freesound.org/s/337236/) Anthousai, [398077](https://freesound.org/s/398077/) SukritSen, [457294](https://freesound.org/s/457294/) brunoboselli, [490309](https://freesound.org/s/490309/) Nox_Sound, [581083](https://freesound.org/s/581083/) magnuswaker, [675575](https://freesound.org/s/675575/) craigsmith, [834236](https://freesound.org/s/834236/) barryshamir, [862443](https://freesound.org/s/862443/) bassimat, [881369](https://freesound.org/s/881369/) serøutōnin--deprivəd |
+
+## Cases and belt links on hard ground, all guns (`cases/`)
+
+Listed and made by `scripts/audio/make_hit_sounds.py`, one file for each kind of case. Every recording is CC0 1.0.
+The recordings of the cases of one gun in the table above are those of its older files, which are gone.
+
+| File | Recordings |
+| --- | --- |
+| pistol | [834236](https://freesound.org/s/834236/) barryshamir |
+| rifle | [210102](https://freesound.org/s/210102/) GrayJoy, [490309](https://freesound.org/s/490309/) Nox_Sound |
+| shell | [205126](https://freesound.org/s/205126/) Danwardvs, [620929](https://freesound.org/s/620929/) Metrolynn |
+| link | [881369](https://freesound.org/s/881369/) serøutōnin--deprivəd |

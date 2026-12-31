@@ -6,14 +6,6 @@
     "Carl Gustav M45, 9mm, mid distance, Free Firearm Sound Library G_20P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "casing_1.wav",
-      "casing_2.wav",
-      "casing_3.wav",
-      "casing_4.wav",
-      "casing_5.wav",
-      "casing_6.wav"
-    ],
     "hissShort": "hiss_short.wav",
     "hissLong": "hiss_long.wav",
     "sources": [

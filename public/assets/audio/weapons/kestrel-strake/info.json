@@ -10,12 +10,6 @@
     "Carl Gustav M45, 9mm, near distance, Free Firearm Sound Library G_31P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "../kestrel/casing_1.wav",
-      "../kestrel/casing_2.wav",
-      "../kestrel/casing_3.wav",
-      "../kestrel/casing_4.wav"
-    ],
     "hissShort": "../kestrel/hiss_short.wav",
     "bolt": "../kestrel/bolt.wav",
     "sources": [

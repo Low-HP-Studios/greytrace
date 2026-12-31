@@ -6,14 +6,6 @@
     "AK-47, 7.62x39, mid distance, Free Firearm Sound Library C_31P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "casing_1.wav",
-      "casing_2.wav",
-      "casing_3.wav",
-      "casing_4.wav",
-      "casing_5.wav",
-      "casing_6.wav"
-    ],
     "hissShort": "hiss_short.wav",
     "hissLong": "hiss_long.wav",
     "sources": [
