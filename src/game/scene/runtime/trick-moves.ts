@@ -199,11 +199,11 @@ export const TRICK_MOVES: Record<Exclude<Motion, "held">, Moves> = {
   turnOver: {
     way: [
       rest(0),
-      { ms: 200, at: seen(0.66, 0.86, 0.31), turn: REST, ...FIST },
-      { ms: 480, at: seen(0.56, 0.86, 0.27), turn: LIFTED, ...FIST },
-      { ms: 900, at: seen(0.545, 0.84, 0.265), turn: [[-0.74, 0.46, -0.49], [0.3, -0.42, -0.86]], ...FIST },
-      { ms: 1650, at: seen(0.55, 0.85, 0.27), turn: [[-0.68, 0.55, -0.48], [0.22, -0.45, -0.86]], ...FIST },
-      { ms: 1800, at: seen(0.58, 0.95, 0.3), turn: OVER, ...LOOSE },
+      { ms: 200, at: seen(0.63, 0.82, 0.31), turn: REST, ...FIST },
+      { ms: 480, at: seen(0.51, 0.75, 0.275), turn: LIFTED, ...FIST },
+      { ms: 900, at: seen(0.495, 0.73, 0.27), turn: [[-0.74, 0.46, -0.49], [0.3, -0.42, -0.86]], ...FIST },
+      { ms: 1650, at: seen(0.5, 0.74, 0.275), turn: [[-0.68, 0.55, -0.48], [0.22, -0.45, -0.86]], ...FIST },
+      { ms: 1800, at: seen(0.55, 0.92, 0.3), turn: OVER, ...LOOSE },
       { ms: 2000, at: seen(0.57, 0.72, 0.34), turn: PALM, ...HOOK },
       { ms: 2300, at: seen(0.565, 0.69, 0.34), turn: [[-0.12, 0.92, -0.38], [-0.3, 0.28, 0.91]], ...HOOK },
       { ms: 3100, at: seen(0.56, 0.7, 0.335), turn: [[-0.22, 0.88, -0.42], [-0.05, 0.38, 0.92]], ...HOOK },

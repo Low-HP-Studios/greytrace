@@ -81,8 +81,9 @@ export const CARRY = {
     },
     slide: {
       own: {
-        right: fist([-0.05, -0.12, -0.33], [0.74, 0.14, -0.66], [-0.45, 0.8, -0.4], { fore: [0.8, -0.42, 0.45], arm: 1, lead: 1 }),
-        left: palm([0.27, -0.3, 0.2], [0.5, -0.2, 0.8], [0.1, -0.98, 0]),
+        // (Crossed as in a crouch. The others see the left hand on the ground.)
+        right: fist([-0.1, -0.1, -0.285], [0.7, 0.62, -0.36], [-0.6, 0.57, -0.56], { fore: [0.8, -0.42, 0.45], arm: 1, lead: 1 }),
+        left: palm([-0.075, -0.18, 0.35], [-0.5, 0.76, 0.42], [-0.3, -0.58, 0.76], { lead: 1 }),
       },
       seen: {
         right: fist([0.03, -0.19, -0.2], [0.81, 0.01, -0.59], [-0.34, 0.61, -0.7], { lead: 1 }),
@@ -98,7 +99,8 @@ export const CARRY = {
   ways: {
     cross: { pace: 24, dips: [0.17, 0.2], takes: 0.25, low: 0.4 },
     turn: { pace: 26, dips: [-0.02, 0], takes: 0.2, low: 0.4 },
-    push: { pace: 26, dips: [-0.03, -0.15], takes: 0.26, low: 0.4 },
+    push: { pace: 24, dips: [0.17, 0.2], takes: 0.27, low: 0.4 },
+    settle: { pace: 18, dips: [0, 0], takes: 0.2, low: 0.4 },
     rise: { pace: 20, dips: [0, 0], takes: 0.2, low: 0.4 },
     land: { pace: 20, dips: [0, 0], takes: 0.2, low: 0.4 },
   },
@@ -530,6 +532,8 @@ const _fist: { blade: THREE.Vector3Tuple; spine: THREE.Vector3Tuple } = { blade:
 function wayOf(from: Station, to: Station): Way {
   if (to === "air") return "rise";
   if (from === "air") return "land";
+  // (They are crossed already.)
+  if ((from === "slide" && to === "crouch") || (from === "crouch" && to === "slide")) return "settle";
   if (to === "slide") return "push";
   if (to === "crouch" || from === "crouch" || from === "slide") return "cross";
   return "turn";

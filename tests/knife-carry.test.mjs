@@ -85,7 +85,7 @@ describe("the knife carried", () => {
         const at = {};
         for (const name of ["stand", "crouch", "slide", "stand", "run"]) {
           now = goes(he, now, 144, [name], 900, () => {});
-          at[name] = { right: he.joint("hand"), left: he.joint("hand", "left"), tip: he.tip(), ring: he.on(LOOK.sockets.ring?.at ?? [0, 0, -0.07]) };
+          at[name] = { rightKnuckles: he.bone("RightHandMiddle1"), leftKnuckles: he.bone("LeftHandMiddle1"), right: he.joint("hand"), left: he.joint("hand", "left"), tip: he.tip(), ring: he.on(LOOK.sockets.ring?.at ?? [0, 0, -0.07]) };
         }
         const what = `${id}, own ${own}`;
         assert.ok(at.stand.right.x > at.stand.left.x + 0.2, `${what}: side by side at rest`);
@@ -94,6 +94,12 @@ describe("the knife carried", () => {
         assert.ok(at.crouch.ring.x < at.crouch.tip.x - 0.08, `${what}: the ring on the far side`);
         assert.ok(at.run.tip.x < at.run.ring.x - 0.06, `${what}: the claw to the left in a run`);
         assert.ok(at.run.right.y > -0.27, `${what}: the hand high in a run`);
+        if (own) {
+          assert.ok(at.slide.right.x < at.slide.left.x && at.slide.right.y > at.slide.left.y + 0.02, `${what}: crossed in a slide too, the knife over the other hand`);
+          // (The lower edge of the picture is 0.47 under its middle, a metre ahead of him.)
+          for (const side of ["right", "left"]) assert.ok(at.slide[`${side}Knuckles`].y > 0.42 * at.slide[`${side}Knuckles`].z, `${what}: the ${side} hand is in his picture in a slide: ${(at.slide[`${side}Knuckles`].y / at.slide[`${side}Knuckles`].z).toFixed(2)}`);
+          assert.ok(Math.abs(at.slide.tip.y / at.slide.tip.z) < 0.2, `${what}: the claw too: ${(at.slide.tip.y / at.slide.tip.z).toFixed(2)}`);
+        }
         // (He stands 1.6 m under his eye there: a slide is only a pose.)
         if (!own) assert.ok(at.slide.left.y < at.slide.right.y - 0.12 && at.slide.left.z > at.slide.right.z + 0.2, `${what}: one hand down and behind him in a slide: ${at.slide.left.toArray().map((x) => x.toFixed(2))}, ${at.slide.right.toArray().map((x) => x.toFixed(2))}`);
       }
@@ -317,18 +323,24 @@ describe("the hands are alive", () => {
     assert.ok(Math.max(...turns) > 0.8 && Math.max(...turns) < 5, `${Math.max(...turns)} degrees`);
   });
 
-  test("into a slide both hands push ahead, at a landing both come down and together", () => {
+  test("into a slide both hands go down and come up crossed, at a landing both come down and together", () => {
     const { step, stance, out } = createCarried();
     Object.assign(stance, { sprinting: true, speed: 9 });
     for (let i = 0; i < 40; i += 1) step(1000 / 144);
     Object.assign(stance, { sprinting: false, sliding: true, speed: 0 });
-    let [ahead, high] = [0, -1];
-    for (let ms = 0; ms < 220; ms += 1000 / 144) {
+    const ends = createCarried();
+    ends.stance.sliding = true;
+    for (let i = 0; i < 288; i += 1) ends.step(1000 / 144);
+    let [right, left] = [0, 0];
+    let there = Number.POSITIVE_INFINITY;
+    for (let ms = 0; ms < 450; ms += 1000 / 144) {
       step(1000 / 144);
-      ahead = Math.max(ahead, -out.at.z);
-      high = Math.max(high, out.left.at.y);
+      right = Math.min(right, out.at.y);
+      left = Math.min(left, out.left.at.y);
+      if (there === Number.POSITIVE_INFINITY && ms > 100 && out.at.distanceTo(ends.out.at) < 0.03) there = ms;
     }
-    assert.ok(ahead > 0.4 && high > -0.24, `${ahead} m ahead, the left one at ${high}`);
+    assert.ok(right < ends.out.at.y - 0.08 && left < ends.out.left.at.y - 0.08, `down to ${right} and ${left}, and then ${ends.out.at.y} and ${ends.out.left.at.y}`);
+    assert.ok(there < 330, `they are there after ${there} ms`);
 
     Object.assign(stance, { sliding: false, inAir: true, verticalSpeed: -7 });
     for (let i = 0; i < 100; i += 1) step(1000 / 144);
