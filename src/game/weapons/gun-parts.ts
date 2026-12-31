@@ -302,6 +302,8 @@ export class GunPartAnimator {
   /** An opened cylinder lets the hammer down (0-1); it stays there until the next shot. */
   private hammerDown = 0;
   private cylinderOut = false;
+  /** How far back the bolt or pump that a hand works is in this frame, 0 to 1: its empty case leaves near 1. */
+  open = 0;
 
   private switchTo(parts: GunParts | null) {
     if (this.parts === parts) return;
@@ -348,6 +350,7 @@ export class GunPartAnimator {
     boltElapsedMs?: number,
   ) {
     this.switchTo(parts);
+    this.open = 0;
     if (!parts) return;
     if (reload && (!reload.active || reload.weaponId !== parts.id)) reload = null;
 
@@ -425,6 +428,7 @@ export class GunPartAnimator {
           lift = reload ? reload.parts.boltLift : standing ? standing.boltLift : 0;
         }
       }
+      if (definition.fireMode === "bolt") this.open = back / profile.handTravel;
       slideBack(parts.bolt, back);
       slideBack(parts.charge, reload ? reload.parts.bolt * profile.handTravel : 0);
       if (rig.boltLift !== 0) rotateAbout(parts.bolt, Z_AXIS, -lift * rig.boltLift);
@@ -436,6 +440,7 @@ export class GunPartAnimator {
       const pump = worked ? reload!.parts.pump : standing
         ? standing.pump * leftOpen
         : Math.max(stroke(since * hurry(BREACH_PUMP, definition.fireIntervalMs), BREACH_PUMP), reload ? reload.parts.pump : 0);
+      this.open = pump;
       slideBack(parts.pump, pump * profile.pumpTravel);
     }
 

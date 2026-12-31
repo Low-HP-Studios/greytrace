@@ -254,6 +254,9 @@ export type MoveState = {
     handX: number; handZ: number; handY: number; nx: number; nz: number;
   };
 
+  /** A step toward somebody he strikes at (step-in.ts): how far he still may, wants to, which way, how fast, until when. */
+  stepIn: { left: number; need: number; dx: number; dz: number; v: number; until: number };
+
   padAt: number;
   fellOut: boolean;
   events: EventList;
@@ -280,6 +283,7 @@ export function createState(): MoveState {
       box: -1, at: NEVER, riseS: 0, y0: 0, vy0: 0, top: 0, dx: 0, dz: -1, v: 0, riseV: 0, exitV: 0,
       onto: false, low: false, gone: 0, toEdge: 0, far: 0, pressAt: NEVER, handX: 0, handZ: 0, handY: 0, nx: 0, nz: 0,
     },
+    stepIn: { left: 0, need: 0, dx: 0, dz: -1, v: 0, until: NEVER },
     padAt: NEVER, fellOut: false,
     events: { items: Array.from({ length: EVENTS_KEPT }, createEvent), count: 0 },
   };
@@ -319,6 +323,8 @@ export function placeState(state: MoveState, x: number, y: number, z: number, ke
   state.usedCount = 0;
   state.ignoreUntil = NEVER;
   state.over.box = -1;
+  state.stepIn.left = state.stepIn.need = state.stepIn.v = 0;
+  state.stepIn.until = NEVER;
   state.fellOut = false;
 }
 

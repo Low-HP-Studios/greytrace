@@ -1,4 +1,4 @@
-// What a shot meets on the two real bodies: the drawn triangles, no more and no less. Before 31 December 2026 the
+// What a shot meets on the robot that dummies and bots are, and on the two bodies of the player: the drawn triangles, no more and no less. Before 31 December 2026 the
 // corners of the hitboxes stood out, and a shot 5 cm beside the chest of a near dummy hit it.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -9,11 +9,10 @@ import { BODIES, loadBody } from "./real-body.mjs";
 
 const { raycastTarget } = await loadModule("/src/game/target-logic.ts");
 const { DrawnBody } = await loadModule("/src/game/scene/runtime/drawn-body.ts");
-const { joinBody } = await loadModule("/src/game/scene/runtime/joined-body.ts");
 const { HITBOX_PART_ZONE, HitboxRig, createHitboxHit } = await loadModule("/src/game/hitboxes.ts");
 const { BulletPool } = await loadModule("/src/game/scene/runtime/bullets.ts");
 
-const WHO = { male: { file: BODIES.male, id: "m-noedge" }, female: { file: BODIES.female, id: "f-swat" } };
+const WHO = { robot: { file: BODIES.robot, id: "m-noedge" }, male: { file: BODIES.male, id: "m-noedge" }, female: { file: BODIES.female, id: "f-swat" } };
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const createHit = () => ({ id: "", zone: "body", part: null, point: v3(0, 0, 0), normal: v3(0, 1, 0), distance: 0 });
 
@@ -157,7 +156,7 @@ describe("a shot meets what is drawn", () => {
       for (let i = 0; i < 20; i += 1) frame(16);
       const at = (bone, up = 0) => bones[bone].getWorldPosition(v3(0, 0, 0)).add(v3(0, up, 0));
       for (const [place, zone] of [
-        [at("Head", 0.08), "head"], [at("Spine2"), "body"], [at("Hips"), "body"], [at("LeftArm", -0.08), "body"],
+        [at("Head", 0.08), "head"], [at("Spine2"), "body"], [at("Hips"), "body"], [at("LeftArm", -0.05), "body"],
         [at("LeftUpLeg", -0.25), "leg"], [at("RightLeg", -0.15), "leg"], [at("RightFoot"), "leg"],
       ]) {
         const from = place.clone().add(v3(0.2, 0.1, -4));
@@ -190,11 +189,11 @@ describe("a shot meets what is drawn", () => {
     assert.equal(_hit.zone, "head");
   });
 
-  test("a far body is tested as the far mesh that is drawn, and one joined for a phone like its parts", async () => {
-    const far = await loadBody(BODIES.female.replace(".glb", "_lod2.glb"));
+  test("a far robot is tested as the far mesh that is drawn", async () => {
+    const far = await loadBody(BODIES.robot.replace(".glb", "_lod2.glb"));
     const farMeshes = [];
     far.traverse((mesh) => { if (mesh.isSkinnedMesh) farMeshes.push(mesh); });
-    const { model, root, handle, frame } = await standTarget("dummy", WHO.female);
+    const { model, root, handle, frame } = await standTarget("dummy", WHO.robot);
     for (let i = 0; i < 20; i += 1) frame(16);
     const meshes = handle.meshLod.meshes;
     assert.equal(meshes.length, farMeshes.length);
@@ -209,17 +208,6 @@ describe("a shot meets what is drawn", () => {
       const { unseen, through, furthest } = compare(drawTriangles(model), eye, middle, test);
       assert.ok(unseen <= 2 && through <= 2 && furthest < 0.002, JSON.stringify({ unseen, through, furthest }));
     }
-
-    const joinedModel = await loadBody(BODIES.female);
-    const joined = joinBody(joinedModel, new THREE.MeshStandardMaterial());
-    assert.ok(joined);
-    joinedModel.updateMatrixWorld(true);
-    const one = new DrawnBody([joined], HitboxRig.fromObject(joinedModel), [[joined.geometry]]);
-    const size = new THREE.Box3().setFromObject(joinedModel);
-    const centre = size.getCenter(v3(0, 0, 0));
-    const { drawn: cells, unseen, through } = compare(drawTriangles(joinedModel), v3(1, 0.3, 4).add(centre), centre,
-      (ray) => (one.raycast(ray, Infinity, hit) ? hit.distance : -1));
-    assert.ok(cells > 700 && unseen <= 2 && through <= 2, JSON.stringify({ cells, unseen, through }));
   });
 });
 

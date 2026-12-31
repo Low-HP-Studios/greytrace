@@ -1,17 +1,19 @@
 import * as THREE from "three";
 import type { HandGrip } from "../../weapons/grips";
-import type { MeleeLook, MeleeRest } from "../../weapons/melee-looks";
+import { FAN_OPEN, type MeleeLook, type MeleeRest, readFan } from "../../weapons/melee-looks";
 import { type LightUniforms, lightUp, newUniforms } from "./gun-look";
 import { makeViewModel, ownMaterials } from "./view-model";
 
 /** A knife made ready for the hand: its own copy of the model, and what the game moves or lights on it. */
 export type MeleeModel = {
   root: THREE.Object3D;
-  /** The shackle: turn it about its own Y. */
+  /** The shackle: turn it about its own Y. Where the ring is one piece with the grip this turns nothing in the picture. */
   ring: THREE.Object3D;
   sockets: Record<keyof MeleeLook["sockets"], THREE.Object3D>;
   /** How bright each bar and, last, the slot is: what `readLights` gives. */
   light(levels: readonly number[]): void;
+  /** How far its boards are open (`FAN_OPEN`), with the light between them; nothing on a knife without. A new one stands open as at rest. */
+  fan(opening: number): void;
 };
 
 /**
@@ -24,7 +26,8 @@ export function createMeleeModel(look: MeleeLook, source: THREE.Object3D, held: 
   const ring = root.getObjectByName(look.ring.node);
   const sockets = Object.entries(look.sockets).map(([name, { node }]) => [name, root.getObjectByName(node)] as const);
   const bars = [...look.light.bars, look.light.slot].map((name) => root.getObjectByName(name));
-  if (!ring || sockets.some(([, node]) => !node) || bars.some((bar) => !bar)) return null;
+  const boards = (look.fan?.boards ?? []).map(({ node }) => root.getObjectByName(node));
+  if (!ring || [...sockets.map(([, node]) => node), ...bars, ...boards].some((node) => !node)) return null;
   if (held) makeViewModel(root);
   else ownMaterials(root);
   const uniforms = bars.map((bar): LightUniforms => {
@@ -34,9 +37,25 @@ export function createMeleeModel(look: MeleeLook, source: THREE.Object3D, held: 
     lightUp(bar!, own, held);
     return own;
   });
-  const light = (levels: readonly number[]) => uniforms.forEach(({ uLevel }, i) => { uLevel.value = levels[i]; });
+  // The slot is as bright as the hits or the open boards have it, whichever is more.
+  const slot = uniforms[uniforms.length - 1].uLevel;
+  let counted = 0;
+  let shines = 0;
+  const light = (levels: readonly number[]) => {
+    for (let i = 0; i < uniforms.length; i += 1) uniforms[i].uLevel.value = levels[i];
+    counted = slot.value;
+    slot.value = Math.max(counted, shines);
+  };
+  const turns: number[] = [];
+  const fan = (opening: number) => {
+    if (!look.fan) return;
+    shines = readFan(look.fan, opening, turns);
+    for (let i = 0; i < boards.length; i += 1) boards[i]!.rotation.x = turns[i];
+    slot.value = Math.max(counted, shines);
+  };
   light([...look.light.bars.map(() => look.light.rest), 0]);
-  return { root, ring, sockets: Object.fromEntries(sockets) as MeleeModel["sockets"], light };
+  fan(FAN_OPEN.rest);
+  return { root, ring: look.ring.turns > 0 ? ring : new THREE.Object3D(), sockets: Object.fromEntries(sockets) as MeleeModel["sockets"], light, fan };
 }
 
 const _x = new THREE.Vector3();

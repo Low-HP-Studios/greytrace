@@ -92,6 +92,11 @@ test("the stance sign is on unless it was switched off", () => {
   assert.equal(read({ stanceSign: false }), false);
 });
 
+test("the voice is on unless it was switched off", () => {
+  const read = (settings) => parsePersistedSettings({ settings }).settings.voice;
+  assert.deepEqual([read({}), read({ voice: 1 }), read({ voice: false })], [true, true, false]);
+});
+
 test("the miss ring is on unless it was switched off", () => {
   const read = (settings) => parsePersistedSettings({ settings }).settings.missRing;
   assert.equal(read({}), true);

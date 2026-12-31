@@ -108,6 +108,16 @@
   display: none;
 }
 
+/* With empty hands the sight's button strikes. In the editor of the layouts it is the sight. */
+.touch-icon .with-fists,
+.has-empty-hands .touch-icon .with-gun {
+  display: none;
+}
+
+.has-empty-hands .touch-icon .with-fists {
+  display: inline;
+}
+
 /* ── Only at times ───────────────────────────────────────── */
 
 .touch-hud:not([data-more]) .in-more,

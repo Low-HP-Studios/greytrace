@@ -206,7 +206,7 @@ export function GraphicsTab({
       >
         <ChoiceRow
           label="Target color"
-          hint="Clothing of the range targets and bots"
+          hint="Paint of the robots you shoot at"
           value={settings.targetColor}
           options={TARGET_COLOR_OPTIONS}
           onChange={(targetColor) =>

@@ -40,14 +40,31 @@ const Rounds = () => (
   />
 );
 
+const FIST = (
+  <>
+    <path
+      className="full"
+      d="M4 15q0-5 5-5t5 5v11H4zM16.7 12q0-5 5-5t5 5v14h-10zM29.3 12q0-5 5-5t5 5v14h-10zM42 15q0-5 5-5t5 5v11H42z"
+    />
+    <path className="full" d="M4 29h28q6 0 6 5.5T32 40H4zM41 29h11v6q0 8-7 11.5V54H14v-7.5Q8.5 45 6 43h27q8 0 8-8.5z" />
+  </>
+);
+
 const ICONS: Partial<Record<GlassPlace, ReactNode>> = {
   fire: <Rounds />,
   fireLeft: <Rounds />,
+  // With empty hands the same button is the heavy fist: larger strokes fly off what it hits.
   aim: (
     <>
-      <circle strokeWidth="4.6" cx="28" cy="25" r="17" />
-      <circle className="full" cx="28" cy="25" r="4.2" />
-      <path strokeWidth="4.6" d="M28 42v10M18 52h20M3 25h7M46 25h7" />
+      <g className="with-gun">
+        <circle strokeWidth="4.6" cx="28" cy="25" r="17" />
+        <circle className="full" cx="28" cy="25" r="4.2" />
+        <path strokeWidth="4.6" d="M28 42v10M18 52h20M3 25h7M46 25h7" />
+      </g>
+      <g className="with-fists">
+        <g transform="translate(6.5 15.5) scale(0.76)">{FIST}</g>
+        <path strokeWidth="4.6" d="M28 2v8M10 5l4 7M46 5l-4 7" />
+      </g>
     </>
   ),
   jump: <Person figure={JUMP} />,
@@ -68,15 +85,7 @@ const ICONS: Partial<Record<GlassPlace, ReactNode>> = {
     </>
   ),
   // A fist: four fingers, the thumb across them, the wrist.
-  melee: (
-    <>
-      <path
-        className="full"
-        d="M4 15q0-5 5-5t5 5v11H4zM16.7 12q0-5 5-5t5 5v14h-10zM29.3 12q0-5 5-5t5 5v14h-10zM42 15q0-5 5-5t5 5v11H42z"
-      />
-      <path className="full" d="M4 29h28q6 0 6 5.5T32 40H4zM41 29h11v6q0 8-7 11.5V54H14v-7.5Q8.5 45 6 43h27q8 0 8-8.5z" />
-    </>
-  ),
+  melee: FIST,
   pause: <path strokeWidth="7" d="M20 14v28M36 14v28" />,
   more: <path className="full" d="M9 24h8v8H9zM24 24h8v8h-8zM39 24h8v8h-8z" />,
   // Two guns on their pegs.

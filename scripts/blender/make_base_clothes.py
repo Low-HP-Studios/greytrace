@@ -46,7 +46,6 @@ from base_clothes.drape import drape, push_out  # noqa: E402
 from base_clothes.form import calm_chest, iron, soften, straighten_back, uncover  # noqa: E402
 from base_clothes.sheet import K, Mender, Picture, normals_of, unit  # noqa: E402
 from base_clothes.specs import ARMS_DOWN, BODIES, COLORS, JERSEY, SHIRT, SHORTS, TWILL, UNCOVERED  # noqa: E402
-from export_body_lods import DEFAULT_TRIS  # noqa: E402
 from make_lod1 import make_lod1  # noqa: E402
 from outfits.wrap import Body, ease, strongest, tree_of  # noqa: E402
 
@@ -710,14 +709,12 @@ def make(sex, blends, out):
 
     os.makedirs(out, exist_ok=True)
     report = export_glb.Report()
-    for level, tris in enumerate([None, *DEFAULT_TRIS.split(",")]):
-        mesh = obj if tris is None else make_lod1(obj, int(tris), replace=True)
-        export_glb.check_weights(mesh, rig, True, report)
-        if report.errors:
-            raise SystemExit(f"[{TAG}] {mesh.name} is not usable.")
-        path = os.path.join(out, game + (f"_lod{level}" if level else "") + ".glb")
-        export_glb.export([mesh], rig, path, textures=tris is None)
-        log(f"{path}: {gt.triangle_count(mesh)} triangles, {os.path.getsize(path) / 1024:.0f} KB")
+    export_glb.check_weights(obj, rig, True, report)
+    if report.errors:
+        raise SystemExit(f"[{TAG}] {obj.name} is not usable.")
+    path = os.path.join(out, game + ".glb")
+    export_glb.export([obj], rig, path, textures=True)
+    log(f"{path}: {gt.triangle_count(obj)} triangles, {os.path.getsize(path) / 1024:.0f} KB")
 
 
 def main():

@@ -1,30 +1,14 @@
 {
   "name": "Wasp",
-  "description": "Tight and punchy: a very short dry crack that buzzes cleanly at full rate.",
+  "description": "A Bersa in .380 over the close, sharp shots of a second small gun: high and gone at once.",
   "sources": [
-    "Freesound 385812 by morganpurkis (CC0)",
-    "Freesound 668348 by DeltaCode (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)",
-    "Freesound 828786 by areniporgen (CC0)"
+    "Bersa, .380, near distance, Free Firearm Sound Library F_47P (CC0)",
+    "close single shots in .22, 7.5 mm and 9 mm, Freesound 377786 by johanwestling (CC0)",
+    "Bersa, .380, mid distance, Free Firearm Sound Library F_41P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "casing_1.wav",
-      "casing_2.wav",
-      "casing_3.wav",
-      "casing_4.wav",
-      "casing_5.wav",
-      "casing_6.wav"
-    ],
-    "casingCascade": "casing_cascade.wav",
-    "casingDelayMs": [
-      300,
-      420
-    ],
     "hissShort": "hiss_short.wav",
     "hissLong": "hiss_long.wav",
-    "hissMinShots": 8,
-    "hissLongShots": 18,
     "sources": [
       "Freesound 210102 by GrayJoy (CC0)",
       "Freesound 318964 by GryffDavid (CC0)",

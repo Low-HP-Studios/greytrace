@@ -56,7 +56,7 @@ export class TargetStore {
   private blockers: readonly CollisionCircle[] = [];
   private sections: PlaygroundSections = { range: true, bots: true, drones: true };
   private cast: TargetCast | null = null;
-  /** What a dummy, bot or large drone has at most: `TARGET_HEALTH`, or what the tuning menu says. */
+  /** What a dummy, bot or drone has at most: `TARGET_HEALTH`, or what the tuning menu says. */
   private fullHealth = TARGET_HEALTH;
   /** Killed targets and the game time at which they are back. */
   private respawns: { id: string; atMs: number }[] = [];
@@ -112,9 +112,14 @@ export class TargetStore {
     const hpAfter = Math.max(0, target.hp - damage);
     const killed = hpAfter <= 0;
     this.change(id, { hp: hpAfter, disabled: killed, hitUntil: nowMs + TARGET_FLASH_MS });
-    const respawnMs = this.cast ? this.cast.respawnMs : target.respawnMs ?? RESPAWN_DELAY_MS;
+    const respawnMs = this.returnsAfter(target);
     if (killed && respawnMs !== null) this.respawns.push({ id, atMs: nowMs + respawnMs });
     return { hpBefore: target.hp, hpAfter, killed, kind: target.kind };
+  }
+
+  /** How long this target stays down, or null: until somebody brings it back. */
+  returnsAfter(target: TargetState): number | null {
+    return this.cast ? this.cast.respawnMs : target.respawnMs ?? RESPAWN_DELAY_MS;
   }
 
   /** Once per frame of the range: brings back the targets whose time has come. */
@@ -141,7 +146,7 @@ export class TargetStore {
     this.update();
   }
 
-  /** Another full health for all but the small drones; hurt ones keep their share of it. */
+  /** Another full health for all; hurt ones keep their share of it. */
   setFullHealth(health: number) {
     if (health === this.fullHealth) return;
     const before = this.fullHealth;

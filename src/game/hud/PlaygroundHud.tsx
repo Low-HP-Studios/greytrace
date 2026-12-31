@@ -50,7 +50,7 @@ const actionOf = (key: MoveKey): PicturedAction => key.startsWith("move") ? "mov
 const DOT_OFF = "#5b636d";
 
 const NOTES: Record<WorldId, string> = {
-  range: "Walk along the firing line to change areas. Entering one turns it on, leaving turns it off. Shoot its plate to switch it by hand.",
+  range: "Doorways behind the firing line lead to the other halls. Entering one turns it on, leaving turns it off. Shoot the switch on the back wall to do it by hand.",
   movement: "Every sign says what to press. The course is on the left of the start: run through the arches, the next one is green.",
   saltern: "Bots walk the whole map and do not shoot back. In the north the pans, in the middle the pumps with the tunnel under them, in the south the sheds and the court.",
 };
@@ -71,6 +71,8 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
   const withKnife = getMeleeLook(loadout.melee) !== null;
   let emptyHands = withKnife ? "With the knife out: strike" : "With empty hands: punch";
   if (byTouch) emptyHands = `${withKnife ? "With the knife out, Fire strikes" : "With empty hands, Fire punches"}${hasFist ? " too" : ", harder in a jump"}`;
+  let heavy = withKnife ? "With the knife out: heavy stab" : "With empty hands: heavy punch";
+  if (byTouch) heavy = withKnife ? "With the knife out, Aim is a heavy stab" : "With empty hands, Aim is a heavy punch";
   // A challenge has its own words and keys on the screen.
   const runPhase = useRun().phase;
   const inRun = runPhase !== "idle";
@@ -166,6 +168,10 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
                   {emptyHands}
                 </div>
               )}
+            <div className="pg-hud__row">
+              <ActionPrint action="aim"><span className="pg-hud__key">Right click</span></ActionPrint>
+              {heavy}
+            </div>
             {keybinds.inspect === "" && !byPad
               ? null
               : (
@@ -195,7 +201,7 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
             {onRange
               ? (
                 <div className="pg-hud__row pg-hud__row--plain">
-                  Bot speed: {BOT_SPEEDS[hud.botSpeed].label} (shoot the speed plate)
+                  Bot speed: {BOT_SPEEDS[hud.botSpeed].label} (shoot Speed on the back wall)
                 </div>
               )
               : null}

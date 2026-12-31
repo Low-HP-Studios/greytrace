@@ -163,9 +163,8 @@ describe("a flinch", () => {
     struck.strike("head", 0, 1.5);
     both(pair, 30);
     const flinching = ["Head", "LeftHand", "LeftLeg"].map((bone) => struck.at(bone));
-    struck.motion.fall();
-    struck.falls = true;
-    assert.equal(struck.flinch.on, false);
+    struck.flinch.clear();
+    struck.fall.start({ boxes: [], ramps: [], floors: [] }, 0, 0, 0, null);
     struck.frame(0);
     ["Head", "LeftHand", "LeftLeg"].forEach((bone, i) => {
       const off = Math.hypot(...struck.at(bone).map((v, k) => v - flinching[i][k]));
@@ -232,10 +231,12 @@ describe("a flinch", () => {
     const one = await standTarget("dummy", MALE, { yaw: Math.PI });
     const target = { id: "made", kind: "dummy", disabled: false };
     let killed = false;
+    const wounds = [];
     const audio = new Proxy({}, { get: () => () => {} });
     const punches = new Punches({
-      castWorld: () => null, getTargets: () => [target], getHandle: () => one.handle,
+      castWorld: () => null, getTargets: () => [target], getHandle: () => one.handle, bringDown: () => {},
       bullets: { handleOf: () => one.handle },
+      wound: (hit, _way, blow) => wounds.push(blow),
       game: { getAudio: () => audio, getStore: () => ({ hit: () => ({ hpBefore: 100, hpAfter: 70, killed, kind: "dummy" }) }) },
     });
     const chest = one.root.position.clone().setY(1.27);
@@ -259,5 +260,6 @@ describe("a flinch", () => {
     killed = true;
     assert.equal(land(), "target");
     assert.equal(one.flinch.on, false, "no flinch before a fall");
+    assert.deepEqual(wounds, ["fist", "fist"], "each leaves its dent");
   });
 });

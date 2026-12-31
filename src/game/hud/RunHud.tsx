@@ -139,9 +139,7 @@ function ResultCard({ run: { challenge: id, gun }, result, keys, onMenu }: CardP
       <div className="run-facts">
         <Fact name="Kills" value={count(kills)} />
         <Fact name="Accuracy" value={shots > 0 ? percent(hits / shots) : NOTHING_YET} />
-        {getChallenge(id).target === "drone"
-          ? <Fact name="Shots" value={count(shots)} />
-          : <Fact name="Head hits" value={hits > 0 && gun !== "breach" ? percent(heads / hits) : NOTHING_YET} />}
+        <Fact name="Head hits" value={hits > 0 && gun !== "breach" ? percent(heads / hits) : NOTHING_YET} />
         <Fact name="Time per kill" value={kills > 0 ? `${secondsPerKill(kills)} s` : NOTHING_YET} />
       </div>
       <div className="run-next">

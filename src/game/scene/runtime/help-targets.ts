@@ -137,15 +137,19 @@ export class HelpTargets {
 
   /** Where it was last drawn; false when it has no outline. */
   private place(target: Known, sideX: number, sideZ: number): boolean {
-    const { hitboxes, middle, halfSize } = target.handle;
+    const { hitboxes, middle, halfSize, ball } = target.handle;
     if (hitboxes) return hitboxes.getOutline(sideX, sideZ, target);
     if (!middle || !halfSize) return false;
-    target.x = target.headX = middle.x;
-    target.y = target.headY = middle.y;
-    target.z = target.headZ = middle.z;
+    const head = ball?.middle ?? middle;
+    target.x = middle.x;
+    target.y = middle.y;
+    target.z = middle.z;
+    target.headX = head.x;
+    target.headY = head.y;
+    target.headZ = head.z;
     target.halfWidth = halfSize.width;
     target.halfHeight = halfSize.height;
-    target.headRadius = 0;
+    target.headRadius = ball?.radius ?? 0;
     return true;
   }
 

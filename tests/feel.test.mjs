@@ -36,13 +36,13 @@ function made() {
   };
 }
 
-test("the 13 guns feel as the study worked them out", () => {
+test("the 13 guns feel as their rules say", () => {
   // strong, weak, ms, one steady run
   const TABLE = {
-    wren: [0.52, 0.51, 59, false], hornet: [0.2, 0.65, 60, true], anvil: [0.78, 0.4, 86, false],
-    lancer: [0.34, 0.59, 60, true], viper: [0.44, 0.55, 60, true], hush: [0.41, 0.56, 48, false],
-    breach: [1, 0.3, 110, false], arc: [0.45, 0.54, 60, true], forge: [0.55, 0.5, 62, false],
-    tally: [0.77, 0.4, 85, false], pike: [0.75, 0.41, 83, false], kestrel: [0.79, 0.39, 88, false],
+    wren: [0.52, 0.51, 59, false], hornet: [0.24, 0.63, 60, true], anvil: [0.78, 0.4, 86, false],
+    lancer: [0.34, 0.59, 60, true], viper: [0.41, 0.56, 60, true], hush: [0.36, 0.58, 42, false],
+    breach: [1, 0.3, 110, false], arc: [0.41, 0.56, 60, true], forge: [0.5, 0.52, 57, false],
+    tally: [0.75, 0.41, 84, false], pike: [0.75, 0.41, 83, false], kestrel: [0.81, 0.38, 89, false],
     grinder: [0.41, 0.56, 60, true],
   };
   assert.deepEqual(Object.keys(TABLE).sort(), Object.keys(GUN_RULES).sort());
@@ -213,9 +213,9 @@ test("the fire trigger: wall, kick, loose", () => {
   assert.equal(trigger.look(0, true).kind, "wall");
   trigger.shot(100);
   assert.equal(trigger.look(101, false).kind, "beat");
-  assert.equal(trigger.look(186, false).kind, "beat");
+  assert.equal(trigger.look(188, false).kind, "beat");
   // The bolt is being worked: loose until the gun is ready again.
-  assert.equal(trigger.look(189, false), LOOSE);
+  assert.equal(trigger.look(190, false), LOOSE);
   assert.equal(trigger.look(1600, true).kind, "wall");
 
   trigger.hold(GUN_RULES.forge);

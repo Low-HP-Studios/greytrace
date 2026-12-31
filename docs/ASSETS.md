@@ -53,7 +53,7 @@
 
 ### Audio
 
-- Gun sounds: one folder per gun in `public/assets/audio/weapons/<gun>/` with an `info.json`, copied in from the review page picks by `scripts/weapons/promote_picks.py`; sources in `audio/weapons/SOURCES.md`
+- Gun sounds: one folder per gun in `public/assets/audio/weapons/<gun>/` with an `info.json`: the shots by `scripts/audio/make_gun_shots.py`, cases, steam, bolts and so on from the review page picks by `scripts/weapons/promote_picks.py`; sources in `audio/weapons/SOURCES.md`
 - Other sounds: `public/assets/audio/` (footsteps, hit, UI); `AudioManager` attempts file load first
 - Synth fallback runs if decode/load fails, and for reload, dry fire and kill confirm, which have no file
 - Record every file's source and licence in `public/assets/ATTRIBUTION.md`

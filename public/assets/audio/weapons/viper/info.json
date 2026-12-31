@@ -1,30 +1,14 @@
 {
   "name": "Ratchet",
-  "description": "Crisp and mechanical: a bright rattle with the bolt clattering between shots.",
+  "description": "Rounds of a FN P90 out of one burst under the hard front of a PPSh, two guns that really fire about this fast.",
   "sources": [
-    "Freesound 385812 by morganpurkis (CC0)",
-    "Freesound 417689 by SuperPhat (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)",
-    "Freesound 740896 by areniporgen (CC0)"
+    "PPSh, 7.62x25 Tokarev, near distance, Free Firearm Sound Library P_30P (CC0)",
+    "FN P90, a long burst, Freesound 740896 by areniporgen (CC0)",
+    "PPSh, 7.62x25 Tokarev, mid distance, Free Firearm Sound Library P_16P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "casing_1.wav",
-      "casing_2.wav",
-      "casing_3.wav",
-      "casing_4.wav",
-      "casing_5.wav",
-      "casing_6.wav"
-    ],
-    "casingCascade": "casing_cascade.wav",
-    "casingDelayMs": [
-      300,
-      420
-    ],
     "hissShort": "hiss_short.wav",
     "hissLong": "hiss_long.wav",
-    "hissMinShots": 8,
-    "hissLongShots": 20,
     "sources": [
       "Freesound 210102 by GrayJoy (CC0)",
       "Freesound 318964 by GryffDavid (CC0)",

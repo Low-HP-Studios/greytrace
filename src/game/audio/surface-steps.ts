@@ -1,25 +1,48 @@
 import { loadAudioBuffer } from '../AssetLoader';
+import { type SheetPlan, TakeSheet } from './take-sheet';
 
 /**
- * Footsteps for the beach surfaces: sand steps and shallow-water splashes
- * (synthesized by scripts/audio/make_beach_steps.py, project-owned). Four
- * variants each, picked at random without repeating the last one, levelled
- * to the same peak as the default footsteps.
+ * What the player's feet and clothes sound like, by the ground he is on.
+ *
+ * Concrete and rubber mats (`hall/`), running, the push of a jump, a landing, a
+ * slide and a crouch (`moves.flac`) are recordings, cut and levelled by
+ * scripts/audio/make_move_sounds.py: they play at level 1 into the bus of the
+ * footsteps. Sand and shallow water (`beach/`) are made by make_beach_steps.py
+ * and levelled here. Never the same take twice in a row, and a left foot takes
+ * a left step: files and slots 1 and 3 are the left foot, 2 and 4 the right one.
  */
 
-export type StepSurface = 'sand' | 'water';
+export type StepSurface = 'sand' | 'water' | 'concrete' | 'rubber';
+export type Foot = 'left' | 'right';
 
 const VARIANTS = 4;
-const URL_BASE = '/assets/audio/footsteps/beach/';
-/** Peak each step is levelled to (matches TARGET_FOOTSTEP_PEAK in Audio.ts). */
-const TARGET_PEAK = 0.12;
-/** Water splashes sit a little above the sand steps. */
-const SURFACE_GAIN: Record<StepSurface, number> = { sand: 1.05, water: 1.25 };
+const SURFACES: readonly StepSurface[] = ['sand', 'water', 'concrete', 'rubber'];
+const FOLDER: Record<StepSurface, string> = { sand: 'beach', water: 'beach', concrete: 'hall', rubber: 'hall' };
+/** Peak a made step is levelled to. The recordings (null) are used as they are. */
+const PEAK: Record<StepSurface, number | null> = { sand: 0.126, water: 0.15, concrete: null, rubber: null };
+
+export const MOVE_SHEET = {
+  url: '/assets/audio/footsteps/moves.flac', slotS: 0.75, takes: { run: 4, jump: 2, land: 2, slide: 2, crouch: 2 },
+} as const satisfies SheetPlan<string>;
+
+/** The recordings were made on concrete: what is left of a landing or a slide on other ground (Hz, and how loud). */
+const SOFTER: Record<StepSurface, { hz: number; level: number } | null> = {
+  concrete: null,
+  rubber: { hz: 900, level: 0.8 },
+  sand: { hz: 1300, level: 0.75 },
+  water: { hz: 800, level: 0.65 },
+};
+/** A slide without the push: duller, softer and shorter. */
+const PLAIN_SLIDE = { rate: 0.94, hz: 800, level: 0.7, lastsS: 0.5 };
+const between = (from: number, to: number) => from + Math.random() * (to - from);
+
+type Step = { buffer: AudioBuffer; gain: number };
 
 export class SurfaceStepPlayer {
-  private readonly buffers: Record<StepSurface, AudioBuffer[]> = { sand: [], water: [] };
-  private readonly gains: Record<StepSurface, number[]> = { sand: [], water: [] };
-  private readonly last: Record<StepSurface, number> = { sand: -1, water: -1 };
+  private readonly steps: Record<StepSurface, (Step | null)[]> = { sand: [], water: [], concrete: [], rubber: [] };
+  /** By ground, and for the recordings by foot too: made steps have no left and right. */
+  private readonly last = new Map<string, number>();
+  private readonly moves = new TakeSheet(MOVE_SHEET);
   private loading: Promise<void> | null = null;
 
   constructor(
@@ -28,41 +51,76 @@ export class SurfaceStepPlayer {
   ) {}
 
   preload(): Promise<void> {
-    if (!this.loading) {
-      this.loading = Promise.all(
-        (['sand', 'water'] as const).flatMap((surface) =>
-          Array.from({ length: VARIANTS }, async (_, i) => {
-            const buffer = await loadAudioBuffer(this.context, `${URL_BASE}${surface}_${i + 1}.ogg`);
-            if (!buffer) return;
-            this.buffers[surface].push(buffer);
-            this.gains[surface].push(TARGET_PEAK / Math.max(peakOf(buffer), 0.001));
-          }),
-        ),
-      ).then(() => undefined);
-    }
+    this.loading ??= Promise.all([
+      this.moves.load(this.context),
+      ...SURFACES.flatMap((surface) => Array.from({ length: VARIANTS }, async (_, i) => {
+        const buffer = await loadAudioBuffer(this.context, `/assets/audio/footsteps/${FOLDER[surface]}/${surface}_${i + 1}.ogg`);
+        const peak = PEAK[surface];
+        this.steps[surface][i] = buffer && { buffer, gain: peak === null ? 1 : peak / Math.max(peakOf(buffer), 0.001) };
+      })),
+    ]).then(() => undefined);
     return this.loading;
   }
 
-  /** Plays one step; false when the surface's sounds have not loaded yet. */
-  play(surface: StepSurface, playbackRate: number): boolean {
-    const list = this.buffers[surface];
-    if (list.length === 0) {
+  /** One step. `rate`: how fast his feet go, 1 for a walk. `sprints`: harder ones. False when its sounds are not there yet. */
+  play(surface: StepSurface, foot: Foot, rate: number, sprints = false): boolean {
+    if (surface === 'concrete' && sprints && this.moves.isLoaded) {
+      this.moves.play(this.context, this.destination, 'run', { foot, rate: between(0.97, 1.03), level: between(0.9, 1) });
+      return true;
+    }
+    const list = this.steps[surface];
+    const made = PEAK[surface] !== null;
+    const key = made ? surface : surface + foot;
+    let index = made ? Math.floor(Math.random() * VARIANTS) : (foot === 'left' ? 0 : 1) + (Math.random() < 0.5 ? 0 : 2);
+    if (index === this.last.get(key)) index = (index + (made ? 1 : 2)) % VARIANTS;
+    this.last.set(key, index);
+    const step = list[index] ?? list.find(Boolean);
+    if (!step) {
       void this.preload();
       return false;
     }
-    let index = Math.floor(Math.random() * list.length);
-    if (index === this.last[surface] && list.length > 1) index = (index + 1) % list.length;
-    this.last[surface] = index;
-    const now = this.context.currentTime;
     const source = this.context.createBufferSource();
-    source.buffer = list[index];
-    source.playbackRate.value = Math.min(1.35, Math.max(0.8, playbackRate)) * (0.95 + Math.random() * 0.1);
+    source.buffer = step.buffer;
+    // A recording is only a little faster at a faster pace: it is the same boot.
+    source.playbackRate.value = made
+      ? Math.min(1.35, Math.max(0.8, rate)) * between(0.95, 1.05)
+      : Math.min(1.04, Math.max(0.96, rate)) * between(0.98, 1.02);
     const gain = this.context.createGain();
-    gain.gain.value = this.gains[surface][index] * SURFACE_GAIN[surface] * (0.9 + Math.random() * 0.2);
-    source.connect(gain);
-    gain.connect(this.destination);
-    source.start(now);
+    gain.gain.value = step.gain * (made ? between(0.9, 1.1) : between(0.85, 1));
+    source.connect(gain).connect(this.destination);
+    source.start(this.context.currentTime);
     return true;
+  }
+
+  /** His feet leave the ground by a jump. */
+  jump(surface: StepSurface): void {
+    this.move('jump', surface);
+  }
+
+  land(surface: StepSurface): void {
+    this.move('land', surface);
+    // The boots alone would be a knock from under the sand or the water.
+    if (surface === 'sand' || surface === 'water') this.play(surface, 'left', 0.85);
+  }
+
+  /** `pushed`: with the push of a fresh slide. */
+  slide(surface: StepSurface, pushed: boolean): void {
+    const soft = SOFTER[surface];
+    if (pushed) return this.move('slide', surface);
+    this.moves.play(this.context, this.destination, 'slide', {
+      rate: PLAIN_SLIDE.rate * between(0.98, 1.02), lowpassHz: Math.min(PLAIN_SLIDE.hz, soft?.hz ?? Infinity),
+      level: PLAIN_SLIDE.level * (soft?.level ?? 1), lastsS: PLAIN_SLIDE.lastsS,
+    });
+  }
+
+  /** Clothes, wherever he is. */
+  crouch(): void {
+    this.move('crouch', 'concrete');
+  }
+
+  private move(kind: keyof typeof MOVE_SHEET.takes, surface: StepSurface): void {
+    const soft = SOFTER[surface];
+    this.moves.play(this.context, this.destination, kind, { rate: between(0.97, 1.03), lowpassHz: soft?.hz, level: soft?.level });
   }
 }
 

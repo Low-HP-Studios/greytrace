@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { FALL_PUSH } from "../../../sim/ragdoll/ragdoll-data";
 import type { AudioManager } from "../../Audio";
 import type { SkinKillSoundId } from "../../audio/kill-sounds";
 import { shotLedger } from "../../career/shot-ledger";
@@ -6,13 +7,16 @@ import { feel } from "../../feel/feel";
 import { showHit } from "../../hud/hit-events";
 import type { TargetRaycastHit, TargetVisualHandle } from "../../target-logic";
 import type { TargetStore } from "../../targets/target-store";
-import { getBulletSpeed } from "../../weapons/catalog";
+import { getBulletSpeed, WEAPON_CATALOG } from "../../weapons/catalog";
+import { type Blow, createRestPlace, getWounds } from "../robot-wounds";
 import { HITBOX_DEBUG_ENABLED, hitboxDebugApi, logHitboxDebugShot } from "../hitbox-debug";
 import { TRACER_CAMERA_START_OFFSET } from "../scene-constants";
 import { notifyBulletHit, raycastBulletWorld, resolveShotDamage } from "./ballistics";
 import { recordHit, recordLanding, recordShot } from "./behaviour-probe";
 import { type Bullet, type BulletHost, BulletPool, type BulletShot } from "./bullets";
 import { shotVisuals } from "./shot-visuals";
+import { strikeTarget } from "./target-fall";
+import { bulletSurfaceOf } from "./shot-fx/bullet-surface";
 import { toViewModelPoint } from "./view-model";
 
 /**
@@ -31,6 +35,8 @@ export type GunfireGame = {
   getSkinKill: (id: Bullet["weaponId"]) => SkinKillSoundId | null;
 };
 
+const _rest = createRestPlace();
+const _struck = new THREE.Vector3();
 const _drawnMuzzle = new THREE.Vector3();
 const _path = new THREE.Vector3();
 const _way = new THREE.Vector3();
@@ -110,6 +116,25 @@ export class Gunfire implements BulletHost {
     return null;
   }
 
+  /** What a kill shows on top of the hit; `weaponId` null: by hand. A drone breaks apart by itself. */
+  bringDown(hit: TargetRaycastHit, weaponId: Bullet["weaponId"] | null, nowMs: number): void {
+    const target = this.getTarget(hit.id);
+    if (!target || target.kind === "drone") return;
+    shotVisuals.bringDown(weaponId, this.getHandle(hit.id), hit, this.game.getStore().returnsAfter(target), nowMs);
+  }
+
+  /** The mark a hit leaves on a robot; `way` is where it came along. Call it once the store knows of the hit. */
+  wound({ id, point, zone }: Pick<TargetRaycastHit, "id" | "point" | "zone">, way: THREE.Vector3, blow: Blow, damage: number, nowMs: number): void {
+    const handle = this.getHandle(id);
+    const target = this.getTarget(id);
+    if (!handle?.drawn || !target) return;
+    // The place is the one of this frame, the body is still as it was last drawn.
+    _struck.copy(point);
+    if (handle.moved) _struck.sub(handle.moved);
+    if (!handle.drawn.locate(_struck, way, _rest)) return;
+    getWounds(id).add(_rest, blow, damage, 1 - target.hp / target.maxHp, zone === "head", nowMs);
+  }
+
   onTarget(bullet: Bullet, hit: TargetRaycastHit, metres: number, nowMs: number): void {
     const { weaponId } = bullet;
     const audio = this.game.getAudio();
@@ -117,8 +142,10 @@ export class Gunfire implements BulletHost {
     shotVisuals.endTrail(bullet.trail, bullet.firedAtMs, metres);
     recordHit(bullet, hit, this.getTargets());
     const target = this.getTarget(hit.id);
+    strikeTarget(this.getHandle(hit.id), hit.zone, hit.point, bullet.way, FALL_PUSH[weaponId === "breach" ? "breach" : WEAPON_CATALOG[weaponId].family]);
     const result = this.game.getStore().hit(hit.id, damage, nowMs);
     const killed = result?.killed ?? false;
+    if (result) this.wound(hit, bullet.way, "bullet", damage, nowMs);
     if (target && result) shotLedger.hit(bullet, target, hit.zone === "head", hit.distance, result);
     else shotLedger.stop(bullet, null);
     if (HITBOX_DEBUG_ENABLED) {
@@ -136,7 +163,9 @@ export class Gunfire implements BulletHost {
       });
     }
     shotVisuals.hitTarget(weaponId, hit, result?.kind === "drone", nowMs);
+    if (killed) this.bringDown(hit, weaponId, nowMs);
     const head = hit.zone === "head";
+    audio.setHitDistance(metres);
     audio.playHit(head ? "head" : "body");
     showHit(killed ? "kill" : head ? "head" : "body", damage, hit.id);
     // The gun that fired it decides, also when another one is in the hands by now.
@@ -164,6 +193,12 @@ export class Gunfire implements BulletHost {
     shotLedger.stop(bullet, bullet.passId === "" ? null : this.getTarget(bullet.passId));
     if (!bullet.hasWorld) return;
     shotVisuals.hitWorld(bullet.weaponId, bullet.world, bullet.way, nowMs);
+    const surface = bulletSurfaceOf(bullet.world);
+    // From the eye: a wall between it and the muzzle has the distance from the muzzle, which is near too.
+    if (surface === "concrete" || surface === "metal") {
+      this.game.getAudio().setHitDistance(bullet.world.distance);
+      this.game.getAudio().playWall(surface, bullet.world.distance);
+    }
     notifyBulletHit(bullet.world);
   }
 

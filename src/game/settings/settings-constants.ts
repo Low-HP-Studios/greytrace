@@ -79,7 +79,7 @@ export const BINDING_ROWS: BindingDefinition[] = [
   { key: "unarm", label: "Empty hands", hint: "Puts the guns away; you run faster" },
   { key: "reload", label: "Reload", hint: "Starts by itself when the gun is empty" },
   { key: "zoom", label: "Change zoom", hint: "While you aim with a scope that has two. The wheel does it too, unless it has other work" },
-  { key: "melee", label: "Melee", hint: "A quick punch, also with a gun in your hand. In a jump it hits harder" },
+  { key: "melee", label: "Melee", hint: "A quick punch, also with a gun. With empty hands left click does the same, and right click hits harder" },
   { key: "inspect", label: "Inspect gun", hint: "Look at it from all sides; you can shoot at any time" },
   { key: "reset", label: "Reset targets", hint: "All targets stand again with full health. In a challenge: start over" },
 ];

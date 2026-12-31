@@ -1,6 +1,6 @@
 import type { GunLook } from "./index";
 
-/** Forty rounds in ten dashes. The plates on the shoulders of the shroud go up with the top cover, also in the inspect. */
+/** Sixty rounds in ten dashes. The plates on the shoulders of the shroud go up with the top cover, also in the inspect. */
 export const look: GunLook = {
   finish: "strake",
   line: "New plates, sounds and reload. Shoots exactly like the normal gun.",

@@ -13,7 +13,7 @@ const OWN = { ...AIM_HELP };
 const body = (id, x, z, vx = 0) => ({
   id, x, y: 1.12, z, halfWidth: 0.17, halfHeight: 0.32, headX: x, headY: 1.54, headZ: z, headRadius: 0.09, vx, vy: 0, vz: 0,
 });
-const drone = (id, x, z, vx = 0) => ({ ...body(id, x, z, vx), y: 1.6, halfWidth: 0.44, halfHeight: 0.2, headRadius: 0 });
+const drone = (id, x, z, vx = 0) => ({ ...body(id, x, z, vx), y: 1.9, halfWidth: 0.32, halfHeight: 0.29, headY: 1.9, headRadius: 0.108 });
 const STILL = {
   dt: 1 / 60, x: 0, y: 1.6, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, handYaw: 0, handPitch: 0, gyroYaw: 0, gyroPitch: 0,
   zoom: 1, raising: false, kicking: false, scoped: false, reach: 35, strength: 1, targets: [], count: 0,
@@ -102,12 +102,13 @@ describe("aim assist: the rules", () => {
     assert.ok(sumOf({ ...onto, handPitch: -0.2 * DEG, kicking: false }) > 0);
   });
 
-  test("a drone is followed and not slowed", () => {
+  test("a drone that glides is followed, and slows the hand like anybody else", () => {
     const help = new AimHelp();
     let turn;
-    for (let i = 0; i < 30; i += 1) turn = help.step({ ...STILL, ...at(drone("a", 0, -15, 4)), handYaw: -0.3 * DEG });
-    assert.equal(turn.ownYaw, 0);
-    assert.ok(turn.yaw < 0);
+    const pitch = Math.atan2(0.3, 15);
+    for (let i = 0; i < 30; i += 1) turn = help.step({ ...STILL, ...at(drone("a", 0, -15, 1.6)), pitch, handYaw: -0.1 * DEG });
+    assert.ok(turn.ownYaw > 0);
+    assert.ok(turn.yaw < turn.ownYaw);
   });
 
   test("a target that stands still for long keeps every number sound", () => {

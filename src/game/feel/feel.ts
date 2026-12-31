@@ -5,6 +5,7 @@ import { hands } from "../input/hands";
 import { onPadInfo } from "../input/pad/pad-info";
 import { getPadLayout } from "../input/pad/pad-settings";
 import { PAD_OPEN } from "../internal";
+import type { MeleeWeight } from "../melee/melee-data";
 import { acceptsGameInput, getSession } from "../session";
 import type { WeaponFireState } from "../Weapon";
 import { getWeapon, type WeaponId } from "../weapons/catalog";
@@ -44,7 +45,7 @@ export type Feel = {
   hit(head: boolean): void;
   kill(head: boolean): void;
   /** His fist lands on somebody or on something hard. */
-  punch(): void;
+  punch(weight: MeleeWeight): void;
   /** 3, 2, 1, then Go. */
   count(beat: number): void;
   go(): void;
@@ -82,8 +83,8 @@ export const feel: Feel = {
   kill: (head) => {
     if (isFelt()) player.kill(head, gameNow());
   },
-  punch: () => {
-    if (isFelt()) player.punch(gameNow());
+  punch: (weight) => {
+    if (isFelt()) player.punch(weight, gameNow());
   },
   count: () => {
     if (isFelt()) player.count(false, gameNow());

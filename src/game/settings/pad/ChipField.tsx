@@ -2,7 +2,8 @@
 export function ChipField<T extends string | number>({ label, hint, value, options, onPick }: {
   label: string;
   hint: string;
-  value: T;
+  /** Null: none of them. */
+  value: T | null;
   options: readonly { value: T; label: string }[];
   onPick: (value: T) => void;
 }) {

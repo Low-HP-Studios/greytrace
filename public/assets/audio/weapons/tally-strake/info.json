@@ -1,31 +1,15 @@
 {
   "name": "Strake",
-  "description": "Made from the gun's own shots and tones of our own (scripts/audio/make_collection_sounds.py).",
+  "description": "The gun's own shots with one click of a real bolt (scripts/audio/make_collection_sounds.py).",
   "sources": [
-    "Freesound 385785 by Rijam (CC0)",
-    "Freesound 541164 by Resaural (CC0)",
-    "Freesound 696023 by areniporgen (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)",
-    "Freesound 883067 by serøutōnin--deprivəd (CC0)"
+    "Mosin Nagant, 7.62x54, near distance, Free Firearm Sound Library M_21P (CC0)",
+    "Mosin Nagant, 7.62x54, mid distance, Free Firearm Sound Library M_26P (CC0)",
+    "Izhmash Saiga MK-106, Freesound 696023 by areniporgen (CC0)",
+    "Norinco SKS, 7.62x39, near distance, Free Firearm Sound Library U_14P (CC0)",
+    "Carl Gustav M45, 9mm, near distance, Free Firearm Sound Library G_31P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "../tally/casing_1.wav",
-      "../tally/casing_2.wav",
-      "../tally/casing_3.wav",
-      "../tally/casing_4.wav",
-      "../tally/casing_5.wav",
-      "../tally/casing_6.wav"
-    ],
-    "casingCascade": "../tally/casing_cascade.wav",
-    "casingDelayMs": [
-      400,
-      540
-    ],
     "hissShort": "../tally/hiss_short.wav",
-    "hissLong": "../tally/hiss_long.wav",
-    "hissMinShots": 6,
-    "hissLongShots": 15,
     "sources": [
       "Freesound 210102 by GrayJoy (CC0)",
       "Freesound 337236 by Anthousai (CC0)",

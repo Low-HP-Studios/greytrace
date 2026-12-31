@@ -1,13 +1,13 @@
 /**
  * A knife of the menu's 3D view, for its page and for the body's right hand: the game's model on copies of its
- * own. Its bars run slowly while it is looked at.
+ * own. Its bars run slowly while it is looked at; a fan claps at every hit and flies open at the kill.
  */
 import * as THREE from "three";
 import { loadGlbAsset } from "../../AssetLoader";
 import { createHurry, uploadTextures } from "../../scene/gun-readiness";
 import { compileAhead } from "../../scene/runtime/compile-ahead";
 import { createMeleeModel } from "../../scene/runtime/melee-model";
-import { getMeleeLook, type MeleeLook, type MeleeLookId, readLights } from "../../weapons/melee-looks";
+import { clapFan, FAN_OPEN, getMeleeLook, type MeleeLook, type MeleeLookId, readLights } from "../../weapons/melee-looks";
 import type { LiveView, Subject } from "./live-view";
 import { createOwnCopies } from "./menu-scene";
 
@@ -54,6 +54,8 @@ export async function createMenuKnife(id: MeleeLookId, view: LiveView, stopped: 
   root.add(model.root);
   const box = new THREE.Box3().setFromObject(model.root);
   const { y: height, z: length } = box.getSize(new THREE.Vector3());
+  const lit = new THREE.Box3();
+  for (const name of look.light.bars) lit.expandByObject(model.root.getObjectByName(name)!);
   const bars = look.light.bars.length;
   const levels: number[] = [];
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -70,7 +72,12 @@ export async function createMenuKnife(id: MeleeLookId, view: LiveView, stopped: 
       const hits = Math.floor(worked / HIT_MS);
       const sinceKill = worked - bars * HIT_MS;
       model.light(readLights(look.light, Math.min(hits, bars), sinceKill >= 0 ? sinceKill : null, levels));
+      // Wide open at once, then slowly back.
+      const wide = sinceKill >= 0 ? THREE.MathUtils.smoothstep(sinceKill, 0, 60) * (1 - THREE.MathUtils.smoothstep(sinceKill, killMs - outMs, killMs)) : 0;
+      const open = hits > 0 && sinceKill < HIT_MS ? clapFan(worked % HIT_MS) : FAN_OPEN.rest;
+      model.fan(open + wide * (FAN_OPEN.wide - open));
       if (sinceKill < killMs + BAR_MS / 2) return;
+      model.fan(FAN_OPEN.rest);
       worked = null;
       since = 0;
       return;
@@ -96,7 +103,7 @@ export async function createMenuKnife(id: MeleeLookId, view: LiveView, stopped: 
         left: { yaw: Math.PI + 0.3, tilt: 0.14, zoom: 1 },
         top: { yaw: -0.05, tilt: 1.25, zoom: 1 },
         // The bars.
-        close: { yaw: -0.45, tilt: 0.24, zoom: 2.2, focus: [0, 0, 0.075] },
+        close: { yaw: -0.45, tilt: 0.24, zoom: 2.2, focus: lit.getCenter(new THREE.Vector3()).toArray() },
       },
       step: shine,
     },

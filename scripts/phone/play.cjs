@@ -340,7 +340,7 @@ const reloaded = (page) => page.waitForFunction(() => !window.__behaviour.sample
 async function watchStrikes({ page, inModule, until }) {
   await inModule("/game/game-clock.ts", ({ gameNow }) => { window.__gameNow = gameNow; });
   const rules = {
-    ...await inModule("/melee/melee-data.ts", ({ MELEE, BLOWS_START_AGAIN_MS }) => ({ punch: MELEE.punch, flying: MELEE.flying, againMs: BLOWS_START_AGAIN_MS })),
+    ...await inModule("/melee/melee-data.ts", ({ MELEE, BLOWS_START_AGAIN_MS }) => ({ ...MELEE, againMs: BLOWS_START_AGAIN_MS })),
     ...await inModule("/touch-numbers.ts", ({ TOUCH }) => ({ tapMs: TOUCH.tapMs, awayAfterMeleeMs: TOUCH.awayAfterMeleeMs })),
   };
   await page.evaluate((times) => {
@@ -360,9 +360,9 @@ async function watchStrikes({ page, inModule, until }) {
       let strike = log.all.at(-1);
       if (strike && (!melee.kind || strike.serial !== melee.serial)) strike.over = true;
       if (melee.kind && strike?.serial !== melee.serial) {
-        const { serial, kind, hand, armed } = melee;
+        const { serial, kind, weight, row, hand, armed } = melee;
         // `slowest`: the longest frame since the strike before, so far a time in here can be off.
-        strike = { serial, kind, hand, armed, blow: knife?.blow, at: nowMs - melee.phase * times[kind].wholeMs, slowest, before, air: !movement.grounded, struck: "none", target: "", left: null, over: false };
+        strike = { serial, kind, weight, hand, armed, blow: knife?.blow, at: nowMs - melee.phase * times[row].wholeMs, slowest, before, air: !movement.grounded, struck: "none", target: "", left: null, over: false };
         log.all.push(strike);
         slowest = 0;
       }
@@ -1038,7 +1038,7 @@ const scenes = {
         await wait(1300);
         const punch = await strike(start);
         say("beside a gun the left fist strikes as the finger comes down", punch?.armed && punch.hand === "left" && punch.kind === "punch" && isDown, `${punch?.hand} ${punch?.kind}`);
-        say("it lands", punch?.target === "t1" && punch.left === 70, `100 to ${punch?.left}`);
+        say("it lands", punch?.target === "t1" && (punch.left === 100 - rules.punch.body || punch.left === 100 - rules.punch.head), `100 to ${punch?.left}`);
         say("held it stays one strike, and no shot goes off", await count() === start + 1 && String((await state()).ammo) === String(ammo));
         const [mx, my] = await spot("melee");
         const from = (await state()).view.yaw;
@@ -1175,7 +1175,26 @@ const scenes = {
         const many = (await all(held)).slice(0, 4);
         const gaps = many.slice(1).map(({ at, slowest }, i) => ({ ms: at - many[i].at, off: 2 * slowest + 10 }));
         say("Fire held with empty hands goes on striking, each as soon as the hand is free", gaps.length === 3 && gaps.every(({ ms, off }) => Math.abs(ms - rules.punch.nextMs) < off), gaps.map(({ ms }) => Math.round(ms)).join(", "));
+        await glass.up(2);
+        await calm();
+
+        // The sight's button, which shows a fist now.
+        const heavies = await count();
+        await press(2, "aim");
+        await comes((at) => window.__strikes.all.length > at, heavies);
+        await shoot(game, `${layout}-heavy`);
+        await comes((at) => window.__strikes.all.length > at + 1, heavies);
+        await glass.up(2);
+        await wait(1200);
+        const two = await all(heavies);
+        say("Aim with empty hands is the heavy one, and goes on while it is held", two.length === 2 && two.every(({ weight, armed }) => weight === "heavy" && !armed), two.map(({ weight, blow }) => `${weight} ${blow}`).join(", "));
+        await tap("aim", 60);
+        await wait(1200);
+        say("a tap on it leaves nothing on", !(await state()).aiming && await count() === heavies + 3);
+
         // A gun taken with the trigger still held, in the middle of it.
+        await press(2, "fire");
+        await wait(500);
         await tap("longGun");
         const isTaken = await hasGun(first);
         const last = await count();

@@ -2,11 +2,12 @@ import { loadAudioBuffer } from '../AssetLoader';
 
 /**
  * The sounds of a kill: which there are, when each one starts and how it is
- * played. The files are made by scripts/audio/make_kill_sounds.py, which also
- * sets their loudness: they play at level 1 into the kill bus of Audio.ts.
+ * played. The files are made by scripts/audio/make_kill_sounds.py, those of `real`
+ * from recordings by make_hit_sounds.py. Both set their loudness: they play at level 1 into the kill bus of Audio.ts.
  */
 
 export const KILL_SOUNDS = [
+  { id: 'real', name: 'Real', about: 'Metal plates giving way, and a short clatter. No notes.' },
   { id: 'mallet', name: 'Mallet', about: 'Two soft notes on a wooden bar.' },
   { id: 'glass', name: 'Glass', about: 'A small glass bowl, clear and light.' },
   { id: 'steel', name: 'Steel', about: 'A short iron bar, struck once.' },
@@ -18,7 +19,7 @@ export const KILL_SOUNDS = [
 ] as const;
 
 export type KillSoundId = (typeof KILL_SOUNDS)[number]['id'];
-export const DEFAULT_KILL_SOUND: KillSoundId = 'mallet';
+export const DEFAULT_KILL_SOUND: KillSoundId = 'real';
 
 /** What only a gun collection plays (`GunLook.killSound`). Not a choice of its own. */
 export type SkinKillSoundId = 'squash';
