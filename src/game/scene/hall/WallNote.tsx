@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { BOT_ARENA_COVER } from "../playground/layout";
+import { HALL_UNIFORMS } from "./hall-shader";
+import { getHall, HALL_BACK_Z } from "./halls";
 
 /**
- * An easter egg: a hand-painted line on the back of the middle cover in the bot
- * hall, where only a player who walks round it finds it.
+ * An easter egg: a hand-painted line. It is on the wall behind the shooter in the
+ * target hall, beside the shelf, and once more on the back of the middle cover in
+ * the bot hall, where only a player who walks round it finds it. The owner is fond
+ * of it: whoever builds the range anew takes it along to a place one comes past.
  *
  * The letters are strokes of our own, so it needs no font. Glyph units: the
  * baseline is y 0, capitals reach -100, small letters -58.
@@ -33,15 +37,19 @@ const SPACE = 34;
 
 const CANVAS_W = 1024;
 const CANVAS_H = 384;
-/** Wall metres the canvas covers. */
-const NOTE_WIDTH_M = 1.7;
-const NOTE_HEIGHT_M = (NOTE_WIDTH_M * CANVAS_H) / CANVAS_W;
-const NOTE_CENTER_Y = 1.45;
 /** Metres in front of the wall. */
 const NOTE_RAISE_M = 0.004;
 /** The high block right in the middle of the hall: its back is turned to the shooter. */
 const COVER = BOT_ARENA_COVER[2].volumes[0];
-/** Off-white paint as it looks in the shade of the cover. */
+/** `wide`: metres the canvas covers. All look down range, away from the wall or cover they are on. */
+const PLACES = [
+  // Free wall between the shelf and the fuse box.
+  { hall: getHall("range"), x: 16.85, y: 1.62, z: HALL_BACK_Z, wide: 1.95 },
+  { hall: getHall("bots"), x: COVER.center[0], y: 1.45, z: COVER.center[2] - COVER.size[2] / 2, wide: 1.7 },
+] as const;
+/** So bright is the paint in a hall whose lamps are off. */
+const IN_THE_DARK = 0.1;
+/** Off-white paint as it looks in the shade. */
 const PAINT = "#ece6d8";
 
 /** The same small numbers on every load, so the paint always looks the same. */
@@ -125,30 +133,31 @@ function createNoteTexture() {
   return texture;
 }
 
-export function WallNote() {
+function Note({ place: { hall, x, y, z, wide }, texture }: { place: (typeof PLACES)[number]; texture: THREE.Texture }) {
   const meshRef = useRef<THREE.Mesh>(null);
-  const texture = useMemo(createNoteTexture, []);
-  useEffect(() => () => texture.dispose(), [texture]);
+  const materialRef = useRef<THREE.MeshBasicMaterial>(null);
 
   return (
     <mesh
       ref={meshRef}
       name="wall-note"
-      position={[
-        COVER.center[0],
-        NOTE_CENTER_Y,
-        COVER.center[2] - COVER.size[2] / 2 - NOTE_RAISE_M,
-      ]}
+      position={[x, y, z - NOTE_RAISE_M]}
       rotation={[0, Math.PI, 0]}
       // Drawn once wherever the player looks, so its shader is built while the
       // range loads and not when the note is found.
       frustumCulled={false}
+      onBeforeRender={() => {
+        // Paint does not shine: it goes dark with the lamps of its hall.
+        const level = HALL_UNIFORMS.uLevel.value.getComponent(hall.index);
+        materialRef.current?.color.setScalar(IN_THE_DARK + (1 - IN_THE_DARK) * level);
+      }}
       onAfterRender={() => {
         if (meshRef.current) meshRef.current.frustumCulled = true;
       }}
     >
-      <planeGeometry args={[NOTE_WIDTH_M, NOTE_HEIGHT_M]} />
+      <planeGeometry args={[wide, (wide * CANVAS_H) / CANVAS_W]} />
       <meshBasicMaterial
+        ref={materialRef}
         map={texture}
         transparent
         opacity={0.88}
@@ -160,4 +169,10 @@ export function WallNote() {
       />
     </mesh>
   );
+}
+
+export function WallNote() {
+  const texture = useMemo(createNoteTexture, []);
+  useEffect(() => () => texture.dispose(), [texture]);
+  return PLACES.map((place) => <Note key={place.hall.id} place={place} texture={texture} />);
 }
