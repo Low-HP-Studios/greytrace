@@ -179,9 +179,9 @@ const TargetDummy = memo(function TargetDummy({
   }, [characterInstance]);
 
   const [flinch] = useState(() => new TargetFlinch());
-  /** Our own motion (runtime/target-motion.ts), or null: the idle clip. The hitbox checks play clips too. */
+  /** Our own motion (runtime/target-motion.ts), or null: the idle clip. */
   const ownMotion = useMemo(
-    () => (motion === "new" && !HITBOX_DEBUG_ENABLED && characterInstance && characterAsset.idleClip
+    () => (motion === "new" && characterInstance && characterAsset.idleClip
       ? new DummyMotion(characterInstance, characterAsset.idleClip, motionOffset(target.id), animLodRef.current, flinch)
       : null),
     [characterAsset.idleClip, characterInstance, flinch, motion, target.id],
@@ -346,10 +346,13 @@ const TargetDummy = memo(function TargetDummy({
     if (!active || reveal <= 0.01 || (target.disabled && !showDeathPose)) return;
     if (HITBOX_DEBUG_ENABLED) {
       if (!characterMixerRef.current) return false;
-      // Dev hitbox checks need every frame posed, so skip the animation LOD.
+      // Dev hitbox checks need every frame posed, so no animation LOD.
       applyDebugMotion(delta);
-      characterMixerRef.current.update(delta);
-      return;
+      if (!ownMotion || hitboxDebugMotion.has(target.id)) {
+        characterMixerRef.current.update(delta);
+        return;
+      }
+      forceTargetAnimStep(animLodRef.current);
     }
     const mixer = characterMixerRef.current;
     const root = groupRef.current;
@@ -386,7 +389,7 @@ const TargetDummy = memo(function TargetDummy({
     if (current && current.name !== clipName) {
       current.action.stop();
       debugActionRef.current = null;
-      if (!target.disabled) idleActionRef.current?.reset().play();
+      if (!target.disabled && !ownMotion) idleActionRef.current?.reset().play();
     }
     if (clipName && !debugActionRef.current && mixer) {
       const clip = characterAsset.debugClips?.get(clipName);
