@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { describe, test } from "node:test";
 import * as THREE from "three";
 import { loadModule } from "../scripts/load-module.mjs";
@@ -8,8 +8,9 @@ const { WeaponSystem } = await loadModule("/src/game/Weapon.ts");
 const { WEAPON_IDS, getWeapon } = await loadModule("/src/game/weapons/catalog.ts");
 const { MELEE } = await loadModule("/src/game/melee/melee-data.ts");
 const { isReallyInAir } = await loadModule("/src/game/scene/runtime/punches.ts");
-const { MELEE_SOUNDS, MeleeSounds, meleeSoundUrls } = await loadModule("/src/game/audio/melee-sounds.ts");
-const { FightVoice, VOICE_LEADS_S, VoiceRule, voiceOf, voiceUrls } = await loadModule("/src/game/audio/fight-voice.ts");
+const { MELEE_SOUNDS, MeleeSounds, PUNCHES, PUNCHES_URL } = await loadModule("/src/game/audio/melee-sounds.ts");
+const { FightVoice, VOICE, VOICE_LEADS_S, VoiceRule, voiceOf, voiceUrl } = await loadModule("/src/game/audio/fight-voice.ts");
+const { loadTakes } = await loadModule("/src/game/audio/takes.ts");
 const { MovementDriver } = await loadModule("/src/game/movement-driver.ts");
 const { createRandom } = await loadModule("/src/sim/random.ts");
 const { createMoveWorld } = await loadModule("/src/sim/movement/world.ts");
@@ -270,13 +271,40 @@ describe("the sounds of a punch", () => {
     return bank;
   };
 
-  test("every file is there, a small one, and there is none too many", () => {
-    const urls = MELEE_SOUNDS.flatMap(meleeSoundUrls);
-    for (const url of urls) {
-      assert.ok(existsSync(`public${url}`), url);
-      assert.ok(statSync(`public${url}`).size < 60_000, url);
+  /** Seconds in a FLAC file, from its first block. */
+  const secondsOf = (url) => {
+    const bytes = readFileSync(`public${url}`);
+    const rate = (bytes[18] << 12) | (bytes[19] << 4) | (bytes[20] >> 4);
+    return ((bytes[21] & 15) * 2 ** 32 + bytes.readUInt32BE(22)) / rate;
+  };
+  const slotsOf = ({ takes }) => Object.values(takes).reduce((sum, n) => sum + n, 0);
+
+  test("all punches are one file and a voice another, each as long as its list of takes", () => {
+    assert.deepEqual(readdirSync("public/assets/audio/melee").filter((name) => name.endsWith(".flac")), ["punches.flac"]);
+    assert.deepEqual(readdirSync("public/assets/audio/melee/voice").sort(), ["female.flac", "male.flac"]);
+    assert.deepEqual(Object.keys(PUNCHES.takes), [...MELEE_SOUNDS]);
+    for (const [url, list] of [[PUNCHES_URL, PUNCHES], [voiceUrl("male"), VOICE], [voiceUrl("female"), VOICE]]) {
+      assert.ok(Math.abs(secondsOf(url) - slotsOf(list) * list.slotS) < 1e-6, url);
+      assert.ok(statSync(`public${url}`).size < 130_000, url);
     }
-    assert.equal(readdirSync("public/assets/audio/melee").filter((name) => name.endsWith(".flac")).length, urls.length);
+  });
+
+  test("the takes come out of the file at their own places, also at another rate", async () => {
+    for (const sampleRate of [48_000, 44_100]) {
+      const make = (length) => ({ sampleRate, data: new Float32Array(length), getChannelData() { return this.data; } });
+      const file = make(Math.round(3 * 0.22 * sampleRate));
+      [0, 1, 2].forEach((slot) => { file.data[Math.round(slot * 0.22 * sampleRate)] = slot + 1; });
+      const context = { sampleRate, createBuffer: (_, length) => make(length), decodeAudioData: async () => file };
+      const { fetch } = globalThis;
+      globalThis.fetch = async () => new Response(new Uint8Array(8));
+      try {
+        const cut = await loadTakes(context, "/assets/audio/made-up.flac", { slotS: 0.22, takes: { a: 2, b: 1 } });
+        assert.deepEqual([...cut].map(([name, buffers]) => [name, buffers.map(({ data }) => data[0])]), [["a", [1, 2]], ["b", [3]]]);
+        for (const { data } of [...cut.values()].flat()) assert.ok(data.subarray(1).every((v) => v === 0));
+      } finally {
+        globalThis.fetch = fetch;
+      }
+    }
   });
 
   test("a heavy one has an arm and a hit of its own, and is lower and louder on a wall", () => {
@@ -311,13 +339,8 @@ describe("the sounds of a punch", () => {
     };
     const every = { speaks: () => true };
 
-    test("the files of both bodies are there, small ones, and each body has its own", () => {
+    test("each body has its own", () => {
       assert.deepEqual([voiceOf("m-noedge"), voiceOf("f-swat")], ["male", "female"]);
-      for (const body of ["male", "female"]) {
-        const urls = voiceUrls(body);
-        assert.equal(readdirSync(`public/assets/audio/melee/voice/${body}`).length, urls.length);
-        for (const url of urls) assert.ok(statSync(`public${url}`).size < 20_000, url);
-      }
     });
 
     test("with every heavy punch, and with about every third light one, never with all or none of four", () => {

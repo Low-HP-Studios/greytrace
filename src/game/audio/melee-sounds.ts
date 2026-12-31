@@ -1,17 +1,16 @@
-import { loadAudioBuffer } from '../AssetLoader';
 import type { PunchWeight } from './fight-voice';
+import { loadTakes, type TakesFile } from './takes';
 
 /**
  * The sounds of a punch: the arm in the air, and the fist on a body or on something
- * hard. The files are cut from recordings by scripts/audio/make_melee_sounds.py, which also sets their
- * loudness: they play at level 1 into the bus of the hits. A missing file is silence.
+ * hard. They are cut from recordings by scripts/audio/make_melee_sounds.py, which also sets their loudness and
+ * puts them into one file: they play at level 1 into the bus of the hits. Without the file it is silent.
  */
 
 export const MELEE_SOUNDS = ['swing', 'heavySwing', 'body', 'heavy', 'wall'] as const;
 type MeleeSound = (typeof MELEE_SOUNDS)[number];
-const TAKES: Record<MeleeSound, number> = { swing: 3, heavySwing: 2, body: 3, heavy: 3, wall: 3 };
-export const meleeSoundUrls = (sound: MeleeSound) =>
-  Array.from({ length: TAKES[sound] }, (_, index) => `/assets/audio/melee/${sound}-${index + 1}.flac`);
+export const PUNCHES_URL = '/assets/audio/melee/punches.flac';
+export const PUNCHES: TakesFile<MeleeSound> = { slotS: 0.36, takes: { swing: 3, heavySwing: 2, body: 3, heavy: 3, wall: 3 } };
 
 /** The swing fits a fist that lands so long after it sets off (ms); with another time it starts earlier or later. */
 export const SWING_LANDS_MS = 120;
@@ -31,15 +30,11 @@ export class MeleeSounds {
   private loading: Promise<void> | null = null;
   private swinging: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
 
-  /** Loads what is there; asked again it loads what was missing. */
+  /** Asked again it tries once more for a file that was missing. */
   load(context: BaseAudioContext): Promise<void> {
-    this.loading ??= Promise.all(MELEE_SOUNDS.map(async (sound) => {
-      const buffers = await Promise.all(meleeSoundUrls(sound).map((url) => loadAudioBuffer(context, url)));
-      const loaded = buffers.filter((buffer): buffer is AudioBuffer => buffer !== null);
-      if (loaded.length > 0) this.takes.set(sound, { buffers: loaded, last: 0 });
-      return loaded.length === buffers.length;
-    })).then((complete) => {
-      if (!complete.every(Boolean)) this.loading = null;
+    this.loading ??= loadTakes(context, PUNCHES_URL, PUNCHES).then((loaded) => {
+      loaded?.forEach((buffers, sound) => this.takes.set(sound, { buffers, last: 0 }));
+      if (!loaded) this.loading = null;
     });
     return this.loading;
   }

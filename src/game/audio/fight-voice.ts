@@ -1,19 +1,17 @@
-import { loadAudioBuffer } from '../AssetLoader';
+import { loadTakes, type TakesFile } from './takes';
 
 /**
  * The voice of the player's body when he punches: with every heavy one, with about every third light one, and a small
  * breath while he boxes the air. Short efforts of real people, cut by scripts/audio/make_melee_sounds.py, which also
- * sets how loud they are: under the hit. They play into the bus of the hits. Off, or a missing file, is silence.
- * Only the voice of the body he plays is loaded.
+ * sets how loud they are: under the hit. They play into the bus of the hits. Off, or without its file, he
+ * is silent. Only the voice of the body he plays is loaded.
  */
 export type VoiceBody = 'male' | 'female';
 export type PunchWeight = 'light' | 'heavy';
 type VoiceSound = PunchWeight | 'breath';
 
-const TAKES: Record<VoiceSound, number> = { light: 3, heavy: 3, breath: 2 };
-const SOUNDS = Object.keys(TAKES) as VoiceSound[];
-export const voiceUrls = (body: VoiceBody) => SOUNDS.flatMap((sound) =>
-  Array.from({ length: TAKES[sound] }, (_, index) => `/assets/audio/melee/voice/${body}/${sound}-${index + 1}.flac`));
+export const VOICE: TakesFile<VoiceSound> = { slotS: 0.22, takes: { light: 3, heavy: 3, breath: 2 } };
+export const voiceUrl = (body: VoiceBody) => `/assets/audio/melee/voice/${body}.flac`;
 /** The body of a character (characters.ts). */
 export const voiceOf = (characterId: string): VoiceBody => (characterId.startsWith('f-') ? 'female' : 'male');
 
@@ -48,7 +46,7 @@ type Playing = { source: AudioBufferSourceNode; gain: GainNode; startsAt: number
 
 export class FightVoice {
   private body: VoiceBody | null = null;
-  private buffers = new Map<VoiceSound, (AudioBuffer | null)[]>();
+  private buffers = new Map<VoiceSound, AudioBuffer[]>();
   private readonly last: Record<VoiceSound, number> = { light: 0, heavy: 0, breath: 0 };
   private loading: Promise<void> | null = null;
   private playing: Playing | null = null;
@@ -68,19 +66,14 @@ export class FightVoice {
     this.loading = null;
   }
 
-  /** Loads what is there; asked again it loads what was missing. */
+  /** Asked again it tries once more for a file that was missing. */
   load(context: BaseAudioContext): Promise<void> {
     const { body } = this;
     if (!body) return Promise.resolve();
-    const urls = voiceUrls(body);
-    this.loading ??= Promise.all(urls.map((url) => loadAudioBuffer(context, url))).then((loaded) => {
+    this.loading ??= loadTakes(context, voiceUrl(body), VOICE).then((loaded) => {
       if (this.body !== body) return;
-      let from = 0;
-      for (const sound of SOUNDS) {
-        this.buffers.set(sound, loaded.slice(from, from + TAKES[sound]));
-        from += TAKES[sound];
-      }
-      if (!loaded.every(Boolean)) this.loading = null;
+      if (loaded) this.buffers = loaded;
+      else this.loading = null;
     });
     return this.loading;
   }

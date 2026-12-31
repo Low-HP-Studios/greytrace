@@ -11,19 +11,22 @@ Sources (all CC0, not in the repo; page of a number: https://freesound.org/s/<nu
     465299  Concrete footsteps, softdistortionfx     556648  Metal drop, nox_sound
     321477  Concrete hit, dslrguide
 
-Writes (48 kHz, mono, 16-bit FLAC) into <out_dir>, usually public/assets/audio/melee:
+Writes (48 kHz, mono, 16-bit FLAC) into <out_dir>, usually public/assets/audio/melee. What stands together in PACKS goes
+into one file, each take at a slot of its own (`src/game/audio/takes.ts`); --apart writes them one by one, to listen to.
+  punches.flac:
     swing-1..3  heavySwing-1..2   the arm in the air: loudest just before LANDS, when the fist lands
     body-1..3   heavy-1..3        a fist on somebody, light and heavy
     wall-1..3                     a fist on concrete
+  voice/male.flac, voice/female.flac:
+    light-1..3  heavy-1..3  breath-1..2
     fists/      crack-1..3  squeeze-1..2  knock-1..2  neck-1..2   what he does with them for himself
-    voice/<male|female>/          light-1..3  heavy-1..3  breath-1..2
     fantail/    slash-1..3  stab-1..2  cut-1..3  pierce-1..2  wall-1..3  tick-1..4  catch-1..3  clap-1..2  away
 
 Loudness goes by 100 ms, because most of these are over by then. The game plays them at level 1 into the
 bus of the hits, a voice with a level of its own. It stops when a limit is broken (see check()).
 
 Usage (Python with numpy, scipy, soundfile; ffmpeg reads the punches), then scripts/phone/make-phone-set.py:
-    python -I scripts/audio/make_melee_sounds.py <sound-sources> <out_dir> [--only fantail] [--ffmpeg <path>]
+    python -I scripts/audio/make_melee_sounds.py <sound-sources> <out_dir> [--apart] [--ffmpeg <path>]
     <sound-sources>  the folder with bigsoundbank/ and freesound/
 """
 from __future__ import annotations
@@ -376,6 +379,14 @@ SOUNDS: dict[str, tuple[Callable[[], np.ndarray], float, float]] = {
 }
 
 
+# File: (how its sounds begin in SOUNDS, seconds of a slot). Order and slots as in `PUNCHES` and `VOICE` of the game.
+PACKS: dict[str, tuple[tuple[str, ...], float]] = {
+    "punches": (("swing-", "heavySwing-", "body-", "heavy-", "wall-"), 0.36),
+    "voice/male": (("voice/male/",), 0.22),
+    "voice/female": (("voice/female/",), 0.22),
+}
+
+
 def finish(x: np.ndarray, target: float, tail_ms: float) -> np.ndarray:
     """To its loudness, no peak above PEAK: what stands higher is held down, not cut off."""
     x = fade_out(hp(x, 32), tail_ms)
@@ -410,24 +421,31 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("sources")
     parser.add_argument("out_dir")
-    parser.add_argument("--only", default="", help="only what has this in its path")
+    parser.add_argument("--apart", action="store_true", help="every sound as a file of its own")
     parser.add_argument("--ffmpeg", default="ffmpeg")
     args = parser.parse_args()
     lib = Library(args.sources, args.ffmpeg)
     grain = np.random.default_rng(1)
-    total = 0
+    files: dict[str, np.ndarray] = {}
     for name, (build, target, tail) in SOUNDS.items():
-        if args.only not in name:
-            continue
         x = finish(build(), target, tail)
         check(name, x, target)
+        pack = None if args.apart else next((file for file, (starts, _) in PACKS.items() if name.startswith(starts)), None)
+        if pack:
+            slot = int(round(PACKS[pack][1] * SR))
+            assert len(x) < slot - 48, f"{name} is longer than its slot"
+            files[pack] = np.concatenate([files.get(pack, np.zeros(0)), x, np.zeros(slot - len(x))])
+        else:
+            files[name] = x
+        print(f"{name:24} {len(x) / SR * 1000:3.0f} ms  peak {db(np.max(np.abs(x))):6.1f} dB  loudness over 100 ms {loudness(x, 0.1):6.1f}")
+    total = 0
+    for name, x in files.items():
         path = os.path.join(args.out_dir, *f"{name}.flac".split("/"))
         os.makedirs(os.path.dirname(path), exist_ok=True)
         # Dither of the last bit, so that the quiet end of a sound does not turn to grit.
         sf.write(path, x + (grain.random(len(x)) - grain.random(len(x))) / 32768 * (x != 0), SR, format="FLAC", subtype="PCM_16")
         total += os.path.getsize(path)
-        print(f"{name:24} {len(x) / SR * 1000:3.0f} ms  peak {db(np.max(np.abs(x))):6.1f} dB  loudness over 100 ms {loudness(x, 0.1):6.1f}")
-    print(f"{total / 1000:.0f} kB")
+    print(f"{len(files)} files, {total / 1000:.0f} kB")
 
 
 if __name__ == "__main__":
