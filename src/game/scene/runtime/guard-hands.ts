@@ -43,6 +43,9 @@ const AIR = { wide: 0.035, up: 0.012, share: 0.005, most: 0.03, seconds: 0.07 };
 const COVERS: Spot = [-0.03, 0.035, -0.05];
 const SIGHTS: Spot = [-0.04, 0.05, 0.12];
 const TUCKED: Spot = [0.03, -0.09, -0.1];
+/** Out of the way of an arm that comes across with a knife: down before the ribs. Half the time (seconds). */
+const CLEARED: Spot = [0.05, -0.15, -0.09];
+const CLEARS_SECONDS = 0.022;
 /** The knuckles and the palm (0 to the other hand, 90 down), and where the elbow points. Seen by himself they lean in a little more. */
 const KNUCKLES: Spot = [-0.24, 0.58, 0.78];
 const PALM = 56 * DEG;
@@ -89,6 +92,8 @@ export type GuardBody = {
   sliding: boolean;
   inAir: boolean;
   verticalSpeed: number;
+  /** 0-1: the right arm comes across his chest. */
+  clears: number;
   nowMs: number;
   dt: number;
   scale: number;
@@ -96,7 +101,7 @@ export type GuardBody = {
 /** Reused: whoever asks for the fists fills it in every frame. */
 export const createGuardBody = (): GuardBody => ({
   eye: new THREE.Vector3(), turn: new THREE.Quaternion(), yaw: 0, pitch: 0, own: 1, clips: false, step: new THREE.Vector3(),
-  dash: 0, sliding: false, inAir: false, verticalSpeed: 0, nowMs: 0, dt: 0, scale: 1,
+  dash: 0, sliding: false, inAir: false, verticalSpeed: 0, clears: 0, nowMs: 0, dt: 0, scale: 1,
 });
 
 type Kept = {
@@ -160,6 +165,7 @@ export class GuardHands {
   private readonly runs = createEased();
   private readonly air = createEased();
   private readonly hangs = createEased();
+  private readonly clears = createEased();
 
   /**
    * Before the clips or the motion write the arms: as they left them. A clip writes only what changes in it, so on Classic
@@ -192,7 +198,7 @@ export class GuardHands {
       one.lead.set(0, 0, 0);
     }
     this.leadLeft = 0;
-    for (const one of [this.slides, this.runs, this.air, this.hangs]) setEased(one, 0);
+    for (const one of [this.slides, this.runs, this.air, this.hangs, this.clears]) setEased(one, 0);
     this.fromGun = this.fromFists = 0;
   }
 
@@ -239,8 +245,8 @@ export class GuardHands {
     this.fromGun = 1;
   }
 
-  /** Both fists to their places, over the arms as they are (`wants` 0-1: by how much). Their matrices have to be current, and are when this returns. */
-  place(skeleton: StanceSkeleton, cue: Readonly<PunchCue>, body: Readonly<GuardBody>, wants = cue.fists): void {
+  /** Both fists to their places, over the arms as they are (`wants` 0-1: by how much, and `wantsRight` where that hand has a knife). Their matrices have to be current, and are when this returns. */
+  place(skeleton: StanceSkeleton, cue: Readonly<PunchCue>, body: Readonly<GuardBody>, wants = cue.fists, wantsRight = wants): void {
     const { left, right } = skeleton;
     const { dt } = body;
     if (body.clips && this.fromFists === 1) easeTowards(this.seen, body.own, VIEW_SECONDS, dt);
@@ -254,6 +260,7 @@ export class GuardHands {
     this.fromGun = Math.max(0, this.fromGun - dt / HAND_OVER_SECONDS);
     easeTowards(this.air, body.inAir ? 1 : 0, AIR.seconds, dt);
     easeTowards(this.hangs, body.inAir ? clamp(-body.verticalSpeed * AIR.share, -AIR.most, AIR.most) : 0, AIR.seconds, dt);
+    easeTowards(this.clears, body.clears, CLEARS_SECONDS, dt);
     if (!left || !right || wants <= 0) {
       for (const one of this.kept) one.twist.last = Number.NaN;
       return;
@@ -265,7 +272,11 @@ export class GuardHands {
     const share = wants * (1 - clamp(this.runs.value, 0, 1) * (1 - own));
     this.fromFists = this.leadLeft = 1;
     this.one(left, 0, cue, body, share);
-    this.one(right, 1, cue, body, share * (1 - smoothstep(this.slides.value)));
+    if (wantsRight > 0) this.one(right, 1, cue, body, wantsRight * (share / wants) * (1 - smoothstep(this.slides.value)));
+    else {
+      this.kept[1].twist.last = Number.NaN;
+      this.kept[1].written = false;
+    }
   }
 
   private one(chain: ArmChain, i: 0 | 1, cue: Readonly<PunchCue>, body: Readonly<GuardBody>, share: number): void {
@@ -313,6 +324,7 @@ export class GuardHands {
       at.x += step.x * STEPS;
       at.y += step.y * STEPS + this.hangs.value + breath * guards;
       at.z -= step.z * STEPS + JOG_BEAT * beat * (1 - dash) * guards;
+      if (i === 0) add(at, CLEARED, side, clamp(this.clears.value, 0, 1));
       if (i === cue.other) {
         add(at, COVERS, side, cue.pulled * (1 - cue.legs));
         add(at, SIGHTS, side, cue.reach);

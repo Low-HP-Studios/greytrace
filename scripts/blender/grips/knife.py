@@ -21,19 +21,6 @@ class Fine(Solid):
     STEP = 0.0015                  # a blade is thin
 
 
-def fist_spec():
-    """Blade up: all four fingers round the grip, the thumb over the first one."""
-    return {
-        "fingers": (-0.36, 0.05, 0.93), "palm": (0.90, 0.0, 0.42),
-        "place": ("knuckles", (-0.014, 0.004, -0.010)),
-        "bend": {"Thumb": (58, 14, 0, 18, 26), "Index": (3, 52, 88, 46), "Middle": (0, 54, 92, 50), "Ring": (0, 56, 92, 50), "Pinky": (-3, 56, 90, 48)},
-        "touch": {"ball": 0.5, "heel": 0.5, "knuckles": 0.9, "Index2": 0.8, "Index3": 0.8, "Middle2": 1.0, "Middle3": 1.0, "Ring2": 1.0, "Ring3": 1.0,
-                  "Pinky2": 0.9, "Pinky3": 0.8, "Thumb3": 0.5},
-        "at": [("Middle2", (None, 0.011, None), 0.8), ("Thumb3", (0.012, 0.040, 0.012), 0.35)],
-        "mind": 0.06,
-    }
-
-
 def reverse_spec(y, pitch, outer):
     """Blade down: the index finger through the ring, whose middle is at `y`, the other three round the grip."""
     return {
@@ -46,8 +33,8 @@ def reverse_spec(y, pitch, outer):
     }
 
 
-# The turns from G to H (rows: H's x, y, z). The edge looks where the knuckles look.
-TO_HOLD = {"fist": np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float), "reverse": np.array([[-1, 0, 0], [0, 0, -1], [0, -1, 0]], float)}
+# The turn from G to H (rows: H's x, y, z). The edge looks where the knuckles look.
+TO_HOLD = np.array([[-1, 0, 0], [0, 0, -1], [0, -1, 0]], float)
 
 # The finger is the axle: it points out of the palm and a little ahead, so that the circle the knife draws stays clear of the
 # forearm. The other fingers stand open behind it.
@@ -57,20 +44,19 @@ ROLL = dict(Thumb=(4, -10, 0, 0, 0), Index=(5, 8, 16, 8), Middle=(1, 10, 18, 8),
 
 
 class KnifeGrip(Grip):
-    """`ring`: None or {y, z, hole (radius), half (its half thickness), play}, in H. `bare`: the knife without its ring."""
+    """`ring`: {y, z, hole (radius), half (its half thickness), play}, in H. `bare`: the knife without its ring."""
 
-    def __init__(self, hand, spec, whole, bare, scale, ring=None):
+    def __init__(self, hand, spec, whole, bare, scale, ring):
         self.ring, self.bare = ring, bare
         super().__init__(hand, spec, [whole], scale)
         self.soft, self.firm, self.strict = self.give, self.give * 0.5, False
         self.through = np.zeros(len(hand.points), bool)
-        if ring:
-            for i in (1, 2, 3):
-                self.through[self.owned[f"Index{i}"]] = True
+        for i in (1, 2, 3):
+            self.through[self.owned[f"Index{i}"]] = True
 
     def distance(self, points):
         far = super().distance(points)
-        if self.ring and len(points) == len(self.through):
+        if len(points) == len(self.through):
             # In the hole the walls are asked by themselves (`_ring_rub`): the grid is too coarse for a thin ring.
             far = np.where(self.through, self.bare.at(points), far)
         return far
@@ -111,7 +97,7 @@ class KnifeGrip(Grip):
 
     def _behind(self, bones):
         """How far (mm) each finger falls short of going round the front of the grip."""
-        return np.array([max(0, 7.0 - self._crossing(bones, f)[2] * MM) for f in (LONG[1:] if self.ring else LONG)])
+        return np.array([max(0, 7.0 - self._crossing(bones, f)[2] * MM) for f in LONG[1:]])
 
     def deep(self, bones):
         """How deep (mm) the skin goes into the knife, without its two worst points."""
@@ -121,8 +107,6 @@ class KnifeGrip(Grip):
         bones = self.bones(x)
         far = self.distance(self.hand.skin(bones))[self.skin] * MM
         r = np.concatenate([super().residuals(x), 5.0 * self.strict * np.maximum(0, -far - 1.2), 1.5 * np.maximum(0, 9.0 - self._thumb_side(bones)), self._behind(bones)])
-        if not self.ring:
-            return r
         miss = self._ring_axis(bones)
         off = np.hypot(*miss[1:])
         miss[1:] *= max(0, off - self.ring["play"] * MM) / (off + 1e-9)          # anywhere the finger has room is as good
@@ -136,13 +120,12 @@ class KnifeGrip(Grip):
         if self._thumb_side(bones).min() < 5:
             out.append("Thumb on the wrong side of the blade")
         for f in LONG:
-            if self._crossing(bones, f)[2] * MM < 3 and not (self.ring and f == "Index"):
+            if self._crossing(bones, f)[2] * MM < 3 and f != "Index":
                 out.append(f"{f} closes behind the grip, not round its front")
-        if self.ring:
-            if np.sort(self._ring_rub(bones))[-3] > 1.5:
-                out.append(f"Index {np.sort(self._ring_rub(bones))[-3]:.1f} mm in the ring's wall")
-            if np.hypot(*self._ring_axis(bones)[1:]) > self.ring["play"] * MM + 2.5:
-                out.append("Index not through the middle of the hole")
+        if np.sort(self._ring_rub(bones))[-3] > 1.5:
+            out.append(f"Index {np.sort(self._ring_rub(bones))[-3]:.1f} mm in the ring's wall")
+        if np.hypot(*self._ring_axis(bones)[1:]) > self.ring["play"] * MM + 2.5:
+            out.append("Index not through the middle of the hole")
         return out
 
 
@@ -164,42 +147,36 @@ class Held:
         return self.hand.pose(self.wrist, self.turn, self.bend)
 
 
-def closed(kind, hand, scale, triangles, ring, start=0.0):
-    """The fist, or the reverse grip with the finger in the ring. ring: RING of the knife's file, millimetres. start: how much further up the
-    grip the hand begins to look for its place, metres."""
-    turn = TO_HOLD[kind]
+def closed(hand, scale, triangles, ring):
+    """The reverse grip with the finger in the ring. ring: RING of the knife's file, millimetres."""
+    turn = TO_HOLD
     whole = triangles @ turn.T
-    if kind == "fist":
-        spec, inner, bare = fist_spec(), None, None
-    else:
-        centre = turn @ (np.array([0, ring["v"], ring["u"]]) / MM)
-        pitch = np.linalg.norm(hand.joint_rest("Index", 1) - hand.joint_rest("Pinky", 1)) * hand.size / 3
-        away = np.hypot(triangles[:, :, 1].mean(1) - ring["v"] / MM, triangles[:, :, 2].mean(1) - ring["u"] / MM)
-        bare = triangles[away > ring["outer"] / 2 / MM - 0.0002] @ turn.T
-        inner = {"y": centre[1], "z": centre[2], "hole": ring["hole"] / 2 / MM, "half": ring["thick"] / 2 / MM,
-                 "play": max(0.0, ring["hole"] / 2 / MM - FINGER * scale)}
-        spec = reverse_spec(centre[1], pitch, ring["outer"] / 2 / MM)
-    where, (x, y, z) = spec["place"]
-    spec["place"] = where, (x, y + start, z)
-    mid = y
+    centre = turn @ (np.array([0, ring["v"], ring["u"]]) / MM)
+    pitch = np.linalg.norm(hand.joint_rest("Index", 1) - hand.joint_rest("Pinky", 1)) * hand.size / 3
+    away = np.hypot(triangles[:, :, 1].mean(1) - ring["v"] / MM, triangles[:, :, 2].mean(1) - ring["u"] / MM)
+    bare = triangles[away > ring["outer"] / 2 / MM - 0.0002] @ turn.T
+    inner = {"y": centre[1], "z": centre[2], "hole": ring["hole"] / 2 / MM, "half": ring["thick"] / 2 / MM,
+             "play": max(0.0, ring["hole"] / 2 / MM - FINGER * scale)}
+    spec = reverse_spec(centre[1], pitch, ring["outer"] / 2 / MM)
+    mid = spec["place"][1][1]
     box = (-0.075, mid - 0.085, -0.075), (0.075, mid + 0.085, 0.075)
-    grip = KnifeGrip(hand, spec, Fine(whole, *box), Fine(bare, *box) if inner else None, scale, inner)
+    grip = KnifeGrip(hand, spec, Fine(whole, *box), Fine(bare, *box), scale, inner)
     grip.solve()
     bones = grip.bones(grip.x)
     return Held(hand, turn, np.zeros(3), grip.rotation(grip.x), bones[0][:3, 3], grip.angles(grip.x), grip.faults(),
                 f"{grip.deep(bones):.1f} mm deep, cost {grip.cost:.0f}")
 
 
-def axle(hand, scale, triangles, solid, ring, back):
+def axle(hand, scale, triangles, solid, ring):
     """The knife on the index finger, its blade towards the thumb's side; it turns about its own +X through the ring's middle.
-    back: the finger comes from the other flat, as in the reverse grip."""
+    The finger comes from the right flat, as in the reverse grip."""
     bend = angles(AXLE)
     bones = hand.pose(np.zeros(3), np.eye(3), bend)
     a, b = hand.joint(bones, "Index2"), hand.joint(bones, "Index3")
     finger = unit(b - a)
     up = hand.palm[:, 1]
     up = unit(up - finger * up.dot(finger))
-    x = -finger if back else finger
+    x = -finger
     turn = np.stack([x, np.cross(up, x), up], 1)
     centre = np.array([0, ring["v"], ring["u"]]) / MM
     skin = hand.skin(bones)

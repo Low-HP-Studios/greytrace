@@ -6,7 +6,7 @@ import { test } from "node:test";
 import * as THREE from "three";
 import { loadModule } from "../scripts/load-module.mjs";
 
-const { clapFan, FAN_CLAP_MS, FAN_OPEN, getMeleeLook, MELEE_HOLDS, MELEE_LOOKS, readFan, readLights } = await loadModule("/src/game/weapons/melee-looks/index.ts");
+const { clapFan, FAN_CLAP_MS, FAN_OPEN, getMeleeLook, MELEE_HOLDS, MELEE_LOOKS, readFan, readLights, readMeleeLook } = await loadModule("/src/game/weapons/melee-looks/index.ts");
 const { getMeleeHolds } = await loadModule("/src/game/weapons/melee-looks/holds.ts");
 const { createMeleeModel, handOnKnife, placeAtRest } = await loadModule("/src/game/scene/runtime/melee-model.ts");
 const { CHARACTER_REGISTRY } = await loadModule("/src/game/characters.ts");
@@ -57,17 +57,14 @@ for (const look of MELEE_LOOKS) {
       }
     }
     const [thick, wide, long] = high.map((value, i) => value - low[i]);
-    assert.ok(long > 0.18 && long < 0.24 && wide < (look.carried === "reverse" ? 0.1 : 0.06) && thick < 0.03, `${long} x ${wide} x ${thick} m`);
+    assert.ok(long > 0.18 && long < 0.24 && wide < 0.1 && thick < 0.03, `${long} x ${wide} x ${thick} m`);
     for (const { node, at } of Object.values(look.sockets)) near(places.get(node) ?? [], at, 0.0006, node);
-    // The tip is the furthest point, of a claw the lowest, and the edge lies under the grip's middle and runs to it.
+    // The tip of a claw is its lowest point, and the edge lies under the grip's middle and runs to it.
     const { edgeHeel, edgeEnd, tip } = look.sockets;
-    if (look.carried === "reverse") near([tip.at[1]], [low[1]], 0.001, "tip");
-    else near([tip.at[2]], [high[2]], 0.001, "tip");
+    near([tip.at[1]], [low[1]], 0.001, "tip");
     assert.ok(edgeHeel.at[1] < 0 && edgeEnd.at[2] - edgeHeel.at[2] > 0.07);
     for (const { node } of look.fan?.boards ?? []) assert.ok(places.has(node), node);
-    for (const name of [look.ring.node, ...bars]) assert.ok(places.has(name), name);
-    const ring = model.nodes.find(({ name }) => name === look.ring.node);
-    assert.ok(ring.children.some((child) => model.nodes[child].name === look.sockets.ring.node), "the ring's middle goes with the ring");
+    for (const name of bars) assert.ok(places.has(name), name);
   });
 
   test(`${look.id}: every hold of every body, solved on this model`, () => {
@@ -103,18 +100,16 @@ for (const look of MELEE_LOOKS) {
     const position = new THREE.Vector3();
     const turn = new THREE.Quaternion();
     for (const [id, rests] of Object.entries(look.rest)) {
-      placeAtRest(rests[look.carried], camera, position, turn);
+      placeAtRest(rests.reverse, camera, position, turn);
       const end = look.sockets.tip.at;
-      // The claw is meant to reach further in, still under the crosshair.
-      const free = look.carried === "reverse" ? 0.16 : 0.25;
       for (let z = -0.05; z < end[2]; z += 0.01) {
         const seen = new THREE.Vector3(0, end[1] * Math.max(0, z / end[2]) ** 2, z).applyQuaternion(turn).add(position).project(camera);
-        assert.ok(Math.hypot(seen.x * 16 / 9, seen.y) > free, `${id}: ${z} m along the knife`);
+        assert.ok(Math.hypot(seen.x * 16 / 9, seen.y) > 0.16, `${id}: ${z} m along the knife`);
         if (z > 0.05) assert.ok(Math.abs(seen.x) < 0.9 && Math.abs(seen.y) < 0.95, `${id}: ${z} m is out of the picture`);
       }
       const wrist = new THREE.Vector3();
       const hand = new THREE.Quaternion();
-      const held = getMeleeHolds(look.id, id)[look.carried];
+      const held = getMeleeHolds(look.id, id).reverse;
       handOnKnife(held, position, turn, wrist, hand);
       assert.ok(Math.abs(wrist.distanceTo(position) - held.wrist.length()) < 1e-6);
       // The arm comes from below.
@@ -175,10 +170,6 @@ for (const look of MELEE_LOOKS) {
     model.scenes[0].nodes.forEach((index) => source.add(build(index)));
     for (const held of [true, false]) {
       const knife = createMeleeModel(look, source, held);
-      const ring = knife.root.getObjectByName(look.ring.node);
-      knife.ring.rotation.y = 1;
-      assert.equal(ring.rotation.y, look.ring.turns > 0 ? 1 : 0, "a ring of one piece with the grip turned");
-      knife.ring.rotation.y = 0;
       for (const [name, { at }] of Object.entries(look.sockets)) {
         near(knife.sockets[name].getWorldPosition(new THREE.Vector3()).toArray(), at, 0.0006, name);
       }
@@ -238,9 +229,13 @@ test("a fan: the numbers it was tried with, wider in a turn, and a clap that end
   for (let ms = 12; ms < course.length; ms += 1) assert.ok(Math.abs(course[ms] - course[ms - 12]) < 0.36);
 });
 
-test("a saved choice is a knife that exists, or the bare fist", () => {
-  assert.equal(getMeleeLook("rigger").name, "Rigger");
-  for (const other of [undefined, null, "", "strake", "toString", 3, {}]) assert.equal(getMeleeLook(other), null);
+test("a saved choice is a knife that exists, the one that took the place of an old one, or the bare fist", () => {
+  assert.equal(readMeleeLook("fantail").name, "Fantail");
+  assert.equal(readMeleeLook("rigger").name, "Fantail");
+  for (const other of [undefined, null, "", "strake", "toString", "__proto__", 3, {}, ["rigger"]]) {
+    assert.equal(readMeleeLook(other), null);
+    assert.equal(getMeleeLook(other), null);
+  }
   assert.equal(new Set(MELEE_LOOKS.map(({ id }) => id)).size, MELEE_LOOKS.length);
   for (const { collection } of MELEE_LOOKS) assert.ok(COLLECTION_FINISHES.some(({ id }) => id === collection));
 });

@@ -57,7 +57,7 @@ import {
 } from "../weapons/catalog";
 import { canWearFinish } from "../weapons/collections";
 import { DEFAULT_FINISH_ID } from "../weapons/finishes/catalog";
-import { getMeleeLook } from "../weapons/melee-looks";
+import { readMeleeLook } from "../weapons/melee-looks";
 import { isOtherSight, type WeaponSights } from "../weapons/sight-choice";
 import { DEFAULT_SUIT, readSuit } from "../suits/catalog";
 import {
@@ -495,6 +495,7 @@ function readCrosshair(value: unknown, savedVersion: unknown): CrosshairSettings
   });
   const center = part("centerDot");
   const outline = part("outline");
+  const drawn = (["centerDot", "innerLines", "outerLines"] as const).some((key) => readBoolean(part(key).enabled, defaults[key].enabled));
   const crosshair: CrosshairSettings = {
     color: readColor(saved.color, CROSSHAIR_COLOR_HEX, defaults.color),
     centerDot: {
@@ -512,7 +513,8 @@ function readCrosshair(value: unknown, savedVersion: unknown): CrosshairSettings
     },
     // Off was the default before version 1, of a made-up animation: everyone starts with the real spread once.
     dynamic: { enabled: version < 1 || readBoolean(part("dynamic").enabled, defaults.dynamic.enabled) },
-    special: readBoolean(saved.special, defaults.special),
+    // Who had turned every part off before there was this switch wants none with these guns either.
+    special: readBoolean(saved.special, drawn),
   };
   if (version >= 2) return crosshair;
   // A tab that still runs the old game saves the dot again without its shape.
@@ -842,7 +844,7 @@ function readSights(value: unknown): WeaponSights {
 }
 
 function readMelee(value: unknown): Pick<WeaponLoadout, "melee"> {
-  const look = getMeleeLook(value);
+  const look = readMeleeLook(value);
   return look ? { melee: look.id } : {};
 }
 
