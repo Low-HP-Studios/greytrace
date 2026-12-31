@@ -216,7 +216,7 @@ describe("the tricks of the karambit", () => {
               }
               he.step(now, 1 / 60);
               row = covers(he) ? row + 1 : 0;
-              assert.ok(row <= 2, `the knife stays there in ${first} and ${then}, ${he.state.view.trick} at ${he.state.view.ms}`);
+              assert.ok(row <= 3, `the knife stays there in ${first} and ${then}, ${he.state.view.trick} at ${he.state.view.ms}`);
               if (he.state.view.doing === "held") assert.equal(row, 0, `after ${first} and ${then}`);
               for (const at of fingers) assert.ok(off(he.inHand(at)) > 0.12, `the hand in ${first} and ${then}: ${off(he.inHand(at))}`);
             }

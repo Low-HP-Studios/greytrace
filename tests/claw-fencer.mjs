@@ -77,7 +77,7 @@ export async function createClawFencer(id, own) {
         if (he.meets !== "none") melee.strike.kind = he.meets;
         return he.meets !== "none";
       }, he.waits);
-      state.step({ model: "there", empty: he.has, busy: false, strike: melee.view }, now);
+      state.step({ model: "there", empty: he.has, busy: false, strike: melee.view, stance: body.stance }, now);
       hand.undo();
       guard.undo(true);
       frame.inAir = !input.grounded;

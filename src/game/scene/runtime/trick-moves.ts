@@ -131,9 +131,9 @@ export const TRICK_MOVES: Record<Exclude<Motion, "held">, Moves> = {
       { ms: 0, at: seen(0.67, 0.75, 0.36), turn: UP, ...POINT }, { ms: 50, at: seen(0.67, 0.83, 0.36), turn: UP, ...POINT }, { ms: 110, at: seen(0.66, 0.74, 0.37), turn: UP, ...POINT },
       { ms: 420, at: seen(0.67, 0.74, 0.38), turn: UP, ...POINT }, { ms: 475, at: seen(0.67, 0.81, 0.38), turn: UP, ...POINT }, { ms: 540, at: seen(0.67, 0.74, 0.38), turn: UP, ...POINT },
     ],
-    turns: [[0, 0], [70, 0.05], [430, 2], [540, 2.5]],
+    turns: [[0, 0], [70, 0.05], [430, 2], [540, 2.72]],
     cues: [[75, CUES.tick], [430, CUES.catch]],
-    flies: { from: 70, to: 430, goes: [0.03, 0.12, -0.01] },
+    flies: { from: 70, to: 430, goes: [0.065, 0.11, -0.01] },
   },
   back: {
     way: [
@@ -176,8 +176,8 @@ export const TRICK_MOVES: Record<Exclude<Motion, "held">, Moves> = {
   lift: {
     way: [
       rest(0),
-      { ms: 420, at: seen(0.66, 0.76, 0.27), turn: LIFTED, ...FIST },
-      { ms: 850, at: seen(0.65, 0.75, 0.265), turn: [[-0.78, 0.4, -0.48], [0.32, -0.4, -0.86]], ...FIST },
+      { ms: 420, at: seen(0.69, 0.78, 0.27), turn: LIFTED, ...FIST },
+      { ms: 850, at: seen(0.68, 0.77, 0.265), turn: [[-0.78, 0.4, -0.48], [0.32, -0.4, -0.86]], ...FIST },
       { ms: 1300, at: seen(0.71, 0.83, 0.33), turn: REST, ...FIST },
       rest(1500),
     ],
@@ -252,7 +252,7 @@ export const TRICK_MOVES: Record<Exclude<Motion, "held">, Moves> = {
     way: [
       rest(0),
       { ms: 260, at: seen(0.8, 1.25, 0.33), turn: DOWN, ...LOOSE },
-      { ms: 420, at: seen(1.1, 0.5, 0.36), turn: FLAT, ...LOOSE, fore: FROM_ABOVE },
+      { ms: 420, at: seen(1.1, 0.5, 0.36), turn: DOWN, ...LOOSE, fore: FROM_ABOVE },
       { ms: 640, at: seen(0.67, 0.26, 0.36), turn: HANGS, ...HOOK, fore: FROM_ABOVE },
       { ms: 1950, at: seen(0.66, 0.28, 0.36), turn: HANGS, ...HOOK, fore: FROM_ABOVE },
       { ms: 2250, at: seen(0.68, 0.66, 0.35), turn: PALM, ...HOOK },
