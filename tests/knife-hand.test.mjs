@@ -23,7 +23,7 @@ const { LAB_WORLD } = await loadModule("/src/sim/movement/lab.ts");
 const { createStanceSkeleton } = await loadModule("/src/game/scene/runtime/weapon-stance.ts");
 const { getMeleeLook } = await loadModule("/src/game/weapons/melee-looks/index.ts");
 const { getMeleeHolds } = await loadModule("/src/game/weapons/melee-looks/holds.ts");
-const { KNIFE_SOUNDS, KnifeSounds, knifeSoundUrls } = await loadModule("/src/game/audio/knife-sounds.ts");
+const { getKnifeSounds, KnifeSounds, knifeSoundUrls } = await loadModule("/src/game/audio/knife-sounds.ts");
 
 const BODIES = { "m-noedge": FILES.male, "f-swat": FILES.female };
 const EYE_BELOW_HEAD = 0.085;
@@ -550,7 +550,7 @@ describe("the streak of the edge", () => {
 
 describe("the sounds of the knife", () => {
   test("every file is there and none too many", () => {
-    const urls = KNIFE_SOUNDS.flatMap((sound) => knifeSoundUrls("rigger", sound));
+    const urls = getKnifeSounds("rigger").flatMap((sound) => knifeSoundUrls("rigger", sound));
     for (const url of urls) assert.ok(existsSync(`public${url}`), url);
     const folder = `public${urls[0].slice(0, urls[0].lastIndexOf("/"))}`;
     assert.equal(readdirSync(folder).filter((name) => name.endsWith(".flac")).length, urls.length);

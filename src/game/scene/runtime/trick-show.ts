@@ -121,8 +121,8 @@ export const TRICK_MOVES: Record<Exclude<Motion, "held">, Moves> = {
   },
   roll: {
     way: [
-      key(0, [0.13, -0.06, -0.36], AHEAD), key(60, [0.127, -0.055, -0.365], TIPPING), key(120, [0.12, -0.06, -0.37], LEVEL), key(225, [0.115, -0.045, -0.37], LEVEL),
-      key(330, [0.12, -0.05, -0.37], LEVEL), key(400, [0.165, -0.06, -0.38], TIPPING), key(470, [0.15, -0.065, -0.385], UP), key(580, [0.14, -0.065, -0.39], UP),
+      key(0, [0.15, -0.07, -0.36], AHEAD), key(60, [0.175, -0.08, -0.365], TIPPING), key(120, [0.165, -0.08, -0.37], LEVEL), key(225, [0.135, -0.055, -0.37], LEVEL),
+      key(330, [0.14, -0.055, -0.37], LEVEL), key(400, [0.165, -0.06, -0.38], TIPPING), key(470, [0.15, -0.065, -0.385], UP), key(580, [0.14, -0.065, -0.39], UP),
     ],
     spin: (ms) => (TURN / 2) * (even(ms, 0, LIES.from) + even(ms, LIES.to, LIES.caught) + even(ms, LIES.caught, 580)) + TURN * even(ms, LIES.from, LIES.to),
     cues: [[0, CUES.soft], [LIES.from, CUES.tap], [LIES.to, CUES.tick], [LIES.caught, CUES.catch]],
@@ -148,7 +148,9 @@ const IDLE = { apart: 8000, more: 6000, takes: 600, rocks: 34 * DEG, opens: 0.35
 const BARS_FADE = { from: 450, to: ROW.endsMs };
 /** Off the finger over its tip, and from the palm to the backs of the fingers round theirs (metres). */
 const OVER_TIP = 0.05;
-const ROUND_TIPS = 0.1;
+const ROUND_TIPS = 0.075;
+/** ... and shorter where another trick begins on their backs. */
+const CUT_TIPS = 0.03;
 /** ... and off their backs: right, up, back. */
 const OFF_TIPS: Place = [0.075, 0.03, 0.02];
 
@@ -304,7 +306,7 @@ export class TrickShow {
     leftOf(fade.off, fade.offSpeed, PACE.off, s, _v);
     if (fade.round) {
       const behind = clamp(_v.x / fade.off.x, 0, 1);
-      _v.y += ROUND_TIPS * 4 * behind * (1 - behind);
+      _v.y += CUT_TIPS * 4 * behind * (1 - behind);
     }
     out.off.add(_v);
     out.tilt.premultiply(toTurn(leftOf(fade.tilt, fade.tiltSpeed, PACE.off, s, _v), _q));
