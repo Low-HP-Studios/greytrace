@@ -64,11 +64,11 @@ function writeShown() {
   element?.style.setProperty("--ch-shown", String(shown));
 }
 
-/** In the menu no frame runs: the first picture of play has to find the crosshair of this gun. */
+/** In the menu no frame runs: names the crosshair of this gun for play. It shows from the first frame that knows its size. */
 export function showCrosshairAhead(gun: WeaponId | null) {
   shape = getGunCrosshair(gun);
   isFresh = true;
-  shown = 1;
+  shown = 0;
   writeShape();
   writeShown();
 }

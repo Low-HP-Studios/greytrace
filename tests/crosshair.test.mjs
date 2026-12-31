@@ -170,9 +170,9 @@ describe("the crosshair of a gun", () => {
     show("breach", 1.6, 1);
     assert.equal(next.vars["--ch-shown"], "0");
     showCrosshairAhead("pike");
-    assert.deepEqual([next.shape, next.vars["--ch-shown"]], ["sniper", "1"]);
+    assert.deepEqual([next.shape, next.vars["--ch-shown"]], ["sniper", "0"], "unseen until its size is known");
     show("pike", 0.6);
-    assert.equal(next.vars["--ch-spread"], "12.1");
+    assert.deepEqual([next.vars["--ch-spread"], next.vars["--ch-shown"]], ["12.1", "1"]);
     show(null, 0);
     assert.equal(next.shape, null);
     setSpreadElement(null);
