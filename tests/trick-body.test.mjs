@@ -15,7 +15,7 @@ const MOTIONS = ["draw", "otherDraw", "shortDraw", ...Object.keys(TRICKS)];
 /** The most of each: m/s, and by how much that changes from one frame to the next. */
 const MOST = { hand: [6.5, 1.7], elbow: [8.6, 5], left: [6.5, 1.7], tip: [12.5, 5] };
 /** The knife comes out of the hand behind his hip, at once. */
-const DRAWN = { hand: [6.5, 1.7], elbow: [8.6, 5], left: [6.5, 1.7], tip: [21, 13] };
+const DRAWN = { hand: [6.5, 1.7], elbow: [8.6, 5], left: [6.5, 1.7], tip: [25, 15] };
 const line = new THREE.Line3();
 const beside = (at, a, b) => line.set(a, b).closestPointToPoint(at, true, new THREE.Vector3()).distanceTo(at);
 

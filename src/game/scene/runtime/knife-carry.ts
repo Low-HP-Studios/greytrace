@@ -8,6 +8,7 @@ import type { MeleeHold, MeleeRest, Place } from "../../weapons/melee-looks";
 import { type Flowing, KnifeFlow } from "./knife-flow";
 import { createSpot, type Spot } from "./knife-moves";
 import { type KnifePose, turnTo } from "./knife-pose";
+import { handOnKnife } from "./melee-model";
 import { onFinger } from "./trick-show";
 import type { StanceSkeleton } from "./weapon-stance";
 
@@ -206,6 +207,8 @@ export class KnifeCarry {
   private takes = 1;
   private spun = 0;
   private angle = 0;
+  /** Radians a second. */
+  private angleSpeed = 0;
   private shut = 1;
   private lastSpin = -1;
   private caught = false;
@@ -265,10 +268,14 @@ export class KnifeCarry {
   /** After whoever has the last word on the fist while the knife is held: the fingers open and it goes round the first one. */
   twirl(holds: Record<MeleeHold, HandGrip>, out: KnifePose): void {
     if (!this.spins) return;
+    // (Home for long, nobody has told the hand apart from the knife.)
+    if (!out.free) handOnKnife(holds.reverse, out.at, out.turn, out.wrist, out.palm);
     onFinger(holds, this.shut, this.angle, _knife);
     out.at.copy(_knife.at).applyQuaternion(out.palm).add(out.wrist);
     out.turn.copy(out.palm).multiply(_knife.turn);
     out.free = true;
+    out.bends = false;
+    out.spins = this.angleSpeed;
     out.hold = "axleReverse";
     out.toHold = "reverse";
     out.toShare = smoothstep(this.shut);
@@ -324,6 +331,7 @@ export class KnifeCarry {
       const t = s / this.takes;
       this.spins = true;
       this.angle = TURN * this.turns * lerp(t, smoothstep(t), 0.45);
+      this.angleSpeed = ((TURN * this.turns) / this.takes) * lerp(1, 6 * t * (1 - t), 0.45);
       this.shut = 1 - smoothstep(s / opens) * (1 - smoothstep((s - this.takes + shuts) / shuts));
     }
     if (this.turns < 2) return 0;
