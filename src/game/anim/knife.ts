@@ -42,6 +42,7 @@ const KICK: Record<"lifts" | "knee" | "sole", Foot> = {
   knee: { right: 0.06, up: 0.08, ahead: 0.42, pitch: -25 * DEG, toes: -30 * DEG, out: 0 },
   sole: { right: 0.02, up: 0.33, ahead: 0.7, pitch: -80 * DEG, toes: -88 * DEG, out: 2 * DEG },
 };
+const KICKS = ["right", "up", "ahead", "pitch", "toes", "out"] as const;
 /** Of the step a fist takes in to somebody far away. */
 const KICK_GOES_IN = 0.25;
 
@@ -51,7 +52,7 @@ function writeKick(cue: PunchCue, view: MeleeView, beat: PunchBeat, far: number)
   const back = beat.since < 0 ? 0 : beat.home;
   const knee = beat.since < 0 ? smoothstep((beat.drawn + beat.out - 0.3) / 1.15) : 1 - smoothstep((back - 0.5) / 0.4);
   const sole = beat.since < 0 ? smoothstep((beat.out - 0.12) / 0.88) : 1 - smoothstep(back / 0.75);
-  for (const key of ["right", "up", "ahead", "pitch", "toes", "out"] as const) {
+  for (const key of KICKS) {
     foot[key] = lerp(lerp(KICK.lifts[key], KICK.knee[key], knee), KICK.sole[key], sole);
   }
   foot.far = far;

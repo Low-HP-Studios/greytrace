@@ -412,6 +412,7 @@ const _q = new THREE.Quaternion();
 const _slope = new THREE.Quaternion();
 const _home = createSpot();
 const _knife = createSpot();
+const LOOKS = ["along", "claw", "arm"] as const;
 const _looks = createLooks();
 const _late = createLooks();
 
@@ -437,7 +438,7 @@ class Drawn {
       if (late > 0.002) {
         ways.before.read(lateMs, from, _grip, _late);
         _looks.at.addScaledVector(_late.at.sub(_grip), late);
-        for (const key of ["along", "claw", "arm"] as const) _looks[key].lerp(_late[key], late);
+        for (const key of LOOKS) _looks[key].lerp(_late[key], late);
       }
     }
     _slope.setFromAxisAngle(AHEAD, variation(serial, 1) * VARIES.slope * _looks.hit);
