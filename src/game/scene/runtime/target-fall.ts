@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { PART, PART_JOINT, PARTS, REST_JOINTS, type RestPose, GUN, makeHumanShape, type PartName, type RagdollShape, type TrunkDepth } from "../../../sim/ragdoll/human-shape";
+import { createMoveWorld, type MapSource } from "../../../sim/movement/world";
 import { type FallWorld, type HitPlace, Ragdoll } from "../../../sim/ragdoll/ragdoll";
 import type { TargetHitZone, TargetVisualHandle } from "../../target-logic";
 import { getBindMatrices } from "./arm-ik";
@@ -165,6 +166,11 @@ export class TargetFall {
     this.body = new Ragdoll(known.shape);
   }
 
+  /** This body can fall (it is one of ours). */
+  get able(): boolean {
+    return this.body !== null;
+  }
+
   /** It still moves. */
   get moves(): boolean {
     return this.down && this.body !== null && !this.body.asleep;
@@ -233,17 +239,18 @@ export class TargetFall {
     return _p2.x >= 0 ? 1 : -1;
   }
 
-  /** One frame of game time; in the frame loop, in place of everything that would move the bones. */
-  step(delta: number): void {
+  /** One frame of game time; in the frame loop, in place of everything that would move the bones. False: he lies still. */
+  step(delta: number): boolean {
     const { body, lod } = this;
-    if (!this.down || !body) return;
+    if (!this.down || !body) return false;
     if (body.asleep) {
       lod.frozen = lod.still = lod.pose === null;
-      return;
+      return false;
     }
     body.step(delta);
     lod.frozen = false;
     lod.pose = this.pose;
+    return true;
   }
 
   /** The gun where it is now, after the bones have been posed. */
@@ -288,6 +295,18 @@ export class TargetFall {
     this.body!.turnSince(part, _numbers, 0);
     return out.set(_numbers[0], _numbers[1], _numbers[2], _numbers[3]);
   }
+}
+
+const worlds = new WeakMap<object, FallWorld>();
+
+/** What the bodies of a map fall on: what the player walks on, worked out once per map. */
+export function getFallWorld(map: MapSource): FallWorld {
+  let world = worlds.get(map);
+  if (!world) {
+    world = createMoveWorld(map);
+    worlds.set(map, world);
+  }
+  return world;
 }
 
 /** Somebody hit this target; if it was the last hit, he falls by it. */

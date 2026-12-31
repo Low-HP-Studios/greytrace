@@ -163,9 +163,8 @@ describe("a flinch", () => {
     struck.strike("head", 0, 1.5);
     both(pair, 30);
     const flinching = ["Head", "LeftHand", "LeftLeg"].map((bone) => struck.at(bone));
-    struck.motion.fall();
-    struck.falls = true;
-    assert.equal(struck.flinch.on, false);
+    struck.flinch.clear();
+    struck.fall.start({ boxes: [], ramps: [], floors: [] }, 0, 0, 0, null);
     struck.frame(0);
     ["Head", "LeftHand", "LeftLeg"].forEach((bone, i) => {
       const off = Math.hypot(...struck.at(bone).map((v, k) => v - flinching[i][k]));

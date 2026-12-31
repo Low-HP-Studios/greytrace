@@ -162,7 +162,6 @@ export type TargetCharacterAsset = {
   /** The materials every target of this asset shares (null without a model). */
   look: TargetLook | null;
   idleClip: THREE.AnimationClip | null;
-  deathClip: THREE.AnimationClip | null;
   /**
    * More of the body's clips, prepared like the idle: the ones asked for with
    * `extraClipNames` (playground bots), plus moving-target test clips in dev
@@ -363,7 +362,6 @@ export function useTargetCharacterAsset(
     model: null,
     look: null,
     idleClip: null,
-    deathClip: null,
     debugClips: null,
     ready: false,
   });
@@ -393,7 +391,7 @@ export function useTargetCharacterAsset(
         if (disposed) return;
         if (!source) {
           console.warn("[Targets] Character model failed to load:", modelUrl);
-          setAsset({ model: null, look: null, idleClip: null, deathClip: null, debugClips: null, ready: true });
+          setAsset({ model: null, look: null, idleClip: null, debugClips: null, ready: true });
           return;
         }
 
@@ -420,7 +418,6 @@ export function useTargetCharacterAsset(
 
         // Targets carry no weapon, so they stand in the unarmed idle.
         const idleClip = prepareTargetClip(clipSet?.get("idle"), modelBoneNames);
-        const deathClip = prepareTargetClip(clipSet?.get("death"), modelBoneNames);
 
         let debugClips: Map<string, THREE.AnimationClip> | null = null;
         if ((HITBOX_DEBUG_ENABLED || extraClipNames.length > 0) && clipSet) {
@@ -438,14 +435,13 @@ export function useTargetCharacterAsset(
           model: preparedModel,
           look,
           idleClip,
-          deathClip,
           debugClips,
           ready: true,
         });
       } catch (error) {
         console.warn("[Targets] Target asset warm-up failed", error);
         if (!disposed) {
-          setAsset({ model: null, look: null, idleClip: null, deathClip: null, debugClips: null, ready: true });
+          setAsset({ model: null, look: null, idleClip: null, debugClips: null, ready: true });
         }
       }
     })();

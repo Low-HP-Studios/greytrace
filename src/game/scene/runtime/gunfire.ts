@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { FALL_PUSH } from "../../../sim/ragdoll/ragdoll-data";
 import type { AudioManager } from "../../Audio";
 import type { SkinKillSoundId } from "../../audio/kill-sounds";
 import { shotLedger } from "../../career/shot-ledger";
@@ -6,13 +7,14 @@ import { feel } from "../../feel/feel";
 import { showHit } from "../../hud/hit-events";
 import type { TargetRaycastHit, TargetVisualHandle } from "../../target-logic";
 import type { TargetStore } from "../../targets/target-store";
-import { getBulletSpeed } from "../../weapons/catalog";
+import { getBulletSpeed, WEAPON_CATALOG } from "../../weapons/catalog";
 import { HITBOX_DEBUG_ENABLED, hitboxDebugApi, logHitboxDebugShot } from "../hitbox-debug";
 import { TRACER_CAMERA_START_OFFSET } from "../scene-constants";
 import { notifyBulletHit, raycastBulletWorld, resolveShotDamage } from "./ballistics";
 import { recordHit, recordLanding, recordShot } from "./behaviour-probe";
 import { type Bullet, type BulletHost, BulletPool, type BulletShot } from "./bullets";
 import { shotVisuals } from "./shot-visuals";
+import { strikeTarget } from "./target-fall";
 import { toViewModelPoint } from "./view-model";
 
 /**
@@ -117,6 +119,7 @@ export class Gunfire implements BulletHost {
     shotVisuals.endTrail(bullet.trail, bullet.firedAtMs, metres);
     recordHit(bullet, hit, this.getTargets());
     const target = this.getTarget(hit.id);
+    strikeTarget(this.getHandle(hit.id), hit.zone, hit.point, bullet.way, FALL_PUSH[weaponId === "breach" ? "breach" : WEAPON_CATALOG[weaponId].family]);
     const result = this.game.getStore().hit(hit.id, damage, nowMs);
     const killed = result?.killed ?? false;
     if (target && result) shotLedger.hit(bullet, target, hit.zone === "head", hit.distance, result);

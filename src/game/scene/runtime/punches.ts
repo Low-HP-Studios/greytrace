@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { FALL_PUSH } from "../../../sim/ragdoll/ragdoll-data";
 import { shotLedger } from "../../career/shot-ledger";
 import { isRunOn, isTriggerClosed } from "../../challenges/run-store";
 import { SWING_LANDS_MS } from "../../audio/melee-sounds";
@@ -17,6 +18,7 @@ import { FistAhead } from "./fist-ahead";
 import type { Gunfire } from "./gunfire";
 import { MeleeHit } from "./melee-hit";
 import { shotVisuals } from "./shot-visuals";
+import { strikeTarget } from "./target-fall";
 import { flinchTarget } from "./target-flinch";
 
 /**
@@ -202,10 +204,12 @@ export class Punches {
     } else if (strike.kind === "target") {
       this.swings = false;
       const damage = damageOf(view.kind, strike.zone);
+      const handle = this.gunfire.getHandle(strike.targetId);
+      strikeTarget(handle, strike.zone, strike.point, _way, FALL_PUSH[view.kind === "flying" ? "flying" : knife ? "knife" : "punch"]);
       const result = this.gunfire.game.getStore().hit(strike.targetId, damage, nowMs);
       // The slash back comes from the other side, as a left fist does.
       const from = knife && view.blow === "back" ? "left" : view.hand;
-      if (!result?.killed) flinchTarget(this.gunfire.getHandle(strike.targetId), strike, _way, from, view.kind === "flying" ? FLINCH.flying : 1, nowMs);
+      if (!result?.killed) flinchTarget(handle, strike, _way, from, view.kind === "flying" ? FLINCH.flying : 1, nowMs);
       const head = strike.zone === "head";
       strike.drone = result?.kind === "drone";
       recordEvent("punch", {

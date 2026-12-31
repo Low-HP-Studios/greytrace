@@ -66,3 +66,14 @@ export const RAGDOLL = {
   gunHeldS: 0.22,
   gunPush: 0.9,
 };
+
+/** How hard a hit throws the place it struck (m/s), and how far around it that reaches (metres). */
+export const FALL_PUSH = {
+  close: { speed: 2.2, reach: 0.33 },
+  middle: { speed: 2.5, reach: 0.33 },
+  far: { speed: 3.4, reach: 0.36 },
+  breach: { speed: 4.2, reach: 0.6 },
+  punch: { speed: 3, reach: 0.35 },
+  flying: { speed: 4.2, reach: 0.5 },
+  knife: { speed: 1.8, reach: 0.3 },
+} as const;

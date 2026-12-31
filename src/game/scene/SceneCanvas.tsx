@@ -53,6 +53,7 @@ import {
 import { FrameMeterDriver } from "./runtime/FrameMeterDriver";
 import { phonePace } from "./runtime/phone-pace";
 import { RangeFrameDriver } from "./runtime/range-frame";
+import { getFallWorld } from "./runtime/target-fall";
 import { LabHud } from "../hud/LabHud";
 import { PlaygroundHud } from "../hud/PlaygroundHud";
 import { INTERNAL_CONTENT } from "../internal";
@@ -414,6 +415,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
           visualRegistryRef={targetVisualRegistryRef}
           motion={settings.characterMotion}
           active={playgroundSections.range}
+          ground={getFallWorld(RANGE_PRACTICE_MAP)}
         />
         <PlaygroundStatic shadows={settings.shadows && worldTheme > 0.6} />
         <PlaygroundActivators runtimeRef={runtimeRef} />
@@ -438,6 +440,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         motion={settings.characterMotion}
         active={playgroundSections.bots}
         runtimeRef={runtimeRef}
+        ground={getFallWorld(practiceMap)}
       />
       {salternBots
         ? (
