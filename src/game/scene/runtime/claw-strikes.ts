@@ -177,15 +177,19 @@ const RING = { from: 14, to: 152, turns: 1 };
 const MEETS: Place = [0, -0.0688, 0.1115];
 /** He sees it stop this far ahead of his eye, and the others at the air here from it, this much of the way to his aim (metres). */
 const OWN_REACH = 0.55;
+/** ... and only so much of the way to a place left of the middle or above it: further, his elbow comes into the picture. */
+const OWN_OFF = 0.3;
 const SEEN_AIR: Record<MeleeBlow, Place> = {
   slash: [-0.02, -0.12, -0.76], back: [0.02, -0.14, -0.76], stab: [0, -0.12, -0.76], hook: [0, -0.16, -0.78], flying: [0, -0.18, -0.82], talon: [0, -0.22, -0.8],
 };
 const TO_THE_LINE = 0.2;
 /** They see no arm longer than this from his eye to the claw (metres). */
 const SEEN_REACH = 0.88;
+/** As the others see it his hand stays this far before his shoulder where it passes it, or the elbow flips: who runs or jumps into a hit pulls it back that far (metres). */
+const PASSES = { before: 0.26, wide: 0.17 };
 /** The place it goes to is followed over about this time (seconds), and at most this fast, once it struck faster (m/s). */
 const AIM = { seconds: 0.012, pace: 7, struck: 18 };
-/** Who comes down past what he struck does not leave his hand up there: no higher over the middle of his view (metres). */
+/** Who comes down past what he struck does not leave his hand up there: no higher over the middle of his view, or than where he struck it (metres). */
 const OVER_HIM = { own: 0.06, seen: 0.1 };
 /** Found late, it was already past: what is left of that is gone in about this time (ms). */
 const LATE_MS = 22;
@@ -334,6 +338,10 @@ class Drawn {
     at.y += variation(serial, 3) * VARIES.wind * before;
     // To the wrist.
     at.add(_v.copy(grip.wrist).applyQuaternion(_q.copy(turn).multiply(_slope.copy(grip.turn).invert())));
+    if (side === "seen" && since >= 0) {
+      const off = Math.hypot(at.x - from.x, at.y - from.y) / PASSES.wide;
+      at.z = Math.min(at.z, from.z - PASSES.before * Math.exp(-off * off / 2));
+    }
     arm.copy(_looks.arm).normalize();
   }
 }
@@ -346,6 +354,8 @@ export class ClawStrikes {
   /** Where it goes, in the frame of his aim, followed softly; as he sees it, and as the others do. */
   private readonly aim = new THREE.Vector3();
   private readonly aimSeen = new THREE.Vector3();
+  /** How high both may still go. */
+  private readonly highest = { own: 0, seen: 0 };
   private serial = -1;
   /** On its way when it struck somebody (ms of its way); and whether the boards are shut again. */
   private landedMs = -1;
@@ -373,14 +383,19 @@ export class ClawStrikes {
     // As he sees it the claw is always as far away, whatever it meets. (Drawn larger, the place is further from the middle.)
     _target.copy(frame.aim).multiplyScalar(OWN_REACH / Math.max(0.1, frame.aim.length()));
     const drawn = lerp(1, Math.max(viewModelScale.value, 1e-3), own);
-    if (struck !== "none") _target.y = Math.min(_target.y, OVER_HIM.own);
+    if (_target.x < 0) _target.x *= OWN_OFF;
+    if (_target.y > 0) _target.y *= OWN_OFF;
+    const lands = struck !== "none" && this.landedMs < 0;
+    if (lands) this.highest.own = Math.max(_target.y, OVER_HIM.own);
+    if (struck !== "none") _target.y = Math.min(_target.y, this.highest.own);
     _target.x /= drawn;
     _target.y /= drawn;
     follow(this.aim, _target, fresh, struck !== "none", dt);
     _target.copy(frame.aim);
     if (frame.meets !== "none") _target.clampLength(0, SEEN_REACH);
     else _target.multiplyScalar(0.8 / Math.max(0.1, _target.length())).lerp(_v.fromArray(SEEN_AIR[blow]), 1 - TO_THE_LINE);
-    if (struck !== "none") _target.y = Math.min(_target.y, OVER_HIM.seen);
+    if (lands) this.highest.seen = Math.max(_target.y, OVER_HIM.seen);
+    if (struck !== "none") _target.y = Math.min(_target.y, this.highest.seen);
     follow(this.aimSeen, _target, fresh, struck !== "none", dt);
 
     // On the clock of the table. Up to where it may wait both go by the same share of the way.

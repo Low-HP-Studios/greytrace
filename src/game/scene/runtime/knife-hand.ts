@@ -107,6 +107,10 @@ const SPRINT_SECONDS = 0.09;
 const AIR = { share: 0.006, most: 0.035, seconds: 0.05 };
 /** The shoulder as far as in a punch (`MOST_SHOULDER` in punch-hand.ts), and down (metres). */
 const SHOULDER = { own: 0.5, seen: 0.1, down: 0.06 };
+/** Before his own eyes the arm is never straight: so much of its bend goes down (a share of the upper arm, which is not drawn). */
+const LEAST_BEND = 0.6;
+/** The elbow goes round the line from shoulder to hand no faster than this, or it flips where the arm is nearly straight (radians a second). */
+const ELBOW_TURNS = 40;
 /** When a gun takes the hand out of a strike the shoulder goes home in this time (seconds). */
 const SHOULDER_HOME = 0.12;
 
@@ -162,6 +166,8 @@ const _need = new THREE.Vector3();
 const _leg = new THREE.Vector3();
 const _pole = new THREE.Vector3();
 const _bend = new THREE.Vector3();
+const _side = new THREE.Vector3();
+const _laid = new THREE.Vector3();
 
 export class KnifeHand {
   /** 0-1: his shoulder came so far ahead that the sleeve goes out of the picture. */
@@ -222,6 +228,9 @@ export class KnifeHand {
   /** The streak that is in the world now. */
   private trail: KnifeTrail | null = null;
   private readonly elbow = new THREE.Vector3();
+  /** Which way the elbow went in the last frame, in the frame of his aim. */
+  private readonly bent = new THREE.Vector3();
+  private bends = false;
   /** What his legs push it away by now. */
   private readonly push = new THREE.Vector3();
   /** From one joint to the next, and how thick there. */
@@ -256,7 +265,7 @@ export class KnifeHand {
     this.serial = -1;
     this.push.set(0, 0, 0);
     this.twist.last = Number.NaN;
-    this.led = false;
+    this.led = this.bends = false;
     this.leadLeft = 0;
     this.trail?.clear();
     this.trail = null;
@@ -294,6 +303,8 @@ export class KnifeHand {
   /** The knife in the hand as it was last drawn there. */
   private readonly lastInHand = new THREE.Vector3();
   private readonly lastInHandTurn = new THREE.Quaternion();
+  /** From how the hand would have it to its own way, while the hand lets go. */
+  private readonly apart = new THREE.Quaternion();
 
   private keepJoint({ upper }: ArmChain, { eye, turn }: Readonly<KnifeBody>): void {
     this.joint.setFromMatrixPosition(upper.matrixWorld).sub(eye).applyQuaternion(_r.copy(turn).invert());
@@ -520,6 +531,7 @@ export class KnifeHand {
     this.led = false;
     if (!chain || !rightOnly || shown.hand <= 0) {
       this.twist.last = Number.NaN;
+      this.bends = false;
       return;
     }
     targets.rightWrist.copy(shown.wrist).applyQuaternion(body.turn).add(body.eye);
@@ -536,8 +548,16 @@ export class KnifeHand {
       // Where he sees it come from; the shoulder is as near to its own place as that lets it be.
       this.elbow.copy(shown.fore).normalize().applyQuaternion(body.turn).multiplyScalar(fore).add(targets.rightWrist);
       _v.setFromMatrixPosition(chain.upper.matrixWorld).sub(this.elbow);
-      _v.multiplyScalar((upper / Math.max(_v.length(), 1e-3) - 1) * lays);
-      moveShoulder(chain, _v);
+      // Straight, it would have no side for its elbow.
+      _bend.copy(shown.fore).normalize().applyQuaternion(body.turn);
+      _side.copy(this.frame.down).applyQuaternion(body.turn);
+      _side.addScaledVector(_bend, -_side.dot(_bend)).normalize();
+      const length = Math.max(_v.length(), 1e-3);
+      const lacks = LEAST_BEND - _v.dot(_side) / length;
+      _w.copy(_v).divideScalar(length).addScaledVector(_side, Math.max(0, lacks)).normalize();
+      _w.multiplyScalar(upper);
+      _laid.copy(this.elbow).add(_w);
+      moveShoulder(chain, _v.subVectors(_w, _v).multiplyScalar(lays));
       this.sleeve = smoothstep(lays * 2);
       this.led = true;
     }
@@ -552,25 +572,56 @@ export class KnifeHand {
     chain.twist = this.twist;
     beginStanceFrame(body.dt);
     applyStanceArmIK(rightOnly, "pistol", targets, shown.hand, 0, 0, undefined, ribs);
+    // (The collarbone has swung toward a hand this far off, and the elbow with it: back, or it comes into his picture.)
+    if (lays > 0) {
+      _v.setFromMatrixPosition(chain.upper.matrixWorld).subVectors(_laid, _v).multiplyScalar(lays);
+      // (With a gun it will swing as far again: from there the way home begins.)
+      this.joint.add(_side.copy(_v).applyQuaternion(_r.copy(body.turn).invert()));
+      moveShoulder(chain, _v);
+    }
+    // From where the elbow is to where the motion wants it.
+    _v.setFromMatrixPosition(chain.upper.matrixWorld);
+    _bend.setFromMatrixPosition(chain.fore.matrixWorld).sub(_v);
+    _w.setFromMatrixPosition(chain.hand.matrixWorld).sub(_v).normalize();
+    _bend.addScaledVector(_w, -_bend.dot(_w)).normalize();
     if (shown.elbowShare > 0) {
-      // From where the elbow is to where the motion wants it.
-      _v.setFromMatrixPosition(chain.upper.matrixWorld);
-      _bend.setFromMatrixPosition(chain.fore.matrixWorld).sub(_v);
-      _w.setFromMatrixPosition(chain.hand.matrixWorld).sub(_v).normalize();
-      _bend.addScaledVector(_w, -_bend.dot(_w)).normalize();
       _pole.copy(shown.elbow).normalize().applyQuaternion(body.turn);
       if (lays > 0) {
         _joint.subVectors(this.elbow, _v);
         _joint.addScaledVector(_w, -_joint.dot(_w)).normalize();
         _pole.lerp(_joint, body.own);
       }
-      _pole.lerpVectors(_bend, _pole, shown.elbowShare);
+      _pole.lerpVectors(_bend, _pole, lerp(shown.elbowShare, smoothstep(shown.elbowShare * 2.5), body.own));
+    } else _pole.copy(_bend);
+    if (this.followElbow(body) || shown.elbowShare > 0) {
       // (The collarbone has swung already. Again, and the elbow jumps as soon as there is any share at all.)
       solveArmIK(chain, targets.rightWrist, targets.rightQuat, _pole, shown.hand, 0, false);
     }
     // (`Parkour.keepHands` goes by his eye in first person, and from outside by the shoulder as the collarbone has it by now.)
     if (this.led && !body.firstPerson) this.keepJoint(chain, body);
     chain.twist = twist;
+  }
+
+  /** `_pole`, square to the arm (`_w`), and no further round it than an elbow gets in this frame. True where that held it back. */
+  private followElbow({ turn, dt }: Readonly<KnifeBody>): boolean {
+    _pole.addScaledVector(_w, -_pole.dot(_w));
+    if (_pole.lengthSq() < 1e-6) _pole.copy(_bend);
+    _pole.normalize();
+    let held = false;
+    if (this.bends) {
+      _side.copy(this.bent).applyQuaternion(turn);
+      _side.addScaledVector(_w, -_side.dot(_w));
+      if (_side.lengthSq() > 1e-3) {
+        _side.normalize();
+        const goes = Math.atan2(_joint.crossVectors(_side, _pole).dot(_w), _side.dot(_pole));
+        const most = ELBOW_TURNS * dt;
+        held = Math.abs(goes) > most;
+        if (held) _pole.copy(_side).applyAxisAngle(_w, clamp(goes, -most, most));
+      }
+    }
+    this.bent.copy(_pole).applyQuaternion(_r.copy(turn).invert());
+    this.bends = true;
+    return held;
   }
 
   /**
@@ -596,8 +647,16 @@ export class KnifeHand {
         chain.hand.updateWorldMatrix(true, false);
         chain.hand.matrixWorld.decompose(_v, _q, _size);
         root.position.lerp(_w.copy(shown.inHand).applyQuaternion(_q).add(_v), shown.hand);
-        root.quaternion.slerp(_r.copy(_q).multiply(shown.inHandTurn), shown.hand);
+        // On the side it set off on: it spins as it leaves, and past half a turn a slerp would take the other way round.
+        _r.copy(_q).multiply(shown.inHandTurn);
+        const apart = root.quaternion.premultiply(_back.copy(_r).invert());
+        if (apart.dot(this.apart) < 0) apart.set(-apart.x, -apart.y, -apart.z, -apart.w);
+        this.apart.copy(apart);
+        _v.set(apart.x, apart.y, apart.z);
+        const turned = _v.length();
+        apart.setFromAxisAngle(_v.divideScalar(Math.max(turned, 1e-9)), 2 * Math.atan2(turned, apart.w) * (1 - shown.hand)).premultiply(_r);
       }
+      if (shown.hand <= 0 || shown.hand >= 1) this.apart.identity();
       chain.hand.updateWorldMatrix(true, false);
       chain.hand.matrixWorld.decompose(_v, _q, _size);
       if (goes) {

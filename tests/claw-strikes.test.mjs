@@ -193,6 +193,50 @@ describe("one strike of the karambit into the next", () => {
     });
   }
 
+  test("wherever it meets him, no elbow flips and no hand jumps to another place", async () => {
+    for (const [id, own, blow, weight, before, air] of all) {
+      for (const [x, y, z] of [[-0.15, 0.35, -0.45], [-0.15, 0.15, -1], [0.15, 0.15, -0.8], [0.12, -0.3, -0.45]]) {
+        const { he, now } = await ready(id, own, 500, before, air);
+        he.aim.set(x, he.body.eye.y + y, z);
+        let last = null;
+        let was = null;
+        he.strike(weight, now, 500, 1100, (ms) => {
+          const at = { hand: he.joint("hand"), elbow: he.joint("fore") };
+          const ways = {};
+          for (const key of Object.keys(at)) {
+            ways[key] = last && at[key].clone().sub(last[key]);
+            const more = was?.[key] && ways[key].distanceTo(was[key]);
+            assert.ok(!(more > 0.026), `${id}, own ${own}, ${blow} at ${x}, ${y}, ${z}: the ${key} after ${Math.round(ms)} ms, ${(more * 100).toFixed(1)} cm more in 2 ms`);
+          }
+          [last, was] = [at, ways];
+        });
+      }
+    }
+  });
+
+  test("after a hit at the throat the elbow goes down out of his picture", async () => {
+    for (const id of Object.keys(FIGHTERS)) {
+      const { he, now } = await ready(id, 1, 200);
+      he.aim.set(0, he.body.eye.y, -0.75);
+      he.strike("light", now, 200, 390, (ms) => {
+        const { x, y, z } = he.joint("fore");
+        if (ms > 208 && ms < 330) assert.ok(Math.max(Math.abs(x / z) / 0.83, -y / Math.abs(z) / 0.466) > 0.9, `${id} after ${Math.round(ms)} ms: the elbow is in the picture`);
+      });
+    }
+  });
+
+  test("a knife the hand lets go of for a gun spins on the way it set off, whenever that comes", async () => {
+    for (const does of [[[0, "light"], [253, "gun"]], [[0, "light"], [207, "gun"]], [[0, "heavy"], [92, "gun"]], [[0, "jump"], [0, "light"], [345, "gun"]]]) {
+      let last = null;
+      await play("m-noedge", 1, "none", 500, does, 900, (he, ms) => {
+        const tip = he.knife.model.root.visible ? he.tip() : null;
+        const way = last && tip && tip.distanceTo(last);
+        assert.ok(!(way > 0.034), `${JSON.stringify(does)}: ${(way * 100).toFixed(1)} cm in 2 ms after ${Math.round(ms)} ms`);
+        last = tip;
+      });
+    }
+  });
+
   test("it is the same strike at 60 and at 200 frames a second", async () => {
     for (const id of Object.keys(FIGHTERS)) {
       for (const own of [1, 0]) {
