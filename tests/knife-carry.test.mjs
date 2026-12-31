@@ -6,8 +6,6 @@ import { loadModule } from "../scripts/load-module.mjs";
 
 const { CARRY, KnifeCarry } = await loadModule("/src/game/scene/runtime/knife-carry.ts");
 const { createKnifePose } = await loadModule("/src/game/scene/runtime/knife-pose.ts");
-const { getMeleeHolds } = await loadModule("/src/game/weapons/melee-looks/holds.ts");
-const { handOnKnife } = await loadModule("/src/game/scene/runtime/melee-model.ts");
 const { KnifeStance } = await loadModule("/src/game/melee/knife-stance.ts");
 
 /** Speed ahead, sprint, crouch, slide, off the ground. */
@@ -85,7 +83,7 @@ describe("the knife carried", () => {
         const at = {};
         for (const name of ["stand", "crouch", "slide", "stand", "run"]) {
           now = goes(he, now, 144, [name], 900, () => {});
-          at[name] = { rightKnuckles: he.bone("RightHandMiddle1"), leftKnuckles: he.bone("LeftHandMiddle1"), right: he.joint("hand"), left: he.joint("hand", "left"), tip: he.tip(), ring: he.on(LOOK.sockets.ring?.at ?? [0, 0, -0.07]) };
+          at[name] = { rightKnuckles: he.bone("RightHandMiddle1"), leftKnuckles: he.bone("LeftHandMiddle1"), right: he.joint("hand"), left: he.joint("hand", "left"), shoulder: he.joint("upper"), tip: he.tip(), ring: he.on(LOOK.sockets.ring?.at ?? [0, 0, -0.07]) };
         }
         const what = `${id}, own ${own}`;
         assert.ok(at.stand.right.x > at.stand.left.x + 0.2, `${what}: side by side at rest`);
@@ -93,13 +91,18 @@ describe("the knife carried", () => {
         assert.ok(at.crouch.right.y > at.crouch.left.y + 0.02, `${what}: the knife over the other hand`);
         assert.ok(at.crouch.ring.x < at.crouch.tip.x - 0.08, `${what}: the ring on the far side`);
         assert.ok(at.run.tip.x < at.run.ring.x - 0.06, `${what}: the claw to the left in a run`);
-        assert.ok(at.run.right.y > -0.27, `${what}: the hand high in a run`);
+        assert.ok(at.run.tip.y < at.run.ring.y - 0.05 && at.run.tip.z < at.run.ring.z - 0.03, `${what}: and under the fist, a little ahead: ${at.run.tip.clone().sub(at.run.ring).toArray().map((x) => x.toFixed(2))}`);
         if (own) {
+          // Lower than it was once, and hand and claw are well in his picture.
+          const [fist, claw] = [at.run.rightKnuckles, at.run.tip].map(({ y, z }) => y / z);
+          assert.ok(fist > 0.17 && fist < 0.36, `${what}: the fist low in a run: ${fist.toFixed(2)}`);
+          assert.ok(claw > 0.2 && claw < 0.42, `${what}: the claw too: ${claw.toFixed(2)}`);
           assert.ok(at.slide.right.x < at.slide.left.x && at.slide.right.y > at.slide.left.y + 0.02, `${what}: crossed in a slide too, the knife over the other hand`);
           // (The lower edge of the picture is 0.47 under its middle, a metre ahead of him.)
           for (const side of ["right", "left"]) assert.ok(at.slide[`${side}Knuckles`].y > 0.42 * at.slide[`${side}Knuckles`].z, `${what}: the ${side} hand is in his picture in a slide: ${(at.slide[`${side}Knuckles`].y / at.slide[`${side}Knuckles`].z).toFixed(2)}`);
           assert.ok(Math.abs(at.slide.tip.y / at.slide.tip.z) < 0.2, `${what}: the claw too: ${(at.slide.tip.y / at.slide.tip.z).toFixed(2)}`);
         }
+        if (!own) assert.ok(at.run.right.y < at.run.shoulder.y - 0.15, `${what}: the hand under the shoulder in a run`);
         // (He stands 1.6 m under his eye there: a slide is only a pose.)
         if (!own) assert.ok(at.slide.left.y < at.slide.right.y - 0.12 && at.slide.left.z > at.slide.right.z + 0.2, `${what}: one hand down and behind him in a slide: ${at.slide.left.toArray().map((x) => x.toFixed(2))}, ${at.slide.right.toArray().map((x) => x.toFixed(2))}`);
       }
@@ -136,34 +139,31 @@ describe("the knife carried", () => {
     }
   });
 
-  test("a frame that stands changes nothing, also in a turn of the knife", async () => {
-    const he = await createClawFencer("m-noedge", 1);
-    let now = goes(he, he.draw(60), 60, ["run"], 500, () => {});
-    for (let i = 0; i < 60 && !he.hand.carry.spins; i += 1) he.step((now += 1000 / 60), 1 / 60);
-    assert.ok(he.hand.carry.spins);
-    now += 1000 / 60;
-    he.step(now, 1 / 60);
-    const before = [he.tip(), he.joint("hand"), he.joint("hand", "left")];
-    for (let i = 0; i < 5; i += 1) he.step(now, 0);
-    [he.tip(), he.joint("hand"), he.joint("hand", "left")].forEach((place, i) => assert.ok(place.distanceTo(before[i]) < 1e-4, `${i}: ${place.distanceTo(before[i])} m`));
+  test("a frame that stands changes nothing, on the way into a run too", async () => {
+    for (const ms of [180, 700]) {
+      const he = await createClawFencer("m-noedge", 1);
+      let now = goes(he, he.draw(60), 60, ["run"], ms, () => {});
+      now += 1000 / 60;
+      he.step(now, 1 / 60);
+      const before = [he.tip(), he.joint("hand"), he.joint("hand", "left")];
+      for (let i = 0; i < 5; i += 1) he.step(now, 0);
+      [he.tip(), he.joint("hand"), he.joint("hand", "left")].forEach((place, i) => assert.ok(place.distanceTo(before[i]) < 1e-4, `${i}: ${place.distanceTo(before[i])} m`));
+    }
   });
 });
 
 /** The carrying alone, which needs no body. */
 function createCarried({ own = 1, softView = true } = {}) {
   const carry = new KnifeCarry();
-  const [out, stance, holds] = [createKnifePose(), new KnifeStance(), getMeleeHolds("fantail", "m-noedge")];
+  const [out, stance] = [createKnifePose(), new KnifeStance()];
   const body = {
     turn: new THREE.Quaternion(), eye: new THREE.Vector3(0, 1.6, 0), own, nowMs: 1000, dt: 0, softView, tuck: 0, atWall: 0, scale: 1, stance,
     doing: { doing: "held", ms: 5000 },
   };
   const skeleton = { model: new THREE.Group(), left: { upper: new THREE.Object3D(), foreOffset: 0.24, handOffset: 0.24 } };
   const [rest, down] = [LOOK.rest["m-noedge"].reverse, new THREE.Vector3(0, -1, 0)];
-  const [fist, inPalm] = [new THREE.Vector3(), new THREE.Quaternion()];
   return {
     carry, body, stance, out,
-    /** Where the hand has the grip, whatever the knife does on the finger; and the knife in the palm. */
-    fist, inPalm,
     step(ms) {
       body.nowMs += ms;
       body.dt = ms / 1000;
@@ -172,90 +172,39 @@ function createCarried({ own = 1, softView = true } = {}) {
       out.sounds.length = 0;
       out.free = false;
       carry.pose(body, rest, down, skeleton, out);
-      // (As `TrickShow` leaves it while the knife is only held.)
-      fist.copy(out.at);
-      handOnKnife(holds.reverse, out.at, out.turn, out.wrist, out.palm);
-      inPalm.copy(out.palm).invert().multiply(out.turn);
-      carry.twirl(holds, out);
-      if (out.free) inPalm.copy(out.palm).invert().multiply(out.turn);
     },
   };
 }
 
-describe("the knife round the finger in a run", () => {
-  test("again and again at uneven times, two or three times round, and then it is still in the fist", () => {
-    for (const rate of [60, 144, 240]) {
-      const { step, stance, carry, out } = createCarried();
-      for (let i = 0; i < 20; i += 1) step(1000 / rate);
-      stance.sprinting = true;
-      stance.speed = 9;
-      const spins = [];
-      let [stands, ticks, before] = [0, 0, false];
-      for (let ms = 0; ms < 9000; ms += 1000 / rate) {
-        step(1000 / rate);
-        ticks += out.sounds.filter(({ sound }) => sound === "tick").length;
-        if (carry.spins && !before) spins.push({ after: stands, takes: 0 });
-        if (carry.spins) spins.at(-1).takes += 1 / rate;
-        else {
-          if (before) spins.at(-1).ticks = ticks;
-          ticks = before ? 0 : ticks;
-          stands = before ? 0 : stands + 1 / rate;
-          assert.equal(out.free, false);
+describe("the knife in a run", () => {
+  test("it never goes round the finger by itself, and in the palm it does not turn: not on the way into the run nor out of it", async () => {
+    for (const id of Object.keys(FIGHTERS)) {
+      for (const own of [1, 0]) {
+        for (const rate of [60, 144, 240]) {
+          const he = await createClawFencer(id, own);
+          const from = goes(he, he.draw(rate), rate, ["stand"], 500, () => {});
+          he.sounds.length = 0;
+          const [palm, first, turn] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
+          he.skeleton.right.hand.getWorldQuaternion(palm);
+          first.copy(palm).invert().multiply(he.knife.model.root.quaternion);
+          goes(he, from, rate, ["run", "stand", "run", "air", "run", "slide", "run", "crouch", "run", "stand"], 700, (name, ms) => {
+            const { out } = he.hand;
+            assert.equal(he.state.view.doing, "held");
+            assert.ok(!out.free && out.spins === 0, `${name} after ${ms} ms`);
+            he.skeleton.right.hand.getWorldQuaternion(palm);
+            turn.copy(palm).invert().multiply(he.knife.model.root.quaternion);
+            const off = THREE.MathUtils.radToDeg(turn.angleTo(first));
+            assert.ok(off < 3, `${id}, own ${own}, ${name} after ${Math.round(ms)} ms: turned by ${off.toFixed(1)} degrees in the palm`);
+          });
+          assert.deepEqual(he.sounds, []);
         }
-        before = carry.spins;
-      }
-      const [over, ...rest] = spins.filter((one) => one.ticks !== undefined);
-      assert.ok(over.takes < 0.22 && over.ticks === 1, `one turn as the fist turns over: ${over.takes} s`);
-      assert.ok(rest.length >= 9, `${rest.length} of them`);
-      for (const { after, takes, ticks: turns } of rest) {
-        assert.ok(after > 0.33 && after < 0.8, `${after} s still`);
-        assert.ok(turns === 2 || turns === 3, `${turns} turns`);
-        assert.ok(takes / turns > 0.11 && takes / turns < 0.16, `${takes / turns} s a turn`);
-      }
-      assert.ok(new Set(rest.map(({ after }) => after.toFixed(1))).size > 1 && new Set(rest.map((one) => one.ticks)).size === 2, "no two alike");
-    }
-  });
-
-  test("ends where it began: the knife goes out of the fist and into it again without a jump", () => {
-    const { step, stance, carry, inPalm } = createCarried();
-    for (let i = 0; i < 60; i += 1) step(1000 / 240);
-    Object.assign(stance, { sprinting: true, speed: 9 });
-    const last = new THREE.Quaternion();
-    let [most, spins] = [0, 0];
-    for (let i = 0; i < 2000; i += 1) {
-      last.copy(inPalm);
-      const before = carry.spins;
-      step(1000 / 240);
-      spins += Number(carry.spins && !before);
-      most = Math.max(most, inPalm.angleTo(last) * 240);
-    }
-    assert.ok(spins > 6 && most > 40 && most < 95, `${most} radians a second`);
-  });
-
-  test("cut at any moment, by a stop, a jump, a slide or a crouch, it still comes round to the fist", () => {
-    for (const cut of [{ sprinting: false, speed: 1 }, { inAir: true, verticalSpeed: 5 }, { sliding: true }, { crouched: true, sprinting: false }]) {
-      for (let at = 100; at < 460; at += 3) {
-        const { step, stance, carry, inPalm } = createCarried();
-        for (let i = 0; i < 60; i += 1) step(1000 / 240);
-        Object.assign(stance, { sprinting: true, speed: 9 });
-        const last = new THREE.Quaternion();
-        let free = 0;
-        for (let i = 0; i < at + 160; i += 1) {
-          if (i === at) Object.assign(stance, cut);
-          last.copy(inPalm);
-          step(1000 / 240);
-          const turns = inPalm.angleTo(last) * 240;
-          assert.ok(turns < 95, `${JSON.stringify(cut)} at ${at}, ${i - at} steps after it: ${turns.toFixed(0)} radians a second`);
-          if (i >= at) free += Number(carry.spins) / 240;
-        }
-        assert.ok(free < 0.33 && !carry.spins, `${JSON.stringify(cut)} at ${at}: ${free.toFixed(2)} s to the fist`);
       }
     }
   });
 
   test("the same at every frame rate", () => {
     const places = [60, 144, 240].map((rate) => {
-      const { step, stance, out, fist } = createCarried();
+      const { step, stance, out } = createCarried();
       const seen = [];
       let next = 100;
       for (let i = 1; i <= rate * 4; i += 1) {
@@ -263,7 +212,7 @@ describe("the knife round the finger in a run", () => {
         Object.assign(stance, { sprinting: ms > 500 && ms < 2600, speed: ms > 500 ? 9 : 0, crouched: ms >= 2600 && ms < 3300 });
         step(1000 / rate);
         if (ms >= next - 1e-6) {
-          seen.push([ms, fist.clone(), out.left.at.clone()]);
+          seen.push([ms, out.at.clone(), out.left.at.clone()]);
           next += 100;
         }
       }
@@ -277,30 +226,6 @@ describe("the knife round the finger in a run", () => {
         assert.ok(right.distanceTo(fast) < free + 0.03 && left.distanceTo(slow) < free + 0.03, `after ${ms}: ${right.distanceTo(fast).toFixed(3)} and ${left.distanceTo(slow).toFixed(3)} m apart`);
       });
     }
-  });
-
-  test("a strike or a look ends it at once, and it begins again once the knife is home", () => {
-    const { step, stance, carry, body } = createCarried();
-    for (let i = 0; i < 20; i += 1) step(1000 / 144);
-    stance.sprinting = true;
-    while (!carry.spins) step(1000 / 144);
-    for (const doing of ["striking", "looking", "coming"]) {
-      body.doing = { doing, ms: 40 };
-      step(1000 / 144);
-      assert.equal(carry.spins, false, doing);
-    }
-    body.doing = { doing: "held", ms: 0 };
-    for (let ms = 0; ms < 280; ms += 1000 / 144) {
-      body.doing.ms = ms;
-      step(1000 / 144);
-      assert.equal(carry.spins, false, `after ${ms} ms`);
-    }
-    let waits = 0;
-    for (; !carry.spins && waits < 900; waits += 1000 / 144) {
-      body.doing.ms += 1000 / 144;
-      step(1000 / 144);
-    }
-    assert.ok(waits < 800, `${waits} ms`);
   });
 });
 
@@ -354,6 +279,44 @@ describe("the hands are alive", () => {
     for (let i = 0; i < 144; i += 1) step(1000 / 144);
     assert.ok(low < out.at.y - 0.05, `${low} and then ${out.at.y}`);
     assert.ok(gap < out.at.x + out.left.at.x - 0.02);
+  });
+
+  test("while he looks at it the left hand goes on with his feet, and the tricks are told what they do", () => {
+    const { step, stance, carry, body, out } = createCarried();
+    for (let i = 0; i < 144; i += 1) step(1000 / 144);
+    const rest = out.left.at.clone();
+    assert.ok(carry.moving.at.length() < 1e-6 && carry.moving.goes === "stand");
+    body.doing = { doing: "looking", ms: 40 };
+    Object.assign(stance, { sprinting: true, speed: 8.5 });
+    const [steps, swings] = [new THREE.Box3(), new THREE.Box3()];
+    for (let i = 0; i < 288; i += 1) {
+      step(1000 / 144);
+      if (i < 144) continue;
+      steps.expandByPoint(carry.moving.at);
+      swings.expandByPoint(out.left.at);
+    }
+    assert.equal(carry.moving.goes, "run");
+    const [stepped, swung] = [steps, swings].map((box) => box.getSize(new THREE.Vector3()));
+    assert.ok(stepped.z > CARRY.run.ahead && stepped.y > CARRY.run.up * 0.5, `${stepped.toArray()}`);
+    assert.ok(swung.y > 0.08 && swung.z > 0.1, `the left hand swings as in a run: ${swung.toArray()}`);
+    // Down with him as he lands, and then there again.
+    Object.assign(stance, { sprinting: false, speed: 0, inAir: true, verticalSpeed: -7 });
+    for (let i = 0; i < 100; i += 1) step(1000 / 144);
+    Object.assign(stance, { inAir: false, verticalSpeed: 0 });
+    let low = 0;
+    for (let i = 0; i < 288; i += 1) {
+      step(1000 / 144);
+      low = Math.min(low, carry.moving.at.y);
+    }
+    assert.ok(low < -0.05 && carry.moving.at.length() < 1e-6, `${low}`);
+    assert.ok(out.left.at.distanceTo(rest) < 0.02);
+    // In a crouch it does not lie crossed under the hand that plays.
+    stance.crouched = true;
+    for (let i = 0; i < 144; i += 1) step(1000 / 144);
+    assert.ok(out.left.at.distanceTo(rest) < 0.02);
+    body.doing = { doing: "held", ms: 0 };
+    for (let i = 0; i < 144; i += 1) step(1000 / 144);
+    assert.ok(out.left.at.x < 0, "crossed once it is over");
   });
 
   test("on Classic steps are counted too", () => {

@@ -2769,8 +2769,9 @@ export const GameplayRuntime = forwardRef<
       }
       _knifeSituation.model = holdsKnife ? "there" : knifeModel === "loading" ? "loading" : "none";
       _knifeSituation.empty = stanceGun === null && !switchState.active;
-      // The tricks go on in a run, a jump and a slide.
-      _knifeSituation.busy = !acceptsGameInput(getSession()) || over.active;
+      // The tricks go on in a run, a jump and a slide, and stop where a hand is needed on an edge.
+      _knifeSituation.busy = !acceptsGameInput(getSession()) || over.active ||
+        (motionPosing && (parkour.handShare > HAND_ELSEWHERE || parkour.rightShare > HAND_ELSEWHERE));
       _knifeSituation.strike = punches.view;
       const { stance } = _knifeBody;
       stance.crouched = crouched && !slideState.active;

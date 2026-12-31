@@ -94,17 +94,35 @@ describe("the knife in the empty hand", () => {
     state.ask();
     go(700);
     state.ask();
-    go(140);
+    go(500);
     state.ask();
     go(3000);
     assert.deepEqual(seen.slice(5), ["chain", "snap", "toss"]);
+    // Quick ones send it round the finger, and a look that had only begun is still the next one.
+    state.ask();
+    go(140);
+    state.ask();
+    go(3000);
+    state.ask();
+    go(400);
+    assert.deepEqual(seen.slice(8), ["bothHands", "spin", "bothHands"]);
   });
-  test("a long look ends when he sprints, jumps or slides, and goes on while he walks or crouches", () => {
-    for (const [stance, ends] of [[{ speed: 7, sprinting: true }, true], [{ speed: 4, inAir: true }, true], [{ speed: 8, sliding: true }, true], [{ speed: 4 }, false], [{ speed: 1, crouched: true }, false]]) {
+  test("looks, tricks and the spin go on whatever his feet do, and begin there too; a climb ends them all", () => {
+    const he = { sprinting: false, inAir: false, sliding: false, crouched: false, speed: 0 };
+    for (const stance of [{ speed: 8.5, sprinting: true }, { speed: 4, inAir: true }, { speed: 8, sliding: true }, { speed: 4 }, { speed: 1, crouched: true }]) {
+      for (const ask of [[1500], [1500, 2100], [1500, 1700, 1900, 2100]]) {
+        const goes = (state) => run(state, (now) => ({ ...EMPTY, stance: now < 1600 ? he : { ...he, ...stance } }), 2250, { ask });
+        const stands = (state) => run(state, () => ({ ...EMPTY, stance: he }), 2250, { ask });
+        const [moving, still] = [new KnifeState(calm), new KnifeState(calm)];
+        assert.deepEqual(goes(moving), stands(still), JSON.stringify(stance));
+        assert.equal(moving.view.doing, "looking");
+        assert.equal(moving.view.trick, still.view.trick);
+        assert.equal(moving.view.ms, still.view.ms);
+        moving.step({ ...EMPTY, busy: true, stance: { ...he, ...stance } }, 2260);
+        assert.equal(moving.view.doing, "held", "a climb");
+      }
       const state = new KnifeState(calm);
-      const he = { sprinting: false, inAir: false, sliding: false, crouched: false, speed: 0 };
-      const seen = run(state, (now) => ({ ...EMPTY, stance: now < 3000 ? he : { ...he, ...stance } }), 3100, { ask: [1500] });
-      assert.deepEqual(seen, ends ? ["coming", "held", "looking", "held"] : ["coming", "held", "looking"], JSON.stringify(stance));
+      assert.deepEqual(run(state, () => ({ ...EMPTY, stance: { ...he, ...stance } }), 2000, { ask: [1500] }), ["coming", "held", "looking"]);
     }
   });
   test("while he only stands the hand plays by itself: at uneven times, never the same twice, and it ends with the first step", () => {

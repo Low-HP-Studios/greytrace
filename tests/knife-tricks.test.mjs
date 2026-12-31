@@ -37,9 +37,10 @@ function watch(he, list) {
 }
 
 describe("the tricks of the karambit", () => {
-  test("no press is lost while he taps, and none has to wait longer than to the next beat", () => {
+  // (Tapped quicker it goes round the finger: knife-spin.test.mjs.)
+  test("no press is lost while he taps calmly, and none has to wait longer than to the next beat", () => {
     for (const rate of [30, 60, 144]) {
-      for (const apart of [300, 330, 470, 700]) {
+      for (const apart of [490, 530, 610, 700]) {
         const he = createTrickPlayer();
         let now = draw(he, rate);
         const [began, asked] = [[], []];
@@ -62,7 +63,7 @@ describe("the tricks of the karambit", () => {
     }
   });
 
-  test("a trick begins at the beat and not at the frame, so it is the same at every rate", () => {
+  for (const [what, presses] of [["calmly", [100, 800, 1300, 1900, 2500]], ["and quickly", [100, 200, 500, 900, 1000, 1300, 1900]]]) test(`a trick begins at the beat and not at the frame, so it is the same at every rate: ${what}`, () => {
     const seen = {};
     for (const rate of [30, 60, 150]) {
       const he = createTrickPlayer();
@@ -71,7 +72,7 @@ describe("the tricks of the karambit", () => {
       const from = now;
       for (let n = 0; n < rate * 3; n += 1) {
         now = from + (n * 1000) / rate;
-        for (const press of [100, 200, 500, 900, 1000, 1300, 1900]) if (Math.abs(now - from - press) < 0.01) he.press();
+        for (const press of presses) if (Math.abs(now - from - press) < 0.01) he.press();
         he.step(now, 1 / rate);
         if (n % (rate / 30) === 0) list.push([he.state.view.trick, he.on(TIP), he.hand.at.clone()]);
       }
@@ -111,8 +112,8 @@ describe("the tricks of the karambit", () => {
     const paces = [];
     const bars = [];
     let last = 0;
-    for (const from = now; now < from + 2600; now += 1000 / 60) {
-      if (now - last > 200) {
+    for (const from = now; now < from + 5000; now += 1000 / 60) {
+      if (now - last > 480) {
         he.press();
         last = now;
       }
@@ -126,7 +127,7 @@ describe("the tricks of the karambit", () => {
     assert.equal(paces[0], 1);
     assert.equal(paces.at(-1), 1 + ROW.faster);
     // (The first press is the long look, in which they come on one by one.)
-    assert.deepEqual(bars.slice(0, 4), [0, 2, 3, 3]);
+    assert.deepEqual(bars.slice(0, 4), [0, 2, 2, 3]);
     assert.equal(he.out.grown, 1);
     // Let go: in his stance with a clap.
     while (he.state.view.doing === "looking") he.step(now += 1000 / 60, 1 / 60);
