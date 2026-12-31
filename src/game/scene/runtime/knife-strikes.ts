@@ -5,6 +5,7 @@ import type { MeleeView } from "../../melee/melee";
 import { MELEE, type MeleeBlow, type MeleeRow } from "../../melee/melee-data";
 import type { MeleeModel } from "./melee-model";
 import { type KnifeFrame, type KnifePose, turnTo } from "./knife-pose";
+import { REVERSE_BLOWS } from "./reverse-blows";
 
 /**
  * The strikes of the knife: slash, slash back, stab, and the one in the air, and the trail of its edge. The trunk's
@@ -37,7 +38,7 @@ type Strike = {
   round: Way;
   home: Way;
 };
-type Blow = {
+export type Blow = {
   own: Strike;
   seen: Strike;
   /** This far along the blade from the middle of the grip is what meets him (metres): a slash has the tip a little in him. */
@@ -239,7 +240,7 @@ export class KnifeStrikes {
     const { own, dt } = frame;
     beat.read(view, row);
     const { drawn, out: goes, since } = beat;
-    const blow = BLOWS[view.blow];
+    const blow = (frame.look.carried === "reverse" ? REVERSE_BLOWS : BLOWS)[view.blow];
     const struck = view.landed ? view.strike.kind : "none";
 
     _target.copy(frame.aim);

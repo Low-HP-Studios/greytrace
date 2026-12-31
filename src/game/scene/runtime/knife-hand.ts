@@ -122,7 +122,7 @@ const SEEN = {
  * outside the same place a little further in, and not all of a look up or down (metres, shares).
  */
 const STANCE = {
-  shift: [0.02, -0.08, 0.02], tilts: 0.5, neck: [0.1, -0.2, 0.05],
+  shift: [0.15, 0.03, 0.03], tilts: 0.5, neck: [0.1, -0.2, 0.05],
   /** At a wall, over an edge, and down on his legs: nearer to him, and lower or higher. */
   atWall: [0.03, -0.05, 0.13], tuck: [0.03, 0.04, 0.1], low: [0, 0.02, 0.03],
 } as const;
