@@ -4,6 +4,7 @@ import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { gameNow } from "./game-clock";
 import { type TargetStore, useTargetCast, useTargets } from "./targets/target-store";
+import type { FallWorld } from "../sim/ragdoll/ragdoll";
 import type { CharacterMotion, TargetColor, TargetState } from "./types";
 import { type CharacterModelOverride } from "./scene/CharacterModel";
 import { useCharacterReadiness, useSkeletonRelease } from "./scene/use-character-readiness";
@@ -21,6 +22,7 @@ import {
 } from "./scene/runtime/target-anim-lod";
 import { useActorFrame, useRangeFrame } from "./scene/runtime/range-frame";
 import { FlinchBones, TargetFlinch } from "./scene/runtime/target-flinch";
+import { TargetFall } from "./scene/runtime/target-fall";
 import { DummyMotion } from "./scene/runtime/target-motion";
 import {
   findProbeBone,
@@ -61,6 +63,8 @@ type TargetsProps = {
    * not drawn, and (hidden root) not hit. Default on.
    */
   active?: boolean;
+  /** What they fall on. */
+  ground: FallWorld;
 };
 
 const _hpBarParentQuat = new THREE.Quaternion();
@@ -146,6 +150,7 @@ const TargetDummy = memo(function TargetDummy({
   visualRegistryRef,
   motion,
   active,
+  ground,
 }: {
   target: TargetState;
   shadows: boolean;
@@ -154,15 +159,14 @@ const TargetDummy = memo(function TargetDummy({
   visualRegistryRef?: TargetVisualRegistryRef;
   motion: CharacterMotion;
   active: boolean;
+  ground: FallWorld;
 }) {
   const [x, baseY, z] = target.position;
   const characterMixerRef = useRef<THREE.AnimationMixer | null>(null);
   const idleActionRef = useRef<THREE.AnimationAction | null>(null);
-  const deathActionRef = useRef<THREE.AnimationAction | null>(null);
   const groupRef = useRef<THREE.Group>(null);
+  const debugActionRef = useRef<{ name: string; action: THREE.AnimationAction } | null>(null);
   const previousDisabledRef = useRef(target.disabled);
-  // Dead already when it mounts: the canvas was rebuilt while it lay there.
-  const [showDeathPose, setShowDeathPose] = useState(target.disabled);
   const characterInstance = useMemo(
     () => (characterAsset.model
       ? (SkeletonUtils.clone(characterAsset.model) as THREE.Group)
@@ -186,6 +190,11 @@ const TargetDummy = memo(function TargetDummy({
       : null),
     [characterAsset.idleClip, characterInstance, flinch, motion, target.id],
   );
+  /** How he falls, with either motion (runtime/target-fall.ts). */
+  const fall = useMemo(
+    () => (characterInstance ? new TargetFall(characterInstance, animLodRef.current) : null),
+    [characterInstance],
+  );
   const flinchBones = useMemo(
     () => (characterInstance && !ownMotion ? new FlinchBones(characterInstance, flinch) : null),
     [characterInstance, flinch, ownMotion],
@@ -198,23 +207,9 @@ const TargetDummy = memo(function TargetDummy({
       const mixer = new THREE.AnimationMixer(characterInstance);
       const idleAction = mixer.clipAction(characterAsset.idleClip);
       idleAction.setLoop(THREE.LoopRepeat, Infinity);
-      const lying = previousDisabledRef.current;
-      if (!ownMotion && !lying) idleAction.play();
+      if (!ownMotion) idleAction.play();
       idleActionRef.current = idleAction;
       forceTargetAnimStep(animLodRef.current);
-
-      if (characterAsset.deathClip) {
-        const deathAction = mixer.clipAction(characterAsset.deathClip);
-        deathAction.setLoop(THREE.LoopOnce, 1);
-        deathAction.clampWhenFinished = true;
-        deathAction.enabled = true;
-        deathActionRef.current = deathAction;
-        // The setting changed while it lies there.
-        if (lying) {
-          deathAction.play();
-          deathAction.time = characterAsset.deathClip.duration;
-        }
-      }
 
       characterMixerRef.current = mixer;
 
@@ -222,40 +217,31 @@ const TargetDummy = memo(function TargetDummy({
         mixer.stopAllAction();
         characterMixerRef.current = null;
         idleActionRef.current = null;
-        deathActionRef.current = null;
       };
     }
 
     return undefined;
-  }, [characterAsset.deathClip, characterAsset.idleClip, characterInstance, ownMotion]);
+  }, [characterAsset.idleClip, characterInstance, ownMotion]);
 
-  // Layout effect: the death pose is on in the same commit as the kill. A plain
-  // effect runs after it, and frames drawn in between showed no body at all.
+  // Layout effect: he falls in the same commit as the kill, from the bones as they were drawn last.
   useLayoutEffect(() => {
     const wasDisabled = previousDisabledRef.current;
     previousDisabledRef.current = target.disabled;
+    if (!fall) return;
 
     if (target.disabled) {
-      if (!wasDisabled) {
-        const deathAction = deathActionRef.current;
-        if (deathAction) {
-          ownMotion?.fall();
-          idleActionRef.current?.fadeOut(0.08);
-          deathAction.reset();
-          deathAction.paused = false;
-          deathAction.timeScale = 1;
-          deathAction.play();
-          setShowDeathPose(true);
-        }
-      }
+      if (fall.down) return;
+      flinch.clear();
+      // Dead already when it mounts: the canvas was rebuilt while he lay there.
+      if (wasDisabled) characterInstance?.updateWorldMatrix(true, true);
+      fall.start(ground, baseY, 0, 0, null, wasDisabled);
       return;
     }
 
     if (wasDisabled) {
-      const deathAction = deathActionRef.current;
-      if (deathAction) {
-        deathAction.stop();
-      }
+      fall.rise();
+      debugActionRef.current?.action.stop();
+      debugActionRef.current = null;
       const idleAction = idleActionRef.current;
       if (idleAction && !ownMotion) {
         idleAction.reset();
@@ -267,9 +253,8 @@ const TargetDummy = memo(function TargetDummy({
       }
       // At the lower animation rate the body would stand up a few frames late.
       forceTargetAnimStep(animLodRef.current);
-      setShowDeathPose(false);
     }
-  }, [ownMotion, target.disabled]);
+  }, [baseY, characterInstance, fall, flinch, ground, ownMotion, target.disabled]);
 
   useEffect(() => {
     if (!characterInstance) return;
@@ -303,6 +288,7 @@ const TargetDummy = memo(function TargetDummy({
     const handle = resolveTargetVisualHandle(target.id, root, characterInstance);
     if (handle) {
       handle.flinch = flinch;
+      handle.fall = fall;
       registry.set(target.id, handle);
     } else {
       registry.delete(target.id);
@@ -314,7 +300,7 @@ const TargetDummy = memo(function TargetDummy({
         registry.delete(target.id);
       }
     };
-  }, [characterInstance, flinch, target.id, visualRegistryRef]);
+  }, [characterInstance, fall, flinch, target.id, visualRegistryRef]);
 
   // Dev (?behaviour): what this dummy shows, in full for a near and a far one.
   useEffect(() => registerProbeLod(target.id, animLodRef.current), [target.id]);
@@ -339,11 +325,15 @@ const TargetDummy = memo(function TargetDummy({
     });
   }, [characterInstance, ownMotion, target.id]);
 
-  const debugActionRef = useRef<{ name: string; action: THREE.AnimationAction } | null>(null);
   const debugStrafeTimeRef = useRef(0);
 
   useActorFrame((state, delta, live) => {
-    if (!active || reveal <= 0.01 || (target.disabled && !showDeathPose)) return;
+    if (!active || reveal <= 0.01) return;
+    if (target.disabled) {
+      if (!fall) return false;
+      fall.step(delta);
+      return;
+    }
     if (HITBOX_DEBUG_ENABLED) {
       if (!characterMixerRef.current) return false;
       // Dev hitbox checks need every frame posed, so no animation LOD.
@@ -361,10 +351,6 @@ const TargetDummy = memo(function TargetDummy({
     // eslint-disable-next-line no-restricted-syntax -- real time: only tells frames apart
     beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
     if (ownMotion) {
-      if (target.disabled) {
-        ownMotion.stepFall(mixer, delta);
-        return;
-      }
       const step = stepMotionLod(animLodRef.current, root, camera, delta, true);
       if (step > 0) ownMotion.step(step);
       return;
@@ -374,10 +360,10 @@ const TargetDummy = memo(function TargetDummy({
       root,
       camera,
       delta,
-      target.disabled || reveal < 0.999,
+      reveal < 0.999,
     );
     if (step > 0) flinchBones?.step(mixer, step, gameNow());
-  }, [characterInstance, flinchBones, ownMotion]);
+  }, [characterInstance, fall, flinchBones, ownMotion]);
 
   /** Dev only (?hitboxes): plays a moving clip and strafes the target. */
   function applyDebugMotion(delta: number) {
@@ -428,7 +414,7 @@ const TargetDummy = memo(function TargetDummy({
   }
 
   const scale = targetDummyGroupScale(reveal);
-  const visible = active && reveal > 0.01 && (!target.disabled || showDeathPose);
+  const visible = active && reveal > 0.01 && (!target.disabled || (fall?.able ?? false));
 
   return (
     <group
@@ -479,6 +465,7 @@ export function Targets({
   visualRegistryRef,
   motion,
   active = true,
+  ground,
 }: TargetsProps) {
   const targets = useTargets(store);
   const cast = useTargetCast(store);
@@ -519,6 +506,7 @@ export function Targets({
           visualRegistryRef={visualRegistryRef}
           motion={motion}
           active={active && (!cast || cast.ids.has(target.id))}
+          ground={ground}
         />
       ))}
     </group>

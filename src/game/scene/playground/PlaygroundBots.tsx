@@ -3,6 +3,7 @@ import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import type { FallWorld } from "../../../sim/ragdoll/ragdoll";
 import { createRandom, hashSeed } from "../../../sim/random";
 import { loadGlbAsset } from "../../AssetLoader";
 import { DEFAULT_CHARACTER_ID, getCharacterById } from "../../characters";
@@ -46,6 +47,7 @@ import {
 import type { KeptPlay } from "../runtime/kept-play";
 import { useActorFrame, useRangeFrame } from "../runtime/range-frame";
 import { FlinchBones, TargetFlinch } from "../runtime/target-flinch";
+import { TargetFall } from "../runtime/target-fall";
 import { BotMotion } from "../runtime/target-motion";
 import type { GameplayRuntimeHandle } from "../runtime/types";
 import {
@@ -63,7 +65,8 @@ import type { BotArena, BotLife } from "./bot-arena";
  * damage, kills and respawns go through the normal target path; on respawn the
  * arena puts a bot somewhere else.
  * With the setting "Character motion: New" our own motion moves them instead of
- * the clips (runtime/target-motion.ts); only the death stays a clip.
+ * the clips (runtime/target-motion.ts). With both he falls by himself, and his gun
+ * beside him (runtime/target-fall.ts).
  * While the bot arena section is off (`active` false) the bots and their guns
  * are hidden and not stepped; they stay mounted so turning on is instant. So
  * are the bots a challenge leaves out (`TargetCast`); those it takes move by its
@@ -98,7 +101,6 @@ const CLIP_SPEED: Partial<Record<BotClip, number>> = {
 };
 
 const CROSSFADE_S = 0.14;
-const DEATH_FADE_S = 0.08;
 /** The most bots of any map: they share one buffer of guns, of which only as many are drawn as the map has bots. */
 const MOST_BOTS = 8;
 
@@ -242,6 +244,7 @@ const BotActor = memo(function BotActor({
   active,
   inCast,
   play,
+  ground,
 }: {
   kept: KeptPlay;
   arena: BotArena;
@@ -250,6 +253,8 @@ const BotActor = memo(function BotActor({
   inCast: boolean;
   /** How the challenge wants it to move; null in free play. */
   play: CastPlay | null;
+  /** What he falls on. */
+  ground: FallWorld;
   motion: CharacterMotion;
   target: TargetState;
   shadows: boolean;
@@ -292,10 +297,9 @@ const BotActor = memo(function BotActor({
   const fadeRef = useRef<ClipCrossfade | null>(null);
   const actionsRef = useRef(new Map<string, THREE.AnimationAction>());
   const currentClipRef = useRef<string | null>(null);
-  const deathRef = useRef<THREE.AnimationAction | null>(null);
   /**
    * Switched together with the clips below, not React state: a frame between a
-   * kill and the next render would start a walking clip over the fall.
+   * kill and the next render would move him on while he falls.
    */
   const deadRef = useRef(target.disabled);
   const wasDisabledRef = useRef(target.disabled);
@@ -309,6 +313,7 @@ const BotActor = memo(function BotActor({
       ? new BotMotion(character, handAttach, rifle, grip, lodRef.current, flinch)
       : null;
   }, [asset.debugClips, character, flinch, grip, handAttach, motion]);
+  const fall = useMemo(() => (character ? new TargetFall(character, lodRef.current) : null), [character]);
   const flinchBones = useMemo(
     () => (character && !ownMotion ? new FlinchBones(character, flinch) : null),
     [character, flinch, ownMotion],
@@ -348,34 +353,20 @@ const BotActor = memo(function BotActor({
       action.setLoop(THREE.LoopRepeat, Infinity);
       actions.set(name, action);
     }
-    if (asset.deathClip) {
-      const death = mixer.clipAction(asset.deathClip);
-      death.setLoop(THREE.LoopOnce, 1);
-      death.clampWhenFinished = true;
-      deathRef.current = death;
-    }
     const fade = new ClipCrossfade(1, isLocomotionGtClip);
     const idle = actions.get("rifleIdle");
-    const death = deathRef.current;
-    if (deadRef.current && death) {
-      // Taken over from the canvas before: it lies there already.
-      fade.play(0, death, { fade: 0, timeScale: 1 });
-      death.time = death.getClip().duration;
-    } else {
-      if (idle) fade.play(0, idle, { fade: 0, timeScale: 1 });
-      currentClipRef.current = idle ? "rifleIdle" : null;
-    }
+    if (idle) fade.play(0, idle, { fade: 0, timeScale: 1 });
+    currentClipRef.current = idle ? "rifleIdle" : null;
     mixerRef.current = mixer;
     fadeRef.current = fade;
     return () => {
       mixer.stopAllAction();
       mixerRef.current = null;
       fadeRef.current = null;
-      deathRef.current = null;
       actions.clear();
       currentClipRef.current = null;
     };
-  }, [asset.deathClip, asset.debugClips, character]);
+  }, [asset.debugClips, character]);
 
   // Before its first step, which a frame may ask for ahead of the effect below.
   useLayoutEffect(() => {
@@ -395,10 +386,11 @@ const BotActor = memo(function BotActor({
     life.number = number;
     life.random = of ? createRandom(hashSeed(of.seed, gunIndex, number)) : gameRandom;
     life.play = of;
+    fall?.rise();
     arena.respawn(sim, camera.position, life);
     ownMotion?.start(sim);
     forceTargetAnimStep(lodRef.current);
-  }, [arena, camera, gunIndex, ownMotion, sim]);
+  }, [arena, camera, fall, gunIndex, ownMotion, sim]);
 
   // A challenge begins or is over.
   const playedRef = useRef<CastPlay | null>(null);
@@ -428,12 +420,14 @@ const BotActor = memo(function BotActor({
     const lod = lodRef.current;
     if (!ownMotion || !guns) return;
     // (Also called for a body that is not drawn.)
-    lod.posed = () => placeBotGun(guns, gunIndex, handBone, gunAttach, inCast, groupRef.current?.scale.x ?? 1, grip !== null, true);
+    lod.posed = () => {
+      if (!fall?.down) placeBotGun(guns, gunIndex, handBone, gunAttach, inCast, groupRef.current?.scale.x ?? 1, grip !== null, true);
+    };
     forceTargetAnimStep(lod);
     return () => {
       lod.posed = null;
     };
-  }, [grip, gunAttach, gunIndex, guns, handBone, inCast, ownMotion]);
+  }, [fall, grip, gunAttach, gunIndex, guns, handBone, inCast, ownMotion]);
 
   // All guns are one mesh, so the one of a bot that is not there is put away by itself.
   useEffect(() => {
@@ -444,22 +438,29 @@ const BotActor = memo(function BotActor({
   useEffect(() => {
     const wasDisabled = wasDisabledRef.current;
     wasDisabledRef.current = target.disabled;
-    if (target.disabled && !wasDisabled) {
-      currentClipRef.current = null;
-      ownMotion?.fall();
-      const death = deathRef.current;
-      if (death) fadeRef.current?.play(0, death, { fade: DEATH_FADE_S, timeScale: 1 });
+    if (target.disabled) {
+      if (fall && !fall.down) {
+        currentClipRef.current = null;
+        flinch.clear();
+        const root = groupRef.current;
+        // Taken over from the canvas before: he lies there already.
+        if (wasDisabled) root?.updateWorldMatrix(true, true);
+        if (guns && wasDisabled) placeBotGun(guns, gunIndex, handBone, gunAttach, true, root?.scale.x ?? 1, grip !== null, true);
+        guns?.getMatrixAt(gunIndex, _gunMatrix);
+        fall.start(ground, sim.y ?? 0, sim.vx, sim.vz, guns ? _gunMatrix : null, wasDisabled);
+      }
       sim.vx = 0;
       sim.vz = 0;
       deadRef.current = true;
-    } else if (!target.disabled && wasDisabled) {
+    } else if (wasDisabled) {
+      fall?.rise();
       fadeRef.current?.clear(0);
       const life = lifeRef.current;
       if (!life.justBegun) beginLife(play, life.number + 1);
       deadRef.current = false;
     }
     lifeRef.current.justBegun = false;
-  }, [beginLife, ownMotion, play, sim, target.disabled]);
+  }, [beginLife, fall, flinch, grip, ground, gunAttach, gunIndex, guns, handBone, play, sim, target.disabled]);
 
   useEffect(() => {
     if (!character) return;
@@ -488,12 +489,13 @@ const BotActor = memo(function BotActor({
     if (handle) {
       handle.moved = movedRef.current;
       handle.flinch = flinch;
+      handle.fall = fall;
       registry.set(target.id, handle);
     }
     return () => {
       if (registry.get(target.id)?.root === root) registry.delete(target.id);
     };
-  }, [character, flinch, target.id, visualRegistryRef]);
+  }, [character, fall, flinch, target.id, visualRegistryRef]);
 
   // Dev (?behaviour): what this bot shows, and its sim from a known start.
   useEffect(() => registerProbeLod(target.id, lodRef.current), [target.id]);
@@ -553,17 +555,19 @@ const BotActor = memo(function BotActor({
     group.position.set(sim.x, y, sim.z);
     group.rotation.y = sim.yaw;
 
+    if (dead && fall?.down) {
+      if (fall.step(delta) && guns && fall.placeGun(_gunMatrix)) {
+        guns.setMatrixAt(gunIndex, _gunMatrix);
+        guns.instanceMatrix.needsUpdate = true;
+      }
+      return;
+    }
     if (!mixer) {
       if (guns) placeBotGun(guns, gunIndex, null, gunAttach, false, 1, false);
       return false;
     }
     if (!live || flinch.on) forceTargetAnimStep(lodRef.current);
     if (ownMotion) {
-      if (dead) {
-        fadeRef.current?.update(delta);
-        ownMotion.stepFall(mixer, delta);
-        return;
-      }
       // eslint-disable-next-line no-restricted-syntax -- real time: only tells frames apart
       beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
       const step = stepMotionLod(lodRef.current, group, camera, delta, false);
@@ -599,7 +603,7 @@ const BotActor = memo(function BotActor({
     }
     // eslint-disable-next-line no-restricted-syntax -- real time: only tells frames apart
     beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
-    const step = stepTargetAnimLod(lodRef.current, group, camera, delta, dead || reveal < 0.999);
+    const step = stepTargetAnimLod(lodRef.current, group, camera, delta, reveal < 0.999);
     if (step > 0) {
       fadeRef.current?.update(step);
       flinchBones?.step(mixer, step, gameNow());
@@ -609,7 +613,7 @@ const BotActor = memo(function BotActor({
     // at the LOD rate).
     if (moved) lodRef.current.frozen = false;
     if (guns) placeBotGun(guns, gunIndex, handBone, gunAttach, true, group.scale.x, grip !== null);
-  }, [arena, character, guns, ownMotion]);
+  }, [arena, character, fall, guns, ownMotion]);
 
   const scale = targetDummyGroupScale(reveal);
   return (
@@ -641,6 +645,7 @@ export function PlaygroundBots({
   motion,
   active,
   runtimeRef,
+  ground,
 }: {
   kept: KeptPlay;
   /** How they move on the map that is played. */
@@ -659,6 +664,8 @@ export function PlaygroundBots({
   active: boolean;
   /** Where the player is. */
   runtimeRef: RefObject<GameplayRuntimeHandle | null>;
+  /** What they fall on. */
+  ground: FallWorld;
 }) {
   const targets = useTargets(store);
   const cast = useTargetCast(store);
@@ -714,6 +721,7 @@ export function PlaygroundBots({
               motion={motion}
               active={active && (!cast || cast.ids.has(target.id))}
               inCast={!cast || cast.ids.has(target.id)}
+              ground={ground}
               play={cast?.ids.has(target.id) ? cast.play : null}
             />
           )

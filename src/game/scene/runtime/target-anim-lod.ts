@@ -30,6 +30,8 @@ export type TargetAnimLod = {
   phase: number;
   /** True between steps: bones keep their last world matrices. */
   frozen: boolean;
+  /** He lies still for good: not even his root moves, so nothing is worked out again. */
+  still: boolean;
   /** Times the bones got new world matrices (tells whether a skeleton has uploaded the last ones). */
   poses: number;
   attached: THREE.Object3D | null;
@@ -62,6 +64,7 @@ export function createTargetAnimLod(): TargetAnimLod {
     skipped: STEP_NEXT,
     phase: lodPhaseCounter,
     frozen: false,
+    still: false,
     poses: 0,
     attached: null,
     wait: 0,
@@ -109,6 +112,8 @@ export function attachTargetAnimLod(lod: TargetAnimLod, character: THREE.Object3
       missed = true;
       return;
     }
+    // Everything over it asks for it in every frame.
+    if (lod.still && !missed) return;
     force ||= missed;
     missed = false;
     // A moved parent passes force=true, which always updates.

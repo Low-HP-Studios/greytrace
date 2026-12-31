@@ -15,6 +15,7 @@ import {
 } from "./scene/CharacterModel";
 import { type GtClipName, loadCharacterClipSet } from "./scene/character-clip-set";
 import { createJoinedTargetLook, createTargetLook, type TargetLook } from "./scene/target-look";
+import type { TargetFall } from "./scene/runtime/target-fall";
 import type { TargetFlinch } from "./scene/runtime/target-flinch";
 import { RANGE_DUMMIES } from "./scene/playground/layout";
 import { PRACTICE_TARGET_HEIGHT } from "./scene/scene-constants";
@@ -71,6 +72,8 @@ export type TargetVisualHandle = {
   moved?: THREE.Vector3;
   /** Gives way when a fist lands (runtime/target-flinch.ts); not on drones. */
   flinch?: TargetFlinch;
+  /** How it falls (runtime/target-fall.ts): every hit is told, the last one gives the push; not on drones. */
+  fall?: TargetFall | null;
   /** Middle of a target without a standing body (drones), as last drawn. */
   middle?: THREE.Vector3;
   /** Half the width and height of such a target from the side (metres), for the aim assist. */
@@ -161,7 +164,6 @@ export type TargetCharacterAsset = {
   /** The materials every target of this asset shares (null without a model). */
   look: TargetLook | null;
   idleClip: THREE.AnimationClip | null;
-  deathClip: THREE.AnimationClip | null;
   /**
    * More of the body's clips, prepared like the idle: the ones asked for with
    * `extraClipNames` (playground bots), plus moving-target test clips in dev
@@ -362,7 +364,6 @@ export function useTargetCharacterAsset(
     model: null,
     look: null,
     idleClip: null,
-    deathClip: null,
     debugClips: null,
     ready: false,
   });
@@ -392,7 +393,7 @@ export function useTargetCharacterAsset(
         if (disposed) return;
         if (!source) {
           console.warn("[Targets] Character model failed to load:", modelUrl);
-          setAsset({ model: null, look: null, idleClip: null, deathClip: null, debugClips: null, ready: true });
+          setAsset({ model: null, look: null, idleClip: null, debugClips: null, ready: true });
           return;
         }
 
@@ -419,7 +420,6 @@ export function useTargetCharacterAsset(
 
         // Targets carry no weapon, so they stand in the unarmed idle.
         const idleClip = prepareTargetClip(clipSet?.get("idle"), modelBoneNames);
-        const deathClip = prepareTargetClip(clipSet?.get("death"), modelBoneNames);
 
         let debugClips: Map<string, THREE.AnimationClip> | null = null;
         if ((HITBOX_DEBUG_ENABLED || extraClipNames.length > 0) && clipSet) {
@@ -437,14 +437,13 @@ export function useTargetCharacterAsset(
           model: preparedModel,
           look,
           idleClip,
-          deathClip,
           debugClips,
           ready: true,
         });
       } catch (error) {
         console.warn("[Targets] Target asset warm-up failed", error);
         if (!disposed) {
-          setAsset({ model: null, look: null, idleClip: null, deathClip: null, debugClips: null, ready: true });
+          setAsset({ model: null, look: null, idleClip: null, debugClips: null, ready: true });
         }
       }
     })();

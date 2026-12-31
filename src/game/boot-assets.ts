@@ -5,7 +5,7 @@ import { loadCharacterClipSet } from "./scene/character-clip-set";
 
 export const TARGET_CHARACTER_MODEL_URL =
   "/assets/models/character/base/gt_m_body_noedge.glb";
-// The target body's own clip set (idle + death); see scene/character-clip-set.ts.
+// The target body's own clip set; see scene/character-clip-set.ts.
 export const TARGET_CHARACTER_ANIMATION_URL =
   "/assets/models/character/base/gt_m_anims_noedge.glb";
 
