@@ -48,10 +48,9 @@ function rowValues(id: FistRowId): TunedValue[] {
   return values;
 }
 
-/** A light strike of the knife on the ground had the fist's times before it got its own. */
+/** Times of its own, also under a save from before it had them: the fist's, which it went by then, were too fast to follow. */
 function knifeValue(field: keyof MeleeTimes, about: About): TunedValue {
-  const before = { beside: `melee.punch.${field}`, was: (numberOf: (key: string) => number) => numberOf(`melee.punch.${field}`) };
-  return valueOf<keyof MeleeTimes>(MELEE.knife, field, `melee.knife.${field}`, "MELEE.knife", 1, { before, ...about });
+  return valueOf<keyof MeleeTimes>(MELEE.knife, field, `melee.knife.${field}`, "MELEE.knife", 1, about);
 }
 
 type FistField = "fist" | "forgives" | "below" | "waitMs" | "stepIn" | "heavyStepIn" | "viewPush";
