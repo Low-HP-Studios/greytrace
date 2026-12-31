@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { TargetHitZone } from "../target-logic";
 import {
   BLOWS_IN_TURN, BLOWS_START_AGAIN_MS, EARLY_PRESS_MS, LANDS_AFTER_GROUND_MS, LANDS_AFTER_GROUND_SHARE, LET_GO_MS, MELEE, type MeleeBlow,
-  type MeleeItem, type MeleeKind, type MeleeRow, type MeleeRowId, type MeleeWeight, rowIdOf, WAITS_AT,
+  HEAVY_BLOWS, type MeleeItem, type MeleeKind, type MeleeRow, type MeleeRowId, type MeleeWeight, rowIdOf, WAITS_AT,
 } from "./melee-data";
 
 /**
@@ -277,7 +277,8 @@ export class Melee {
     if (item !== "fists") {
       now.hand = "right";
       const last = now.item === item && waited <= BLOWS_START_AGAIN_MS ? BLOWS_IN_TURN.indexOf(now.blow as typeof BLOWS_IN_TURN[number]) : -1;
-      now.blow = inAir ? (isHeavy ? "talon" : "flying") : isHeavy ? "hook" : BLOWS_IN_TURN[(last + 1) % BLOWS_IN_TURN.length];
+      const [heavy, flyingHeavy] = HEAVY_BLOWS[item] ?? ["stab", "flying"];
+      now.blow = inAir ? (isHeavy ? flyingHeavy : "flying") : isHeavy ? heavy : BLOWS_IN_TURN[(last + 1) % BLOWS_IN_TURN.length];
     }
     now.item = item;
     this.flown = inAir;

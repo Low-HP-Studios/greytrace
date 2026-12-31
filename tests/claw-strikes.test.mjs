@@ -6,6 +6,7 @@ import { BLOWS, createClawFencer, FIGHTERS } from "./claw-fencer.mjs";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const { MELEE } = await loadModule("/src/game/melee/melee-data.ts");
+const { Melee } = await loadModule("/src/game/melee/melee.ts");
 const { CLAW_BLOWS, viewTear } = await loadModule("/src/game/scene/runtime/claw-strikes.ts");
 /** On its way at 10 m/s two frame rates may be this far apart (metres). */
 const APART = 0.12;
@@ -41,6 +42,30 @@ describe("the strikes of the karambit", () => {
     he.input.grounded = false;
     he.strike("heavy", at, 200, 100);
     assert.equal(he.melee.view.blow, "talon");
+  });
+
+  test("only a claw has heavy strikes of its own: the Rigger stabs", () => {
+    for (const [air, item, blow] of [[false, "rigger", "stab"], [true, "rigger", "flying"], [false, "fantail", "hook"], [true, "fantail", "talon"]]) {
+      const melee = new Melee();
+      melee.inEmptyHand = item;
+      melee.press(1000, "heavy");
+      melee.step({ armed: false, free: true, inAir: air }, 1000, () => false);
+      assert.equal(melee.view.blow, blow);
+    }
+  });
+
+  test("one that waited out there for him goes on once it has struck him", () => {
+    const melee = new Melee();
+    melee.inEmptyHand = "fantail";
+    melee.press(1000, "heavy");
+    let landedAt = 0;
+    let phase = 0;
+    for (let now = 1000; now < 1900; now += 5) {
+      melee.step({ armed: false, free: true, inAir: true }, now, () => now >= 1380, () => now < 1380);
+      if (melee.view.landed && !landedAt) [landedAt, phase] = [now, melee.view.phase];
+    }
+    assert.ok(landedAt >= 1380 && landedAt < 1400, `struck at ${landedAt}`);
+    assert.ok(melee.view.phase > phase + 0.4, `${phase.toFixed(2)} to ${melee.view.phase.toFixed(2)}`);
   });
 
   test("the claw is there when the rules say so, for every pair of eyes, and a changed time takes it along", async () => {

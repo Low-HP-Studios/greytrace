@@ -138,7 +138,7 @@ const RIGGER: Record<Exclude<MeleeBlow, "hook" | "talon">, Blow> = {
     meets: 0.152, sinks: 0.07, pastMs: 80, struckPast: 0.55, homeFrom: 130, homeTo: 470, homeShare: 1, over: true,
   },
 };
-/** Its heavy ones are the stab and the one in the air, with the times of theirs. */
+/** (`hook` and `talon` are the claw's: `HEAVY_BLOWS`.) */
 export const BLOWS: Record<MeleeBlow, Blow> = { ...RIGGER, hook: RIGGER.stab, talon: RIGGER.flying };
 
 /** From the landing until the hand is back, as `homeFrom` and `homeTo` were made for it (ms): they go along with the rules' own times. */
