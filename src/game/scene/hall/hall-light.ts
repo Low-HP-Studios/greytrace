@@ -103,7 +103,7 @@ export class HallLight {
       { ...rear, at: [0, 6.3, maxZ - 2.2], way: [0, -1, 0], strength: 1.3, channel: 0, shadows: true },
     );
     // Under the hood of the bullet trap, and up along the pale wall over it.
-    const trap: Omit<Line, "at" | "way"> = { axis: 0, from: minX, to: maxX, strength: 0.56, channel: 0 };
+    const trap: Omit<Line, "at" | "way"> = { axis: 0, from: minX, to: maxX, strength: 0.64, channel: 0 };
     this.lines.push(
       { ...trap, at: [0, 4.3, minZ + 0.75], way: [0, -0.94, -0.34] },
       { ...trap, at: [0, 4.5, minZ + 0.75], way: [0, 0.94, -0.34], strength: 0.3 },
