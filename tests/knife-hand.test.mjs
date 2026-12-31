@@ -52,7 +52,7 @@ describe("the knife on a body", () => {
           he.input.velocityForward += (speed - he.input.velocityForward) * 0.12;
           he.input.sprint += (Number(speed > 6) - he.input.sprint) * 0.15;
           he.input.crouch += (crouch - he.input.crouch) * 0.15;
-          Object.assign(he.body, { low: he.input.crouch, sprints: speed > 6, speed: he.input.velocityForward });
+          he.body.speed = he.input.velocityForward;
           he.step(now, 1 / 60);
           for (const side of ["Right", "Left"]) {
             const thigh = new THREE.Line3(at(`${side}UpLeg`), at(`${side}Leg`));

@@ -93,7 +93,10 @@ export async function createClawFencer(id, own) {
       root.position.set(head.x, EYE + EYE_BELOW_HEAD - head.y - (own ? 0 : motion.bow), own ? head.z : 0);
       root.updateMatrixWorld(true);
       Object.assign(body, { row: melee.row, nowMs: now, dt });
-      Object.assign(body.stance, { inAir: !input.grounded, verticalSpeed: input.verticalSpeed, crouched: input.crouch > 0.5 });
+      Object.assign(body.stance, {
+        inAir: !input.grounded, verticalSpeed: input.verticalSpeed, crouched: input.crouch > 0.5, sliding: input.sliding, sprinting: input.sprint > 0.5 && input.grounded && !input.sliding,
+        speed: input.grounded && !input.sliding ? Math.hypot(input.velocityForward, input.velocityRight) : 0, stride: motion.phase,
+      });
       body.stance.step(dt);
       Object.assign(fists, { nowMs: now, dt, inAir: !input.grounded, clears: melee.view.active ? hand.crosses : 0 });
       parkour.step(stands, feet, 0, 0, 0, false, dt);

@@ -5,7 +5,7 @@ import { createClawFencer, FIGHTERS, THREE } from "./claw-fencer.mjs";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const { KnifeLeft, restLeft } = await loadModule("/src/game/scene/runtime/knife-left.ts");
-const { createOpenHand } = await loadModule("/src/game/scene/runtime/knife-pose.ts");
+const { createKnifePose, createOpenHand } = await loadModule("/src/game/scene/runtime/knife-pose.ts");
 const { KnifeStance } = await loadModule("/src/game/melee/knife-stance.ts");
 const { PunchMotion } = await loadModule("/src/game/anim/punch.ts");
 const { KNIFE_LOOK } = await loadModule("/src/game/anim/knife.ts");
@@ -87,13 +87,17 @@ describe("the left hand beside a knife", () => {
       for (const own of [1, 0]) {
         const he = await createClawFencer(id, own);
         const { left } = he.hand;
+        const { step } = left;
+        // (A motion that says nothing of it.)
+        const nobody = createKnifePose().left;
+        restLeft(nobody);
+        left.step = (_, ...rest) => step.call(left, nobody, ...rest);
         let now = he.draw(60);
         const guards = he.joint("hand", "left");
         he.guard.show = null;
         he.step((now += 1000 / 60), 1 / 60);
         assert.ok(he.joint("hand", "left").distanceTo(guards) < 2e-3, `${id}, own ${own}: weight 0 is the guard`);
         he.guard.show = left;
-        const { step } = left;
         const wants = wish(LOW);
         left.step = (_, ...rest) => step.call(left, wants, ...rest);
         for (let i = 0; i < 40; i += 1) he.step((now += 1000 / 60), 1 / 60);

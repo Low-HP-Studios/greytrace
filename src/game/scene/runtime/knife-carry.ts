@@ -73,7 +73,7 @@ export const CARRY = {
       },
       seen: {
         right: fist([-0.03, -0.24, -0.235], [0.75, 0.53, -0.4], [-0.47, 0.51, -0.72], { lead: 1 }),
-        left: palm([-0.08, -0.33, 0.27], [-0.42, 0.78, 0.45], [-0.35, -0.6, 0.7], { lead: 1 }),
+        left: palm([-0.08, -0.37, 0.28], [-0.42, 0.78, 0.45], [-0.35, -0.6, 0.7], { lead: 1 }),
       },
     },
     slide: {
@@ -115,8 +115,8 @@ export const CARRY = {
   land: { down: 0.085, in: 0.045, ahead: 0.02, takes: 0.34, low: 0.3, at: 7 },
   /** Along the ground the fist trembles and the claw comes over to the front (metres, radians, seconds). */
   rides: { trembles: 0.0028, roll: 0.012, over: 0.16, comes: 0.5 },
-  /** From outside there is no edge of a picture to go under: so much of the way down between two poses. */
-  seenDips: 0.3,
+  /** From outside there is no edge of a picture to go under: so much of the way down between two poses, the left hand under the right one. */
+  seenDips: [0.2, 0.5],
   /** They hang back in a jump and a fall (metres for each m/s, at most). */
   hangs: { share: 0.007, most: 0.045 },
 };
@@ -124,8 +124,8 @@ type Way = keyof typeof CARRY.ways;
 
 /** As others see him: how much of a look up or down his hands go along with, about his neck; and nearer to him at a wall and over an edge. */
 const SEEN = { tilts: 0.5, neck: [0.1, -0.2, 0.05], atWall: [0.03, -0.05, 0.13], tuck: [0.03, 0.04, 0.1] } as const;
-/** In a slide, from his left shoulder: out and back, and the wrist over the ground (metres). */
-const GROUND = { out: 0.15, back: 0.12, up: 0.085 };
+/** In a slide, from his left shoulder: out and back, and the wrist over the ground (metres). Up to `bends` of its length the arm goes there as it likes. */
+const GROUND = { out: 0.15, back: 0.12, up: 0.085, bends: 0.8 };
 /** Off the ground for longer than this, or going up, he is in the air (seconds, m/s). */
 const AIR = { after: 0.09, rises: 1.2 };
 /** On Classic nobody counts his steps: two of them (seconds). */
@@ -152,6 +152,8 @@ export type Carrying = {
 
 const CUES = { tick: { sound: "tick", level: 0.4 }, catch: { sound: "catch", level: 0.4 } } as const satisfies Record<string, KnifeCue>;
 const NUMBERS = ["pulls", "arm", "lead", "weight", "spread", "shut", "leftLead"] as const;
+const OF_FIST = ["pulls", "arm", "lead"] as const;
+const OF_PALM = ["weight", "spread", "shut"] as const;
 type Numbers = Record<(typeof NUMBERS)[number], number>;
 const noNumbers = (): Numbers => ({ pulls: 0, arm: 0, lead: 0, weight: 0, spread: 0, shut: 0, leftLead: 0 });
 const createFlowing = (): Flowing => ({ wrist: new THREE.Vector3(), quat: new THREE.Quaternion(), inHand: new THREE.Vector3(), inHandTurn: new THREE.Quaternion() });
@@ -182,6 +184,7 @@ export class KnifeCarry {
   station: Station = "stand";
   private readonly right = createFlowing();
   private readonly left = createFlowing();
+  private readonly hands = [this.right, this.left] as const;
   private readonly rightFlow = new KnifeFlow();
   private readonly leftFlow = new KnifeFlow();
   /** The elbows, and how all of it was in the last frame. */
@@ -189,6 +192,7 @@ export class KnifeCarry {
   private readonly poleFlow = new KnifeFlow();
   private readonly numbers = noNumbers();
   private readonly off = noNumbers();
+  private readonly last = noNumbers();
   private way: Way = "rise";
   /** Since the last change (seconds), and of all time. */
   private since = 1;
@@ -219,7 +223,9 @@ export class KnifeCarry {
     let begins: Way | null = null;
     if (this.fresh) {
       this.station = next;
-      for (const flow of [this.rightFlow, this.leftFlow, this.poleFlow]) flow.stop();
+      this.rightFlow.stop();
+      this.leftFlow.stop();
+      this.poleFlow.stop();
       this.since = 10;
       this.walks = 0;
     } else if (dt > 0) {
@@ -276,8 +282,6 @@ export class KnifeCarry {
       out.sounds.push(CUES.catch);
     }
   }
-
-  private readonly last = noNumbers();
 
   private choose(stance: Readonly<KnifeStance>, { doing }: KnifeView): Station {
     // The tricks and the draw are told from the rest.
@@ -336,8 +340,7 @@ export class KnifeCarry {
   private aim({ own }: Readonly<Carrying>, rest: Readonly<MeleeRest>, raised: number): void {
     const { right, left, poles, numbers, station } = this;
     const poses: Record<Station | "spin", Pose> = CARRY.poses;
-    const mine = poses[station];
-    const [his, theirs] = [mine.own, mine.seen];
+    const { own: his, seen: theirs } = poses[station];
     readFist(his.right, right, station === "stand" ? rest : null);
     if (own < 1) mixFist(right, theirs.right, 1 - own);
     if (raised > 0) {
@@ -355,8 +358,8 @@ export class KnifeCarry {
     right.inHand.fromArray(theirs.right.fore).lerp(_v.fromArray(his.right.fore), own);
     poles.wrist.fromArray(theirs.right.elbow).lerp(_v.fromArray(his.right.elbow), own);
     left.inHand.fromArray(theirs.left.elbow).lerp(_v.fromArray(his.left.elbow), own);
-    for (const key of ["pulls", "arm", "lead"] as const) numbers[key] = lerp(theirs.right[key], his.right[key], own);
-    for (const key of ["weight", "spread", "shut"] as const) numbers[key] = lerp(theirs.left[key], his.left[key], own);
+    for (const key of OF_FIST) numbers[key] = lerp(theirs.right[key], his.right[key], own);
+    for (const key of OF_PALM) numbers[key] = lerp(theirs.left[key], his.left[key], own);
     numbers.leftLead = lerp(theirs.left.lead, his.left.lead, own);
   }
 
@@ -403,9 +406,9 @@ export class KnifeCarry {
     if (this.turns > 1 || runs) right.wrist.y -= spins.dip * swell(this.clock - this.spinAt - this.takes + 0.05, spins.dips, 0.35);
 
     const way = ways[this.way];
-    const dip = swell(this.since, way.takes, way.low) * lerp(seenDips, 1, own);
-    right.wrist.y -= way.dips[0] * dip;
-    left.wrist.y -= way.dips[1] * dip;
+    const dip = swell(this.since, way.takes, way.low);
+    right.wrist.y -= way.dips[0] * dip * lerp(seenDips[0], 1, own);
+    left.wrist.y -= way.dips[1] * dip * lerp(seenDips[1], 1, own);
     if (this.way === "push" && station === "slide") {
       const goes = push.ahead * swell(this.since, push.takes, push.low);
       right.wrist.z -= goes;
@@ -437,26 +440,34 @@ export class KnifeCarry {
 
   /** From outside: by a share of his look up or down about his neck, nearer to him where something is in the way, and in a slide the left hand is on the ground. */
   private asSeen({ own, tuck, atWall, scale, turn, eye }: Readonly<Carrying>, down: Readonly<THREE.Vector3>, skeleton: StanceSkeleton): void {
-    const { right, left, station } = this;
+    const { left, station } = this;
     const seen = 1 - own;
     _tilt.setFromAxisAngle(RIGHT, Math.atan2(-down.z, -down.y) * (1 - SEEN.tilts) * seen);
     _w.fromArray(SEEN.neck);
-    for (const hand of [right, left]) {
+    for (const hand of this.hands) {
       hand.wrist.addScaledVector(_v.fromArray(SEEN.tuck), seen * tuck);
       hand.wrist.addScaledVector(_v.fromArray(SEEN.atWall), seen * atWall);
       hand.wrist.sub(_w).applyQuaternion(_tilt).add(_w).multiplyScalar(lerp(1, scale, seen));
       hand.quat.premultiply(_tilt);
     }
-    const shoulder = skeleton.left?.upper;
-    if (station !== "slide" || !shoulder) return;
+    const arm = skeleton.left;
+    if (station !== "slide" || !arm) return;
     skeleton.model.getWorldPosition(_v);
     const ground = _v.y;
-    _v.setFromMatrixPosition(shoulder.matrixWorld);
+    const { matrixWorld } = arm.upper;
+    const long = (arm.foreOffset + arm.handOffset) * _w.setFromMatrixScale(matrixWorld).x;
+    _v.setFromMatrixPosition(matrixWorld);
     // Level, and with his aim.
     _x.copy(RIGHT).applyQuaternion(turn).setY(0).normalize();
     _z.set(-_x.z, 0, _x.x);
     _v.addScaledVector(_x, -GROUND.out * scale).addScaledVector(_z, GROUND.back * scale);
     _v.y = ground + GROUND.up * scale;
+    // As far as the arm goes, and softly up to there: straight all at once, it would stop dead.
+    _w.setFromMatrixPosition(matrixWorld);
+    const far = _v.sub(_w).length() / long;
+    const { bends } = GROUND;
+    if (far > bends) _v.multiplyScalar((bends + (1 - bends) * (1 - Math.exp((bends - far) / (1 - bends)))) / far);
+    _v.add(_w);
     left.wrist.lerp(_v.sub(eye).applyQuaternion(_q.copy(turn).invert()), seen);
   }
 
