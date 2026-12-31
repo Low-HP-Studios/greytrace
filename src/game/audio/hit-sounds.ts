@@ -46,10 +46,31 @@ export class WallSpacing {
   }
 }
 
+/**
+ * Nine pellets of one shell meet somebody in the same frame. All at full level they are 16 dB over one hit and louder
+ * than the gun: the second counts half, the third a third, and so on.
+ */
+export class HitCrowd {
+  private lastMs = -Infinity;
+  private count = 0;
+
+  /** How loud this one is. */
+  next(nowMs: number): number {
+    this.count = nowMs - this.lastMs < 1 ? this.count + 1 : 1;
+    this.lastMs = nowMs;
+    return 1 / this.count;
+  }
+
+  reset(): void {
+    this.lastMs = -Infinity;
+  }
+}
+
 export class HitSounds {
   private readonly hits = new TakeSheet(HIT_SHEET);
   private readonly walls = new TakeSheet(WALL_SHEET);
   private readonly spacing = new WallSpacing();
+  private readonly crowd = new HitCrowd();
 
   async load(context: BaseAudioContext): Promise<boolean> {
     return (await Promise.all([this.hits.load(context), this.walls.load(context)])).every(Boolean);
@@ -57,7 +78,7 @@ export class HitSounds {
 
   /** In the frame a bullet meets somebody. */
   hit(context: BaseAudioContext, output: AudioNode, kind: 'body' | 'head'): void {
-    this.hits.play(context, output, kind, { rate: jitter() });
+    this.hits.play(context, output, kind, { rate: jitter(), level: this.crowd.next(gameNow()) });
   }
 
   /** In the frame a bullet stops in a wall, so many metres from the player. */
@@ -68,5 +89,6 @@ export class HitSounds {
 
   forget(): void {
     this.spacing.reset();
+    this.crowd.reset();
   }
 }

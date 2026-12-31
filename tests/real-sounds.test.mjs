@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
-const { HIT_SHEET, WALL_HEARD, WALL_SHEET, WallSpacing } = await loadModule("/src/game/audio/hit-sounds.ts");
+const { HIT_SHEET, HitCrowd, WALL_HEARD, WALL_SHEET, WallSpacing } = await loadModule("/src/game/audio/hit-sounds.ts");
 const { MOVE_SHEET, SurfaceStepPlayer } = await loadModule("/src/game/audio/surface-steps.ts");
 const { CASE_SHEETS, CASE_SOUNDS, caseSheetsOf } = await loadModule("/src/game/audio/case-sounds.ts");
 const { TakeSheet } = await loadModule("/src/game/audio/take-sheet.ts");
@@ -49,6 +49,29 @@ async function withFiles(run) {
   try { return await run(); } finally { globalThis.fetch = known; }
 }
 
+/** Samples of a 16-bit mono WAV. */
+function readWav(path) {
+  const wav = readFileSync(path);
+  const from = wav.indexOf("data") + 8;
+  return Float32Array.from({ length: (wav.length - from) >> 1 }, (_, i) => wav.readInt16LE(from + i * 2) / 32768);
+}
+
+test("every shot is heard at once, does not click at its ends, is not cut flat, and no take stands out", () => {
+  for (const id of WEAPON_IDS) {
+    const energies = [1, 2, 3].map((take) => {
+      const shot = readWav(`public/assets/audio/weapons/${id}/shot_${take}.wav`);
+      const peak = shot.reduce((most, v) => Math.max(most, Math.abs(v)), 0);
+      const name = `${id} ${take}`;
+      assert.ok(peak <= 0.8914, `${name}: peak ${peak}`);
+      assert.ok(shot.filter((v) => Math.abs(v) > peak * 0.999).length < 6, `${name}: flat at the top`);
+      assert.ok(shot.findIndex((v) => Math.abs(v) > peak / 2) < 48 * 5, `${name}: comes late`);
+      assert.ok(Math.abs(shot[0]) < 0.002 && Math.abs(shot.at(-1)) < 0.002, `${name}: a click`);
+      return 10 * Math.log10(shot.reduce((sum, v) => sum + v * v, 0));
+    });
+    assert.ok(Math.max(...energies) - Math.min(...energies) < 2.5, `${id}: ${energies}`);
+  }
+});
+
 describe("files with several takes", () => {
   test("each is as long as its slots, mono, and small", () => {
     for (const plan of SHEETS) {
@@ -73,6 +96,17 @@ describe("files with several takes", () => {
       assert.ok(heard.every(({ lasts, at }) => lasts === 0.5 && at === 5));
     }
   });
+});
+
+test("the pellets of one shell are never as loud as so many hits: together less than three of them", () => {
+  const crowd = new HitCrowd();
+  const pellets = Array.from({ length: 9 }, () => crowd.next(400));
+  assert.equal(pellets[0], 1);
+  assert.ok(pellets.reduce((sum, level) => sum + level, 0) < 3);
+  // A spray is not a crowd: a hit in the next frame counts in full, at 240 frames a second too.
+  assert.equal(crowd.next(404.2), 1);
+  crowd.reset();
+  assert.equal(crowd.next(10), 1);
 });
 
 describe("a bullet in a wall", () => {

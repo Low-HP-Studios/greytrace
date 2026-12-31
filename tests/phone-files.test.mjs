@@ -51,6 +51,12 @@ test("every source is as it was when its phone file was made", () => {
   assert.deepEqual(stale, [], MAKE_THEM);
 });
 
+test("no file is left there whose source is gone", () => {
+  const wanted = new Set(NAMES.map(small));
+  const there = readdirSync(new URL("phone/", ASSETS), { recursive: true }).map((name) => `phone/${name.replaceAll("\\", "/")}`);
+  assert.deepEqual(there.filter((name) => /\.\w+$/.test(name) && name !== "phone/editor-range.webp" && !wanted.has(name)), [], MAKE_THEM);
+});
+
 test("every sound is packed, and the packed one is as long", () => {
   const sounds = readdirSync(new URL("audio/", ASSETS), { recursive: true }).map((name) => `audio/${name.replaceAll("\\", "/")}`)
     .filter((name) => /\.(wav|ogg)$/.test(name));

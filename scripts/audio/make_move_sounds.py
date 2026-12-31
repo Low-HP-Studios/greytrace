@@ -117,7 +117,9 @@ def own(name):
 
 def crouch(_, k):
     x = own(f"common/magPouch_{k + 1}.wav")
-    return fade_out(fade_in(lp(x, 4500), 12), 120)
+    # From just before the cloth is heard: it is quiet for 12 ms before that, and a crouch would come late.
+    x = x[max(0, int(np.argmax(np.abs(x) > 0.1)) - 48):]
+    return fade_out(fade_in(lp(x, 4500), 2), 120)
 
 
 def button(name, start, ms, high):
