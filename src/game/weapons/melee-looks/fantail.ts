@@ -2,7 +2,7 @@ import type { MeleeHold, MeleeLook, MeleeRest } from "./index";
 
 const REST: Record<MeleeHold, MeleeRest> = {
   // How it is carried, the owner's word: the back of the hand up, the ring at its left end, the claw standing up behind the fist.
-  reverse: { at: [0.135, -0.122, -0.36], blade: [0.828, 0.466, -0.311], spine: [0.548, -0.561, 0.62] },
+  reverse: { at: [0.1, -0.102, -0.29], blade: [0.828, 0.466, -0.311], spine: [0.548, -0.561, 0.62] },
   axleReverse: { at: [0.1, -0.035, -0.4], blade: [0.57, 0.81, -0.16], spine: [-0.41, 0.11, -0.9] },
   point: { at: [0.1, -0.035, -0.4], blade: [0.57, 0.81, -0.16], spine: [-0.41, 0.11, -0.9] },
   roll: { at: [0.1, -0.135, -0.36], blade: [-0.9, 0.23, 0.37], spine: [-0.4, -0.07, -0.92] },

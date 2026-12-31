@@ -314,8 +314,8 @@ describe("one strike of the karambit into the next", () => {
             }
             for (const key of Object.keys(now)) {
               const way = last?.[key] && now[key].distanceTo(last[key]);
-              // (His own elbow swings round beside the picture while the hand crosses all of it.)
-              assert.ok(!(way > (own ? (key === "elbow" ? 0.046 : 0.037) : 0.056)), `own ${own}, ${meets}, ${key} after ${Math.round(ms)} ms: ${(way * 100).toFixed(1)} cm in 2 ms`);
+              // (His own elbow swings round 20 cm under the edge of the picture while the hand crosses all of it.)
+              assert.ok(!(way > (own ? (key === "elbow" ? 0.049 : 0.037) : 0.056)), `own ${own}, ${meets}, ${key} after ${Math.round(ms)} ms: ${(way * 100).toFixed(1)} cm in 2 ms`);
             }
             last = now;
           });
