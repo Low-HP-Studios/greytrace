@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { PART, PART_JOINT, PARTS, REST_JOINTS, type RestPose, GUN, makeHumanShape, type PartName, type RagdollShape } from "../../../sim/ragdoll/human-shape";
+import { PART, PART_JOINT, PARTS, REST_JOINTS, type RestPose, GUN, makeHumanShape, type PartName, type RagdollShape, type TrunkDepth } from "../../../sim/ragdoll/human-shape";
 import { type FallWorld, type HitPlace, Ragdoll } from "../../../sim/ragdoll/ragdoll";
 import type { TargetHitZone, TargetVisualHandle } from "../../target-logic";
 import { getBindMatrices } from "./arm-ik";
@@ -56,6 +56,38 @@ function findBones(character: THREE.Object3D): Map<string, THREE.Bone> {
   return bones;
 }
 
+const TRUNK_BONE = /Hips|Spine|Shoulder|UpLeg/;
+
+/** How deep the drawn trunk is at each height, read once from the mesh in its rest pose. */
+function measureTrunk(character: THREE.Object3D): TrunkDepth {
+  const spots: number[] = [];
+  const scale = character.scale.x;
+  character.traverse((node) => {
+    const mesh = node as THREE.SkinnedMesh;
+    if (!mesh.isSkinnedMesh) return;
+    const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+    if (!position || !skinIndex || !skinWeight) return;
+    const trunk = mesh.skeleton.bones.map((bone) => TRUNK_BONE.test(bone.name));
+    for (let i = 0; i < position.count; i += 1) {
+      let most = 0;
+      for (let k = 1; k < 4; k += 1) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, most)) most = k;
+      if (!trunk[skinIndex.getComponent(i, most)]) continue;
+      _p.fromBufferAttribute(position, i).applyMatrix4(mesh.bindMatrix).multiplyScalar(scale);
+      if (Math.abs(_p.x) < 0.12) spots.push(_p.y, _p.z);
+    }
+  });
+  return (y) => {
+    let front = -Infinity;
+    let back = Infinity;
+    for (let i = 0; i < spots.length; i += 2) {
+      if (Math.abs(spots[i] - y) > 0.03) continue;
+      front = Math.max(front, spots[i + 1]);
+      back = Math.min(back, spots[i + 1]);
+    }
+    return front - back > 0.1 ? [front, back] : [0.09, -0.15];
+  };
+}
+
 /** The body's rest pose in metres of the game; null for a model that is not one of our bodies. */
 function measure(character: THREE.Object3D, bones: Map<string, THREE.Bone>): Measured | null {
   let geometry: THREE.BufferGeometry | null = null;
@@ -79,7 +111,7 @@ function measure(character: THREE.Object3D, bones: Map<string, THREE.Bone>): Mea
   }
   // The shoulders say how broad he is.
   const thick = 0.5 + (0.5 * (rest.LeftArm[0] - rest.RightArm[0])) / (0.378 * (1.65 / 1.8));
-  const result = { shape: makeHumanShape(rest as unknown as RestPose, thick), restTurns };
+  const result = { shape: makeHumanShape(rest as unknown as RestPose, thick, measureTrunk(character)), restTurns };
   measured.set(geometry, result);
   return result;
 }

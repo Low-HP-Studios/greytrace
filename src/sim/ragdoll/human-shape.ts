@@ -61,7 +61,7 @@ export type BodyJoint = {
   holds: number;
   lasts: number;
   drags: number;
-  /** How hard it stops at its limits, as a share of the way back in each step. A shoulder is soft: an arm under him must not lift him. */
+  /** How hard it stops at its limits: 1 at once. A shoulder is soft: an arm under him must not lift him. */
   stops: number;
 };
 
@@ -137,8 +137,14 @@ function swungFrame(bone: Vec3, ahead: Vec3, middle: Vec3): number[] {
   ];
 }
 
+/** Where the trunk ends ahead and behind at a height (z of the rest pose), with its clothes. */
+export type TrunkDepth = (y: number) => readonly [front: number, back: number];
+
+/** How deep a trunk is let into the sand. */
+const INTO_SAND = 0.008;
+
 /** `thick`: how thick this body is, 1 for the male one. */
-export function makeHumanShape(rest: RestPose, thick = 1): RagdollShape {
+export function makeHumanShape(rest: RestPose, thick = 1, depth: TrunkDepth = () => [0.09, -0.15]): RagdollShape {
   const middles = {} as Record<PartName, Vec3>;
   const parts: BodyPart[] = [];
   /** `half`: half its size along x, y, z. A thin bone turns about itself no easier than a third of the other ways. */
@@ -194,18 +200,18 @@ export function makeHumanShape(rest: RestPose, thick = 1): RagdollShape {
   const UP: Vec3 = [0, 1, 0];
   const DOWN: Vec3 = [0, -1, 0];
   const up = jointFrame(UP, AHEAD);
-  joint("pelvis", "chest", "trunk", waist, up, up, [-0.4, -0.55, -0.4], [0.75, 0.55, 0.4], true, 1, 1.4, 1.4, 0.25);
-  joint("chest", "head", "trunk", neck, up, up, [-0.7, -0.9, -0.55], [0.75, 0.9, 0.55], true, 0.6, 0.8, 1.2, 0.15);
+  joint("pelvis", "chest", "trunk", waist, up, up, [-0.4, -0.55, -0.4], [0.75, 0.55, 0.4], true, 1, 1.4, 1.4, 1);
+  joint("chest", "head", "trunk", neck, up, up, [-0.7, -0.9, -0.55], [0.75, 0.9, 0.55], true, 0.6, 0.8, 1.2, 0.6);
   for (const [s, side, arm, fore] of [[1, "L", "LeftArm", "LeftForeArm"], [-1, "R", "RightArm", "RightForeArm"]] as const) {
     const upper = sub(rest[fore], rest[arm]);
     // An elbow bends ahead and a little up while the arm is held out like this.
     const ahead: Vec3 = [0, 0.3, 1];
     joint(
       "chest", `upperArm${side}`, "arms", rest[arm], jointFrame(upper, ahead), swungFrame(upper, ahead, [0.55 * s, -0.65, 0.5]),
-      [-1.4, -1.1, -1.4], [1.4, 1.1, 1.4], true, 0.8, 1, 1.1, 0.03,
+      [-1.4, -1.1, -1.4], [1.4, 1.1, 1.4], true, 0.8, 1, 1.1, 0.15,
     );
     const bend = jointFrame(upper, ahead);
-    joint(`upperArm${side}`, `foreArm${side}`, "arms", rest[fore], bend, bend, [0.03, -1.2, -0.08], [2.5, 1.2, 0.08], false, 0.8, 1, 0.8, 0.15);
+    joint(`upperArm${side}`, `foreArm${side}`, "arms", rest[fore], bend, bend, [0.03, -1.2, -0.08], [2.5, 1.2, 0.08], false, 0.8, 1, 0.8, 0.6);
   }
   for (const [s, side, thigh, shin, foot] of [
     [1, "L", "LeftUpLeg", "LeftLeg", "LeftFoot"], [-1, "R", "RightUpLeg", "RightLeg", "RightFoot"],
@@ -215,12 +221,12 @@ export function makeHumanShape(rest: RestPose, thick = 1): RagdollShape {
     const hip = jointFrame(DOWN, AHEAD);
     joint(
       "pelvis", `thigh${side}`, "legs", rest[thigh], hip, hip,
-      [-0.3, -0.6, s > 0 ? inward : -outward], [1.95, 0.6, s > 0 ? outward : -inward], true, 1, 2.2, 1.3, 0.15,
+      [-0.3, -0.6, s > 0 ? inward : -outward], [1.95, 0.6, s > 0 ? outward : -inward], true, 1, 2.2, 1.3, 1,
     );
     const knee = jointFrame(DOWN, BACK);
-    joint(`thigh${side}`, `shin${side}`, "legs", rest[shin], knee, knee, [0.02, -0.12, -0.06], [2.45, 0.12, 0.06], false, 1, 1, 1.1, 0.3);
+    joint(`thigh${side}`, `shin${side}`, "legs", rest[shin], knee, knee, [0.02, -0.12, -0.06], [2.45, 0.12, 0.06], false, 1, 1, 1.1, 1);
     // Bend is the toes going down.
-    joint(`shin${side}`, `foot${side}`, "legs", rest[foot], knee, knee, [-0.6, -0.3, -0.35], [0.8, 0.3, 0.35], false, 0.25, 1, 1, 0.2);
+    joint(`shin${side}`, `foot${side}`, "legs", rest[foot], knee, knee, [-0.6, -0.3, -0.35], [0.8, 0.3, 0.35], false, 0.25, 1, 1, 0.8);
   }
 
   const balls: BodyBall[] = [];
@@ -231,12 +237,17 @@ export function makeHumanShape(rest: RestPose, thick = 1): RagdollShape {
   const t = thick;
   const between = (a: RestJoint, b: RestJoint, share: number) => mix(rest[a], rest[b], share);
   const [, hipY, hipZ] = hipMiddle;
+  /** As thick as the body is there. */
+  const trunkBall = (name: "pelvis" | "chest", x: number, y: number) => {
+    const [front, back] = depth(y);
+    ball(name, [x * t, y, (front + back) / 2], (front - back) / 2 - INTO_SAND);
+  };
   for (const s of [1, -1]) {
-    ball("pelvis", [s * 0.075 * t, hipY - 0.01, hipZ - 0.005], 0.1 * t);
-    ball("chest", [s * 0.085 * t, armMiddle[1] - 0.035, armMiddle[2] + 0.05], 0.098 * t);
-    ball("chest", [s * 0.06 * t, waist[1] + 0.09, waist[2] + 0.015], 0.095 * t);
+    trunkBall("pelvis", s * 0.062, hipY - 0.01);
+    trunkBall("chest", s * 0.068, armMiddle[1] - 0.075);
+    trunkBall("chest", s * 0.05, waist[1] + 0.09);
   }
-  ball("pelvis", [0, waist[1] - 0.02, waist[2] + 0.005], 0.092 * t);
+  trunkBall("pelvis", 0, waist[1] - 0.02);
   ball("head", add(rest.Head, [0, 0.085, 0.02]), 0.09);
   ball("head", add(rest.Head, [0, 0.02, 0.025]), 0.07);
   const hands: number[] = [];
@@ -245,7 +256,7 @@ export function makeHumanShape(rest: RestPose, thick = 1): RagdollShape {
     ball(`upperArm${s}`, between(`${side}Arm`, `${side}ForeArm`, 0.1), 0.055 * t);
     ball(`foreArm${s}`, rest[`${side}ForeArm`], 0.043 * t);
     ball(`foreArm${s}`, rest[`${side}Hand`], 0.03 * t);
-    hands.push(ball(`foreArm${s}`, mix(rest[`${side}ForeArm`], rest[`${side}Hand`], 1.4), 0.032));
+    hands.push(ball(`foreArm${s}`, mix(rest[`${side}ForeArm`], rest[`${side}Hand`], 1.4), 0.036));
     ball(`thigh${s}`, between(`${side}UpLeg`, `${side}Leg`, 0.4), 0.083 * t);
     ball(`thigh${s}`, between(`${side}UpLeg`, `${side}Leg`, 0.72), 0.068 * t);
     ball(`shin${s}`, add(rest[`${side}Leg`], [0, 0, 0.004]), 0.056 * t);
@@ -299,7 +310,7 @@ export function makeHumanShape(rest: RestPose, thick = 1): RagdollShape {
     pair(`foreArm${s}`, ...hand, `thigh${other}`, ...bone(thighs[other], 0.1, 1), 0.115 * t);
     pair(`foreArm${s}`, ...hand, "head", add(rest.Head, [0, 0, 0.02]), add(rest.Head, [0, 0.09, 0.02]), 0.125);
     pair(`upperArm${s}`, ...bone([`${side}Arm`, `${side}ForeArm`], 0.55, 1), "chest", ...spine, 0.16 * t);
-    pair(`thigh${s}`, ...bone(thighs[s], 0.5, 1), "chest", ...chest, 0.17 * t);
+    pair(`thigh${s}`, ...bone(thighs[s], 0.5, 1), "chest", ...chest, 0.14 * t);
     pair("gun", GUN_BUTT, GUN_MUZZLE, `thigh${s}`, ...bone(thighs[s], 0.1, 1), 0.1 * t);
     pair("gun", GUN_BUTT, GUN_MUZZLE, `shin${s}`, ...bone(shins[s], 0, 1), 0.075 * t);
   }

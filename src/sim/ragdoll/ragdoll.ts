@@ -22,6 +22,7 @@ export type HitPlace = "head" | "body" | "leg";
 const N = PARTS.length;
 const H = 1 / FALL_HZ;
 const TRUNK = [PART.pelvis, PART.chest, PART.thighL, PART.thighR, PART.upperArmL, PART.upperArmR];
+const UPPER = [PART.chest, PART.head];
 const MOST_BOXES = 24;
 /** Blocks this near to the hips are looked at, and how often (metres, steps). */
 const NEAR = 2.4;
@@ -48,6 +49,8 @@ export class Ragdoll {
   private readonly found: Float64Array;
   private readonly over: Float64Array;
   private readonly weak: Float64Array;
+  /** And how far outside them it was after the last step. */
+  private readonly out: Float64Array;
   /** Per ball: how far it is let in at the start, and where it is on its part (the hands' are measured). */
   private readonly slack: Float64Array;
   private readonly balls: Float64Array;
@@ -68,12 +71,18 @@ export class Ragdoll {
   private stillFor = 0;
   /** Seconds since the trunk first touched something. */
   private downS = 0;
+  /** The way he goes over, level. */
+  private overX = 0;
+  private overZ = 0;
+  /** What he had after the last step, from his height and his speed. */
+  private energy = Infinity;
   asleep = true;
 
   constructor(readonly shape: RagdollShape) {
     this.found = new Float64Array(shape.joints.length * 4);
     this.over = new Float64Array(shape.joints.length * 6);
     this.weak = new Float64Array(shape.joints.length);
+    this.out = new Float64Array(shape.joints.length);
     this.slack = new Float64Array(shape.balls.length);
     this.balls = new Float64Array(shape.balls.length * 3);
     this.pairSlack = new Float64Array(shape.pairs.length);
@@ -130,12 +139,14 @@ export class Ragdoll {
       v[part * 3 + 2] = vz;
     }
     w.fill(0);
+    this.out.fill(0);
     this.first.set(this.q);
     this.touches.fill(0);
     this.steps = 0;
     this.restS = 0;
     this.stillFor = 0;
     this.downS = 0;
+    this.energy = Infinity;
     this.asleep = false;
     this.lookAround();
     for (let j = 0; j < shape.joints.length; j += 1) this.findJoint(j);
@@ -143,6 +154,7 @@ export class Ragdoll {
     for (let b = 0; b < shape.balls.length; b += 1) this.slack[b] = this.depthOf(b);
     for (let p = 0; p < shape.pairs.length; p += 1) this.pairSlack[p] = Math.max(0, this.pairDepth(p));
     this.setWeak("body", 0);
+    this.setOver(1);
   }
 
   /**
@@ -170,17 +182,24 @@ export class Ragdoll {
       w[i + 1] += (oz * dx - ox * dz) * turn;
       w[i + 2] += (ox * dy - oy * dx) * turn;
     }
-    if (place === "leg") this.tip(side, dx, dz);
+    this.setOver(side);
+    if (place === "leg") this.tip(dx, dz);
     this.setWeak(place, side);
   }
 
+  private setOver(side: number): void {
+    turnBy(this.q, PART.pelvis * 4, side < 0 ? -1 : 1, 0, 0);
+    const l = Math.sqrt(rx * rx + rz * rz) || 1;
+    this.overX = rx / l;
+    this.overZ = rz / l;
+  }
+
   /** His leg is shot away under him. */
-  private tip(side: number, dx: number, dz: number): void {
-    const { q, v, x } = this;
+  private tip(dx: number, dz: number): void {
+    const { v, x } = this;
     const { back, side: aside } = RAGDOLL.legTips;
-    turnBy(q, PART.pelvis * 4, side * aside, 0, 0);
-    const sx = rx - dx * back;
-    const sz = rz - dz * back;
+    const sx = this.overX * aside - dx * back;
+    const sz = this.overZ * aside - dz * back;
     const low = Math.min(x[PART.footL * 3 + 1], x[PART.footR * 3 + 1]);
     const high = x[PART.head * 3 + 1] - low;
     for (let part = 0; part < N; part += 1) {
@@ -271,6 +290,8 @@ export class Ragdoll {
       turnOn(q, part * 4, w[i] * H, w[i + 1] * H, w[i + 2] * H);
     }
 
+    this.topple(t);
+
     const { joints, pairs, balls } = shape;
     for (let j = 0; j < joints.length; j += 1) this.bendJoint(j, t);
     // Half the pairs in every step: they part slowly enough.
@@ -283,13 +304,13 @@ export class Ragdoll {
     }
 
     // The speed is what way was really made.
-    const { jointDrag, jointDragStays, airDrag, touchDrag, calmFromS, calmGrows, calmInAir } = RAGDOLL;
+    const { jointDrag, jointDragStays, airDrag, touchDrag, calmFromS, calmLatestS, calmGrows, calmInAir, calmInAirS } = RAGDOLL;
     if (this.lies()) this.downS += H;
     // (He slid off something and falls on.)
     else this.downS = Math.max(0, this.downS - H / 2);
-    const calm = Math.max(0, this.downS - calmFromS) ** 2 * calmGrows;
+    const calm = Math.max(0, this.downS - calmFromS, t - calmLatestS) ** 2 * calmGrows;
     const keepDown = Math.exp(-(airDrag + calm) * H);
-    const keepUp = Math.exp(-(airDrag + calm * calmInAir) * H);
+    const keepUp = Math.exp(-(airDrag + calm * (calmInAir + (1 - calmInAir) * clamp01(this.downS / calmInAirS - 0.5) ** 2)) * H);
     const keepTouch = Math.exp(-touchDrag * H);
     let fastest = 0;
     for (let part = 0; part < parts; part += 1) {
@@ -320,12 +341,70 @@ export class Ragdoll {
       }
     }
 
+    this.loseEnergy();
+
     this.stillFor = fastest < RAGDOLL.stillSpeed ** 2 ? this.stillFor + H : 0;
     if (this.stillFor >= RAGDOLL.stillS || (this.downS >= RAGDOLL.stillAfterS && fastest < RAGDOLL.stillAfterSpeed ** 2) || this.steps * H >= RAGDOLL.longestS) {
       this.asleep = true;
       v.fill(0);
       w.fill(0);
     }
+  }
+
+  /** Nobody stays on his knees: what is still up goes over to the side of the hit. */
+  private topple(t: number): void {
+    const { x, x0 } = this;
+    const { topple, toppleS, toppleHigh } = RAGDOLL;
+    const c = PART.chest * 3;
+    const high = clamp01((x[c + 1] - this.floorAt(x[c], x[c + 2], x[c + 1]) - toppleHigh) / 0.15);
+    if (high === 0) return;
+    const push = topple * RAGDOLL.gravity * high * (t / toppleS) ** 2;
+    for (let i = 0; i < 2; i += 1) {
+      const part = UPPER[i] * 3;
+      x[part] += this.overX * push * H * H;
+      x[part + 2] += this.overZ * push * H * H;
+      // What it wins by this is his.
+      this.energy += (push * (this.overX * (x[part] - x0[part]) + this.overZ * (x[part + 2] - x0[part + 2]))) / this.shape.parts[UPPER[i]].lightMass;
+    }
+  }
+
+  /**
+   * A body without strength only goes down. Joints that stop at their limits all at once would throw him
+   * onto his feet again, and parts that are taken out of each other win a little energy: neither is let through.
+   */
+  private loseEnergy(): void {
+    const { x, q, v, w, shape } = this;
+    let up = 0;
+    let mass = 0;
+    for (let part = 0; part < GUN; part += 1) {
+      const m = 1 / shape.parts[part].lightMass;
+      up += v[part * 3 + 1] * m;
+      mass += m;
+    }
+    up /= mass;
+    if (up > 0) for (let part = 0; part < GUN; part += 1) v[part * 3 + 1] -= up;
+    let height = 0;
+    let motion = 0;
+    for (let part = 0; part < GUN; part += 1) {
+      const i = part * 3;
+      const { lightMass, light } = shape.parts[part];
+      height += x[i + 1] / lightMass;
+      motion += (v[i] * v[i] + v[i + 1] * v[i + 1] + v[i + 2] * v[i + 2]) / lightMass;
+      turnBack(q, part * 4, w[i], w[i + 1], w[i + 2]);
+      motion += (rx * rx) / light[0] + (ry * ry) / light[1] + (rz * rz) / light[2];
+    }
+    height *= RAGDOLL.gravity;
+    motion /= 2;
+    const room = Math.max(0, this.energy - height);
+    if (motion > room) {
+      const s = Math.sqrt(room / motion);
+      for (let k = 0; k < GUN * 3; k += 1) {
+        v[k] *= s;
+        w[k] *= s;
+      }
+      motion = room;
+    }
+    this.energy = height + motion;
   }
 
   /** Down to more than his knees and hands. */
@@ -439,10 +518,8 @@ export class Ragdoll {
     this.split();
     const { least, most, round } = joint;
     const eased = Math.max(0, 1 - t / 0.35);
-    let limited = false;
     const i = j * 6;
     const { over } = this;
-    const { stops } = joint;
     let sx = _way[0];
     let tt = _way[1];
     let sz = _way[2];
@@ -450,29 +527,29 @@ export class Ragdoll {
     const highX = most[0] + over[i + 3] * eased;
     const lowZ = least[2] - over[i + 2] * eased;
     const highZ = most[2] + over[i + 5] * eased;
+    // The nearest it may be.
+    let nearX = sx < lowX ? lowX : sx > highX ? highX : sx;
+    let nearZ = sz < lowZ ? lowZ : sz > highZ ? highZ : sz;
     if (round) {
       const ax = sx / (sx < 0 ? -lowX : highX);
       const az = sz / (sz < 0 ? -lowZ : highZ);
-      const out = Math.sqrt(ax * ax + az * az);
-      if (out > 1) {
-        const back = 1 - (1 - 1 / out) * stops;
-        sx *= back;
-        sz *= back;
-        limited = true;
-      }
-    } else {
-      const cx = sx < lowX ? lowX : sx > highX ? highX : sx;
-      const cz = sz < lowZ ? lowZ : sz > highZ ? highZ : sz;
-      limited = cx !== sx || cz !== sz;
-      sx += (cx - sx) * stops;
-      sz += (cz - sz) * stops;
+      const out = Math.max(1, Math.sqrt(ax * ax + az * az));
+      nearX = sx / out;
+      nearZ = sz / out;
     }
     const lowT = least[1] - over[i + 1] * eased;
     const highT = most[1] + over[i + 4] * eased;
-    if (tt < lowT || tt > highT) {
-      tt += ((tt < lowT ? lowT : highT) - tt) * stops;
-      limited = true;
-    }
+    const nearT = tt < lowT ? lowT : tt > highT ? highT : tt;
+    const out = Math.sqrt((nearX - sx) ** 2 + (nearT - tt) ** 2 + (nearZ - sz) ** 2);
+    const limited = out > 1e-6;
+    if (limited) {
+      // It stops there, and what it went too far comes back slowly: a limit is no spring that throws him up again.
+      const back = Math.min(1, (Math.max(0, out - this.out[j]) * joint.stops) / out + RAGDOLL.limitBack);
+      sx += (nearX - sx) * back;
+      tt += (nearT - tt) * back;
+      sz += (nearZ - sz) * back;
+      this.out[j] = out * (1 - back);
+    } else this.out[j] = 0;
     if (!moved && !limited) return;
     if (limited) {
       // turn = swing * twist
@@ -822,7 +899,7 @@ export class Ragdoll {
     sz -= along * nz;
     const l = Math.sqrt(sx * sx + sy * sy + sz * sz);
     if (l < 1e-9) return;
-    this.pushOut(part, cx, cy, cz, -sx / l, -sy / l, -sz / l, l, p * (part === PART.footL || part === PART.footR ? RAGDOLL.footFriction : RAGDOLL.friction));
+    this.pushOut(part, cx, cy, cz, -sx / l, -sy / l, -sz / l, l, p * (part < PART.thighL || part === GUN ? RAGDOLL.friction : part < PART.footL ? RAGDOLL.legFriction : RAGDOLL.footFriction));
   }
 }
 
