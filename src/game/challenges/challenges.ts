@@ -20,8 +20,8 @@ export type Challenge = {
   /** What a target is called in a sentence. */
   target: "target" | "bot" | "drone";
   /**
-   * Raise it when the targets or the score change: scores made before are then
-   * no longer shown as the best.
+   * Raise it when the targets, the guns or the score change: scores made before
+   * are then no longer shown as the best. 2: the guns of 31 December 2026.
    */
   rules: number;
   /** All of them are there at once; First shot has none, it brings up one after the other. */
@@ -47,7 +47,7 @@ export const CHALLENGES: readonly Challenge[] = [
     what: "One target stands up at a time, 10 to 50 m away. Find it, hit it, find the next.",
     task: "Find the target that stands up.",
     target: "target",
-    rules: 1,
+    rules: 2,
     cast: [],
     seeds: [99, 87, 135, 189, 63, 78, 70, 114, 94, 178, 161, 176],
   },
@@ -58,7 +58,7 @@ export const CHALLENGES: readonly Challenge[] = [
     what: "Three bots that never stop changing direction.",
     task: "Keep your aim on them as they turn.",
     target: "bot",
-    rules: 1,
+    rules: 2,
     cast: ["bot1", "bot2", "bot5"],
     pattern: "adad",
     seeds: [8, 53, 99, 107, 136, 165, 188, 200, 65, 25, 19, 193],
@@ -70,7 +70,7 @@ export const CHALLENGES: readonly Challenge[] = [
     what: "Three bots that show themselves for a moment from behind cover.",
     task: "Be on them when they come out.",
     target: "bot",
-    rules: 1,
+    rules: 2,
     cast: ["bot1", "bot2", "bot5"],
     pattern: "peek",
     seeds: [1, 24, 90, 126, 150, 155, 163, 55, 45, 73, 82, 47],
@@ -82,7 +82,7 @@ export const CHALLENGES: readonly Challenge[] = [
     what: "Four small drones that wander, dive and dash. One hit each.",
     task: "One hit breaks a drone.",
     target: "drone",
-    rules: 1,
+    rules: 2,
     cast: ["drone3", "drone4", "drone5", "drone7"],
     seeds: [48, 41, 179, 79, 110, 174, 46, 18, 32, 198, 69, 199],
   },

@@ -1,17 +1,19 @@
 /**
  * How every gun shoots, as data: three families and what each gun adds.
  *
- * The numbers are the owner's. He tuned the guns himself and has learned their
- * recoil: nobody changes, rounds or balances one without his word (24 December
- * 2026). tests/settled/guns.cjs has them a second time, and
+ * The numbers are the owner's. He tuned the guns himself (24 December 2026),
+ * played these and kept them (31 December): nobody changes, rounds or balances
+ * one without his word. tests/settled/guns.cjs has them a second time, and
  * tests/gun-rules.test.mjs compares the two.
  *
  * The rules a player has to know:
  * - Sight all the way up: the bullet goes exactly where the sight points.
- * - From the hip: it lands somewhere inside the ring, whose size is the gun's own.
- * - The aim kicks along the gun's path, the same one every time.
+ * - From the hip it goes there too, but for three guns: the Grinder, Pike and
+ *   Kestrel have a ring, and the bullet lands somewhere inside it.
+ * - The aim kicks along the gun's path, the same one every time, and what the
+ *   mouse pulls against it stays.
  * - A head hit counts double, or what the gun's `headFactor` says; everything else the same.
- * - Close guns do less damage past their own line, 10 to 30 m away.
+ * - Close guns do less damage past their own line, 10 to 30 m away; the Forge past 40 m.
  *
  * Units: degrees, metres, milliseconds. Up and right are positive.
  */
@@ -70,7 +72,7 @@ export type GunRules = {
   recoil: readonly RecoilPoint[];
   /** The view jumps up by this much with every shot and is back by itself: not the mouse's business. */
   hopUp?: number;
-  /** The aim comes back by itself: pulling against the kick is not needed, and is not taken off the return. */
+  /** The aim comes back by itself: pulling against the kick is not needed, and is not taken off the return. No gun has it since 31 December 2026; the tuning menu can still switch it on. */
   ownReturn?: boolean;
   /** The kick is quickest this long after the shot; about 26 ms unless given. */
   kickEaseMs?: number;
@@ -103,106 +105,106 @@ const steps = (up: number, right = 0): readonly RecoilPoint[] => [[0, 0, 0], [1,
 export const GUN_RULES: Readonly<Record<WeaponId, GunRules>> = {
   wren: {
     family: 'close', fireMode: 'semi', fireIntervalMs: 180,
-    magazine: 12, reloadMs: 1300, equipMs: 250, raiseMs: 110,
-    damage: 20, damageFar: 14, hipRing: 0.1,
-    recoil: steps(0.7), returnMs: 260, ownReturn: true,
-    job: 'Exact from the hip, no need to aim', bestRange: [0, 30],
+    magazine: 15, reloadMs: 1300, equipMs: 250, raiseMs: 110,
+    damage: 20, damageFar: 14, hipRing: 0, bulletSpeed: 280,
+    recoil: steps(0.7), returnMs: 260,
+    job: 'Quick to draw and quick to reload', bestRange: [0, 25],
   },
   hornet: {
     family: 'close', fireMode: 'auto', fireIntervalMs: 56,
-    magazine: 20, reloadMs: 1600, equipMs: 300, raiseMs: 110,
-    damage: 7, damageFar: 5, hipRing: 0.6,
+    magazine: 26, reloadMs: 1600, equipMs: 300, raiseMs: 110,
+    damage: 9, damageFar: 6, hipRing: 0, bulletSpeed: 300,
     recoil: [[0, 0, 0], [20, 3.52, 0.7]], returnMs: 280,
-    job: 'Sprays from the hip, but hits softly', bestRange: [0, 25],
+    job: 'Sprays from the hip, but hits softly', bestRange: [0, 20],
   },
   anvil: {
     family: 'close', fireMode: 'semi', fireIntervalMs: 399,
     magazine: 6, reloadMs: 2200, equipMs: 400, raiseMs: 150,
-    damage: 55, damageFar: 38,
+    damage: 55, damageFar: 38, hipRing: 0, bulletSpeed: 320,
     recoil: steps(1.8), returnMs: 420,
     job: 'One to the head, two to the body', bestRange: [0, 25],
   },
   lancer: {
     family: 'close', fireMode: 'burst', fireIntervalMs: 225, burst: { count: 3, intervalMs: 60 },
-    magazine: 18, reloadMs: 1700, equipMs: 300, raiseMs: 120,
-    damage: 17, damageFar: 12,
-    recoil: steps(0.2, -0.06), returnMs: 220, ownReturn: true,
+    magazine: 21, reloadMs: 1700, equipMs: 300, raiseMs: 120,
+    damage: 17, damageFar: 12, hipRing: 0,
+    recoil: steps(0.2, -0.06), returnMs: 220,
     job: 'One good burst to the head kills', bestRange: [0, 25],
   },
   viper: {
-    family: 'close', fireMode: 'auto', fireIntervalMs: 45,
-    magazine: 17, reloadMs: 1500, equipMs: 240, raiseMs: 100, lowerMs: 110,
-    damage: 17, damageFar: 6, farFrom: 10, hipRing: 0.4,
-    recoil: [[0, 0, 0], [1, 0.0855, 0], [2, 0.3705, 0], [4, 0.9405, -0.12], [27, 4.9305, -1.5]], hopUp: 0.2, kickEaseMs: 52,
-    returnMs: 300, ownReturn: true,
-    job: 'Melts targets, but only up to 10 m', bestRange: [0, 10],
+    family: 'close', fireMode: 'auto', fireIntervalMs: 60,
+    magazine: 28, reloadMs: 1500, equipMs: 240, raiseMs: 100, lowerMs: 110,
+    damage: 17, damageFar: 11, farFrom: 15, hipRing: 0, bulletSpeed: 320,
+    recoil: [[0, 0, 0], [1, 0.0855, 0], [2, 0.3705, 0], [4, 0.9405, -0.12], [27, 4.9305, -1.5]], hopUp: 0.1, kickEaseMs: 52,
+    returnMs: 300,
+    job: 'Melts targets, but only up to 15 m', bestRange: [0, 15],
   },
   hush: {
     family: 'close', fireMode: 'auto', fireIntervalMs: 90,
     magazine: 30, reloadMs: 1700, equipMs: 350, raiseMs: 130,
-    damage: 12, headFactor: 1.9, damageFar: 8, farFrom: 15, hipRing: 0.1,
-    recoil: [[0, 0, 0], [1, 0.4902, 0], [2, 0.7482, 0], [30, 7.9722, 0.8]], hopUp: 0.2, kickEaseMs: 95,
-    returnMs: 320, returnWaitMs: 100, ownReturn: true,
-    job: 'Fire from the hip and keep moving', bestRange: [0, 15],
+    damage: 15, headFactor: 1.9, damageFar: 10, farFrom: 15, hipRing: 0, bulletSpeed: 240,
+    recoil: [[0, 0, 0], [1, 0.2736, 0], [2, 0.4176, 0], [30, 4.4496, 0.8]], hopUp: 0.1, kickEaseMs: 95,
+    returnMs: 320, returnWaitMs: 100,
+    job: 'A calm, quiet spray for close fights', bestRange: [0, 15],
   },
   breach: {
     family: 'close', fireMode: 'semi', fireIntervalMs: 850,
     magazine: 5, reloadMs: 560, reloadRoundMs: 340, equipMs: 400, raiseMs: 140,
-    damage: 15, damageFar: 5, farFrom: 10, hipRing: 0,
+    damage: 15, damageFar: 5, farFrom: 10, hipRing: 0, bulletSpeed: 260,
     pellets: [
       [0, 0],
       [0, 0.5], [0.43, -0.25], [-0.43, -0.25],
       [0.94, 1.29], [1.52, -0.49], [0, -1.6], [-1.52, -0.49], [-0.94, 1.29],
     ],
     recoil: [[0, 0, 0], [1, 4.224, -0.264], [2, 7.744, -0.484]], hopUp: 0.3, kickEaseMs: 20,
-    returnMs: 500, ownReturn: true,
+    returnMs: 500,
     job: 'One good shot up close kills', bestRange: [0, 8],
   },
   arc: {
     family: 'middle', fireMode: 'burst', fireIntervalMs: 180, burst: { count: 4, intervalMs: 70 },
-    magazine: 26, reloadMs: 2200, equipMs: 400, raiseMs: 180,
-    damage: 18, hipRing: 0.3,
-    recoil: [[0, 0, 0], [1, 0.4, 0], [2, 0.8, 0.096], [26, 7.68, 2.4]], hopUp: 0.1, kickEaseMs: 21,
-    returnMs: 320, ownReturn: true,
+    magazine: 28, reloadMs: 2200, equipMs: 400, raiseMs: 180,
+    damage: 18, hipRing: 0, bulletSpeed: 620,
+    recoil: [[0, 0, 0], [1, 0.275, 0], [2, 0.55, 0.064], [26, 5.28, 1.6]], hopUp: 0.1, kickEaseMs: 21,
+    returnMs: 320,
     job: 'One burst to the head, two to the body', bestRange: [0, 35],
   },
   forge: {
     family: 'middle', fireMode: 'auto', fireIntervalMs: 109,
-    magazine: 17, reloadMs: 2400, equipMs: 450, raiseMs: 270,
-    damage: 30, headFactor: 3.5, hipRing: 0,
-    recoil: [[0, 0, 0], [1, 0.189, -0.025], [14, 3.699, -0.4893]], hopUp: 0.3, kickEaseMs: 37,
-    returnMs: 380, ownReturn: true,
-    job: 'One to the head kills, four to the body', bestRange: [0, 35],
+    magazine: 25, reloadMs: 2400, equipMs: 450, raiseMs: 270,
+    damage: 30, headFactor: 3.5, damageFar: 26, farFrom: 40, hipRing: 0, bulletSpeed: 440,
+    recoil: [[0, 0, 0], [1, 0.1417, -0.025], [14, 2.7742, -0.4893]], hopUp: 0.2, kickEaseMs: 37,
+    returnMs: 380,
+    job: 'One to the head kills, four to the body', bestRange: [0, 40],
   },
   tally: {
     family: 'far', fireMode: 'semi', fireIntervalMs: 375,
     magazine: 8, reloadMs: 2300, equipMs: 450, raiseMs: 230,
-    damage: 40, headFactor: 2.5, hipRing: 0,
-    recoil: [[0, 0, 0], [1, 2.34, 0.416], [2, 4.14, 0.736]], hopUp: 0.4, kickEaseMs: 11,
-    returnMs: 500, returnWaitMs: 200, ownReturn: true,
-    job: 'One to the head, three to the body', bestRange: [5, 60],
+    damage: 50, headFactor: 3, hipRing: 0, bulletSpeed: 760,
+    recoil: [[0, 0, 0], [1, 1.638, 0.26], [2, 2.898, 0.46]], hopUp: 0.3, kickEaseMs: 11,
+    returnMs: 340, returnWaitMs: 50,
+    job: 'Two hits kill far away, one to the head', bestRange: [5, 70],
   },
   pike: {
     family: 'far', fireMode: 'bolt', fireIntervalMs: 450,
     magazine: 5, reloadMs: 2300, equipMs: 450, raiseMs: 170,
-    damage: 70, hipRing: 0.6,
+    damage: 70, hipRing: 0.6, bulletSpeed: 900,
     recoil: steps(1.12), returnMs: 420,
     job: 'Quick scope: one to the head', bestRange: [10, 70],
   },
   kestrel: {
     family: 'far', fireMode: 'bolt', fireIntervalMs: 1500,
     magazine: 2, reloadMs: 3200, equipMs: 650, raiseMs: 450,
-    damage: 90, headFactor: 3, hipRing: 2,
+    damage: 100, headFactor: 3, hipRing: 2, bulletSpeed: 1100,
     recoil: steps(1.2), returnMs: 700,
-    job: 'Two rounds: one to the head kills', bestRange: [10, 70],
+    job: 'Two rounds: one hit anywhere kills', bestRange: [10, 70],
   },
   grinder: {
     family: 'middle', fireMode: 'auto', fireIntervalMs: 70,
-    magazine: 40, reloadMs: 4000, equipMs: 700, raiseMs: 330,
-    damage: 15, hipRing: 4.5, hipSettle: { ring: 1.5, shots: 15 },
+    magazine: 60, reloadMs: 4000, equipMs: 700, raiseMs: 330,
+    damage: 15, hipRing: 2, hipSettle: { ring: 0.8, shots: 15 },
     recoil: [[0, 0, 0], [1, 0.3682, 0.1117], [11, 1.7318, 0.5253], [22, 3.2318, -0.3847], [33, 4.2318, 0.0703], [80, 5.9318, 0.0703]], hopUp: 0.2, kickEaseMs: 18,
     returnMs: 500,
-    job: 'Many targets: hold it down, 40 rounds', bestRange: [0, 35],
+    job: 'Many targets: hold it down, 60 rounds', bestRange: [0, 40],
   },
 };
 

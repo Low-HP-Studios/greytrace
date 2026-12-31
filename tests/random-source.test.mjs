@@ -65,19 +65,20 @@ test("a seeded drone flight repeats exactly", () => {
 test("a seeded spray repeats exactly", () => {
   const camera = new THREE.PerspectiveCamera();
   camera.updateMatrixWorld();
-  for (const id of ["arc", "grinder"]) {
+  // The guns with a ring: the others need no chance.
+  for (const id of ["pike", "grinder"]) {
     assertRepeats((random) => {
       const weapon = new WeaponSystem(random);
       weapon.equipSlotWithWeapon("slotA", id);
       const shots = [];
-      for (let frame = 1; frame <= 120; frame += 1) {
+      for (let frame = 1; frame <= 480; frame += 1) {
         const nowMs = 100_000 + (frame * 1000) / 60;
         if (frame % 60 === 1) weapon.pressTrigger(nowMs);
         for (const shot of weapon.update(1 / 60, nowMs, camera)) {
           shots.push(shot.direction.toArray());
         }
       }
-      assert.ok(shots.length > 5, id);
+      assert.ok(shots.length >= 5, id);
       return shots;
     });
   }

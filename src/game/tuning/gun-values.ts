@@ -428,7 +428,10 @@ function gunGroups(id: WeaponId): TunedGroup[] {
         AIM_SPEED_VALUES[family],
         {
           ...one("bulletSpeed", {
-            name: "Bullet speed", hint: `Of this gun alone. It is that of all ${FAMILY_NAMES[family]} guns until you set it yourself.`,
+            name: "Bullet speed",
+            hint: today[id].bulletSpeed === undefined
+              ? `Of this gun alone. It is that of all ${FAMILY_NAMES[family]} guns until you set it yourself.`
+              : "How fast its bullet flies after the first 5 m, which take no time. Slower needs more lead on a runner.",
             unit: "m/s", ...BULLET_SPEEDS, dependsOn: [familySpeed],
             follows: ({ [familySpeed]: all = todaysFamilySpeed[family] }) => today[id].bulletSpeed ?? all,
             live: () => describeFlight(getBulletSpeed(id)),
@@ -537,8 +540,9 @@ const todaysFamilySpeed: Record<GunFamily, number> = {
 };
 const bulletSpeedValue = (family: GunFamily): TunedValue => ({
   key: `bulletSpeed.${family}`,
-  name: `Bullet speed, all ${FAMILY_NAMES[family]} guns`,
+  name: `Bullet speed, ${FAMILY_NAMES[family]} guns without their own`,
   hint: "How fast a bullet flies after its first 5 m, which take no time. Slower needs more lead on a runner. A gun with a speed of its own keeps it.",
+  shown: () => WEAPON_IDS.some((id) => today[id].family === family && today[id].bulletSpeed === undefined),
   unit: "m/s", ...BULLET_SPEEDS,
   live: () => describeFlight(families[family].bulletSpeed),
   code: { at: `${RULES_FILE}: GUN_FAMILIES.${family}.bulletSpeed`, text: () => `bulletSpeed: ${families[family].bulletSpeed}` },
