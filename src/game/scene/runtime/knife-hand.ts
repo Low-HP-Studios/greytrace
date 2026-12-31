@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { createEased, easeTowards, setEased, smoothstep } from "../../anim/ease";
+import { KnifeStance } from "../../melee/knife-stance";
 import type { KnifeCount, KnifeView } from "../../melee/knife-state";
 import type { MeleeView } from "../../melee/melee";
 import type { MeleeRow } from "../../melee/melee-data";
@@ -11,6 +12,7 @@ import { createKnifePose, type KnifeFrame, type KnifePose, turnTo } from "./knif
 import { ClawStrikes } from "./claw-strikes";
 import { KnifeFan } from "./knife-fan";
 import { KnifeFlow } from "./knife-flow";
+import { KnifeLeft, restLeft } from "./knife-left";
 import type { KnifeTrail } from "./knife-trail";
 import { handOnKnife, type MeleeModel } from "./melee-model";
 import type { RibRoom } from "./rib-room";
@@ -21,11 +23,11 @@ import { applyStanceArmIK, beginStanceFrame, createGunHandTargets, type StanceSk
 /**
  * Puts the knife into the right hand. It works out how the knife is carried in this frame (at its place in the picture,
  * and nearly the same as others see it, alive with the steps), lets the strikes (claw-strikes.ts) or the tricks (trick-show.ts)
- * go on from there, softens whatever was cut short, and puts arm, fingers and knife where that leads. The left arm stays
- * the free arm of the body motion.
+ * go on from there, softens whatever was cut short, and puts arm, fingers and knife where that leads. They tell the left
+ * hand too: `left` has that for `GuardHands.show`.
  *
- * In a frame: `undo` first of all, `take` after the free arms are placed and before `Parkour.keepHands`, or `leave` before
- * the arms go to a gun, `draw` when every bone is where it stays. The knife is drawn in the hand as that turned out, so the two never come apart.
+ * In a frame: `undo` first of all, `pose` before `GuardHands.place`, `reach` after the free arms are placed and before
+ * `Parkour.keepHands`, or `leave` before the arms go to a gun, `draw` when every bone is where it stays. The knife is drawn in the hand as that turned out, so the two never come apart.
  */
 const { clamp, lerp } = THREE.MathUtils;
 
@@ -60,6 +62,8 @@ export type KnifeBody = {
   /** V goes over softly in `own`, and not in one frame. */
   softView: boolean;
   sprints: boolean;
+  /** Crouched, sliding, in the air, in a sprint, just landed: how much, and for how long. */
+  stance: KnifeStance;
   /** Over the ground, 0 in the air; and up, 0 on the ground (m/s). */
   speed: number;
   verticalSpeed: number;
@@ -77,7 +81,7 @@ export const createKnifeBody = (): KnifeBody => ({
   // Never read before they are filled in.
   ...({} as Pick<KnifeBody, "holds" | "rest" | "doing" | "strike" | "row" | "count">),
   nowMs: 0, dt: 0, eye: new THREE.Vector3(), turn: new THREE.Quaternion(), firstPerson: true, own: 1, softView: true, step: new THREE.Vector3(),
-  sprints: false, speed: 0, verticalSpeed: 0, low: 0, tuck: 0, atWall: 0, scale: 1,
+  sprints: false, stance: new KnifeStance(), speed: 0, verticalSpeed: 0, low: 0, tuck: 0, atWall: 0, scale: 1,
 });
 
 /** As others see it, a knife that is put away is gone after this. */
@@ -172,7 +176,9 @@ const _laid = new THREE.Vector3();
 export class KnifeHand {
   /** 0-1: his shoulder came so far ahead that the sleeve goes out of the picture. */
   sleeve = 0;
-  readonly fingers: { readonly fingers: readonly THREE.Quaternion[]; share: number };
+  readonly fingers: { readonly fingers: readonly THREE.Quaternion[]; share: number; left: number; spread: number };
+  /** The left hand as it is shown in this frame. */
+  readonly left = new KnifeLeft();
   /** What the last `pose` came to, for tests. */
   readonly out: KnifePose = createKnifePose();
   readonly claws = new ClawStrikes();
@@ -237,9 +243,9 @@ export class KnifeHand {
   private legs: (readonly [THREE.Object3D, THREE.Object3D, number, number])[] = [];
 
   constructor() {
-    this.fingers = { fingers: this.shown.fingers, share: 0 };
+    this.fingers = { fingers: this.shown.fingers, share: 0, left: 0, spread: 0 };
     this.frame = {
-      look: null as unknown as MeleeLook, rest: null as unknown as KnifeFrame["rest"], holds: null as unknown as KnifeFrame["holds"], down: new THREE.Vector3(0, -1, 0), speed: 0, dt: 0, own: 1, aim: new THREE.Vector3(), meets: "none",
+      look: null as unknown as MeleeLook, rest: null as unknown as KnifeFrame["rest"], holds: null as unknown as KnifeFrame["holds"], down: new THREE.Vector3(0, -1, 0), speed: 0, dt: 0, own: 1, stance: null as unknown as KnifeStance, aim: new THREE.Vector3(), meets: "none",
       shoulder: new THREE.Vector3(), arm: 0.5,
     };
   }
@@ -260,6 +266,8 @@ export class KnifeHand {
     this.before = "away";
     this.tricks.reset();
     this.fan.reset();
+    this.left.reset();
+    this.fingers.left = this.fingers.spread = 0;
     this.shown.hand = this.fingers.share = this.sleeve = this.crosses = 0;
     this.t = 1;
     this.serial = -1;
@@ -272,15 +280,14 @@ export class KnifeHand {
     for (const one of [this.air, this.sprint]) setEased(one, 0);
   }
 
-  /** `pose`, and the arm goes after it. */
-  take(knife: LoadedKnife, body: Readonly<KnifeBody>, skeleton: StanceSkeleton, ribs: RibRoom | null): void {
-    this.pose(knife, body, skeleton);
+  /** The right arm goes after what `pose` came to in this frame. */
+  reach(body: Readonly<KnifeBody>, ribs: RibRoom | null): void {
     if (body.firstPerson) ribs?.reset();
     this.solve(body, body.firstPerson ? null : ribs);
   }
 
   /**
-   * In place of `take` while a gun has the hands, before the arms go to it. A strike it cut had the shoulder far ahead:
+   * In place of `reach` while a gun has the hands, before the arms go to it. A strike it cut had the shoulder far ahead:
    * without this it is home in one frame, and `Parkour.keepHands` starts from a place the arm does not reach any more.
    */
   leave({ right: chain }: StanceSkeleton, body: Readonly<KnifeBody>): void {
@@ -341,6 +348,7 @@ export class KnifeHand {
     frame.speed = Math.hypot(body.speed, body.verticalSpeed);
     frame.dt = dt;
     frame.own = body.own;
+    frame.stance = body.stance;
     frame.aim.subVectors(strike.aim, body.eye).applyQuaternion(_back);
     frame.meets = strike.meets;
     right.hand.updateWorldMatrix(true, false);
@@ -355,6 +363,7 @@ export class KnifeHand {
     out.elbow.set(0.35, -0.9, 0);
     out.sounds.length = 0;
     readLights(look.light, count.hits(nowMs), count.sinceKill(nowMs), out.lights);
+    restLeft(out.left);
     this.stand(body, out);
     if (view.doing === "striking") this.claws.pose(strike, row, frame, out);
     else if (view.doing === "away") {
@@ -362,6 +371,9 @@ export class KnifeHand {
       out.hand = 0;
     } else this.tricks.pose(view, frame, out);
 
+    this.left.step(out.left, view.doing, view.serial !== this.serial, nowMs, dt);
+    this.fingers.left = this.left.hands[0].weight;
+    this.fingers.spread = this.left.hands[0].spread;
     let begins = 0;
     if (view.serial !== this.serial || body.firstPerson !== this.firstPerson) {
       const turned = view.serial === this.serial;
