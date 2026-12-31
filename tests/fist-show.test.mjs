@@ -308,6 +308,76 @@ describe("the fists in the picture", () => {
     });
   }
 
+  test("no hand spins, whichever move follows whichever, on either side and at any time", () => {
+    const turnOf = ({ knuckles, palm }) => {
+      const x = knuckles.clone().normalize();
+      const y = palm.clone().addScaledVector(x, -palm.dot(x)).normalize();
+      return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)));
+    };
+    const box = ["jab", "cross", "hook", "uppercut", "slip", "roll", "bump"];
+    const other = (move, turned) => (turned === (FIST_MOVES[move].side === "left") ? "left" : "right");
+    for (const first of box) for (const then of box) for (const turned of [0, 1, 2, 3]) for (const wait of [0, 60, 150, 280]) {
+      if (first === then) continue;
+      const show = new FistShow(calm);
+      const ways = new FistWays();
+      const ask = (move, half, now) => {
+        nextFistMove.move = move;
+        show.lastSide = other(move, half > 0);
+        show.ask(now);
+      };
+      const second = FIST_MOVES[first].landMs + wait;
+      let last = null;
+      ask(first, turned & 1, 0);
+      for (let now = 0; now < second + 700; now += 5) {
+        if (now === second) ask(then, turned & 2, now);
+        show.step(FREE, now);
+        ways.step(show.view, false, now > 0 ? 0.005 : 0);
+        const hands = ways.hands.map(turnOf);
+        if (last) hands.forEach((hand, i) => assert.ok(hand.angleTo(last[i]) < 0.21, `${first}, ${then} (${turned}) after ${second} ms: ${hand.angleTo(last[i]).toFixed(2)} at ${now}`));
+        last = hands;
+      }
+    }
+  });
+
+  test("on Classic no bone turns over in one frame, whenever the gun goes away and however it was held", async () => {
+    const model = await loadBody(BODIES.male);
+    const root = new THREE.Group();
+    root.rotation.y = Math.PI;
+    root.add(model);
+    root.updateMatrixWorld(true);
+    const skeleton = createStanceSkeleton(model);
+    const bones = [skeleton.left, skeleton.right].flatMap((chain) => [chain.upper, chain.fore, chain.hand]);
+    const rest = bones.map((bone) => bone.quaternion.clone());
+    const random = seeded(77);
+    for (let round = 0; round < 60; round += 1) {
+      const fists = new GuardHands();
+      const show = new FistShow(calm);
+      const ways = fists.show = new FistWays();
+      const cue = new PunchMotion().cue;
+      const guard = Object.assign(createGuardBody(), { own: 0, clips: true, dt: 0.01 });
+      guard.eye.set(0, 1.6, 0);
+      // Some hold: the wrist turned any way round, the arm a little.
+      const holds = rest.map((turn, i) => turn.clone().multiply(new THREE.Quaternion().setFromEuler(i % 3 === 2
+        ? new THREE.Euler((random() - 0.5) * 2, (random() - 0.5) * 6, (random() - 0.5) * 2)
+        : new THREE.Euler(-0.8 * random(), (random() - 0.5) * 1.5, 0))));
+      let last = null;
+      for (let n = 0; n < 150; n += 1) {
+        const gun = n < 5 || n > 60 + round % 20;
+        fists.undo();
+        bones.forEach((bone, i) => bone.quaternion.copy(gun ? holds[i] : rest[i]));
+        root.updateMatrixWorld(true);
+        guard.nowMs = n * 10;
+        show.step(gun ? GUN : FREE, n * 10);
+        ways.step(show.view, false, n === 0 ? 0 : 0.01);
+        if (gun) fists.giveToGun(skeleton, 0.01);
+        else fists.place(skeleton, cue, guard, 1);
+        const now = bones.map((bone) => bone.quaternion.clone());
+        if (last) now.forEach((turn, i) => assert.ok(turn.angleTo(last[i]) < 0.85, `hold ${round}: ${bones[i].name} by ${turn.angleTo(last[i]).toFixed(2)} at ${n * 10} ms`));
+        last = now;
+      }
+    }
+  });
+
   test("the same at every frame rate", async () => {
     const ends = [];
     for (const rate of [50, 100, 200]) {

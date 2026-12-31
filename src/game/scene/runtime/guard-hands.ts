@@ -3,6 +3,7 @@ import { createEased, easeTowards, setEased, smoothstep } from "../../anim/ease"
 import type { PunchCue } from "../../anim/punch";
 import { type ArmChain, palmQuaternion, resetArmStretch, solveArmIK } from "./arm-ik";
 import type { FistWays, ShownHand } from "./fist-ways";
+import { HandTurn } from "./hand-turn";
 import { bringShoulder } from "./shoulder-reach";
 import type { StanceSkeleton } from "./weapon-stance";
 
@@ -103,6 +104,9 @@ type Kept = {
   readonly turns: THREE.Quaternion[];
   readonly gun: THREE.Quaternion[];
   readonly fist: THREE.Quaternion[];
+  /** Bone by bone from the hold to the fists and back. A fist that cracks its fingers turns on meanwhile, past half a turn from the hold too. */
+  readonly toFist: HandTurn[];
+  readonly toGun: HandTurn[];
   written: boolean;
   readonly twist: ArmChain["twist"];
   /** Where the shoulder belongs, and how far ahead of it it was last (in the frame of his aim). */
@@ -111,7 +115,9 @@ type Kept = {
   moved: ArmChain | null;
 };
 const createTurns = () => [0, 1, 2, 3].map(() => new THREE.Quaternion());
+const createWays = () => [0, 1, 2, 3].map(() => new HandTurn());
 const createKept = (): Kept => ({
+  toFist: createWays(), toGun: createWays(),
   turns: createTurns(), gun: createTurns(), fist: createTurns(), written: false,
   twist: { last: Number.NaN, strained: 0, roll: 0, rate: new Float32Array(1) },
   rest: new THREE.Vector3(), lead: new THREE.Vector3(), moved: null,
@@ -224,7 +230,8 @@ export class GuardHands {
       for (let n = 0; n < BONES; n += 1) {
         const { quaternion } = boneOf(chain, n);
         kept.turns[n].copy(quaternion);
-        if (stays > 0) quaternion.slerp(kept.fist[n], stays);
+        if (stays > 0) kept.toGun[n].turn(quaternion, kept.fist[n], stays);
+        kept.toFist[n].begin();
         kept.gun[n].copy(quaternion);
       }
       if (stays > 0) boneOf(chain, 0).updateMatrixWorld(true);
@@ -338,7 +345,8 @@ export class GuardHands {
     const stays = smoothstep(this.fromGun);
     for (let n = 0; n < BONES; n += 1) {
       const { quaternion } = boneOf(chain, n);
-      if (stays > 0) quaternion.slerp(kept.gun[n], stays);
+      if (stays > 0) kept.toFist[n].turn(quaternion, kept.gun[n], stays);
+      kept.toGun[n].begin();
       kept.fist[n].copy(quaternion);
     }
     if (stays > 0) boneOf(chain, 0).updateMatrixWorld(true);

@@ -132,7 +132,7 @@ const WAYS: Record<FistMove, MoveWays> = {
   uppercut: {
     left: [cheek(120), cheek(240)],
     right: [
-      { ms: 65, at: [0.13, -0.235, 0.31], knuckles: [-0.1, 0.25, 0.95], palm: [-0.55, 0.35, -0.75], elbow: [0.5, -0.8, -0.35] },
+      { ms: 65, at: [0.13, -0.235, 0.31], knuckles: [-0.12, 0.42, 0.9], palm: [-0.85, -0.1, -0.5], elbow: [0.5, -0.8, -0.35] },
       { ms: 140, at: [0.035, -0.075, 0.42], knuckles: [-0.08, 0.98, 0.2], palm: TO_HIM, elbow: [0.3, -0.95, 0.1], lead: 0.8, how: "hits" },
       { ms: 205, at: [0.02, -0.005, 0.385], knuckles: [-0.12, 1, -0.05], palm: TO_HIM, elbow: [0.35, -0.94, 0.15], lead: 0.8 },
       { ms: 370, at: [0.12, -0.11, 0.33], knuckles: [-0.2, 0.75, 0.62], palm: [-0.7, -0.4, -0.45], elbow: ELBOW_DOWN, lead: 0.2 },
