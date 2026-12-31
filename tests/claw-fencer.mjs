@@ -23,6 +23,8 @@ const { getMeleeHolds } = await loadModule("/src/game/weapons/melee-looks/holds.
 export { THREE };
 export const LOOK = getMeleeLook("fantail");
 export const FIGHTERS = { "m-noedge": FILES.male, "f-swat": FILES.female };
+/** A gun comes into the hands for so long (ms). */
+const DRAWS_MS = 250;
 const EYE = 1.6;
 const EYE_BELOW_HEAD = 0.085;
 const loaded = new Map();
@@ -70,13 +72,16 @@ export async function createClawFencer(id, own) {
   const [gun, feet, hold, down] = [{}, new THREE.Vector3(), new THREE.Vector3(0.14, 1.36, -0.22), new THREE.Vector3(0.3, -1, 0)];
   const turn = new THREE.Quaternion();
   const he = {
-    melee, hand, guard, trunk, state, knife, body, input, skeleton, motion, opened, opening: 1, chance: 0.5, has: true, /** As on Classic: the arms go over joint by joint. */ clips: false, free: true, kicks: false, meets: "target", waits: undefined, sounds: [],
+    melee, hand, guard, trunk, state, knife, body, input, skeleton, motion, opened, opening: 1, chance: 0.5, has: true, had: true, drawsUntil: 0, /** As on Classic: the arms go over joint by joint. */ clips: false, free: true, meets: "target", waits: undefined, sounds: [],
     aim: new THREE.Vector3(0, EYE - 0.12, -0.95),
     step(now, dt) {
+      // (While a gun is drawn the hand is not free, as in the game.)
+      if (he.had && !he.has) he.drawsUntil = now + DRAWS_MS;
+      he.had = he.has;
       const { shown } = melee;
       shown.aim.copy(he.aim);
       shown.meets = he.meets;
-      melee.step({ armed: !he.has, free: he.free, inAir: !input.grounded, kicks: he.kicks && input.grounded }, now, () => {
+      melee.step({ armed: !he.has, free: he.free && !(now < he.drawsUntil), inAir: !input.grounded }, now, () => {
         if (he.meets !== "none") melee.strike.kind = he.meets;
         return he.meets !== "none";
       }, he.waits);
@@ -158,7 +163,7 @@ export async function createClawFencer(id, own) {
   };
   return he;
 }
-/** The blows of the claw with what brings them about. (Wherever he does not kick, every heavy one is the hook.) */
+/** The blows of the claw with what brings them about. */
 export const BLOWS = [
   ["slash", "light", 0], ["back", "light", 1], ["stab", "light", 2], ["hook", "heavy", 0], ["flying", "light", 0, true], ["talon", "heavy", 0, true],
 ];

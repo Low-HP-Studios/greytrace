@@ -13,7 +13,7 @@ export const look: MeleeLook = {
   id: "fantail",
   name: "Fantail",
   collection: "strake",
-  line: "A claw with a tail of four boards. Three bars count your hits, and a kill lights the whole tail. Hits exactly like your fist.",
+  line: "A claw with a tail of four boards. Three bars count your hits, and a kill lights the whole tail. Hits as hard as your fist, with quick strikes a little slower.",
   model: "/assets/weapons/melee/gt_melee_fantail.glb",
   picture: "/assets/weapons/melee/fantail.webp",
   mark: "/assets/weapons/melee/fantail-mark.png",

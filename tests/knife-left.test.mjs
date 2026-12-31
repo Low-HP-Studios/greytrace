@@ -1,6 +1,6 @@
-// The left hand beside a knife, how he goes while he has one, and what a strike may do with his view and his right leg.
+// The left hand beside a knife, how he goes while he has one, and what a strike may do with his view.
 import assert from "node:assert/strict";
-import { afterEach, describe, test } from "node:test";
+import { describe, test } from "node:test";
 import { createClawFencer, FIGHTERS, THREE } from "./claw-fencer.mjs";
 import { loadModule } from "../scripts/load-module.mjs";
 
@@ -8,12 +8,8 @@ const { KnifeLeft, restLeft } = await loadModule("/src/game/scene/runtime/knife-
 const { createKnifePose, createOpenHand } = await loadModule("/src/game/scene/runtime/knife-pose.ts");
 const { KnifeStance } = await loadModule("/src/game/melee/knife-stance.ts");
 const { PunchMotion } = await loadModule("/src/game/anim/punch.ts");
-const { KNIFE_LOOK } = await loadModule("/src/game/anim/knife.ts");
-const { HumanBody } = await loadModule("/src/game/anim/human-body.ts");
-const { HumanMotion } = await loadModule("/src/game/anim/human-motion.ts");
 
 const RATES = [30, 60, 144, 240];
-const DEG = Math.PI / 180;
 /** Out, up, ahead; which way the knuckles and the palm look. */
 const LOW = { at: [0.2, -0.24, 0.42], knuckles: [-0.3, 0.5, 0.8], palm: [-0.4, -0.9, 0] };
 const CROSSED = { at: [-0.1, -0.2, 0.34], knuckles: [-0.2, 0.9, 0.3], palm: [0.1, -0.3, 0.9] };
@@ -142,48 +138,23 @@ describe("how he goes with a knife", () => {
   });
 });
 
-describe("what a strike may do with his view and his right leg", () => {
-  const { stab } = KNIFE_LOOK;
-  const own = { ...stab };
-  afterEach(() => Object.assign(stab, own));
-
-  test("0 is without it; a kick has the right foot where it says, the left one stands, and it fades when it is cut", async () => {
-    const he = await createClawFencer("m-noedge", 1);
-    const { cue } = he.trunk;
-    he.draw(60);
-    assert.equal(cue.view, 0);
-    assert.equal(cue.kick, 0);
-    const motion = new HumanMotion(new HumanBody(he.skeleton.model, null));
-    motion.reset();
-    he.input.punch = cue;
-    const feet = () => motion.pose.feet.map(({ x, y, z, pitch }) => [x, y, z, pitch]);
-    for (let i = 0; i < 60; i += 1) motion.update(he.input, 1 / 60);
-    const [left, right] = feet();
-    cue.kick = 1;
-    Object.assign(cue.foot, { right: 0.05, up: 0.1, ahead: 0.5, pitch: -80 * DEG });
-    motion.update(he.input, 1 / 60);
-    const [stands, kicks] = feet();
-    assert.ok(Math.hypot(...stands.map((value, i) => value - left[i])) < 1e-3, "the left one stands");
-    const { hips } = motion.body;
-    assert.ok(Math.abs(kicks[1] - hips.y - 0.1) < 1e-6 && Math.abs(kicks[2] - hips.z - 0.5) < 1e-6 && Math.abs(kicks[3] + 80 * DEG) < 1e-6);
-    assert.ok(kicks[1] > right[1] + 0.5);
-  });
-
-  test("whatever is left of both dies away softly once nobody writes them", () => {
+describe("what a strike may do with his view", () => {
+  test("at rest it is straight, and what is left of a lean dies away softly once nobody writes it", () => {
     const trunk = new PunchMotion();
     const view = { active: false, serial: 0, kind: "punch", hand: "right", item: "fists", blow: "slash", row: "punch", share: 1, armed: false };
     const frame = { far: 0, low: 0, inAir: false, empty: true, carried: true, knife: true, dash: 0, sliding: false };
     trunk.step(view, { landMs: 110, wholeMs: 400 }, frame, 1 / 60);
-    Object.assign(trunk.cue, { kick: 1, view: 0.05 });
+    assert.equal(trunk.cue.view, 0);
+    Object.assign(trunk.cue, { view: 0.05 });
     // Another one begins, or none: the serial says so.
     trunk.serial = -1;
     trunk.active = true;
-    let last = 1;
+    let last = 0.05;
     for (let i = 0; i < 40; i += 1) {
       trunk.step(view, { landMs: 110, wholeMs: 400 }, frame, 1 / 60);
-      assert.ok(trunk.cue.kick <= last && last - trunk.cue.kick < 0.25, `${last} to ${trunk.cue.kick}`);
-      last = trunk.cue.kick;
+      assert.ok(trunk.cue.view <= last && last - trunk.cue.view < 0.0125, `${last} to ${trunk.cue.view}`);
+      last = trunk.cue.view;
     }
-    assert.ok(last < 0.01 && Math.abs(trunk.cue.view) < 1e-3);
+    assert.ok(Math.abs(last) < 1e-3);
   });
 });

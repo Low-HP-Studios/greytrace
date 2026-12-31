@@ -63,7 +63,7 @@ export function MeleeUse({ look, keys }: { look: MeleeLook | null; keys: Control
   const hasFist = useFistButton();
   const byKeys = useHasKeys() && device !== "pad";
   const strikes = look ? "Slash, slash back, rip" : "Left, right, left";
-  const hard = look ? "A kick, then a slash down: slow but hard" : "A heavy punch: slower, hits much harder";
+  const hard = look ? "A big slash down: slow but hard" : "A heavy punch: slower, hits much harder";
   const flies = look ? "In the air: a flying slash. It hits harder" : "In the air: a flying punch. It hits harder";
   const looks = look ? "A long look. Keep pressing for tricks" : "Box the air. Again and again: your rhythm";
   const rows: { id: string; caps: ReactNode; text: string }[] = [];
@@ -115,7 +115,7 @@ export function MeleeUse({ look, keys }: { look: MeleeLook | null; keys: Control
       <p className="gt-pages-line">
         {withGun
           ? <>With a gun in your hand, {withGun} is a punch with your left{look ? ", and the knife stays away" : ""}.</>
-          : look ? "The knife is only a look: your fists hit exactly the same." : null}
+          : look ? "It hits as hard as your fists. Its quick strikes are a little slower." : null}
       </p>
     </section>
   );
