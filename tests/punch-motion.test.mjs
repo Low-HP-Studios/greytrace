@@ -294,7 +294,10 @@ describe("the arms", () => {
             const places = ["LeftHand", "RightHand", "LeftForeArm", "RightForeArm"].map((one) => he.at(one).sub(own ? he.body.eye : head));
             if (last) places.forEach((place, i) => assert.ok(place.distanceTo(last[i]) < (what === "slide" || what === "still" ? 0.045 : 0.032), `${what}, own ${own}: part ${i} goes ${(place.distanceTo(last[i]) * 100).toFixed(1)} cm in frame ${n}`));
             last = places;
-            if (n < 100 || (what === "sprint" && !own)) continue;
+            if (n < 100) continue;
+            // Flat out they pump, and his body runs: the fists do not keep him in a jog.
+            if (what === "sprint") assert.ok(he.motion.dash > 0.9, `${he.motion.dash}`);
+            if (what === "sprint" && !own) continue;
             for (const [i, place] of places.slice(0, 2).entries()) {
               if (what === "slide" && i === 1) continue;
               assert.ok(place.z < (own ? -0.2 : -0.15) && place.y > (own ? -0.36 : -0.3) && place.y < 0.08, `${what}, own ${own}, hand ${i}: ${place.toArray().map((v) => v.toFixed(2))}`);

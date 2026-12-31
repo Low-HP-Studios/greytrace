@@ -884,7 +884,9 @@ export class HumanMotion {
     const upright = walk * (1 - input.crouch);
     heading.legYaw = facing * lerp(LEG_SHARE, WALK_LEG_SHARE, upright);
     heading.hipYaw = facing * lerp(HIP_SHARE, WALK_HIP_SHARE, upright);
-    const empty = easeOf(input);
+    this.dash = input.sprint * input.empty * smoothstep((heading.speed - DASH_FROM) / (DASH_FULL - DASH_FROM));
+    // Behind his fists he goes as somebody with a gun does, but flat out he runs like anybody with empty hands.
+    const empty = lerp(easeOf(input), input.empty, this.dash);
     heading.chestYaw = lerp(
       lerp(CHEST_YAW + facing * CHEST_FOLLOW, facing * EMPTY_CHEST_FOLLOW, empty), PISTOL_CHEST_YAW, input.pistol,
     );
@@ -896,7 +898,6 @@ export class HumanMotion {
     heading.chestYaw += over * (1 - fromHips);
     const { gait } = this;
     const sideways = Math.min(1, Math.abs(facing) / (Math.PI / 2));
-    this.dash = input.sprint * empty * smoothstep((heading.speed - DASH_FROM) / (DASH_FULL - DASH_FROM));
     mixGait(gait, heading.way, sideways, walk, input.crouch, input.sprint, this.dash, this.gaitScratch);
     const long = clamp((LONG_DUTY_FROM - heading.speed) / (LONG_DUTY_FROM - LONG_DUTY_FULL), 0, 1) * (1 - input.crouch);
     const duty = Math.min(LONG_DUTY, LONGEST_CONTACT / (heading.speed * cycleSeconds(gait, heading.speed)));
