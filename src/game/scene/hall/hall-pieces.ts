@@ -214,7 +214,7 @@ function roof(add: Add, mesh: HallMesh, hall: Hall) {
   }
   // Air along both walls, over the colored line.
   for (const x of [minX + 0.85, maxX - 0.85]) {
-    mesh.rod("duct", [x, 6.45, maxZ], [x, 6.45, minZ], 0.27, "#525c63", 14);
+    mesh.rod("duct", [x, 6.45, maxZ], [x, 6.45, minZ], 0.27, "#5c6163", 16);
     for (let z = maxZ - 1.5; z > minZ; z -= 5) add("steel", [x - 0.3, 6.43, z - 0.025], [x + 0.3, HALL_HEIGHT, z + 0.025], { ...steel, faces: ["z+", "z-"] });
   }
 }

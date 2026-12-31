@@ -57,9 +57,10 @@ const STRIP_HEIGHT = 0.012;
 const RAISED = 0.008;
 
 const LABEL_W = 512;
-const LABEL_H = 128;
-const LABEL_SIZE = { width: 0.62, height: 0.155, y: -0.3 } as const;
-const RING = { y: 0.09, outer: 0.25, width: 0.045, dot: 0.09 } as const;
+const LABEL_H = 256;
+/** Its two lines can be read from the firing line. */
+const LABEL_SIZE = { width: 0.64, height: 0.32, y: -0.235 } as const;
+const RING = { y: 0.165, outer: 0.19, width: 0.036, dot: 0.068 } as const;
 
 const _matrix = new THREE.Matrix4();
 const _position = new THREE.Vector3();
@@ -173,19 +174,16 @@ function drawLabels(ctx: CanvasRenderingContext2D, hud: PlaygroundHudState) {
     const y = index * LABEL_H;
     const { title, value, lit } = plateLabel(plate, hud);
     const accent = plate.kind === "toggle" ? SECTION_LIGHT : "#d9dde2";
-    ctx.fillStyle = "#15181b";
+    ctx.fillStyle = "#05070a";
     ctx.fillRect(0, y, LABEL_W, LABEL_H);
-    ctx.fillStyle = lit ? accent : "#3b4149";
-    ctx.fillRect(0, y, 14, LABEL_H);
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = "#ebe9e4";
-    ctx.font = "800 62px 'Big Shoulders Display', 'Archivo Variable', 'Arial Narrow', sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText(title, 38, y + LABEL_H / 2 + 3, 250);
-    ctx.textAlign = "right";
-    ctx.fillStyle = plate.kind !== "toggle" ? "#ebe9e4" : lit ? accent : "#8b939b";
-    ctx.font = "700 54px 'Archivo Variable', 'Segoe UI', Arial, sans-serif";
-    ctx.fillText(value.toUpperCase(), LABEL_W - 28, y + LABEL_H / 2 + 2, 200);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "#f2f1ed";
+    ctx.font = "800 132px 'Big Shoulders Display', 'Archivo Variable', 'Arial Narrow', sans-serif";
+    ctx.fillText(title, LABEL_W / 2, y + 118, LABEL_W - 36);
+    ctx.fillStyle = lit ? accent : plate.kind !== "toggle" ? "#c9cdd0" : "#8b939b";
+    ctx.font = "700 84px 'Archivo Variable', 'Segoe UI', Arial, sans-serif";
+    ctx.fillText(value.toUpperCase(), LABEL_W / 2, y + 214, LABEL_W - 60);
   });
 }
 
@@ -338,7 +336,7 @@ export function PlaygroundActivators({ runtimeRef }: { runtimeRef: RefObject<Gam
 
   return (
     <group name="playground-activators">
-      <mesh geometry={geometry.body} material={bodyMaterial} userData={bodyUserData} castShadow receiveShadow />
+      <mesh geometry={geometry.body} material={bodyMaterial} userData={bodyUserData} receiveShadow />
       {PLAYGROUND_SECTION_IDS.map((id) => (
         <mesh key={id} geometry={geometry.glow[id]} material={glows[id].material} />
       ))}

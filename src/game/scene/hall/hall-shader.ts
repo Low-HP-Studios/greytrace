@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { getNoiseTexture } from "../beach/beach-shaders";
 import { getGrainTexture } from "../beach/grain-texture";
 import { MAP_COLORS } from "../map-palette";
-import { RANGE_DISTANCE_LINES } from "../playground/layout";
+import { BOT_ARENA_VOLUMES, RANGE_DISTANCE_LINES } from "../playground/layout";
 import { addDetailUniforms, DETAIL_GLSL } from "../surface-detail";
 import { DOORWAY, HALLS, LAMPS, lampLines, lampRows, middleOf } from "./halls";
 import { LOOK } from "./hall-mesh";
@@ -192,6 +192,29 @@ const FRAGMENT = /* glsl */ `
     along = mix(along, ${f(LAMPS.length / LAMPS.gapZ)}, gaps);
     vec3 roof = DARK * 0.35 * uLamp * lit(h, up.z, 0.3) + uLamp * across * along * 7.5 * lampLit(h, up.z);
     return r.y <= 0.0 ? ground : mix(wall, roof, smoothstep(-0.5, 0.5, (at.y - LAMP_Y) / max(wide * 1.5, 0.05)));
+  }
+
+  // The covers of the bot hall in its polished floor: by how far the ray passes inside each one's outline.
+  const vec4 COVERS[${BOT_ARENA_VOLUMES.length}] = ${array("vec4", BOT_ARENA_VOLUMES.map(({ center, size }) => vec(center[0], center[2], size[0] / 2, size[2] / 2)))};
+  const float COVER_TOPS[${BOT_ARENA_VOLUMES.length}] = ${array("float", BOT_ARENA_VOLUMES.map(({ center, size }) => f(center[1] + size[1] / 2)))};
+  vec3 mirrorCovers(vec3 p, vec3 r, float blur, vec3 seen) {
+    float run = max(length(r.xz), 1e-3);
+    vec2 way = r.xz / run;
+    vec2 side = vec2(-way.y, way.x);
+    float nearest = 1e5;
+    float most = 0.0;
+    for (int i = 0; i < ${BOT_ARENA_VOLUMES.length}; i++) {
+      vec2 from = COVERS[i].xy - p.xz;
+      float reach = dot(COVERS[i].zw, abs(side));
+      float deep = dot(from, way) - dot(COVERS[i].zw, abs(way)); // to its nearest corner
+      float inside = reach - abs(dot(from, side));
+      float metres = max(deep, 0.0);
+      float soft = 0.012 + blur * metres * 0.5;
+      float share = smoothstep(-soft, soft, inside) * (1.0 - smoothstep(-soft * 2.0, soft * 2.0, metres * r.y / run - COVER_TOPS[i])) * step(0.0, dot(from, way));
+      most = max(most, share);
+      nearest = share > 0.5 ? min(nearest, metres) : nearest;
+    }
+    return mix(seen, vec3(0.16, 0.21, 0.225) * uLamp * uLevel.z * (0.9 - 0.4 * exp(-nearest * 3.0)), most);
   }
 
   // How a height drawn on a face (metres) leans, along the face's own two directions.
@@ -510,7 +533,10 @@ const FRAGMENT = /* glsl */ `
         color = mix(color, vec3(0.6, 0.61, 0.6), stencil() * (0.94 - wear.y * 0.5));
       } else if (look == L_DUCT) {
         float ring = (0.5 - abs(fract(vPos.z / 1.25) - 0.5)) * 1.25;
-        color *= 1.0 - 0.3 * detailLine(ring, 0.02, fwidth(vPos.z)) ;
+        // Wound from sheet: a seam that climbs round it, and a flange at every length.
+        color *= 1.0 - 0.3 * detailLine(ring, 0.02, fwidth(vPos.z));
+        color *= 1.0 - 0.16 * detailLine(abs(fract(vPos.z / 0.16 + vMetre.x / 1.7) - 0.5) * 0.16, 0.006, fwidth(vPos.z)) * uFine;
+        color *= 0.86 + 0.3 * broad.a;
       }
       color = mix(color, color * 2.2 + 0.03, exp(-rim * 120.0) * 0.5 * close);
       color = mix(color, color * 1.9 + 0.02, wear.x * 0.35);
@@ -725,7 +751,10 @@ const FRAGMENT = /* glsl */ `
       float fresnel = 0.04 + 0.96 * pow(1.0 - glance, 5.0);
       vec3 ray = reflect(-toEye, bent);
       if (dot(ray, n) < 0.02) ray += n * (0.02 - dot(ray, n));
+      // At the outline of a round thing one pixel would catch a whole lamp.
+      if (look == L_DUCT) fresnel *= smoothstep(0.0, 0.3, glance);
       vec3 seen = mirror(h, vPos + n * 0.01, normalize(ray), blur);
+      if (look == L_FLOOR && h == 2 && uFine > 0.5) seen = mirrorCovers(vPos, normalize(ray), blur, seen);
       lightOut += seen * min(fresnel, 0.5) * gloss * light.a * mix(0.55, 1.0, shadow);
     }
 

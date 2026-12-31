@@ -109,7 +109,7 @@ function against(hall: Hall, kind: FurnitureKind, at: number, width: number): Fu
 export const FURNITURE: readonly Furniture[] = HALLS.flatMap((hall) => {
   const plates = hall.id === "bots" ? 4 : 2;
   const near = [
-    against(hall, "cabinet", 0, plates * SWITCHES.gap + 0.5),
+    against(hall, "cabinet", 0, plates === 4 ? 4.8 : 2.4),
     against(hall, "bench", -9.6, 3.2),
     against(hall, "bench", 9.6, 3.2),
     against(hall, "lockers", -14.6, 3.6),

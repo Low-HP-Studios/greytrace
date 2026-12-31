@@ -521,7 +521,8 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         blockingVolumes={renderedPracticeMap.blockingVolumes}
         targetVisualRegistryRef={targetVisualRegistryRef}
         // Contact shadow under the feet: the cheap shadow map loses them.
-        contact={sunShadows ? (sunProfile.fullScene ? 0.5 : 0.85) : 0}
+        contact={sunShadows ? (indoors ? 0.95 : sunProfile.fullScene ? 0.5 : 0.85) : 0}
+        polished={indoors}
       />
       <RunDirector kept={kept} runtimeRef={runtimeRef} store={targetStore} loadout={settings.loadout} />
       <CareerCounter runtimeRef={runtimeRef} enabled={isPlaying && gameplayInputEnabled} />

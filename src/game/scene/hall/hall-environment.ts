@@ -18,8 +18,9 @@ export const HALL_LIGHTING: Omit<SceneLighting, "exposure"> = {
   groundLight: "#96989a",
   hemisphereIntensity: 0.5,
   sunIntensity: 2.7,
-  sunColor: HALL_LAMP_COLOR,
-  environmentIntensity: 1.15,
+  // Warmer than the lamps look: black guns and gloves would turn blue between the pale walls.
+  sunColor: "#fff7ec",
+  environmentIntensity: 1.22,
 };
 
 export const HALL_KEY_DIRECTION = new THREE.Vector3(-0.2, 0.8, 0.56).normalize();
