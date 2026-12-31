@@ -60,7 +60,7 @@ The hit, the steps, the slides, the crouch and the two buttons from before came 
 | The knife on a wall: the scrape | [Serpette scraped on a stone 1, s0332](https://bigsoundbank.com/serpette-scraped-on-a-stone-1-s0332.html) | DavidGreck, BigSoundBank.com | CC0 1.0 |
 | The knife on steel | [Metal sheet hit, 262516](https://freesound.org/s/262516/) | stereo-surgeon | CC0 1.0 |
 | The knife out of its sheath and back | [Unsheathing a knife, 737535](https://freesound.org/s/737535/) | Nalgotico | CC0 1.0 |
-| The clicks of the knife and its boards | [Pocket knife, 244772](https://freesound.org/s/244772/) | SyntaxSeed | CC0 1.0 |
+| The clicks of the knife, its ring and its boards | [Pocket knife, 244772](https://freesound.org/s/244772/) | SyntaxSeed | CC0 1.0 |
 | The ring on the finger | [Metal, movement, rattle, handle, carabiner, 854142](https://freesound.org/s/854142/) | Oldome | CC0 1.0 |
 | The glove on the grip, the sleeve before a strike | [Foley, grab leather, soft, 719963](https://freesound.org/s/719963/) | Kinoton | CC0 1.0 |
 | Knuckles, neck | [Knuckles cracking, 217656](https://freesound.org/s/217656/) | reitanna | CC0 1.0 |
