@@ -13,6 +13,7 @@ import { createHurry, uploadTextures } from "../../scene/gun-readiness";
 import { compileAhead } from "../../scene/runtime/compile-ahead";
 import { createFirstPersonBody, disposeFirstPersonBody } from "../../scene/runtime/fp-body";
 import { GripFingers } from "../../scene/runtime/grip-fingers";
+import { createGuardBody, GuardHands } from "../../scene/runtime/guard-hands";
 import { firstFrameTurns } from "../../scene/runtime/kept-pose";
 import { shareCharacterSkeletons } from "../../scene/runtime/skeleton-share";
 import {
@@ -143,7 +144,10 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
   let armed: MenuGun | null = null;
   let knife: MenuKnife | null = null;
   const guard = new PunchMotion().cue;
-  guard.guard = 1;
+  guard.guard = guard.fists = 1;
+  const guardHands = new GuardHands();
+  // As in play, seen from outside.
+  const stance = Object.assign(createGuardBody(), { yaw: input.aimYaw, own: 0, scale: model.scale.x });
   const knifeFingers = GRIP_FINGERS.flatMap((finger) => [1, 2, 3].map((joint) => model.getObjectByName(`RightHand${finger}${joint}`)));
 
   /** The hand goes where the motion has it; the knife is laid into it as the made hold has the two. */
@@ -161,7 +165,14 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
   /** One step of him, standing unturned in the world. `handDt`: seconds for the smoothing of the hand code. */
   const stand = (dt: number, now: number, handDt = dt) => {
     resetStanceArmStretch(skeleton);
+    guardHands.undo();
     motion.update(input, dt);
+    if (held === "fists") {
+      stance.dt = dt;
+      stance.nowMs = now;
+      model.updateMatrixWorld(true);
+      guardHands.place(skeleton, guard, stance);
+    }
     if (!armed) {
       const closed = held === "fists" ? 1 : 0;
       fingers.setFists(closed, closed, handDt);
@@ -211,6 +222,8 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
         ? sidearm
           ? { yaw: FACES_CAMERA + 0.9, tilt: 0.1, zoom: 3.4, focus: [0, headAt.y - 0.16, 0.42] }
           : { yaw: FACES_CAMERA + 0.6, tilt: 0.14, zoom: 2.9, focus: [0, headAt.y - 0.3, 0.14] }
+        : held === "fists"
+          ? { yaw: FACES_CAMERA + 0.75, tilt: 0.1, zoom: 3.6, focus: [0, headAt.y - 0.12, 0.24] }
         // His right one, from its own side.
         : { yaw: FACES_CAMERA + 1.05, tilt: 0.1, zoom: 5, focus: [handAt.x, handAt.y - 0.03, handAt.z] },
     });

@@ -22,8 +22,8 @@ const MAX_GUNS = isPhone ? 8 : 5;
 const MAX_BODIES = 2;
 const MAX_KNIVES = 2;
 
-/** What a body can have in his hands: a gun, a knife in the right one, or his fists held up. */
-export type InHand = GunLook | MeleeLookId | "fists" | null;
+/** What a body can have in his hands: a gun, a knife in the right one, or his fists held up: "fists" from near by, "guard" the whole of him. */
+export type InHand = GunLook | MeleeLookId | "fists" | "guard" | null;
 
 /** `shown`: it is there; `missing`: a file could not be loaded; `outdated`: something else was asked for meanwhile. */
 export type Shown = "shown" | "missing" | "outdated";
@@ -177,10 +177,11 @@ export class Inspector {
     const mine = ++this.asked;
     const outdated = () => this.closed || mine !== this.asked;
     const wanted = typeof held === "string" ? null : held;
+    const bare = held === "fists" || held === "guard";
     const [body, gun, knife] = await Promise.all([
       this.bodies.get(look.characterId, () => this.parts.createBody(look, this.view, this.isClosed)),
       wanted && this.getGun(wanted),
-      typeof held === "string" && held !== "fists" ? this.getKnife(held) : null,
+      typeof held === "string" && held !== "fists" && held !== "guard" ? this.getKnife(held) : null,
     ]);
     if (outdated()) return "outdated";
     if (!body) return "missing";
@@ -190,11 +191,11 @@ export class Inspector {
     if (!seen) await dressed;
     if (gun && wanted) await this.track(gun.dress(wanted));
     if (outdated()) return "outdated";
-    const thing = held === "fists" ? held : gun ?? knife;
+    const thing = bare ? "fists" : gun ?? knife;
     const changed = body.held !== thing;
     if (thing && thing !== "fists") this.takeFromHands(thing, body);
     body.hold(thing);
-    if (thing === "fists") {
+    if (held === "fists") {
       this.view.show(body.fists);
       return "shown";
     }

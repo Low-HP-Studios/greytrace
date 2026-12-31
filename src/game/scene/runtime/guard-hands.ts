@@ -41,7 +41,7 @@ const TUCKED: Spot = [0.03, -0.09, -0.1];
 const KNUCKLES: Spot = [-0.24, 0.58, 0.78];
 const PALM = 56 * DEG;
 const ELBOW: Spot = [0.42, -0.9, -0.1];
-const ELBOW_SEEN: Spot = [0.5, -0.86, 0.05];
+const ELBOW_SEEN: Spot = [0.2, -0.96, 0.2];
 /** So much of a look up and down the others see in the fists. */
 const LOOK_SEEN = 0.45;
 /** No straighter than this share of the arm. */
