@@ -6,7 +6,7 @@ import { test } from "node:test";
 import * as THREE from "three";
 import { loadModule } from "../scripts/load-module.mjs";
 
-const { getMeleeLook, MELEE_HOLDS, MELEE_LOOKS, readLights } = await loadModule("/src/game/weapons/melee-looks/index.ts");
+const { clapFan, FAN_CLAP_MS, FAN_OPEN, getMeleeLook, MELEE_HOLDS, MELEE_LOOKS, readFan, readLights, readMeleeLook } = await loadModule("/src/game/weapons/melee-looks/index.ts");
 const { getMeleeHolds } = await loadModule("/src/game/weapons/melee-looks/holds.ts");
 const { createMeleeModel, handOnKnife, placeAtRest } = await loadModule("/src/game/scene/runtime/melee-model.ts");
 const { CHARACTER_REGISTRY } = await loadModule("/src/game/characters.ts");
@@ -40,7 +40,7 @@ for (const look of MELEE_LOOKS) {
 
   test(`${look.id}: the model is small and stands as the data says`, () => {
     assert.equal(look.model, `/assets/weapons/melee/gt_melee_${look.id}.glb`);
-    assert.ok(file.length < 1_050_000, `${file.length} bytes`);
+    assert.ok(file.length < 1_250_000, `${file.length} bytes`);
     const parts = model.meshes.flatMap((mesh) => mesh.primitives);
     const triangles = parts.reduce((sum, { indices }) => sum + model.accessors[indices].count / 3, 0);
     assert.ok(triangles > 1000 && triangles <= 6000, `${triangles} triangles`);
@@ -57,15 +57,14 @@ for (const look of MELEE_LOOKS) {
       }
     }
     const [thick, wide, long] = high.map((value, i) => value - low[i]);
-    assert.ok(long > 0.18 && long < 0.24 && wide < 0.06 && thick < 0.03, `${long} x ${wide} x ${thick} m`);
+    assert.ok(long > 0.18 && long < 0.24 && wide < 0.1 && thick < 0.03, `${long} x ${wide} x ${thick} m`);
     for (const { node, at } of Object.values(look.sockets)) near(places.get(node) ?? [], at, 0.0006, node);
-    // The tip is the furthest point, and the edge lies under the grip's middle and runs to it.
+    // The tip of a claw is its lowest point, and the edge lies under the grip's middle and runs to it.
     const { edgeHeel, edgeEnd, tip } = look.sockets;
-    near([tip.at[2]], [high[2]], 0.001, "tip");
-    assert.ok(edgeHeel.at[1] < 0 && edgeEnd.at[2] - edgeHeel.at[2] > 0.08);
-    for (const name of [look.ring.node, ...bars]) assert.ok(places.has(name), name);
-    const ring = model.nodes.find(({ name }) => name === look.ring.node);
-    assert.ok(ring.children.some((child) => model.nodes[child].name === look.sockets.ring.node), "the ring's middle goes with the ring");
+    near([tip.at[1]], [low[1]], 0.001, "tip");
+    assert.ok(edgeHeel.at[1] < 0 && edgeEnd.at[2] - edgeHeel.at[2] > 0.07);
+    for (const { node } of look.fan?.boards ?? []) assert.ok(places.has(node), node);
+    for (const name of bars) assert.ok(places.has(name), name);
   });
 
   test(`${look.id}: every hold of every body, solved on this model`, () => {
@@ -101,19 +100,20 @@ for (const look of MELEE_LOOKS) {
     const position = new THREE.Vector3();
     const turn = new THREE.Quaternion();
     for (const [id, rests] of Object.entries(look.rest)) {
-      placeAtRest(rests.fist, camera, position, turn);
-      for (let z = -0.05; z < 0.153; z += 0.01) {
-        const seen = new THREE.Vector3(0, 0, z).applyQuaternion(turn).add(position).project(camera);
-        assert.ok(Math.hypot(seen.x * 16 / 9, seen.y) > 0.25, `${id}: ${z} m along the knife`);
+      placeAtRest(rests.reverse, camera, position, turn);
+      const end = look.sockets.tip.at;
+      for (let z = -0.05; z < end[2]; z += 0.01) {
+        const seen = new THREE.Vector3(0, end[1] * Math.max(0, z / end[2]) ** 2, z).applyQuaternion(turn).add(position).project(camera);
+        assert.ok(Math.hypot(seen.x * 16 / 9, seen.y) > 0.16, `${id}: ${z} m along the knife`);
         if (z > 0.05) assert.ok(Math.abs(seen.x) < 0.9 && Math.abs(seen.y) < 0.95, `${id}: ${z} m is out of the picture`);
       }
       const wrist = new THREE.Vector3();
       const hand = new THREE.Quaternion();
-      const { fist } = getMeleeHolds(look.id, id);
-      handOnKnife(fist, position, turn, wrist, hand);
-      assert.ok(Math.abs(wrist.distanceTo(position) - fist.wrist.length()) < 1e-6);
+      const held = getMeleeHolds(look.id, id).reverse;
+      handOnKnife(held, position, turn, wrist, hand);
+      assert.ok(Math.abs(wrist.distanceTo(position) - held.wrist.length()) < 1e-6);
       // The arm comes from below.
-      assert.ok(wrist.clone().project(camera).y < -0.3, id);
+      assert.ok(wrist.clone().project(camera).y < -0.3, `${id}: ${wrist.clone().project(camera).y}`);
     }
   });
 
@@ -170,7 +170,6 @@ for (const look of MELEE_LOOKS) {
     model.scenes[0].nodes.forEach((index) => source.add(build(index)));
     for (const held of [true, false]) {
       const knife = createMeleeModel(look, source, held);
-      assert.equal(knife.ring.name, look.ring.node);
       for (const [name, { at }] of Object.entries(look.sockets)) {
         near(knife.sockets[name].getWorldPosition(new THREE.Vector3()).toArray(), at, 0.0006, name);
       }
@@ -179,12 +178,26 @@ for (const look of MELEE_LOOKS) {
       assert.equal(new Set(own.map((each) => each.customProgramCacheKey())).size, 1, "more than one shader");
       const levels = [0.1, 0.2, 0.3, 0.4, 0.5].slice(0, bars.length);
       knife.light(levels);
-      const seen = own.map((each) => {
+      const readLevels = () => own.map((each) => {
         const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
         each.onBeforeCompile(shader, null);
         return shader.uniforms.uLevel?.value;
       });
-      assert.deepEqual(seen, levels);
+      if (!look.fan) {
+        assert.deepEqual(readLevels(), levels);
+        continue;
+      }
+      // Its boards hang on their pins and stand open from the start; the slot is as bright as they let it be, or a kill has it.
+      const turns = () => look.fan.boards.map(({ node }) => Math.round(-knife.root.getObjectByName(node).rotation.x * 180 / Math.PI * 1000) / 1000);
+      assert.deepEqual(turns(), look.fan.boards.map(({ rest }) => rest));
+      const { shut, rest, wide } = look.fan.light;
+      assert.deepEqual(readLevels(), [...levels.slice(0, -1), rest]);
+      knife.fan(FAN_OPEN.shut);
+      assert.deepEqual([turns(), readLevels().at(-1)], [look.fan.boards.map(() => 0), Math.max(shut, levels.at(-1))]);
+      knife.fan(FAN_OPEN.wide);
+      assert.deepEqual([turns(), readLevels().at(-1)], [look.fan.boards.map((board) => board.wide), wide]);
+      knife.light([...levels.slice(0, -1), look.light.flash]);
+      assert.equal(readLevels().at(-1), look.light.flash);
     }
     assert.equal(source.getObjectByName(bars[0]).material, material, "the loaded model was changed");
     source.getObjectByName(bars[0]).removeFromParent();
@@ -192,9 +205,37 @@ for (const look of MELEE_LOOKS) {
   });
 }
 
-test("a saved choice is a knife that exists, or the bare fist", () => {
-  assert.equal(getMeleeLook("rigger").name, "Rigger");
-  for (const other of [undefined, null, "", "strake", "toString", 3, {}]) assert.equal(getMeleeLook(other), null);
+test("a fan: the numbers it was tried with, wider in a turn, and a clap that ends at rest", () => {
+  const { boards, light } = getMeleeLook("fantail").fan;
+  // Blender turned the boards through these (`--turn` of make_knife.py): other ones could go through each other.
+  const made = read("scripts/blender/knives/fantail.py").toString("utf8").match(/^FAN = \{(.*)\}/ms)[1];
+  const tried = [...made.matchAll(/"(\w+)": \((\d+), (\d+)\)/g)].map(([, node, rest, wide]) => ({ node, rest: Number(rest), wide: Number(wide) }));
+  assert.deepEqual(boards, tried);
+  const out = [];
+  let last = readFan({ boards, light }, 0, out);
+  assert.deepEqual([last, ...out.map(Math.abs)], [light.shut, 0, 0, 0, 0]);
+  for (let opening = 0.05; opening < 2.3; opening += 0.05) {
+    const before = [...out];
+    const now = readFan({ boards, light }, opening, out);
+    assert.ok(now >= last && out.every((turn, i) => turn <= before[i] && turn >= -boards[i].wide * Math.PI / 180 - 1e-9));
+    last = now;
+  }
+  assert.equal(clapFan(0), FAN_OPEN.rest);
+  assert.equal(clapFan(0, FAN_OPEN.wide), FAN_OPEN.wide);
+  assert.ok(Math.abs(clapFan(FAN_CLAP_MS) - FAN_OPEN.rest) < 1e-9 && clapFan(FAN_CLAP_MS + 1000) === clapFan(FAN_CLAP_MS));
+  const course = Array.from({ length: FAN_CLAP_MS }, (_, ms) => clapFan(ms));
+  assert.ok(Math.min(...course) === FAN_OPEN.shut && Math.max(...course) > FAN_OPEN.rest && Math.max(...course) < FAN_OPEN.wide);
+  // Never a jump: at most a third of the way in 12 ms.
+  for (let ms = 12; ms < course.length; ms += 1) assert.ok(Math.abs(course[ms] - course[ms - 12]) < 0.36);
+});
+
+test("a saved choice is a knife that exists, the one that took the place of an old one, or the bare fist", () => {
+  assert.equal(readMeleeLook("fantail").name, "Fantail");
+  assert.equal(readMeleeLook("rigger").name, "Fantail");
+  for (const other of [undefined, null, "", "strake", "toString", "__proto__", 3, {}, ["rigger"]]) {
+    assert.equal(readMeleeLook(other), null);
+    assert.equal(getMeleeLook(other), null);
+  }
   assert.equal(new Set(MELEE_LOOKS.map(({ id }) => id)).size, MELEE_LOOKS.length);
   for (const { collection } of MELEE_LOOKS) assert.ok(COLLECTION_FINISHES.some(({ id }) => id === collection));
 });

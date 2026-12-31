@@ -1,182 +1,80 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { gameNow } from "../game-clock";
-import { TARGET_PALETTES } from "../settings/target-colors";
-import type { TargetColor } from "../types";
-import { cloneCharacterMaterials } from "./CharacterModel";
-import { createJoinedMaterial, joinBody, type PartLook } from "./runtime/joined-body";
+import type { TargetColor, TargetState } from "../types";
+import { createRobotMaterial, setRobotNumber, setRobotWounds } from "./robot-look";
+import { getWounds } from "./robot-wounds";
 import { TARGET_FLASH_MS } from "./scene-constants";
 
-/**
- * What the range dummies and bots wear: the player's body, drawn as a training
- * suit in the target colour with dark shoes. The arms, legs and feet of the
- * body are skin; here they become sleeves, leggings and shoes, because a target
- * 60 m away is only about 30 pixels tall and must read as one colour.
- */
-
-type SuitPart = "top" | "bottom" | "shoes";
-
-/** By GLB material name; the head and hands keep their skin. */
-const SUIT_PARTS: Record<string, SuitPart> = {
-  cloth_base_top: "top",
-  skin_arms: "top",
-  cloth_base_bottom: "bottom",
-  skin_legs: "bottom",
-  skin_feet: "shoes",
-};
-const SHOE_COLOR = "#1c1c20";
-const FABRIC_ROUGHNESS = 0.88;
-/** The skin's own relief (veins, toes) is softened under fabric. */
-const COVERED_SKIN_RELIEF = 0.35;
-/** Peak glow of the hit flash (in the palette's own bright shade). */
-const FLASH_GLOW = 0.7;
-
+/** The look of the range dummies and bots: the robot in the target colour of the settings (robot-look.ts). */
 export type TargetLook = {
-  /** Each material's twin that glows; a hit target wears these for the flash. */
-  flash: ReadonlyMap<THREE.Material, THREE.MeshStandardMaterial>;
-  /** Glow of the twins, 0 to 1. */
-  setFlash: (level: number) => void;
   setColor: (color: TargetColor) => void;
   dispose: () => void;
 };
 
-/**
- * Gives a prepared target model its own materials. Every dummy cloned from the
- * model shares them, and the player's body (same GLB) is never touched.
- */
+/** Gives a prepared model its material, which every dummy and bot cloned from it shares. */
 export function createTargetLook(model: THREE.Object3D): TargetLook {
-  const materials = cloneCharacterMaterials(model);
-  const suit: Array<{ part: SuitPart; material: THREE.MeshStandardMaterial }> = [];
-  for (const material of materials) {
-    const part = SUIT_PARTS[material.name];
-    if (!part || !(material instanceof THREE.MeshStandardMaterial)) continue;
-    // Plain dyed fabric: only the relief of the original surface is kept.
-    material.map = null;
-    material.roughnessMap = null;
-    material.metalnessMap = null;
-    material.roughness = FABRIC_ROUGHNESS;
-    material.metalness = 0;
-    if (material.name.startsWith("skin_")) material.normalScale.multiplyScalar(COVERED_SKIN_RELIEF);
-    if (part === "shoes") material.color.set(SHOE_COLOR);
-    suit.push({ part, material });
-  }
-
-  // Same shader as the originals, so the first hit compiles nothing.
-  const flash = new Map<THREE.Material, THREE.MeshStandardMaterial>();
-  for (const material of materials) {
-    if (!(material instanceof THREE.MeshStandardMaterial)) continue;
-    flash.set(material, material.clone());
-  }
-
-  return {
-    flash,
-    setFlash(level) {
-      for (const twin of flash.values()) twin.emissiveIntensity = FLASH_GLOW * level;
-    },
-    setColor(color) {
-      const palette = TARGET_PALETTES[color];
-      for (const twin of flash.values()) twin.emissive.set(palette.flash);
-      for (const { part, material } of suit) {
-        if (part === "shoes") continue;
-        material.color.set(palette[part]);
-        flash.get(material)?.color.copy(material.color);
-      }
-    },
-    dispose() {
-      for (const material of materials) material.dispose();
-      for (const twin of flash.values()) twin.dispose();
-    },
-  };
-}
-
-/**
- * The same as one mesh with one material, for a phone (runtime/joined-body.ts).
- * A body that is not made like ours keeps its parts.
- */
-export function createJoinedTargetLook(model: THREE.Object3D): TargetLook {
-  const parts: THREE.MeshStandardMaterial[] = [];
+  const material = createRobotMaterial();
   model.traverse((child) => {
-    const mesh = child as THREE.SkinnedMesh;
-    if (mesh.isSkinnedMesh && mesh.material instanceof THREE.MeshStandardMaterial) parts.push(mesh.material);
+    const mesh = child as THREE.Mesh;
+    if (mesh.isMesh) mesh.material = material;
   });
-  const skin = parts.find(({ name, map, normalMap, roughnessMap, metalnessMap, aoMap }) =>
-    !SUIT_PARTS[name] && map && normalMap && roughnessMap && metalnessMap && aoMap);
-  const cloth = parts.find(({ name, normalMap }) => name.startsWith("cloth_") && normalMap)?.normalMap;
-  // One set of pictures for the skin, one for the cloth.
-  const isOurs = skin && cloth && parts.every(({ name, normalMap, map }) =>
-    normalMap === (name.startsWith("cloth_") ? cloth : skin.normalMap) && (SUIT_PARTS[name] || map === skin.map));
-  if (!isOurs) return createTargetLook(model);
-
-  const looks = parts.map(({ name, color }): PartLook => {
-    const part = SUIT_PARTS[name];
-    const isCloth = name.startsWith("cloth_");
-    return {
-      color: part === "shoes" ? new THREE.Color(SHOE_COLOR) : color.clone(),
-      isSkin: !part, isCloth, roughness: FABRIC_ROUGHNESS, relief: part && !isCloth ? COVERED_SKIN_RELIEF : 1,
-    };
-  });
-  const base = createJoinedMaterial(skin, cloth, looks);
-  if (!joinBody(model, base)) {
-    base.dispose();
-    return createTargetLook(model);
-  }
-  const twin = createJoinedMaterial(skin, cloth, looks);
   return {
-    flash: new Map([[base, twin]]),
-    setFlash(level) {
-      twin.emissiveIntensity = FLASH_GLOW * level;
-    },
-    setColor(color) {
-      const palette = TARGET_PALETTES[color];
-      twin.emissive.set(palette.flash);
-      parts.forEach(({ name }, index) => {
-        const part = SUIT_PARTS[name];
-        if (part && part !== "shoes") looks[index].color.set(palette[part]);
-      });
-    },
-    dispose() {
-      base.dispose();
-      twin.dispose();
-    },
+    setColor: (color) => material.setColor(color),
+    dispose: () => material.dispose(),
   };
 }
 
-type FlashMesh = { mesh: THREE.Mesh; base: THREE.Material; twin: THREE.Material };
+/** The lights of one that falls go out in this time. */
+const LIGHTS_OUT_MS = 420;
 
 /**
- * Plays the hit flash of one target until `hitUntil` (game time).
- * The twins are shared, so two targets hit within one flash glow alike.
+ * What one target shows by itself, on the game's clock: the flash of a hit until `hitUntil`, its lights, which go
+ * out when it falls, and its wounds (robot-wounds.ts). All of it is numbers in its bone texture, so nothing is swapped
+ * and nobody else is lit.
  */
-export function useTargetHitFlash(
-  character: THREE.Object3D | null,
-  look: TargetLook | null,
-  hitUntil: number,
-): void {
-  const litRef = useRef(false);
-  const meshes = useMemo(() => {
-    const found: FlashMesh[] = [];
+export function useTargetSignals(character: THREE.Object3D | null, { id, hp, maxHp, hitUntil, disabled }: TargetState): void {
+  const skeleton = useMemo(() => {
+    let found: THREE.Skeleton | null = null;
     character?.traverse((child) => {
-      const mesh = child as THREE.Mesh;
-      if (!mesh.isMesh || Array.isArray(mesh.material)) return;
-      const twin = look?.flash.get(mesh.material);
-      if (twin) found.push({ mesh, base: mesh.material, twin });
+      found ??= (child as THREE.SkinnedMesh).isSkinnedMesh ? (child as THREE.SkinnedMesh).skeleton : null;
     });
-    return found;
-  }, [character, look]);
+    return found as THREE.Skeleton | null;
+  }, [character]);
+  const flashRef = useRef(0);
+  const darkRef = useRef(0);
+  const wounds = getWounds(id);
+  /** The version of the wounds its picture has, and the light of the chest line, which flickers. */
+  const shownRef = useRef(-1);
+  const chestRef = useRef(1);
+  // A new life, another map, the menu, a challenge: whatever gives it its full health makes it whole.
+  const isWhole = !disabled && hp >= maxHp;
+  useLayoutEffect(() => {
+    if (isWhole) wounds.clear();
+  }, [isWhole, wounds]);
 
-  useEffect(() => () => {
-    for (const { mesh, base } of meshes) mesh.material = base;
-    litRef.current = false;
-  }, [meshes]);
+  // The clones of a rebuilt canvas have other bones.
+  useEffect(() => {
+    flashRef.current = 0;
+    darkRef.current = 0;
+    shownRef.current = -1;
+  }, [skeleton]);
 
   useFrame(() => {
-    const remaining = hitUntil > 0 ? hitUntil - gameNow() : 0;
-    const lit = remaining > 0;
-    if (lit !== litRef.current) {
-      litRef.current = lit;
-      for (const { mesh, base, twin } of meshes) mesh.material = lit ? twin : base;
+    if (!skeleton) return;
+    const nowMs = gameNow();
+    const remaining = hitUntil > 0 ? hitUntil - nowMs : 0;
+    const flash = remaining > 0 ? Math.min(1, remaining / TARGET_FLASH_MS) ** 2 : 0;
+    // The last hit is the one it fell by.
+    const dark = disabled ? Math.min(1, (TARGET_FLASH_MS - remaining) / LIGHTS_OUT_MS) : 0;
+    if (flash !== flashRef.current) setRobotNumber(skeleton, "flash", flashRef.current = flash);
+    if (dark !== darkRef.current) setRobotNumber(skeleton, "dark", darkRef.current = dark);
+    wounds.step(nowMs);
+    if (wounds.version !== shownRef.current || wounds.chest !== chestRef.current) {
+      shownRef.current = wounds.version;
+      chestRef.current = wounds.chest;
+      setRobotWounds(skeleton, wounds);
     }
-    if (lit) look?.setFlash(Math.min(1, remaining / TARGET_FLASH_MS) ** 2);
   });
 }

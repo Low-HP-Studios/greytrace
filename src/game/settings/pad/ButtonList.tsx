@@ -25,7 +25,7 @@ export function ButtonList({ pad, pictures, onChange }: {
   const layout = getPadLayout(pad);
   const byPad = useDevice() === "pad";
   const word = (button: PadButton) => padName(button, pictures);
-  const nameOf = (action: PadAction) => HAND_ACTIONS[action].name;
+  const nameOf = (action: PadAction) => HAND_ACTIONS[action].padName ?? HAND_ACTIONS[action].name;
 
   const latest = useRef<{ take: (action: PadAction, button: PadButton) => void }>({ take: () => undefined });
   latest.current.take = (action, button) => {

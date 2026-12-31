@@ -230,16 +230,16 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange, charact
           : <StillGun id={id} finish={shownFinish} sight={shownSight} className={`gt-still is-large is-${slot}`} />}
         extra={
           <>
-            {showsMelee && !melee ? null : (
-              <button
-                type="button"
-                className="gt-view is-act"
-                onClick={() => showsMelee && melee ? inspector?.workKnife(melee.id) : inspector?.workGun(id)}
-              >
-                {byPad ? <PadPicturePrint picture="north" /> : null}
-                {showsMelee ? isLowGlass ? "A kill" : "Show a kill" : isLowGlass ? "Action" : "Work the action"}
-              </button>
-            )}
+            <button
+              type="button"
+              className="gt-view is-act"
+              onClick={() => !showsMelee ? inspector?.workGun(id) : melee ? inspector?.workKnife(melee.id) : inspector?.workFists()}
+            >
+              {byPad ? <PadPicturePrint picture="north" /> : null}
+              {!showsMelee
+                ? isLowGlass ? "Action" : "Work the action"
+                : melee ? isLowGlass ? "A kill" : "Show a kill" : isLowGlass ? "Box" : "Box the air"}
+            </button>
             {isLowGlass
               ? (
                 <button

@@ -12,7 +12,7 @@ const { FirstShotOrder } = await loadModule("/src/game/challenges/first-shot.ts"
 const { createRandom, hashSeed } = await loadModule("/src/sim/random.ts");
 const brain = await loadModule("/src/game/scene/playground/bot-brain.ts");
 const drones = await loadModule("/src/game/scene/playground/drone-flight.ts");
-const { BOT_ARENA, BOT_ARENA_COVER, BOT_PAD, DRONE_FIELD, PLAYGROUND_BOTS, PLAYGROUND_DRONES, getPlaygroundArea } =
+const { BOT_ARENA, BOT_ARENA_COVER, BOT_PAD, DRONE_PAD, PLAYGROUND_BOTS, PLAYGROUND_DRONES } =
   await loadModule("/src/game/scene/playground/layout.ts");
 const { BOT_DIFFICULTIES } = await loadModule("/src/game/scene/playground/playground-store.ts");
 
@@ -108,39 +108,64 @@ function bots({ cast, pattern }, seed) {
   return { hard: -kills - Math.max(0, work) };
 }
 
-/** Drones: how fast they go across the view, and how small they are. */
-function hunt({ cast }, seed) {
-  const [x, , z] = getPlaygroundArea("drones").spawn.position;
-  const { flight } = DRONE_FIELD;
-  let turned = 0;
-  let small = 0;
-  for (const id of cast) {
-    const index = PLAYGROUND_DRONES.findIndex((drone) => drone.id === id);
-    const { path, size } = PLAYGROUND_DRONES[index];
-    let life = 0;
-    let random = createRandom(hashSeed(seed, index, life));
-    const sim = drones.createDroneSim(path, size, flight, random);
-    random = createRandom(hashSeed(seed, index, life));
-    drones.respawnDroneSim(sim, flight, random);
-    let last = null;
-    for (let frame = 1; frame <= RUN_SECONDS * FPS; frame += 1) {
-      if (frame % Math.round(FPS * 4) === 0) {
-        life += 1;
-        random = createRandom(hashSeed(seed, index, life));
-        drones.respawnDroneSim(sim, flight, random);
-        last = null;
+/**
+ * Drones: kills of a player who always goes to the nearest one there is, turns to it
+ * (longer for a further turn and a smaller drone) and sprays until it falls (longer
+ * the further away and the quicker it goes across).
+ */
+function hunt({ cast, respawnMs }, seed) {
+  const indexes = cast.map((id) => PLAYGROUND_DRONES.findIndex((drone) => drone.id === id));
+  const flights = indexes.map((index) => {
+    const random = createRandom(hashSeed(seed, index, 0));
+    const sim = drones.createDroneSim(PLAYGROUND_DRONES[index], DRONE_PAD, random);
+    drones.respawnDroneSim(sim, createRandom(hashSeed(seed, index, 0)));
+    return { index, sim, life: 0, back: 0 };
+  });
+  const look = ({ sim }) => {
+    const way = [sim.x - DRONE_PAD[0], sim.y - EYE, sim.z - DRONE_PAD[1]];
+    const metres = Math.hypot(...way);
+    return { metres, way: way.map((part) => part / metres) };
+  };
+  let view = [0, 0, -1];
+  let on = null;
+  let turning = 0;
+  let work = 0;
+  let kills = 0;
+  for (let frame = 0; frame < RUN_SECONDS * FPS; frame += 1) {
+    for (const drone of flights) {
+      if (drone.back > 0) {
+        drone.back -= 1 / FPS;
+        if (drone.back > 0) continue;
+        drone.life += 1;
+        drones.respawnDroneSim(drone.sim, createRandom(hashSeed(seed, drone.index, drone.life)));
       }
-      drones.stepDroneSim(sim, 1 / FPS, flight, random);
-      const way = [sim.x - x, sim.y - EYE, sim.z - z];
-      const metres = Math.hypot(...way);
-      const now = way.map((part) => part / metres);
-      if (last) turned += Math.acos(Math.min(1, now[0] * last[0] + now[1] * last[1] + now[2] * last[2]));
-      small += metres;
-      last = now;
+      drones.stepDroneSim(drone.sim, 1 / FPS);
     }
+    if (!on) {
+      let turn = Infinity;
+      for (const drone of flights) {
+        if (drone.back > 0) continue;
+        const { way } = look(drone);
+        const angle = Math.acos(Math.min(1, way.reduce((sum, part, axis) => sum + part * view[axis], 0)));
+        if (angle < turn) [on, turn] = [drone, angle];
+      }
+      if (!on) continue;
+      turning = 0.12 + 0.09 * Math.log2(1 + turn / (0.3 / look(on).metres));
+      work = 0;
+    }
+    const { metres, way } = look(on);
+    view = way;
+    if (turning > 0) {
+      turning -= 1 / FPS;
+      continue;
+    }
+    work += 1 / FPS / (0.32 * (0.6 + metres / 40 + Math.hypot(on.sim.vx, on.sim.vz) * 0.08));
+    if (work < 1) continue;
+    kills += 1;
+    on.back = respawnMs / 1000;
+    on = null;
   }
-  const frames = cast.length * RUN_SECONDS * FPS;
-  return { hard: Math.log2(1 + (turned / frames) * FPS * (small / frames)) };
+  return { hard: -kills - work };
 }
 
 /** Every tried seed with how hard it is, the ones nearest the middle first. */

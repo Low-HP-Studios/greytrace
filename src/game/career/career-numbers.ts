@@ -20,7 +20,11 @@ const LEAST_CHANGE = 0.02;
 const RUNS_FOR_USUAL = 3;
 const USUAL_OF_LAST = 5;
 
-/** Pellets have no one place, so the Breach has no head hits. */
+/**
+ * Pellets have no one place, so the Breach has no head hits. A drone's bright ball
+ * is its head, but the shots a career has at drones are mostly from the time when
+ * they had none (before 31 December 2026): a share of all of them would say nothing.
+ */
 const countsHeads = (gun: WeaponId, kind: Kind) => kind !== "air" && gun !== "breach";
 
 export type TallyNumbers = {
@@ -44,9 +48,9 @@ export function gunRows(data: CareerData, kind: Kind): GunRow[] {
   return WEAPON_IDS.flatMap((gun): GunRow[] => {
     const tally = data.guns[gun]?.[kind];
     if (!tally || tally[0] === 0) return [];
-    const numbers = tallyNumbers(tally, ENOUGH_FOR_GUN, countsHeads(gun, kind), kind !== "air");
+    const numbers = tallyNumbers(tally, ENOUGH_FOR_GUN, countsHeads(gun, kind));
     // It shows what the gun can do from the first shot, at the range where most of these stand.
-    const bestPossible = numbers.bestPossible ?? (kind === "air" ? null : hitsToKill(gun, "head", 20));
+    const bestPossible = numbers.bestPossible ?? hitsToKill(gun, "head", 20);
     return [{ gun, few: tally[0] < ENOUGH_FOR_KIND, ...numbers, bestPossible }];
   }).sort((a, b) => b.shots - a.shots);
 }
@@ -55,9 +59,8 @@ function tallyNumbers(
   [shots, hits, heads, kills, cleanKills, cleanHits, cleanBest]: Tally,
   enoughShots: number,
   withHeads: boolean,
-  withHitsToKill: boolean,
 ): TallyNumbers {
-  const clean = withHitsToKill && hits >= ENOUGH_HITS && cleanKills >= ENOUGH_CLEAN_KILLS;
+  const clean = hits >= ENOUGH_HITS && cleanKills >= ENOUGH_CLEAN_KILLS;
   return {
     shots,
     kills,
@@ -81,7 +84,7 @@ export function kindNumbers(data: CareerData, kind: Kind): TallyNumbers {
     hitsWithHeads += tally[1];
     heads += tally[2];
   }
-  const numbers = tallyNumbers(sum, ENOUGH_FOR_KIND, false, kind !== "air");
+  const numbers = tallyNumbers(sum, ENOUGH_FOR_KIND, false);
   return { ...numbers, heads: hitsWithHeads >= ENOUGH_HITS ? heads / hitsWithHeads : null };
 }
 

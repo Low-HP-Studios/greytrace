@@ -58,7 +58,7 @@ describe("hitboxes of the trunk", () => {
       const body = await loadBody(file);
       body.updateMatrixWorld(true);
       const { shapes } = HitboxRig.fromObject(body);
-      const fits = saved[name === "male" ? "gt_m_body" : "gt_f_body"];
+      const fits = saved[{ male: "gt_m_body", female: "gt_f_body", robot: "gt_robot" }[name]];
       assert.deepEqual(shapes.map(({ part }) => part), fits.map(({ part }) => part));
       const meshes = [];
       const bones = {};

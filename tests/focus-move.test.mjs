@@ -15,7 +15,7 @@ const { createPadState, PAD_BUTTON_INDEX } = await loadModule("/src/game/input/p
 const { PAD } = await loadModule("/src/game/input/pad/pad-numbers.ts");
 const { whoAsks } = await loadModule("/src/game/input/who-asks.ts");
 const { getPadPicture, padName } = await loadModule("/src/game/input/pad/pad-names.ts");
-const { DEFAULT_PAD_SETTINGS } = await loadModule("/src/game/input/pad/pad-settings.ts");
+const { DEFAULT_PAD_SETTINGS, PAD_LAYOUTS } = await loadModule("/src/game/input/pad/pad-settings.ts");
 
 describe("menus by controller", () => {
   let made;
@@ -64,6 +64,14 @@ describe("menus by controller", () => {
       way.push(made.at());
     }
     assert.equal(way.join(""), "ccfeda");
+  });
+
+  test("the buttons that are held are named by the button they lie on", () => {
+    const { standard } = PAD_LAYOUTS;
+    const own = { ...DEFAULT_PAD_SETTINGS, layout: "own", buttons: { ...standard, melee: "r3", zoomOrView: "left", botLevel: "up", inspect: "right" } };
+    for (const [settings, melee, level] of [[DEFAULT_PAD_SETTINGS, "left", "right"], [own, "r3", "up"]]) {
+      assert.deepEqual(["melee", "botLevel", "help"].map((action) => getPadPicture(action, settings)), [melee, level, level]);
+    }
   });
 
   test("with the mouse nobody touches the focus", () => {

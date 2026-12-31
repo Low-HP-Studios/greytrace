@@ -1,6 +1,6 @@
-"""The Grinder's shots in Strake: see make_collection_sounds.py. It fires fast, so the ring is short and high and the push shorter still."""
+"""The Grinder's shots in Strake: a dull click behind the bolt, the same in every round. See make_collection_sounds.py."""
 
 SPEC = dict(
-    modes=[(262, 15, 0.6), (395, 14, 0.8), (640, 11, 0.7), (1090, 8, 0.5), (1810, 6, 0.4)],
-    body=(0.95, 10), sub=(150, 66, 9), push=0.36, ticks=(12, 19), action=(55, 85), plates=True, gap=85, shots=14,
+    click=dict(name="G_31P", t=6.73, mic=1, start=83.5, ms=11, at=49, level=0.17, ratio=0.94),
+    plates=True, gap=85, shots=14,
 )

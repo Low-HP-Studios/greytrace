@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { getNoiseTexture } from "./beach/beach-shaders";
 import { getGrainTexture } from "./beach/grain-texture";
 import { MAP_COLORS } from "./map-palette";
+import { addDetailUniforms, DETAIL_GLSL } from "./surface-detail";
 
 /**
  * Material of the map's blocks, sign frames and posts (greybox-geometry.ts):
@@ -11,6 +12,8 @@ import { MAP_COLORS } from "./map-palette";
  * concrete joints that divide every wall into whole panels, and a foot that
  * darkens and gathers sand where it meets the floor. Joints and edges are
  * never thinner than a pixel; they fade with distance instead of flickering.
+ * From near by one sees use: screws, scratches, chips along the edges, old bullet
+ * marks (surface-detail.ts). It leaves the colour of a face as it is.
  * Boards and stacked salt (Saltern) are two more looks of the same shader.
  */
 
@@ -49,11 +52,7 @@ const FRAGMENT_PARS = /* glsl */ `
   uniform sampler2D uGrain;
   uniform vec3 uSand;
 
-  // How much of a pixel a line of half width w covers, d metres from its middle.
-  float blockLine(float d, float w, float pixel) {
-    float drawn = max(w, pixel * 0.6);
-    return (1.0 - smoothstep(drawn - pixel * 0.5, drawn + pixel * 0.5, d)) * w / drawn;
-  }
+  ${DETAIL_GLSL}
 `;
 
 const SURFACE_FRAGMENT = /* glsl */ `
@@ -82,8 +81,8 @@ const SURFACE_FRAGMENT = /* glsl */ `
     vec2 fromMiddle = abs(fract(place) - 0.5) * panel;
     vec2 toJoint = panel * 0.5 - fromMiddle;
     vec2 inner = step(vec2(0.3), edge);
-    float joint = max(blockLine(toJoint.x, 0.009, pixel.x) * inner.x, blockLine(toJoint.y, 0.009, pixel.y) * inner.y);
-    float hole = blockLine(length(toJoint - min(vec2(0.42), panel * 0.25)), 0.017, max(pixel.x, pixel.y));
+    float joint = max(detailLine(toJoint.x, 0.009, pixel.x) * inner.x, detailLine(toJoint.y, 0.009, pixel.y) * inner.y);
+    float hole = detailLine(length(toJoint - min(vec2(0.42), panel * 0.25)), 0.017, max(pixel.x, pixel.y));
     vec2 id = floor(place) + floor(vFace.zw * 7.0);
     float tone = fract(sin(dot(id, vec2(12.99, 78.23))) * 4375.85) - 0.5;
     float streaks = texture2D(uNoise, vMetreUv * vec2(0.31, 0.04)).g - 0.5;
@@ -95,7 +94,7 @@ const SURFACE_FRAGMENT = /* glsl */ `
     float groove = min(edge.x, edge.y) - 0.07;
     float hasGroove = step(0.199, min(vFace.z, vFace.w)); // not 0.2: a face 0.4 m high would flicker on it
     float paint = 1.0 + (broad.g - 0.5) * 0.04
-      - blockLine(abs(groove), 0.005, max(pixel.x, pixel.y)) * 0.4 * hasGroove;
+      - detailLine(abs(groove), 0.005, max(pixel.x, pixel.y)) * 0.4 * hasGroove;
 
     // Boards: upright, 20 cm wide, each a little different, with a trim board round the face.
     float hasTrim = step(0.299, min(vFace.z, vFace.w)); // not 0.3: the ends of the sluice gates are 0.6 m wide
@@ -105,10 +104,10 @@ const SURFACE_FRAGMENT = /* glsl */ `
     float boardId = floor(board) + floor(vFace.w * 13.0) * 3.0;
     float boardTone = fract(sin(boardId * 12.99) * 4375.85) - 0.5;
     float fibre = texture2D(uNoise, vec2(vMetreUv.x * 0.9 + boardId * 0.37, vMetreUv.y * 0.05)).a - 0.5;
-    float seam = blockLine((0.5 - abs(fract(board) - 0.5)) * 0.2, 0.006, pixel.x);
+    float seam = detailLine((0.5 - abs(fract(board) - 0.5)) * 0.2, 0.006, pixel.x);
     float toTrim = min(abs(edge.x - 0.13), abs(edge.y - 0.13));
     float wood = 1.0 + (boardTone * 0.15 + fibre * 0.2 - seam * 0.45) * inTrim
-      - blockLine(toTrim, 0.006, max(pixel.x, pixel.y)) * 0.35 * hasTrim
+      - detailLine(toTrim, 0.006, max(pixel.x, pixel.y)) * 0.35 * hasTrim
       + (broad.r - 0.5) * 0.1 + grain.r * 0.05;
 
     // Salt: cut blocks in courses, each half a block on from the one below, worn round and sparkling.
@@ -117,8 +116,23 @@ const SURFACE_FRAGMENT = /* glsl */ `
     course.x += 0.5 * mod(floor(course.y), 2.0);
     vec2 toEdge = (0.5 - abs(fract(course) - 0.5)) * brick;
     float brickTone = fract(sin(dot(floor(course), vec2(12.99, 78.23))) * 4375.85) - 0.5;
-    float bed = blockLine(min(toEdge.x, toEdge.y), 0.011, max(pixel.x, pixel.y));
+    float bed = detailLine(min(toEdge.x, toEdge.y), 0.011, max(pixel.x, pixel.y));
     float crystal = 1.0 + brickTone * 0.07 - bed * 0.24 + grain.r * 0.09 + (broad.a - 0.5) * 0.08;
+
+    // What years of use left; none of it on small faces (steps, posts), or they look dirty.
+    float one = max(pixel.x, pixel.y);
+    float close = (1.0 - smoothstep(0.004, 0.02, one)) * smoothstep(0.22, 0.34, min(vFace.z, vFace.w)) * step(vFace.z + vFace.w, 900.0);
+    vec2 wear = close > 0.0 ? detailWear(vMetreUv) * close : vec2(0.0);
+    float rim = min(edge.x, edge.y);
+    float heaps = texture2D(uNoise, vMetreUv * 0.31).g;
+    float chips = detailChips(wear.y, clamp(exp(-rim * mix(9.0, 14.0, painted)) * (0.4 + broad.a) + smoothstep(0.66, 0.8, heaps) * 0.6, 0.0, 1.0));
+    vec2 scar = close > 0.0 ? detailScar(vMetreUv, 0.1, one) * step(0.02, close) : vec2(0.0);
+    vec2 screw = detailScrew(edge - vec2(0.035), 0.012, one) * hasGroove;
+    paint *= 1.0 - screw.x * 0.45 + screw.y * 0.06;
+    // A kick strip along the foot, held by the groove.
+    paint *= 1.0 - 0.06 * hasGroove * (1.0 - smoothstep(0.16, 0.17, vHeight)) - 0.3 * hasGroove * detailLine(abs(vHeight - 0.165), 0.004, pixel.y);
+    // Water ran down concrete from its joints and holes.
+    concrete *= 1.0 - 0.05 * smoothstep(0.55, 0.8, texture2D(uNoise, vMetreUv * vec2(1.3, 0.06) + 0.3).b);
 
     float shade = mix(concrete, paint, painted);
     shade = mix(mix(shade, wood, timber), crystal, salt);
@@ -127,6 +141,12 @@ const SURFACE_FRAGMENT = /* glsl */ `
     float foot = exp(-max(vHeight, 0.0) * 3.2);
     shade *= 1.0 - 0.3 * foot;
     diffuseColor.rgb *= shade;
+    float hard = 1.0 - max(timber, salt);
+    vec3 under = mix(diffuseColor.rgb * 0.72, vec3(0.2, 0.21, 0.215), painted);
+    diffuseColor.rgb = mix(diffuseColor.rgb, under, chips * 0.8 * hard);
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * 1.12, vec3(0.42, 0.43, 0.43), painted), wear.x * mix(0.4, 0.5, painted) * hard);
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * 1.25, vec3(0.46), painted), scar.y * 0.7 * hard);
+    diffuseColor.rgb *= 1.0 - scar.x * 0.82;
     float drift = 1.0 - smoothstep(0.0, 0.05 + 0.13 * broad.a, vHeight);
     diffuseColor.rgb = mix(diffuseColor.rgb, uSand * 0.86, drift * mix(0.55, 0.22, painted));
     blockRoughness = mix(0.88, 0.4 + broad.b * 0.12, painted) - 0.18 * salt;
@@ -155,6 +175,7 @@ const cacheKey = () => "map-block";
 function patchBlockShader(shader: THREE.WebGLProgramParametersWithUniforms) {
   shader.uniforms.uNoise = { value: getNoiseTexture() };
   shader.uniforms.uGrain = { value: getGrainTexture() };
+  addDetailUniforms(shader.uniforms);
   shader.uniforms.uSand = { value: new THREE.Color(MAP_COLORS.sand) };
   shader.vertexShader = shader.vertexShader
     .replace("#include <common>", `#include <common>\n${VERTEX_PARS}`)

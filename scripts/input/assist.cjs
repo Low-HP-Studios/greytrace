@@ -21,9 +21,9 @@ const { start } = require("./pad.cjs");
 const phone = require("../phone/play.cjs");
 
 /** Across the range, and how far up he looks first. */
-const PLACES = { range: [0, -0.03], bots: [56, -0.03], drones: [-56, 0.28] };
+const PLACES = { range: [0, -0.03], bots: [56, -0.03], drones: [-56, 0.03] };
 /** Whom it follows. */
-const ONE = { range: ["t5"], bots: ["bot1"], drones: ["drone1"] };
+const ONE = { range: ["t5"], bots: ["bot1"], drones: ["drone3"] };
 const TURN_S = 6;
 /** The browser forgets the addresses of the game's modules after the first 250. */
 const early = () => performance.setResourceTimingBufferSize(5000);

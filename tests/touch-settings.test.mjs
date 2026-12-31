@@ -6,7 +6,7 @@ import { makeGlass, PHONE } from "./made-glass.mjs";
 
 const { getTouchLayout, READY_LAYOUTS } = await loadModule("/src/game/input/touch/layouts.ts");
 const { handSettings, setHandSettings } = await loadModule("/src/game/input/hand-settings.ts");
-const { DEFAULT_TOUCH_SETTINGS, readTouchSettings } = await loadModule("/src/game/settings/touch/touch-settings.ts");
+const { DEFAULT_TOUCH_SETTINGS, getButtonHint, OWN_NAMES, readTouchSettings } = await loadModule("/src/game/settings/touch/touch-settings.ts");
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const use = (saved) => setHandSettings({ ...handSettings, touch: readTouchSettings(saved) });
 
@@ -42,6 +42,23 @@ describe("touch settings", () => {
     assert.deepEqual([broken.tilt, broken.tiltRatio, broken.asked], ["off", 3, false]);
     assert.deepEqual(plain(broken.tiltBy), { hip: 1, low: 0.1, x2: 1, x3: 1, x4: 1, x8: 3 });
     assert.deepEqual(plain(broken.thumbBy), plain(DEFAULT_TOUCH_SETTINGS.thumbBy));
+  });
+
+  test("his own layouts from before the melee button stay exactly as they were, and he is told where it is", () => {
+    const old = Object.fromEntries(OWN_NAMES.map((name, i) => {
+      const { melee, ...others } = plain(Object.values(READY_LAYOUTS)[i]);
+      assert.ok(melee);
+      return [name, { ...others, jump: { ...others.jump, x: 40, opacity: 0.6 } }];
+    }));
+    for (const layout of OWN_NAMES) {
+      const read = readTouchSettings(plain({ layout, own: old, asked: true }));
+      assert.deepEqual(plain(read.own), old);
+      assert.equal(read.layout, layout);
+      assert.equal(getTouchLayout(read).melee, undefined);
+      assert.match(getButtonHint(read), /no fist button.*Add Melee/);
+    }
+    assert.doesNotMatch(getButtonHint(readTouchSettings({ layout: "three", own: old })), /no fist/);
+    assert.doesNotMatch(getButtonHint(readTouchSettings({ layout: "own1", own: { own1: READY_LAYOUTS.two } })), /no fist/);
   });
 
   test("a button saved outside of the glass can still be hit", () => {

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { EASY_HAND, RUNNING_HAND } from "../../anim/free-arms";
+import { EASY_HAND, RUNNING_HAND, SPREAD_HAND } from "../../anim/free-arms";
 import type { WeaponId } from "../../weapons/catalog";
 import { type BodyGrips, GRIP_FINGERS, GRIP_JOINTS, type GunGrip, INDEX_JOINT } from "../../weapons/grips";
 import { isHandAway, type ReloadFrame } from "../../weapons/reload-choreography";
@@ -21,6 +21,8 @@ const HOLD_SECONDS = 0.045;
 /** A whole hand shuts to a fist, and opens again, in no less than this (seconds). */
 const FIST_SHUTS_SECONDS = 0.035;
 const FIST_OPENS_SECONDS = 0.13;
+/** The left one beside a knife that strikes: it is flung open. */
+export const FLUNG_OPEN_SECONDS = 0.045;
 const { clamp } = THREE.MathUtils;
 const TRIGGER_SECONDS = 0.022;
 
@@ -39,7 +41,16 @@ type Finger = {
 
 export type GripHand = "Right" | "Left";
 /** In the order of the made holds (`GRIP_FINGERS`). */
-export type KnifeFingers = { readonly fingers: readonly THREE.Quaternion[]; readonly share: number };
+export type KnifeFingers = {
+  readonly fingers: readonly THREE.Quaternion[];
+  readonly share: number;
+  /** 0-1: the knife's motion has the left hand too, and so far it is open with its fingers apart. */
+  readonly left: number;
+  readonly spread: number;
+  /** 0-1: it has the knife itself, with these fingers. */
+  readonly grips: number;
+  readonly leftFingers: readonly THREE.Quaternion[] | null;
+};
 
 export class GripFingers {
   private readonly hands: Record<GripHand, Finger[]>;
@@ -67,9 +78,9 @@ export class GripFingers {
   }
 
   /** Before `apply` or `loose`: how far each hand is a fist (0-1). It gets there no faster than a hand can. */
-  setFists(left: number, right: number, dt: number): void {
+  setFists(left: number, right: number, dt: number, leftOpens = FIST_OPENS_SECONDS): void {
     const { fists } = this;
-    fists[0] = clamp(left, fists[0] - dt / FIST_OPENS_SECONDS, fists[0] + dt / FIST_SHUTS_SECONDS);
+    fists[0] = clamp(left, fists[0] - dt / leftOpens, fists[0] + dt / FIST_SHUTS_SECONDS);
     fists[1] = clamp(right, fists[1] - dt / FIST_OPENS_SECONDS, fists[1] + dt / FIST_SHUTS_SECONDS);
   }
 
@@ -115,9 +126,10 @@ export class GripFingers {
   /** Open on the way (or round what it carries), closing as it arrives. Null: on its hold. */
   private shapeAway(side: GripHand, hand: HandState, reload: ReloadFrame, rig: GunReloadRig): readonly THREE.Quaternion[] | null {
     if (!isHandAway(hand) || reload.release > 0.5) return null;
-    const { from, to, blend } = hand;
-    const at = to === from || blend > ARRIVING ? to : blend < LEAVING ? from : null;
+    const { from, to, blend, way } = hand;
+    const at = to === from || blend > (way?.until ?? ARRIVING) ? to : blend < LEAVING && !way ? from : null;
     if (at === GRIP) return null;
+    if (way && (at === null || isPouch(at))) return this.shaper.get(side, way.fingers);
     return this.shaper.get(side, at === null ? carriedFingers(side, reload, rig) : fingersAt(at, rig));
   }
 
@@ -130,7 +142,7 @@ export class GripFingers {
 
   /**
    * Empty hands, laid on by `weight`: at ease, lightly closed by `closed` in a run, the left one flat on a block by `open`.
-   * `knife`: what the right one has round a knife, and how much of that (`share`); its motion has eased it already.
+   * `knife`: what the right one has round a knife, and how much of that (`share`); its motion has eased it already. The left one is then as that says.
    */
   loose(open: number, closed: number, weight: number, dt: number, knife: KnifeFingers | null = null): void {
     if (this.hands.Right.length !== GRIP_JOINTS || this.hands.Left.length !== GRIP_JOINTS) return;
@@ -143,10 +155,14 @@ export class GripFingers {
     const right = shaper.get("Right", EASY_HAND);
     const leftRun = shaper.get("Left", RUNNING_HAND);
     const rightRun = shaper.get("Right", RUNNING_HAND);
+    const apart = shaper.get("Left", SPREAD_HAND);
+    const beside = knife?.left ?? 0;
+    const spread = knife?.spread ?? 0;
     for (let i = 0; i < GRIP_JOINTS; i += 1) {
-      Left[i].pose.slerp(_finger.copy(left[i]).slerp(leftRun[i], closed).slerp(flat[i], open), hold);
+      Left[i].pose.slerp(_finger.copy(left[i]).slerp(leftRun[i], closed * (1 - beside)).slerp(apart[i], spread * beside).slerp(flat[i], open), hold);
       Right[i].pose.slerp(_finger.copy(right[i]).slerp(rightRun[i], closed), hold);
-      lay(Left[i], weight);
+      if (knife?.leftFingers && knife.grips > 0) Left[i].pose.slerp(knife.leftFingers[i], knife.grips * beside);
+      lay(Left[i], weight + (1 - weight) * beside);
       if (knife && knife.share > 0) {
         _finger.copy(Right[i].pose);
         Right[i].pose.slerp(knife.fingers[i], knife.share);

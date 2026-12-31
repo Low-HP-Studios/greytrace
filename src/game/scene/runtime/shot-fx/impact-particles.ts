@@ -1,24 +1,32 @@
 import * as THREE from "three";
-import { TARGET_PALETTES } from "../../../settings/target-colors";
+import { isPhone } from "../../../phone/phone-profile";
 import type { TargetColor } from "../../../types";
 import type { BulletSurface } from "./bullet-surface";
 import { fxQuad, fxSeconds, fxTime, InstanceRing } from "./instance-ring";
 
 /**
- * What flies off a hit: soft puffs (dust), solid bits (sand grains, concrete
- * chips) and streaks along their own flight (sparks, and the drops in the
- * suit's bright colour when a body is hit), and the burst of light of a drone
- * that breaks. All in one draw call; their whole flight is worked out by the
- * shader from the moment of the hit.
+ * What flies off a hit, one small quick spray for every bullet: a short mist (dust,
+ * or the light blue coolant of a target), solid bits (sand grains, concrete chips)
+ * and streaks along their own flight (sparks, drops). Mist and drops have a least and a
+ * largest size on the screen, so a hit is seen at 70 m and covers nothing at 1 m. Also
+ * the soft puffs of water and smoke, the burst of light of a drone that breaks and the
+ * puddle under a fallen target. All in one draw call; their whole flight is worked out
+ * by the shader from the moment of the hit.
  */
 
-/** The fastest gun at a wall keeps about 130 alive; one shotgun shot starts 72. */
-const MAX_PARTICLES = 512;
+/** The fastest gun at a body keeps about 120 alive; one shotgun shot starts about 70. */
+const MAX_PARTICLES = isPhone ? 256 : 512;
+/** A phone throws up this share of everything. */
+const COUNT_SHARE = isPhone ? 0.5 : 1;
 
 const PUFF = 0;
 const BIT = 1;
 const STREAK = 2;
 const BURST = 3;
+/** Mist: `glow` is how white its middle is. */
+const MIST = 4;
+/** Lies flat on the ground and grows. */
+const PUDDLE = 5;
 
 const vertexShader = /* glsl */ `
   attribute vec4 fxAt;     // xyz, start time
@@ -44,12 +52,25 @@ const vertexShader = /* glsl */ `
     vec4 view = modelViewMatrix * vec4(at, 1.0);
     float size = mix(fxBody.x, fxBody.y, sqrt(t));
     float longer = fxShape.y;
+    // Half the height of the picture, in metres at this distance.
+    float screenHalf = -view.z / projectionMatrix[1][1];
+    if (fxShape.x > 4.5) {
+      // Spreads quickly at first, on the ground and not towards the eye.
+      size = mix(fxBody.x, fxBody.y, 1.0 - pow(1.0 - min(1.0, t * 1.6), 2.5));
+      view = modelViewMatrix * vec4(at + vec3(position.x, 0.0, -position.y) * size, 1.0);
+      gl_Position = projectionMatrix * view;
+      vAt = position.xy;
+      vColor = vec4(fxColor.rgb, fxColor.a * (1.0 - smoothstep(0.72, 1.0, t)) * smoothstep(0.0, 0.06, t));
+      vShape = vec3(fxShape.x, fxShape.w, fxShape.z);
+      return;
+    }
+    bool isMist = fxShape.x > 3.5;
+    if (isMist) size = clamp(size, mix(0.0055, fxShape.w > 0.0 ? 0.0145 : 0.019, sqrt(t)) * screenHalf, mix(0.045, 0.12, sqrt(t)) * screenHalf);
     if (fxShape.x > 0.5 && fxShape.x < 1.5) {
       // A bit that flies past the eye stays a crumb: never more than this
       // share of the view, long ones no longer either.
-      float screen = -view.z / projectionMatrix[1][1];
-      size = min(size, 0.022 * mix(0.4, 1.0, fract(fxShape.z * 7.3)) * screen);
-      longer = min(longer, 0.04 * screen / size);
+      size = min(size, 0.014 * mix(0.4, 1.0, fract(fxShape.z * 7.3)) * screenHalf);
+      longer = min(longer, 0.03 * screenHalf / size);
     }
 
     vec2 along;
@@ -59,15 +80,18 @@ const vertexShader = /* glsl */ `
       vec2 streak = (modelViewMatrix * vec4(flight, 0.0)).xy * fxShape.y * (1.0 - t);
       float reach = length(streak);
       along = reach > 1e-5 ? streak / reach : vec2(0.0, 1.0);
-      len += reach * 0.5;
+      // Fine near the eye, and never thinner than about a pixel far away.
+      size = clamp(size, 0.0013 * screenHalf, 0.0052 * screenHalf);
+      len = size + min(reach * 0.5, 0.042 * screenHalf);
     } else {
-      float turn = fxShape.z * 6.2832 + (fxShape.x > 0.5 ? (fxShape.z - 0.5) * 40.0 * age : 0.0);
+      bool isBit = fxShape.x > 0.5 && !isMist;
+      float turn = fxShape.z * 6.2832 + (isBit ? (fxShape.z - 0.5) * 40.0 * age : 0.0);
       along = vec2(cos(turn), sin(turn));
-      len *= fxShape.x > 0.5 ? longer : 1.0;
+      len = size * (isBit ? longer : 1.0);
     }
     view.xy += along * position.y * len + vec2(along.y, -along.x) * position.x * size;
     gl_Position = projectionMatrix * view;
-    if (fxShape.x < 0.5) {
+    if (fxShape.x < 0.5 || isMist) {
       // Dust is a volume: nearer in depth by its size, so it does not end in a
       // straight line where it meets the wall it came from.
       vec4 nearer = projectionMatrix * vec4(view.xyz * (1.0 - min(0.5, size / max(0.1, length(view.xyz)))), 1.0);
@@ -76,6 +100,8 @@ const vertexShader = /* glsl */ `
 
     float fade = fxShape.x < 0.5 ? (1.0 - t) * (1.0 - t) : 1.0 - t * t * t;
     if (fxShape.x > 2.5) fade = 1.0 - t;
+    // A mist is there at once, whole, and gone soon.
+    if (isMist) fade = 1.0 - smoothstep(0.15, 1.0, t);
     // Dust right in front of the eye would fill the view.
     if (fxShape.x < 0.5) fade *= smoothstep(0.4, 1.4, -view.z);
     else if (fxShape.x < 1.5) fade *= smoothstep(0.25, 0.6, -view.z);
@@ -87,6 +113,7 @@ const vertexShader = /* glsl */ `
 
 const fragmentShader = /* glsl */ `
   uniform vec3 uDropEdge;
+  uniform float uDropCore;
   varying vec2 vAt;
   varying vec4 vColor;
   varying vec3 vShape; // kind, glow, seed
@@ -119,6 +146,26 @@ const fragmentShader = /* glsl */ `
       shape = 1.0 - smoothstep(1.0 - soft, 1.0, edge);
       // Its own shade, and a light that falls off across it.
       color *= 0.7 + 0.5 * hash(vec2(7.0, 3.0)) + 0.25 * (noise(vAt * 1.6 + 5.0) - 0.5);
+    } else if (vShape.x > 4.5) {
+      // A puddle: one body with a few arms, a dark rim and a light that lies on it.
+      float turn = atan(vAt.y, vAt.x);
+      float arms = noise(vec2(cos(turn), sin(turn)) * 1.7 + 4.0) * 0.6 + noise(vec2(cos(turn), sin(turn)) * 4.1 + 9.0) * 0.25;
+      float rim = r / (0.45 + 0.55 * arms);
+      float soft = min(fwidth(rim) * 1.5, 0.5);
+      shape = 1.0 - smoothstep(1.0 - soft, 1.0, rim);
+      color = mix(color, uDropEdge, 0.55 * smoothstep(0.62, 1.0, rim));
+      color = mix(color, vec3(0.86, 0.97, 1.0), 0.6 * smoothstep(0.55, 0.75, noise(vAt * 2.6 + 11.0)) * (1.0 - rim));
+    } else if (vShape.x > 3.5) {
+      // Fine spray, not a ball: arms of different lengths, full of holes, thickest in its middle.
+      float turn = atan(vAt.y, vAt.x);
+      vec2 out1 = vec2(cos(turn), sin(turn));
+      // Dust is rounder than coolant.
+      float round1 = vShape.y > 0.0 ? 0.3 : 0.62;
+      float reach = round1 + (1.0 - round1) * smoothstep(0.2, 0.8, noise(out1 * 2.6 + 4.0) * 0.65 + noise(out1 * 7.0 + 8.0) * 0.35);
+      float rest = max(1.0 - r / reach, 0.0);
+      float grain = noise(vAt * 7.0 + 9.0) * 0.5 + noise(vAt * 19.0) * 0.5;
+      shape = smoothstep(0.0, 0.7, rest) * smoothstep(0.3, 0.66, grain + 0.5 * rest);
+      color = mix(color, vec3(0.93, 0.985, 1.0), vShape.y * (1.0 - r));
     } else if (vShape.x > 2.5) {
       // Hot in the middle, cooler towards an uneven edge. It cools much faster
       // than it fades: white for a frame, then orange fire that burns away from
@@ -133,20 +180,24 @@ const fragmentShader = /* glsl */ `
       float soft = fwidth(r);
       shape = 1.0 - smoothstep(1.0 - soft, 1.0, r);
       // Drops: a bright core and a dark edge, to show on the suit and on sand.
-      if (vShape.y < 0.5) color = mix(color, uDropEdge, smoothstep(0.6, 1.0, r));
+      if (vShape.y < 0.5) color = mix(mix(color, vec3(0.93, 0.985, 1.0), uDropCore * (1.0 - smoothstep(0.15, 0.7, r))), uDropEdge, 0.8 * smoothstep(0.62, 1.0, r));
       else color = mix(color, vec3(1.0, 0.32, 0.03), smoothstep(0.2, 0.9, r));
     }
     float alpha = vColor.a * shape;
     if (alpha < 0.004) discard;
     gl_FragColor = vec4(color, 1.0);
     #include <colorspace_fragment>
-    gl_FragColor = vec4(gl_FragColor.rgb * alpha, alpha * (1.0 - 0.6 * vShape.y));
+    gl_FragColor = vec4(gl_FragColor.rgb * alpha, alpha * (1.0 - (vShape.x > 3.5 ? 0.0 : 0.6 * vShape.y)));
   }
 `;
 
-const dropEdge = { value: new THREE.Color() };
+/** What a target loses: light blue coolant, whatever the colour of the target. */
+const COOLANT = "#4cc3fa";
+const dropEdge = { value: new THREE.Color("#0b5ca8") };
+/** How white the middle of a drop is: a blue target needs more. */
+const dropCore = { value: 0 };
 const material = new THREE.ShaderMaterial({
-  uniforms: { uTime: fxTime, uDropEdge: dropEdge },
+  uniforms: { uTime: fxTime, uDropEdge: dropEdge, uDropCore: dropCore },
   vertexShader,
   fragmentShader,
   transparent: true,
@@ -187,38 +238,51 @@ function spray(kind: number, count: number, color: string, rest: Omit<Spray, "ki
 
 const SURFACE_SPRAYS: Record<BulletSurface, readonly Spray[]> = {
   sand: [
-    // A dark and a pale cloud: on pale sand one alone would not be seen.
-    spray(PUFF, 2, "#a88a5c", { opacity: 0.7, size: [0.05, 0.17], length: 1, speed: 1.3, cone: 0.35, lift: 0.6, fall: 1.6, drag: 3, life: 0.42, glow: 0 }),
-    spray(PUFF, 3, "#f1e4c8", { opacity: 0.7, size: [0.05, 0.27], length: 1, speed: 1.9, cone: 0.35, lift: 0.7, fall: 1, drag: 3, life: 0.6, glow: 0 }),
-    spray(BIT, 7, "#8f7248", { opacity: 1, size: [0.01, 0.007], length: 1.2, speed: 2.8, cone: 0.45, lift: 0.8, fall: 9, drag: 1, life: 0.5, glow: 0 }),
+    // A dark and a pale spray: on pale sand one alone would not be seen.
+    spray(MIST, 2, "#94764a", { opacity: 0.8, size: [0.04, 0.14], length: 1, speed: 2.4, cone: 0.3, lift: 0.6, fall: 3, drag: 6, life: 0.26, glow: 0 }),
+    spray(MIST, 2, "#f1e4c8", { opacity: 0.75, size: [0.04, 0.19], length: 1, speed: 3.4, cone: 0.3, lift: 0.7, fall: 3, drag: 5, life: 0.34, glow: 0 }),
+    spray(BIT, 7, "#8f7248", { opacity: 1, size: [0.008, 0.005], length: 1.2, speed: 3, cone: 0.45, lift: 0.8, fall: 9, drag: 1, life: 0.42, glow: 0 }),
   ],
   water: [
     // A narrow white column, a low ring of spray, and drops that fall back.
-    spray(PUFF, 5, "#f8fdfd", { opacity: 0.95, size: [0.04, 0.16], length: 1, speed: 3.2, cone: 0.12, lift: 0.8, fall: 8, drag: 2, life: 0.5, glow: 0 }),
-    spray(PUFF, 3, "#e4f1f1", { opacity: 0.8, size: [0.05, 0.17], length: 1, speed: 0.9, cone: 0.9, lift: 0.1, fall: 2, drag: 3, life: 0.4, glow: 0 }),
-    spray(BIT, 10, "#ffffff", { opacity: 1, size: [0.016, 0.009], length: 1.3, speed: 3.2, cone: 0.4, lift: 0.8, fall: 9, drag: 0.8, life: 0.55, glow: 0 }),
+    spray(PUFF, 4, "#f8fdfd", { opacity: 0.95, size: [0.03, 0.12], length: 1, speed: 3.2, cone: 0.12, lift: 0.8, fall: 8, drag: 2, life: 0.45, glow: 0 }),
+    spray(PUFF, 2, "#e4f1f1", { opacity: 0.8, size: [0.04, 0.13], length: 1, speed: 0.9, cone: 0.9, lift: 0.1, fall: 2, drag: 3, life: 0.36, glow: 0 }),
+    spray(BIT, 9, "#ffffff", { opacity: 1, size: [0.012, 0.007], length: 1.3, speed: 3.2, cone: 0.4, lift: 0.8, fall: 9, drag: 0.8, life: 0.5, glow: 0 }),
   ],
   concrete: [
-    spray(PUFF, 3, "#e4e2dc", { opacity: 0.72, size: [0.05, 0.24], length: 1, speed: 1.3, cone: 0.55, lift: 0.1, fall: 0.5, drag: 3.4, life: 0.6, glow: 0 }),
-    spray(BIT, 6, "#77756f", { opacity: 1, size: [0.015, 0.011], length: 1.3, speed: 2.8, cone: 0.8, lift: 0.4, fall: 9, drag: 1, life: 0.5, glow: 0 }),
+    // Darker than the wall, or it is lost on it; a pale one for the dark walls.
+    spray(MIST, 2, "#7d7a72", { opacity: 0.85, size: [0.04, 0.19], length: 1, speed: 2.8, cone: 0.35, lift: 0.1, fall: 1, drag: 7, life: 0.3, glow: 0 }),
+    spray(MIST, 1, "#dedbd3", { opacity: 0.75, size: [0.04, 0.2], length: 1, speed: 4.2, cone: 0.3, lift: 0.1, fall: 1, drag: 6, life: 0.32, glow: 0 }),
+    spray(BIT, 6, "#6f6d67", { opacity: 1, size: [0.009, 0.006], length: 1.3, speed: 3.2, cone: 0.8, lift: 0.4, fall: 9, drag: 1, life: 0.42, glow: 0 }),
   ],
   metal: [
-    spray(STREAK, 8, "#fff0c0", { opacity: 1, size: [0.007, 0.004], length: 0.022, speed: 6, cone: 0.9, lift: 0.6, fall: 9, drag: 2.5, life: 0.26, glow: 1 }),
-    spray(PUFF, 1, "#ffd9a0", { opacity: 0.9, size: [0.05, 0.07], length: 1, speed: 0.01, cone: 0, lift: 0, fall: 0, drag: 1, life: 0.06, glow: 1 }),
+    spray(STREAK, 7, "#fff0c0", { opacity: 1, size: [0.005, 0.003], length: 0.02, speed: 6, cone: 0.9, lift: 0.6, fall: 9, drag: 2.5, life: 0.22, glow: 1 }),
+    spray(PUFF, 1, "#ffd9a0", { opacity: 0.9, size: [0.035, 0.05], length: 1, speed: 0.01, cone: 0, lift: 0, fall: 0, drag: 1, life: 0.05, glow: 1 }),
+    spray(MIST, 1, "#6d7074", { opacity: 0.6, size: [0.03, 0.12], length: 1, speed: 2.2, cone: 0.3, lift: 0.1, fall: 0.5, drag: 7, life: 0.24, glow: 0 }),
   ],
 };
 
-/** A small burst of the suit's colour and a few drops; white is replaced by the suit colour. */
-const bodyHit = (drops: number, speed: number, cone: number, size: number, life: number): readonly Spray[] => [
-  spray(PUFF, 2, "#ffffff", { opacity: 0.6, size: [size * 3, size * 10], length: 1, speed: speed * 0.45, cone, lift: 0.2, fall: 1, drag: 4, life: life * 0.6, glow: 0 }),
-  spray(STREAK, drops, "#ffffff", { opacity: 0.95, size: [size, size * 0.4], length: 0.035, speed, cone, lift: 0.8, fall: 6, drag: 1.8, life, glow: 0 }),
+/** Mist and drops of coolant; the mist goes home into the hit, so one sees where that was. */
+const coolant = (mists: number, drops: number, speed: number, larger: number): readonly Spray[] => [
+  spray(MIST, mists, COOLANT, { opacity: 0.9, size: [0.022 * larger, 0.1 * larger], length: 1, speed: speed * 0.42, cone: 0.45, lift: 0.1, fall: 1.2, drag: 11, life: 0.24, glow: 0.6 }),
+  spray(STREAK, drops, COOLANT, { opacity: 1, size: [0.0046, 0.003], length: 0.016, speed, cone: 0.85, lift: 0.8, fall: 9.8, drag: 1.5, life: 0.38, glow: 0 }),
 ];
+const BODY_SPARKS = spray(STREAK, 3, "#fff0c0", { opacity: 1, size: [0.0026, 0.0018], length: 0.012, speed: 6, cone: 1, lift: 0.5, fall: 9, drag: 3, life: 0.11, glow: 1 });
+/** A head: more of everything, and one white flash. */
+const HEAD_FLASH = spray(PUFF, 1, "#d8f4ff", { opacity: 1, size: [0.05, 0.075], length: 1, speed: 0.01, cone: 0, lift: 0, fall: 0, drag: 1, life: 0.07, glow: 0.8 });
 
 const BODY_SPRAYS: Record<"head" | "body" | "leg", readonly Spray[]> = {
-  head: bodyHit(11, 3.2, 0.8, 0.013, 0.45),
-  body: bodyHit(8, 2.6, 0.7, 0.011, 0.4),
-  leg: bodyHit(6, 2.2, 0.6, 0.01, 0.36),
+  head: [...coolant(4, 16, 3.8, 1.25), BODY_SPARKS, HEAD_FLASH],
+  body: [...coolant(3, 11, 3.1, 1), BODY_SPARKS],
+  leg: [...coolant(2, 8, 2.7, 0.85), BODY_SPARKS],
 };
+/** The bullet that kills opens it up: this comes on top. */
+const KILL_SPRAY = coolant(3, 14, 4.4, 1.7);
+/** One moment of the leak after that. */
+const LEAK_DROPS: readonly Spray[] = [
+  spray(STREAK, 1, COOLANT, { opacity: 1, size: [0.005, 0.0036], length: 0.02, speed: 0.5, cone: 0.6, lift: 0.3, fall: 9.8, drag: 0.5, life: 0.5, glow: 0 }),
+];
+const PUDDLE_SPRAY = new THREE.Color("#3fb2ec");
 
 /** A drone that breaks, at scale 1: light, sparks in all directions and a little smoke. */
 const DRONE_BREAK: readonly Spray[] = [
@@ -228,14 +292,11 @@ const DRONE_BREAK: readonly Spray[] = [
 ];
 const DRONE_SPARKS_DOWN = DRONE_BREAK.slice(2);
 
-/** The drops wear the colour of the suit they come from (settings). */
+/** Coolant is blue for every target; on a blue one its drops are nearly white. */
 export function setBodyHitColor(color: TargetColor): void {
-  const palette = TARGET_PALETTES[color];
-  for (const sprays of Object.values(BODY_SPRAYS)) {
-    for (const entry of sprays) entry.color.set(palette.flash);
-  }
-  dropEdge.value.set(palette.bottom);
+  dropCore.value = color === "blue" ? 1 : 0.45;
 }
+setBodyHitColor("red");
 
 const _across = new THREE.Vector3();
 const _up = new THREE.Vector3();
@@ -249,7 +310,7 @@ function emit(sprays: readonly Spray[], point: THREE.Vector3, normal: THREE.Vect
   const { array } = ring;
   for (let s = 0; s < sprays.length; s += 1) {
     const { kind, count, color, opacity, size, length, speed, cone, lift, fall, drag, life, glow } = sprays[s];
-    const wanted = Math.max(1, Math.round(count * share));
+    const wanted = Math.max(1, Math.round(count * share * COUNT_SHARE));
     for (let n = 0; n < wanted; n += 1) {
       const turn = Math.random() * Math.PI * 2;
       const lean = Math.sqrt(Math.random()) * cone;
@@ -286,6 +347,37 @@ export function sprayFromSurface(surface: BulletSurface, point: THREE.Vector3, n
 
 export function sprayFromBody(zone: "head" | "body" | "leg", point: THREE.Vector3, normal: THREE.Vector3, share: number, nowMs: number): void {
   emit(BODY_SPRAYS[zone], point, normal, share, nowMs);
+}
+
+/** What the last hit adds. */
+export function sprayFromKill(point: THREE.Vector3, normal: THREE.Vector3, share: number, nowMs: number): void {
+  emit(KILL_SPRAY, point, normal, share, nowMs);
+}
+
+const _down = new THREE.Vector3(0, -1, 0);
+
+/** A drop from the place that was hit. */
+export function dripFrom(point: THREE.Vector3, nowMs: number): void {
+  emit(LEAK_DROPS, point, _down, 1, nowMs);
+}
+
+/** `radius` in metres when it has grown; it fades by itself at the end of `lastsMs`. */
+export function layPuddle(x: number, floorY: number, z: number, radius: number, lastsMs: number, nowMs: number): void {
+  const i = ring.claim(nowMs + lastsMs);
+  const { array } = ring;
+  array.fill(0, i, i + ring.stride);
+  array[i] = x;
+  array[i + 1] = floorY + 0.012;
+  array[i + 2] = z;
+  array[i + 3] = fxSeconds(nowMs);
+  array[i + 7] = lastsMs / 1000;
+  array[i + 8] = radius * 0.15;
+  array[i + 9] = radius;
+  array[i + 11] = 1;
+  PUDDLE_SPRAY.toArray(array, i + 12);
+  array[i + 15] = 0.88;
+  array[i + 16] = PUDDLE;
+  array[i + 18] = Math.random();
 }
 
 const _out = new THREE.Vector3();

@@ -1,5 +1,5 @@
 import { useLowGlass } from "../phone/low-glass";
-import { bestOf, getRecord } from "../career/career-data";
+import { bestOf, getRecord, wasReset } from "../career/career-data";
 import { count, usualScore } from "../career/career-numbers";
 import { useCareer } from "../career/career-store";
 import { DeviceSwitch } from "../career/DeviceSwitch";
@@ -74,7 +74,7 @@ export function ChallengesPage({ loadout, pick, onPick, onStart }: {
                 {isLowGlass ? <span className="gt-ch-row-what is-short">{task}</span> : null}
                 <span className="gt-ch-row-best">
                   <b className="gt-display">{best ? count(best.run.score) : "--"}</b>
-                  <span>{best ? getWeapon(best.gun).name : "No runs yet"}</span>
+                  <span>{best ? getWeapon(best.gun).name : wasReset(data, id, device) ? "Score reset" : "No runs yet"}</span>
                 </span>
               </button>
             );
@@ -134,6 +134,8 @@ export function ChallengesPage({ loadout, pick, onPick, onStart }: {
                   {usual === null ? `${runs.count} ${runs.count === 1 ? "run" : "runs"}` : <>Usual <b>{count(usual)}</b></>}
                 </>
               )
+              : wasReset(data, challenge.id, device)
+              ? "The guns have changed, so your old scores no longer count"
               : "Your last 10 runs show here"}
           </p>
         </div>

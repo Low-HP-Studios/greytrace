@@ -7,7 +7,7 @@
  *   node <repo>/scripts/input/menus.cjs walk --size 1366x650 --out shots
  *
  * Scenes:
- *   walk     all pages, a question, every tab of the settings, the gun rack and the pause, also with a challenge up
+ *   walk     all pages, on Guns also the fists and the knife, a question, every tab of the settings, the gun rack and the pause, also with a challenge up
  *   card     the card of a challenge: too early, a held trigger, Again, Other gun, Free practice, Main menu
  *
  * Options: --size WxH, --base URL, --chrome PATH, --out PATH (folder for pictures of the start of each page)
@@ -62,10 +62,19 @@ async function walkOver({ padFocus }) {
     layer: layer.id,
     start: nameOf(first),
     count: reached.size,
-    missing: all.filter((control) => !reached.has(control)).map(nameOf),
+    // One that shows its own button, like Close in a low window, needs no way to it.
+    missing: all.filter((control) => !reached.has(control) && !control.querySelector(".pad-print")).map(nameOf),
     trapped: [...reached].filter((control) => !home.has(control)).map(nameOf),
     covered: [...covered],
   };
+}
+
+/** Runs in the page: a reading of the controller right after every change of the page, before anything else hears of it. */
+function readAtOnce({ padFocus }) {
+  const rest = { values: Array(16).fill(0), leftX: 0, leftY: 0, rightX: 0, rightY: 0 };
+  const menu = document.querySelector(".gt-menu");
+  window.__readAtOnce = new MutationObserver(() => padFocus.step(rest, performance.now()));
+  window.__readAtOnce.observe(menu, { attributes: true, childList: true, subtree: true });
 }
 
 /** As if the 45 seconds were over, with numbers of our own. */
@@ -107,20 +116,52 @@ const scenes = {
         const isFine = missing.length + trapped.length + covered.length === 0;
         check(`${name}: every control`, isFine, isFine ? `${layer}, ${count}, from "${first}"` : JSON.stringify({ missing, trapped, covered }));
       };
+      const standsOn = (selector) => page.evaluate((what) => document.activeElement?.matches(what) ?? false, selector);
+      /** From where he stands, one direction after the other, until he is there. */
+      const goTo = async (selector, ...directions) => {
+        for (const direction of directions) {
+          for (let i = 0; i < 12 && !await standsOn(selector); i += 1) await tap(direction);
+        }
+        return standsOn(selector);
+      };
       await pad.connect();
       await wait(300);
       await tap("up");
       await walk("play");
+      // Every page leaves its place to the next one in that very moment, or he comes back to a tab instead of to Play.
+      await game.inModule("/focus/focus-move.ts", readAtOnce);
+      for (const there of ["r1", "l1"]) {
+        await tap(there);
+        await wait(400);
+        await tap("east");
+        await wait(300);
+        check(`back from the page on ${there} he stands on Play`, await standsOn(".gt-play"), await page.evaluate(() => document.activeElement?.id));
+      }
       for (const name of ["challenges", "guns", "character", "career"]) {
         await tap("r1");
         await wait(name === "character" ? 3500 : 1200);
         await walk(name);
+        if (name !== "guns") continue;
+        for (let i = 0; i < 4 && await page.evaluate(() => !document.activeElement.closest(".gt-pages-right")); i += 1) await tap("right");
+        for (const [hand, title] of [["fists", "Fists"], ["fantail", "Fantail"]]) {
+          const there = await goTo(`[data-option="${hand}"]`, "down", "right");
+          await tap("south");
+          await wait(1500);
+          const shown = await page.evaluate(() => document.querySelector(".gt-inspect-head h1").innerText);
+          check(`${title} by controller`, there && shown.toLowerCase() === title.toLowerCase(), shown);
+          await walk(hand);
+          await goTo(`[data-option="${hand}"]`, "right", "down");
+        }
       }
+      const standing = () => page.evaluate(() => document.activeElement?.innerText.trim().split("\n")[0] ?? "");
+      await tap("down");
+      const onPage = await standing();
       check("there is a question", await click("start over"));
       await wait(200);
       await walk("question");
       await tap("east");
       check("back is its harmless answer", await page.evaluate(() => !document.querySelector('[role="alertdialog"]') && document.querySelector("#gt-career-title") !== null));
+      check("and he stands where he was", await standing() === onPage, `${onPage}, ${await standing()}`);
       await tap("menu");
       await wait(300);
       const tabs = await page.evaluate(() => [...document.querySelectorAll(".gt-settings-tab-label")].map((one) => one.innerText.toLowerCase()));
@@ -137,8 +178,11 @@ const scenes = {
       }
       await tap("east");
       await wait(200);
+      check("out of the settings, too", await standing() === onPage, `${onPage}, ${await standing()}`);
       await tap("east");
       await wait(300);
+      await page.evaluate(() => window.__readAtOnce.disconnect());
+      check("back from there he stands on Play", await standsOn(".gt-play"), await standing());
       await tap("south");
       await until(isPlaying);
       await wait(1500);

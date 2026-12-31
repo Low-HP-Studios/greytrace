@@ -6,7 +6,7 @@ import { PRACTICE_TARGET_HEIGHT } from "../scene-constants";
  * Mesh level of detail and culling bounds for targets and bots.
  *
  * Far meshes: a body can ship lighter copies of itself on the same rig
- * (`farModelUrls` in characters.ts). A target that is small on screen draws
+ * (`ROBOT.farModelUrls` in characters.ts). A target that is small on screen draws
  * one of those by swapping the geometry of its own skinned meshes, so the
  * skeleton, materials, shadow flags and draw order never change. The choice
  * follows the body's height in screen pixels, so a scope that zooms in on a
@@ -18,8 +18,8 @@ import { PRACTICE_TARGET_HEIGHT } from "../scene-constants";
  * and against the sun's shadow box for the shadow map. A character just out of
  * view is therefore not drawn but still casts its shadow into the view.
  *
- * Hit tests never see any of this: the hitboxes are fitted to the full mesh
- * and move with the bones (hitboxes.ts).
+ * A shot is tested against the mesh worn at that moment (drawn-body.ts); the
+ * hitboxes are fitted to the full mesh and move with the bones (hitboxes.ts).
  */
 
 /** Level 0 is the full mesh. */
@@ -53,10 +53,10 @@ const levelsByFull = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry[]>()
 const fullByFar = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
 
 /** The full mesh and its far ones. */
-export const getMeshLevels = (full: THREE.BufferGeometry): readonly THREE.BufferGeometry[] => levelsByFull.get(full) ?? [full];
+const getMeshLevels = (full: THREE.BufferGeometry): readonly THREE.BufferGeometry[] => levelsByFull.get(full) ?? [full];
 
-/** The first is the full mesh (joined-body.ts makes its own). */
-export function setMeshLevels(levels: THREE.BufferGeometry[]): void {
+/** The first is the full mesh. */
+function setMeshLevels(levels: THREE.BufferGeometry[]): void {
   levelsByFull.set(levels[0], levels);
   for (const far of levels.slice(1)) fullByFar.set(far, levels[0]);
 }

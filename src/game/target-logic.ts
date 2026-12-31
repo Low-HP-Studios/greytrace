@@ -2,19 +2,12 @@ import { useEffect, useLayoutEffect, useState, type MutableRefObject } from "rea
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { loadGlbAsset } from "./AssetLoader";
-import {
-  TARGET_CHARACTER_ANIMATION_URL,
-  TARGET_CHARACTER_MODEL_URL,
-} from "./boot-assets";
-import { getFarModelUrls } from "./characters";
-import { isPhone } from "./phone/phone-profile";
+import { ROBOT } from "./characters";
 import { TARGET_HEALTH, type TargetColor, type TargetState } from "./types";
-import {
-  type CharacterModelOverride,
-  normalizeBoneName,
-} from "./scene/CharacterModel";
+import { normalizeBoneName } from "./scene/CharacterModel";
 import { type GtClipName, loadCharacterClipSet } from "./scene/character-clip-set";
-import { createJoinedTargetLook, createTargetLook, type TargetLook } from "./scene/target-look";
+import { createTargetLook, type TargetLook } from "./scene/target-look";
+import type { TargetFall } from "./scene/runtime/target-fall";
 import type { TargetFlinch } from "./scene/runtime/target-flinch";
 import { RANGE_DUMMIES } from "./scene/playground/layout";
 import { PRACTICE_TARGET_HEIGHT } from "./scene/scene-constants";
@@ -25,6 +18,7 @@ import {
   registerFarMeshes,
   restoreFullMeshes,
 } from "./scene/runtime/character-mesh-lod";
+import { DrawnBody } from "./scene/runtime/drawn-body";
 import {
   createHitboxHit,
   HitboxRig,
@@ -47,14 +41,16 @@ export type TargetHitZone = HitboxZone;
 export type TargetVisualHandle = {
   targetId: string;
   root: THREE.Group;
-  /** Pose-following hitboxes (hitboxes.ts); null if the model has no humanoid skeleton. */
+  /** Its own triangles as last drawn: what a bullet or a fist meets (runtime/drawn-body.ts). Without it, the hitboxes. */
+  drawn?: DrawnBody | null;
+  /** Shapes that follow the pose (hitboxes.ts), for its bounds and outline; null if the model has no humanoid skeleton. */
   hitboxes: HitboxRig | null;
   /** Fallback for models without a humanoid skeleton: mesh raycast. */
   shootableMeshes: THREE.Mesh[];
   /** Culling bounds and far meshes (runtime/character-mesh-lod.ts); not on drones. */
   meshLod?: CharacterMeshLod | null;
   /**
-   * Own hit test (playground drones: a sphere). When set it replaces the
+   * Own hit test (drones: their drawn triangles). When set it replaces the
    * hitboxes and the mesh fallback. Writes `out` and returns true on a hit
    * nearer than maxDistance (the ray direction is unit length).
    */
@@ -68,10 +64,14 @@ export type TargetVisualHandle = {
   moved?: THREE.Vector3;
   /** Gives way when a fist lands (runtime/target-flinch.ts); not on drones. */
   flinch?: TargetFlinch;
+  /** How it falls (runtime/target-fall.ts): every hit is told, the last one gives the push; not on drones. */
+  fall?: TargetFall | null;
   /** Middle of a target without a standing body (drones), as last drawn. */
   middle?: THREE.Vector3;
   /** Half the width and height of such a target from the side (metres), for the aim assist. */
   halfSize?: Readonly<{ width: number; height: number }>;
+  /** What counts as its head, as last drawn, for the aim assist. */
+  ball?: Readonly<{ middle: THREE.Vector3; radius: number }>;
   /** Written by the bullets: the first of their steps that found it alive; undefined while it is not. */
   aliveFrom?: number;
 };
@@ -147,7 +147,8 @@ export function resolveTargetVisualHandle(
     console.warn(`[Targets] no humanoid skeleton for target ${targetId}; using mesh hits`);
   }
   const meshLod = hitboxes ? createCharacterMeshLod(characterInstance, hitboxes) : null;
-  return { targetId, root, hitboxes, shootableMeshes, meshLod };
+  const drawn = hitboxes && meshLod ? new DrawnBody(meshLod.meshes, hitboxes, meshLod.geometries) : null;
+  return { targetId, root, drawn, hitboxes, shootableMeshes, meshLod };
 }
 
 export type TargetCharacterAsset = {
@@ -155,7 +156,6 @@ export type TargetCharacterAsset = {
   /** The materials every target of this asset shares (null without a model). */
   look: TargetLook | null;
   idleClip: THREE.AnimationClip | null;
-  deathClip: THREE.AnimationClip | null;
   /**
    * More of the body's clips, prepared like the idle: the ones asked for with
    * `extraClipNames` (playground bots), plus moving-target test clips in dev
@@ -191,7 +191,10 @@ export function createDefaultTargets(): TargetState[] {
 export { TARGET_COLLISION_RADIUS };
 
 const _ray = new THREE.Ray();
-const _rigHit = createHitboxHit();
+const _bodyHit = createHitboxHit();
+const _bounds = new THREE.Sphere();
+/** Plates beside the bones, and on Classic hips that are a frame ahead of the picture (metres). */
+const BOUNDS_MARGIN = 0.3;
 const _fallbackRaycaster = new THREE.Raycaster();
 const _fallbackPointLocal = new THREE.Vector3();
 const _fallbackNormalMatrix = new THREE.Matrix3();
@@ -240,6 +243,15 @@ function raycastFallbackMeshes(
   return false;
 }
 
+function isNear({ origin, direction }: THREE.Ray, { center, radius }: THREE.Sphere, maxDistance: number): boolean {
+  const x = center.x - origin.x;
+  const y = center.y - origin.y;
+  const z = center.z - origin.z;
+  const along = x * direction.x + y * direction.y + z * direction.z;
+  if (along < -radius || along - radius > maxDistance) return false;
+  return x * x + y * y + z * z - along * along <= radius * radius;
+}
+
 /** One target against a ray with a direction of length 1. Writes `out` only when it is hit within `maxDistance`. */
 export function raycastTarget(
   handle: TargetVisualHandle,
@@ -248,20 +260,25 @@ export function raycastTarget(
   out: TargetRaycastHit,
 ): boolean {
   if (handle.raycast) return handle.raycast(ray, maxDistance, out);
-  if (!handle.hitboxes) return raycastFallbackMeshes(handle, ray, maxDistance, out);
-  if (!handle.hitboxes.raycast(ray, maxDistance, _rigHit)) return false;
+  const { drawn, hitboxes } = handle;
+  if (!hitboxes) return raycastFallbackMeshes(handle, ray, maxDistance, out);
+  if (drawn) {
+    hitboxes.getWorldBounds(_bounds);
+    _bounds.radius += BOUNDS_MARGIN;
+    if (!isNear(ray, _bounds, maxDistance) || !drawn.raycast(ray, maxDistance, _bodyHit)) return false;
+  } else if (!hitboxes.raycast(ray, maxDistance, _bodyHit)) return false;
   out.id = handle.targetId;
-  out.zone = _rigHit.zone;
-  out.part = _rigHit.part;
-  out.distance = _rigHit.distance;
-  out.point.copy(_rigHit.point);
-  out.normal.copy(_rigHit.normal);
+  out.zone = _bodyHit.zone;
+  out.part = _bodyHit.part;
+  out.distance = _bodyHit.distance;
+  out.point.copy(_bodyHit.point);
+  out.normal.copy(_bodyHit.normal);
   return true;
 }
 
 /**
  * Nearest target hit along a ray (live, visible targets only), against each
- * target's pose-following hitboxes. Returns `out` (a shared object by default:
+ * target as it is drawn. Returns `out` (a shared object by default:
  * copy what you keep) or null. World geometry is not tested here; compare the
  * distance with a world raycast for occlusion.
  */
@@ -331,7 +348,6 @@ function prepareTargetClip(
 export function useTargetCharacterAsset(
   enabled: boolean,
   color: TargetColor,
-  characterOverride?: CharacterModelOverride,
   /** Must be a stable array (a module constant). */
   extraClipNames: readonly GtClipName[] = NO_EXTRA_CLIPS,
 ): TargetCharacterAsset {
@@ -339,15 +355,9 @@ export function useTargetCharacterAsset(
     model: null,
     look: null,
     idleClip: null,
-    deathClip: null,
     debugClips: null,
     ready: false,
   });
-
-  const modelUrl = characterOverride?.modelUrl ?? TARGET_CHARACTER_MODEL_URL;
-  const animationUrl = characterOverride
-    ? characterOverride.animationUrl
-    : TARGET_CHARACTER_ANIMATION_URL;
 
   useEffect(() => {
     if (!enabled) {
@@ -359,17 +369,15 @@ export function useTargetCharacterAsset(
 
     (async () => {
       try {
-        // A body animates only from its own clip set, and stays in its rest
-        // pose without one.
         const [source, farModels, clipSet] = await Promise.all([
-          loadGlbAsset(modelUrl),
-          Promise.all(getFarModelUrls(modelUrl).map((url) => loadGlbAsset(url))),
-          animationUrl ? loadCharacterClipSet(animationUrl) : null,
+          loadGlbAsset(ROBOT.modelUrl),
+          Promise.all(ROBOT.farModelUrls.map((url) => loadGlbAsset(url))),
+          loadCharacterClipSet(ROBOT.animationUrl),
         ]);
         if (disposed) return;
         if (!source) {
-          console.warn("[Targets] Character model failed to load:", modelUrl);
-          setAsset({ model: null, look: null, idleClip: null, deathClip: null, debugClips: null, ready: true });
+          console.warn("[Targets] Character model failed to load:", ROBOT.modelUrl);
+          setAsset({ model: null, look: null, idleClip: null, debugClips: null, ready: true });
           return;
         }
 
@@ -379,10 +387,8 @@ export function useTargetCharacterAsset(
         const preparedModel = SkeletonUtils.clone(source) as THREE.Group;
         prepareTargetCharacterModel(preparedModel);
 
-        // The clone shares its materials with the cached GLB (and so with the
-        // player body), so targets get their own. Far meshes only swap geometry,
-        // so they wear the same suit.
-        look = isPhone ? createJoinedTargetLook(preparedModel) : createTargetLook(preparedModel);
+        // Far meshes only swap geometry, so they have the same material.
+        look = createTargetLook(preparedModel);
 
         const modelBoneNames = new Set<string>();
         preparedModel.traverse((child) => {
@@ -396,7 +402,6 @@ export function useTargetCharacterAsset(
 
         // Targets carry no weapon, so they stand in the unarmed idle.
         const idleClip = prepareTargetClip(clipSet?.get("idle"), modelBoneNames);
-        const deathClip = prepareTargetClip(clipSet?.get("death"), modelBoneNames);
 
         let debugClips: Map<string, THREE.AnimationClip> | null = null;
         if ((HITBOX_DEBUG_ENABLED || extraClipNames.length > 0) && clipSet) {
@@ -414,14 +419,13 @@ export function useTargetCharacterAsset(
           model: preparedModel,
           look,
           idleClip,
-          deathClip,
           debugClips,
           ready: true,
         });
       } catch (error) {
         console.warn("[Targets] Target asset warm-up failed", error);
         if (!disposed) {
-          setAsset({ model: null, look: null, idleClip: null, deathClip: null, debugClips: null, ready: true });
+          setAsset({ model: null, look: null, idleClip: null, debugClips: null, ready: true });
         }
       }
     })();
@@ -430,7 +434,7 @@ export function useTargetCharacterAsset(
       disposed = true;
       look?.dispose();
     };
-  }, [enabled, modelUrl, animationUrl, extraClipNames]);
+  }, [enabled, extraClipNames]);
 
   // The materials are changed in place: a new colour needs no reload.
   const look = asset.look;

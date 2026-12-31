@@ -1,12 +1,11 @@
 import * as THREE from "three";
-import { smoothstep } from "../../anim/ease";
 import { HumanBody } from "../../anim/human-body";
 import { HumanMotion, type HumanMotionInput } from "../../anim/human-motion";
 import { RelaxedStand } from "../../anim/relaxed-stand";
 import { StanceEasing, type StanceKeys } from "../../anim/stance-easing";
 import { type GunGrip, gripTurns } from "../../weapons/grips";
 import { gameNow } from "../../game-clock";
-import { firstFrameTurns, KeptPose } from "./kept-pose";
+import { firstFrameTurns } from "./kept-pose";
 import type { TargetAnimLod } from "./target-anim-lod";
 import { FlinchPose, type TargetFlinch } from "./target-flinch";
 import type { WeaponHandAttach } from "./weapon-visuals";
@@ -19,6 +18,7 @@ import type { WeaponHandAttach } from "./weapon-visuals";
  * `step` only takes the request: the pose goes on the bones when the scene is
  * about to be drawn (`lod.pose`). Until then the bones, and the hitboxes on them,
  * are where the player last saw them, which is where his shot of this frame goes.
+ * A fall is not in here: target-fall.ts.
  */
 
 /** The hand on the grip and the fingers, and the whole arm where it holds nothing. */
@@ -27,8 +27,6 @@ const ARMS = /^(Left|Right)(Shoulder|Arm|ForeArm|Hand)/;
 
 /** Faster than this the run carries the gun across the body (m/s). */
 const SPRINT_SPEED = 6.3;
-/** From the pose a hit found the body in into the fall (seconds). */
-const FALL_SECONDS = 0.16;
 
 /** What a bot does, as bot-brain.ts has it. */
 export type BotState = {
@@ -41,56 +39,7 @@ export type BotState = {
   faceMove: boolean;
 };
 
-/** What bots and dummies share: the way over from our own motion to the death clip. */
-class TargetMotion {
-  /** The pose the hit found, and the clip's own one, put back before that goes on. */
-  private readonly hit: KeptPose;
-  private readonly clip: KeptPose;
-  /** Seconds since the hit; null when nothing of the pose is left to see. */
-  private seconds: number | null = null;
-  private laid = false;
-
-  constructor(body: HumanBody, protected readonly lod: TargetAnimLod, protected readonly flinch: TargetFlinch) {
-    body.bender = new FlinchPose(body, flinch);
-    this.hit = new KeptPose(body.bones);
-    this.clip = new KeptPose(body.bones);
-  }
-
-  reset(): void {
-    this.seconds = null;
-    this.laid = false;
-    this.flinch.clear();
-  }
-
-  /** Hit: from here on the death clip moves the bones. */
-  fall(): void {
-    this.lod.pose = null;
-    this.hit.keep();
-    this.flinch.clear();
-    this.seconds = 0;
-    this.laid = false;
-  }
-
-  /** One frame of the death clip. */
-  stepFall(mixer: THREE.AnimationMixer, dt: number): void {
-    this.lod.frozen = false;
-    // The clip writes only what changes, so the bones have to be as it left them.
-    if (this.laid) this.clip.restore();
-    this.laid = false;
-    mixer.update(dt);
-    if (this.seconds === null) return;
-    this.seconds += dt;
-    if (this.seconds >= FALL_SECONDS) {
-      this.seconds = null;
-      return;
-    }
-    this.clip.keep();
-    this.hit.lay(1 - smoothstep(this.seconds / FALL_SECONDS));
-    this.laid = true;
-  }
-}
-
-export class BotMotion extends TargetMotion {
+export class BotMotion {
   private readonly motion: HumanMotion;
   private readonly easing = new StanceEasing();
   private readonly keys: StanceKeys = { crouch: 0, lean: 0, sprint: 0, aim: 0 };
@@ -103,15 +52,15 @@ export class BotMotion extends TargetMotion {
   private dt = 0;
 
   /** `rifle`: a clip of this body with a rifle in the hands, for its fingers, unless its gun has a `made` hold. */
-  constructor(model: THREE.Object3D, attach: WeaponHandAttach, rifle: THREE.AnimationClip, made: GunGrip | null, lod: TargetAnimLod, flinch: TargetFlinch) {
+  constructor(model: THREE.Object3D, attach: WeaponHandAttach, rifle: THREE.AnimationClip, made: GunGrip | null, private readonly lod: TargetAnimLod, private readonly flinch: TargetFlinch) {
     const body = new HumanBody(model, attach, made ? gripTurns(made) : firstFrameTurns(rifle, FINGERS), true, made);
-    super(body, lod, flinch);
+    body.bender = new FlinchPose(body, flinch);
     this.motion = new HumanMotion(body);
   }
 
   /** A new life, or the first frame with this motion: it stands in its pose at once. */
   start(bot: BotState): void {
-    this.reset();
+    this.flinch.clear();
     this.lastX = bot.x;
     this.lastZ = bot.z;
     this.press(bot);
@@ -156,14 +105,14 @@ export class BotMotion extends TargetMotion {
 }
 
 /** A range dummy: it stands at ease with empty hands. */
-export class DummyMotion extends TargetMotion {
+export class DummyMotion {
   private readonly stand: RelaxedStand;
   private dt = 0;
 
   /** `idle`: a clip of this body with empty hands, for how its arms hang. */
-  constructor(model: THREE.Object3D, idle: THREE.AnimationClip, offset: number, lod: TargetAnimLod, flinch: TargetFlinch) {
+  constructor(model: THREE.Object3D, idle: THREE.AnimationClip, offset: number, private readonly lod: TargetAnimLod, private readonly flinch: TargetFlinch) {
     const body = new HumanBody(model, null, firstFrameTurns(idle, ARMS), true);
-    super(body, lod, flinch);
+    body.bender = new FlinchPose(body, flinch);
     this.stand = new RelaxedStand(body, offset);
   }
 

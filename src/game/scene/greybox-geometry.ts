@@ -20,7 +20,7 @@ export const BLOCK_COLORS: Record<BlockingVolumeMaterial, string> = {
 };
 
 /** Block surface per vertex (`surface` attribute). */
-export const GREYBOX_SURFACE = { concrete: 0, painted: 1, timber: 2, salt: 3 } as const;
+export const GREYBOX_SURFACE = { concrete: 0, painted: 1, timber: 2, salt: 3, /** Only in the halls, as what a bullet meets. */ rubber: 4 } as const;
 const SURFACE_OF: Record<BlockingVolumeMaterial, number> = {
   wall: GREYBOX_SURFACE.concrete,
   cover: GREYBOX_SURFACE.painted,

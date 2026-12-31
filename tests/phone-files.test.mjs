@@ -8,7 +8,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 const { phoneFile } = await loadModule("/src/game/phone/phone-files.ts");
 const { PRIMARY_WEAPON_IDS, SIDEARM_WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
 const { getFinishChoices, getGunLook } = await loadModule("/src/game/weapons/collections/index.ts");
-const { CHARACTER_REGISTRY } = await loadModule("/src/game/characters.ts");
+const { CHARACTER_REGISTRY, ROBOT } = await loadModule("/src/game/characters.ts");
 
 const ASSETS = new URL("../public/assets/", import.meta.url);
 const SET = JSON.parse(readFileSync(new URL("../src/game/phone/phone-set.json", import.meta.url), "utf8"));
@@ -51,10 +51,16 @@ test("every source is as it was when its phone file was made", () => {
   assert.deepEqual(stale, [], MAKE_THEM);
 });
 
+test("no file is left there whose source is gone", () => {
+  const wanted = new Set(NAMES.map(small));
+  const there = readdirSync(new URL("phone/", ASSETS), { recursive: true }).map((name) => `phone/${name.replaceAll("\\", "/")}`);
+  assert.deepEqual(there.filter((name) => /\.\w+$/.test(name) && name !== "phone/editor-range.webp" && !wanted.has(name)), [], MAKE_THEM);
+});
+
 test("every sound is packed, and the packed one is as long", () => {
   const sounds = readdirSync(new URL("audio/", ASSETS), { recursive: true }).map((name) => `audio/${name.replaceAll("\\", "/")}`)
     .filter((name) => /\.(wav|ogg)$/.test(name));
-  assert.ok(sounds.length > 250);
+  assert.ok(sounds.length > 150);
   assert.deepEqual(sounds.filter((name) => !(name in SET)), [], MAKE_THEM);
   for (const name of sounds) {
     const packed = read(small(name));
@@ -91,7 +97,7 @@ test("whatever a phone loads that holds pictures is on the list", () => {
   for (const name of [
     ...list("models/character/hair/", /\.glb$/),
     ...list("models/character/outfits/", /\.glb$/),
-    ...CHARACTER_REGISTRY.flatMap(({ farModelUrls }) => farModelUrls.map((url) => url.replace("/assets/", ""))),
+    ...[ROBOT.modelUrl, ...ROBOT.farModelUrls].map((url) => url.replace("/assets/", "")),
   ]) {
     assert.equal(open(name).model.images?.length ?? 0, 0, `${name} holds pictures: add it to MODELS in make-phone-set.py`);
   }

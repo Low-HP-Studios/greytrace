@@ -15,7 +15,7 @@ let rate = 1000;
 function makeContext(heard) {
   const node = () => ({ gain: { value: 1, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {} }, connect: (to) => to });
   const context = {
-    sampleRate: rate += 1, currentTime: 0, createGain: node,
+    sampleRate: rate += 1, currentTime: 0, createGain: node, createBiquadFilter: () => ({ ...node(), frequency: { value: 0 } }),
     createBufferSource: () => {
       const source = { ...node(), context, playbackRate: { value: 1 }, start: () => heard.push(source.buffer.file), stop() {} };
       return source;

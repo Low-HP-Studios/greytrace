@@ -46,11 +46,8 @@ PICTURES = [
     "weapons/finishes/gt_fin_*.webp",
 ]
 SOUNDS = [
-    "audio/*.wav",
-    "audio/footsteps/**/*.wav",
-    "audio/footsteps/**/*.ogg",
-    "audio/ui/*.wav",
-    "audio/weapons/**/*.wav",
+    "audio/**/*.wav",
+    "audio/**/*.ogg",
 ]
 # In the folder of the phone files, but not made here (the picture behind the layout editor).
 NOT_OURS = {OUT / "editor-range.webp"}

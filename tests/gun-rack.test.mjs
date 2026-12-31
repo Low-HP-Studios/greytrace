@@ -68,18 +68,21 @@ test("a burst gun says so, and its hits come burst by burst", () => {
   assert.deepEqual(getHitsToKill("arc", getTestDistance("arc")), { body: 6, head: 3 });
   // So do the jobs of these.
   const hits = (id) => Object.values(getHitsToKill(id, getTestDistance(id)));
-  assert.deepEqual(["anvil", "forge", "tally", "pike", "kestrel"].map(hits), [[2, 1], [4, 1], [3, 1], [2, 1], [2, 1]]);
-  for (const [id, rounds] of [["grinder", "40 rounds"], ["kestrel", "Two rounds"]]) {
+  assert.deepEqual(["anvil", "forge", "tally", "pike", "kestrel"].map(hits), [[2, 1], [4, 1], [2, 1], [2, 1], [1, 1]]);
+  for (const [id, rounds] of [["grinder", "60 rounds"], ["kestrel", "Two rounds"]]) {
     assert.ok(getWeapon(id).job.includes(rounds), id);
   }
-  assert.deepEqual([getWeapon("grinder").magazine, getWeapon("kestrel").magazine], [40, 2]);
+  assert.deepEqual([getWeapon("grinder").magazine, getWeapon("kestrel").magazine], [60, 2]);
+  // The Viper's names the line past which it gets weaker.
+  assert.ok(getWeapon("viper").job.includes(`${getWeapon("viper").farFrom} m`));
+  assert.deepEqual(getHitsToKill("kestrel", 70), { body: 1, head: 1 });
 });
 
 test("the kick has one word a gun, and a small jump is not worth one", () => {
   const words = (word) => WEAPON_IDS.filter((id) => getKick(id).word === word).sort();
-  assert.deepEqual(words("light"), ["grinder", "lancer", "pike", "wren"]);
-  assert.deepEqual(words("medium"), ["anvil", "arc", "forge", "hornet", "kestrel", "tally", "viper"]);
-  assert.deepEqual(words("strong"), ["breach", "hush"]);
+  assert.deepEqual(words("light"), ["arc", "grinder", "hush", "lancer", "pike", "wren"]);
+  assert.deepEqual(words("medium"), ["anvil", "forge", "hornet", "kestrel", "tally", "viper"]);
+  assert.deepEqual(words("strong"), ["breach"]);
   assert.deepEqual(WEAPON_IDS.filter((id) => getKick(id).jumps), []);
 });
 

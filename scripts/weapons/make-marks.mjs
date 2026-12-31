@@ -39,10 +39,8 @@ const METAL = 0.6;
 /** Where one part stands this far in front of another (m), a line parts them. */
 const STEP_M = 0.006;
 const STEP_LINE = 0.3;
-/** On a knife: that distance, where the front of the collar is ahead of the middle of the grip, and how far it leans. */
+/** On a knife: that distance. */
 const KNIFE_STEP_M = 0.0005;
-const KNIFE_GRIP_ENDS_M = 0.0503;
-const KNIFE_COLLAR_LEANS = 0.35;
 
 /** gun-rig.ts hides these under a mounted optic, and this without one. */
 const IRONS = new Set(["part_sight_rear", "part_sight_front"]);
@@ -300,10 +298,18 @@ function encodePng(alpha) {
   ]);
 }
 
-/** The same for a knife, which is far thinner and has no zones: what the hand is on is solid (make-melee-pictures.cjs). */
-export async function drawKnifeMark(model) {
-  const { triangles } = await readModel(model, {}, undefined, undefined, ({ y, z }) => (z + y * KNIFE_COLLAR_LEANS < KNIFE_GRIP_ENDS_M ? 6 : 0));
-  return encodePng(draw(triangles, undefined, KNIFE_STEP_M).alpha);
+/** The same for a knife, which is far thinner and has no zones: what the hand is on is solid, and the boards of a fan stand open (make-melee-pictures.cjs). */
+export async function drawKnifeMark({ model, collar, fan }) {
+  const { triangles, places } = await readModel(model, {}, undefined, undefined, ({ y, z }) => (z + y * collar.leans < collar.at ? 6 : 0));
+  const open = new Map(fan?.boards.map(({ node, rest }) => {
+    const pin = places.get(node);
+    return [node, pin.clone().multiply(new Matrix4().makeRotationX(-rest * Math.PI / 180)).multiply(pin.clone().invert())];
+  }));
+  const shown = triangles.map((triangle) => {
+    const turn = open.get(triangle.part);
+    return turn ? Object.assign(triangle.map((point) => ({ ...point, at: point.at.clone().applyMatrix4(turn) })), { part: triangle.part }) : triangle;
+  });
+  return encodePng(draw(shown, undefined, KNIFE_STEP_M).alpha);
 }
 
 async function main() {

@@ -16,6 +16,7 @@ const LOOKS: Rest = { look: true };
 const TAPS: Rest = { press: "tap" };
 const MIXED: Rest = { press: "mixed" };
 const SIGHT: Rest = { look: true, press: "mixed" };
+const STRIKES: Rest = { look: true, press: "tap" };
 
 /**
  * The eye button. It is pressed and then slid, to both sides: so it stands far enough from the edge for a thumb to
@@ -53,6 +54,8 @@ export const READY_LAYOUTS: Record<ReadyLayout, TouchLayout> = {
     jump: at("right", 5, "bottom", 10, 9.9, LOOKS),
     crouch: at("right", 18, "bottom", 6, 8.9, MIXED),
     reload: at("right", 29, "bottom", 6, 7.3, TAPS),
+    // Between them, on the way of the thumb from jump and off that from fire to the sight.
+    melee: at("right", 24.6, "bottom", 14.8, 8, STRIKES),
   },
   three: {
     ...EVERYWHERE,
@@ -64,6 +67,7 @@ export const READY_LAYOUTS: Record<ReadyLayout, TouchLayout> = {
     jump: at("right", 5.3, "bottom", 10, 10.6, LOOKS),
     crouch: at("right", 18, "bottom", 7, 9.6, MIXED),
     reload: at("right", 30, "bottom", 6, 7.3, TAPS),
+    melee: at("right", 24.8, "bottom", 16, 8, STRIKES),
   },
   four: {
     ...EVERYWHERE,
@@ -75,6 +79,8 @@ export const READY_LAYOUTS: Record<ReadyLayout, TouchLayout> = {
     crouch: at("right", 6, "bottom", 11, 9.9, MIXED),
     fire: at("right", 19, "bottom", 20, 9.6, LOOKS),
     reload: at("right", 18, "bottom", 6, 7.3, TAPS),
+    // The thumb's: the finger that jumps is up there. Clear of the guns also with large buttons on a small phone.
+    melee: at("right", 27.7, "bottom", 11.8, 7.6, STRIKES),
   },
 };
 

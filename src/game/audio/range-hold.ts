@@ -1,3 +1,5 @@
+import { connectUnderCeiling } from './ceiling';
+
 /** The sound fades this fast when the range stops and when it goes on: cut dead it would click (seconds). */
 const FADE_S = 0.012;
 /** The fade is over by then (ms). */
@@ -19,7 +21,7 @@ export class RangeHold {
 
   constructor(private readonly context: AudioContext) {
     this.input = context.createGain();
-    this.input.connect(context.destination);
+    connectUnderCeiling(context, this.input);
   }
 
   /** Whether a sound of the range may start now. */

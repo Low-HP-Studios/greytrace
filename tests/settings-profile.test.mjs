@@ -20,11 +20,12 @@ describe("a pasted settings profile", () => {
     profile.settings.secondKeys.jump = "WheelDown";
     profile.settings.keybinds.reload = "";
     profile.settings.targetColor = "purple";
+    // A knife the game had once is the one that took its place.
     profile.settings.loadout.melee = "rigger";
     const { settings } = readSettingsProfile(JSON.stringify(profile));
     assert.deepEqual([settings.secondKeys.jump, settings.keybinds.reload], ["WheelDown", ""]);
     assert.equal(settings.targetColor, "purple");
-    assert.equal(settings.loadout.melee, "rigger");
+    assert.equal(settings.loadout.melee, "fantail");
   });
 
   test("an old one, the settings without anything round them, still works", () => {
