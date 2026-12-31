@@ -4,7 +4,7 @@ import type * as THREE from "three";
 import { PracticeMapEnvironment } from "./MapEnvironment";
 import { holdPlay } from "./play-readiness";
 import type { PracticeMapDefinition } from "./practice-maps";
-import { buildAheadOfPlay } from "./RebuiltScenePreparation";
+import { buildAheadOfPlay } from "./runtime/build-ahead";
 
 /**
  * Sand, sea, sky and palms round the maps that lie outdoors, with their blocks.

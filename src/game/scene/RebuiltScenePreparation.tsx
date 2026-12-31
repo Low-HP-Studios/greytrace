@@ -1,32 +1,8 @@
 import { useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
-import type * as THREE from "three";
-import { whenIdle } from "./gun-readiness";
 import { HitEffects } from "./HitEffectsWarmup";
 import { holdPlay } from "./play-readiness";
-import { readAhead } from "./runtime/compile-ahead";
-import { compileInPlayLights } from "./runtime/compile-for-play";
-
-/** New parts of the map come in over some frames: it is looked at again this many times at most. */
-const MOST_ROUNDS = 12;
-const ROUND_MS = 100;
-
-/** Builds all shaders of `objects` as play needs them, until no new part comes any more, and uses each once. */
-export async function buildAheadOfPlay(
-  gl: THREE.WebGLRenderer, objects: THREE.Object3D, camera: THREE.Camera, scene: THREE.Scene, shadows: boolean, stopped: () => boolean,
-) {
-  let count = -1;
-  for (let round = 0; round < MOST_ROUNDS && !stopped(); round += 1) {
-    await new Promise((resolve) => window.setTimeout(resolve, ROUND_MS));
-    await whenIdle();
-    if (stopped()) return;
-    await compileInPlayLights(gl, objects, camera, scene, shadows);
-    const now = gl.info.programs?.length ?? 0;
-    if (now === count) break;
-    count = now;
-  }
-  await readAhead(gl, whenIdle, stopped);
-}
+import { buildAheadOfPlay } from "./runtime/build-ahead";
 
 /**
  * Behind the menu: another graphics preset can need a new canvas (`antialias`) or other shaders (the shadows),

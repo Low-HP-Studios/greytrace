@@ -192,6 +192,7 @@ import { KNIFE_TIMES } from "./runtime/knife-show";
 import { gunAside, gunIsFree, PunchHand, viewNod } from "./runtime/punch-hand";
 import { isReallyInAir, type PunchLook, Punches } from "./runtime/punches";
 import { footstepSurfaceAt } from "./beach/beach-layout";
+import { hallStepAt } from "./hall/halls";
 import { publishSpread } from "../hud/spread-readout";
 import { publishLoadoutHud } from "../hud/loadout-hud-store";
 import { publishSlideWait } from "../hud/slide-wait";
@@ -2347,7 +2348,9 @@ export const GameplayRuntime = forwardRef<
         } else {
           stepsBeforeSometimesRef.current -= 1;
         }
-        audio.playFootstep(footstepVariant, footstepPlaybackRate, footstepSurfaceAt(playerPosition.y));
+        audio.playFootstep(footstepVariant, footstepPlaybackRate, practiceMap.world === "range"
+          ? hallStepAt(playerPosition.y, playerPosition.z)
+          : footstepSurfaceAt(playerPosition.y));
       }
       if (headBone) {
         if (!characterHeadBaseQuatRef.current) {

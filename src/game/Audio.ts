@@ -10,14 +10,14 @@ import { MeleeSounds } from './audio/melee-sounds';
 import type { MeleeLookId } from './weapons/melee-looks';
 import { MenuSounds } from './audio/menu-sounds';
 import { RangeHold } from './audio/range-hold';
-import { SurfaceStepPlayer } from './audio/surface-steps';
+import { type StepSurface, SurfaceStepPlayer } from './audio/surface-steps';
 import { gameNow, onGameFreeze } from './game-clock';
 import type { WeaponKind } from './Weapon';
 import type { WeaponId } from './weapons/catalog';
 
 export type FootstepVariant = 'left' | 'right' | 'sometimes';
 /** Ground under the feet: the beach surfaces have their own steps. */
-export type FootstepSurfaceKind = 'default' | 'sand' | 'water';
+export type FootstepSurfaceKind = 'default' | StepSurface;
 
 export type AudioVolumeSettings = {
   master: number;

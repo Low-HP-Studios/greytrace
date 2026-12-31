@@ -120,6 +120,12 @@ export const FURNITURE: readonly Furniture[] = HALLS.flatMap((hall) => {
   return [...near, against(hall, "table", -21.5, 3.4), against(hall, "bench", 21, 3.2), against(hall, "lockers", 26, 3), against(hall, "shelf", -27, 2.8)];
 });
 
+/** What the feet stand on: rubber mats behind the line, concrete before it, the default step on a cover. */
+export function hallStepAt(feetY: number, z: number): "rubber" | "concrete" | "default" {
+  if (feetY > 0.02) return "default";
+  return z > 0 ? "rubber" : "concrete";
+}
+
 /** Which hall a place lies in: the walls between them stand at the same x everywhere. */
 export function hallAt(x: number): Hall {
   return x < DOORWAY_WALLS[0] ? HALLS[0] : x > DOORWAY_WALLS[1] ? HALLS[2] : HALLS[1];

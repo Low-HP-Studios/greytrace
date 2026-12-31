@@ -1,4 +1,4 @@
-import { DOORWAY, DOORWAY_WALLS, type Hall, HALL_HEIGHT, LAMPS, lampLines, lampRows, middleOf, SWITCHES } from "./halls";
+import { DOORWAY, DOORWAY_WALLS, type Hall, HALL_HEIGHT, LAMPS, lampLines, lampRows, middleOf } from "./halls";
 
 /**
  * How much light a place in a hall gets from its lamps, worked out from their
@@ -189,6 +189,3 @@ export class HallLight {
     return lost;
   }
 }
-
-/** Where the plates' own strip hangs, for whoever draws it. */
-export const SWITCH_STRIP = { y: SWITCHES.y + 1.1, z: 9 - 0.55 } as const;

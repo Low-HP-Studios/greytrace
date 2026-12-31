@@ -30,7 +30,6 @@ const NAMES: readonly { id: HallId; text: string; spot: Spot }[] = [
 const PLANS = HALLS.map(({ id }, i) => ({ id, spot: [i * 512 + 4, 472, 504, 284] as Spot }));
 const MAP: Spot = [1540, 472, 504, 284];
 const STENCILS = [
-  { text: "FIRING LINE", spot: [8, 770, 560, 90] as Spot },
   { text: "TARGETS", spot: [600, 770, 380, 90] as Spot },
   { text: "PARTS", spot: [1010, 770, 280, 90] as Spot },
 ] as const;
@@ -129,26 +128,27 @@ function drawPlan(ctx: CanvasRenderingContext2D, id: HallId, [x, y, w, h]: Spot)
   lines[id].forEach((text, i) => fitText(ctx, text, textX, y + 134 + i * 36, w - 268, 25, 600, TEXT));
 }
 
-/** All three halls with the ways between them. */
-function drawMap(ctx: CanvasRenderingContext2D, [x, y, w, h]: Spot) {
+/** All three halls with the ways between them, as he faces it: the shooting goes down, behind him. */
+function drawMap(ctx: CanvasRenderingContext2D, [x, y, w]: Spot) {
   const scale = (w - 60) / 157;
-  const [left, bottom] = [x + 30 + 78.5 * scale, y + h - 26];
+  const deep = scale * 0.86;
+  const [middle, top] = [x + w / 2, y + 26];
   ctx.lineWidth = 2.5;
-  for (const { id, minX, maxX, minZ, maxZ } of HALLS) {
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  for (const hall of HALLS) {
+    const { id, minX, maxX, minZ, maxZ } = hall;
     ctx.strokeStyle = grey(0.55);
-    ctx.strokeRect(left + minX * scale, bottom + (minZ - 9) * scale * 0.86, (maxX - minX) * scale, (maxZ - minZ) * scale * 0.86);
+    ctx.strokeRect(middle - maxX * scale, top + (9 - maxZ) * deep, (maxX - minX) * scale, (maxZ - minZ) * deep);
     ctx.fillStyle = grey(0.95);
-    ctx.textAlign = "center";
-    ctx.textBaseline = "alphabetic";
-    const middle = left + middleOf(getHall(id)) * scale;
-    fitText(ctx, id === "range" ? "TARGETS" : id === "bots" ? "BOTS" : "DRONES", middle, bottom - (id === "range" ? 96 : 62), 116, 34, 800, DISPLAY);
+    const name = id === "range" ? "TARGETS" : id === "bots" ? "BOTS" : "DRONES";
+    fitText(ctx, name, middle - middleOf(hall) * scale, top + (id === "range" ? 128 : 94), 116, 34, 800, DISPLAY);
   }
-  ctx.fillStyle = grey(0.6);
   for (const wall of [-33.75, 33.75]) {
     ctx.fillStyle = "#000";
-    ctx.fillRect(left + wall * scale - 4, bottom - 7 * scale * 0.86, 8, 5 * scale * 0.86);
+    ctx.fillRect(middle + wall * scale - 4, top + 2 * deep, 8, 5 * deep);
     ctx.fillStyle = grey(0.95);
-    ctx.fillRect(left + wall * scale - 9, bottom - 4.9 * scale * 0.86, 18, 3);
+    ctx.fillRect(middle + wall * scale - 9, top + 4.2 * deep, 18, 3);
   }
 }
 
