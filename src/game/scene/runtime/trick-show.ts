@@ -77,6 +77,8 @@ type Fade = {
   readonly turn: THREE.Vector3; readonly turnSpeed: THREE.Vector3;
   readonly off: THREE.Vector3; readonly offSpeed: THREE.Vector3;
   readonly tilt: THREE.Vector3; readonly tiltSpeed: THREE.Vector3;
+  /** Of the way the forearm goes. */
+  readonly fore: THREE.Vector3;
   spin: number; spinSpeed: number; closed: number; closedSpeed: number; points: number; pointsSpeed: number; flat: number; flatSpeed: number; arm: number;
   /** It lay on the backs of the fingers. */
   round: boolean;
@@ -86,7 +88,7 @@ type Part = { motion: Motion; pace: number; fade: Fade | null };
 
 const zero = () => new THREE.Vector3();
 const createFade = (): Fade => ({
-  at: zero(), atSpeed: zero(), turn: zero(), turnSpeed: zero(), off: zero(), offSpeed: zero(), tilt: zero(), tiltSpeed: zero(),
+  at: zero(), atSpeed: zero(), turn: zero(), turnSpeed: zero(), off: zero(), offSpeed: zero(), tilt: zero(), tiltSpeed: zero(), fore: zero(),
   spin: 0, spinSpeed: 0, closed: 0, closedSpeed: 0, points: 0, pointsSpeed: 0, flat: 0, flatSpeed: 0, arm: 0, round: false,
 });
 
@@ -121,6 +123,8 @@ const track = ({ way, turns, left }: Moves): Track => ({
 });
 
 export class TrickShow {
+  /** How far the arm is told from where he carries it. */
+  private restArm = 0;
   private readonly now: Part = { motion: "held", pace: 1, fade: null };
   private readonly then: Part = { motion: "held", pace: 1, fade: null };
   private readonly tracks = new Map(Object.entries(TRICK_MOVES).map(([motion, moves]) => [motion as Motion, track(moves)]));
@@ -199,6 +203,8 @@ export class TrickShow {
 
   /** How he has it in this frame, and where the picture of a motion goes from outside and over his steps. */
   private carried({ holds, own, down, stance, speed, dt }: Readonly<KnifeFrame>, out: KnifePose): void {
+    this.restArm = out.arm;
+    if (out.arm > 0) this.fore.normalize().lerp(_v.copy(out.fore).normalize(), out.arm);
     this.rest.at.copy(out.at);
     this.rest.turn.copy(out.turn);
     if (out.free) {
@@ -267,6 +273,8 @@ export class TrickShow {
       const fade = now.fade === fades[0] ? fades[1] : fades[0];
       measure(was, next, fade);
       fade.round = now.motion === "roll" && was[1].flat > 0.5;
+      // (Home it is carried on as it was.)
+      if (then.motion === "held") fade.fore.set(0, 0, 0);
       then.fade = fade;
     }
     Object.assign(now, then);
@@ -300,6 +308,7 @@ export class TrickShow {
     out.closed = clamp(out.closed + left(fade.closed, fade.closedSpeed, PACE.fingers, s), 0, 1);
     out.points = clamp(out.points + left(fade.points, fade.pointsSpeed, PACE.fingers, s), 0, 1);
     out.hand.arm = clamp(out.hand.arm + left(fade.arm, 0, PACE.arm, s), 0, 1);
+    out.hand.fore.addScaledVector(fade.fore, left(1, 0, PACE.arm, s));
     out.flat = clamp(out.flat + left(fade.flat, fade.flatSpeed, PACE.fingers, s), 0, 1);
     leftOf(fade.off, fade.offSpeed, PACE.off, s, _v);
     if (fade.round) {
@@ -317,7 +326,7 @@ export class TrickShow {
     if (motion === "held") {
       out.hand.at.copy(this.restHand.at);
       out.hand.turn.copy(this.restHand.turn);
-      out.hand.arm = 0;
+      out.hand.arm = this.restArm;
       out.hand.fore.copy(this.fore);
       out.closed = 1;
       offFinger(holds, this.rest, out);
@@ -414,9 +423,11 @@ export class TrickShow {
     this.fore.copy(shown.hand.fore);
     out.arm = shown.hand.arm;
     out.fore.copy(shown.hand.fore);
-    if (out.arm > 0) {
+    // (Crossed before him it is carried with a whole arm and no word of the elbow.)
+    const wants = this.now.motion === "held" ? out.arm - this.restArm : out.arm;
+    if (wants > 0) {
       out.elbow.copy(out.fore);
-      out.elbowShare = out.arm;
+      out.elbowShare = wants;
     }
   }
 }
@@ -553,6 +564,7 @@ function measure(was: Two, next: Two, out: Fade): void {
   apart(before.hand.turn, at.hand.turn, begins.hand.turn, goesOn.hand.turn, out.turn, out.turnSpeed);
   apart(before.tilt, at.tilt, begins.tilt, goesOn.tilt, out.tilt, out.tiltSpeed);
   out.arm = at.hand.arm - begins.hand.arm;
+  out.fore.subVectors(at.hand.fore, begins.hand.fore);
   for (const key of ["closed", "points", "flat"] as const) {
     out[key] = at[key] - begins[key];
     out[`${key}Speed`] = speedOf(was, next, key);

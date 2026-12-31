@@ -560,7 +560,8 @@ export class KnifeHand {
       }
       _pole.lerpVectors(_bend, _pole, lerp(shown.elbowShare, smoothstep(shown.elbowShare * 2.5), body.own));
     } else _pole.copy(_bend);
-    if (this.followElbow(body) || shown.elbowShare > 0) {
+    // (And the shoulder has gone back with the whole arm.)
+    if (this.followElbow(body) || shown.elbowShare > 0 || lays > 0) {
       // (The collarbone has swung already. Again, and the elbow jumps as soon as there is any share at all.)
       solveArmIK(chain, targets.rightWrist, targets.rightQuat, _pole, shown.hand, 0, false);
     }

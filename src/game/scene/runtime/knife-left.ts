@@ -82,7 +82,8 @@ export class KnifeLeft {
       this.flow.stop();
       restLeft(shown);
     }
-    const jumps = !fresh && dt > 0 && this.jumps(wants, dt);
+    // (A strike sets off from the carried hand by itself, faster than a jump.)
+    const jumps = !fresh && dt > 0 && doing !== "striking" && this.jumps(wants, dt);
     const starts = fresh || begins || jumps;
     if (starts) {
       this.pace = begins || fresh ? PACE[doing] : JUMP_PACE;

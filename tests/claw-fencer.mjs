@@ -45,7 +45,7 @@ export async function createClawFencer(id, own) {
   const hand = new KnifeHand();
   const guard = new GuardHands();
   guard.show = hand.left;
-  const state = new KnifeState(() => 0.5);
+  const state = new KnifeState(() => he.chance);
   const opened = [];
   const knife = {
     look: LOOK, trail: { step() {}, clear() {} },
@@ -70,7 +70,7 @@ export async function createClawFencer(id, own) {
   const [gun, feet, hold, down] = [{}, new THREE.Vector3(), new THREE.Vector3(0.14, 1.36, -0.22), new THREE.Vector3(0.3, -1, 0)];
   const turn = new THREE.Quaternion();
   const he = {
-    melee, hand, guard, trunk, state, knife, body, input, skeleton, motion, opened, opening: 1, has: true, free: true, kicks: false, meets: "target", waits: undefined, sounds: [],
+    melee, hand, guard, trunk, state, knife, body, input, skeleton, motion, opened, opening: 1, chance: 0.5, has: true, free: true, kicks: false, meets: "target", waits: undefined, sounds: [],
     aim: new THREE.Vector3(0, EYE - 0.12, -0.95),
     step(now, dt) {
       const { shown } = melee;

@@ -19,7 +19,7 @@ const _end = new THREE.Vector3();
 export class SpinTrail extends KnifeTrail {
   /** Round the finger, in this frame (radians a second). `KnifeHand` writes it. */
   spins = 0;
-  private readonly spin = new KnifeTrail();
+  private readonly spin = new KnifeTrail(THIN);
   /** What the second one is told: a blow that is just landing, and an edge of which only the end is left. */
   private readonly told: MeleeView = { ...NOTHING, item: "fantail", active: true, share: 1, phase: MELEE.punch.landMs / MELEE.punch.wholeMs };
   private readonly edge = { root: new THREE.Object3D(), sockets: { edgeHeel: new THREE.Object3D(), edgeEnd: new THREE.Object3D() } };

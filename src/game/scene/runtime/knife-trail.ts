@@ -15,9 +15,14 @@ const TRAIL_UNTIL_MS: Record<MeleeBlow, number> = { slash: 90, back: 90, stab: 9
 const TRAIL_STANDS = 0.012;
 /** The veil behind the streak hangs on this much of the edge, from its end on, and less and less toward its old end. */
 const VEIL = 0.75;
-/** Half as wide is the streak at the knife (metres), the same in the picture from this far away on. */
-const STREAK = 0.0105;
+/** Half as wide is the streak of a strike at the knife (metres), the same in the picture from this far away on. */
+const STREAK = 0.023;
 const STREAK_NEAR = 0.9;
+/** So much of the band is the bright line. */
+const LINE = 0.5;
+/** It is pointed at the knife too: this wide there, and whole after this share of its length. */
+const POINT = 0.15;
+const POINTED = 0.3;
 /** Drawn places of the edge that are kept, and pieces the ribbon is made of. */
 const KEPT = 32;
 const PIECES = 56;
@@ -41,16 +46,18 @@ const vertexShader = /* glsl */ `
   }
 `;
 const fragmentShader = /* glsl */ `
+  uniform float gtLine;
   varying vec3 vTrail;
   void main() {
-    // A thin streak where the end of the edge went, almost white at the knife and in the green of its bars further back,
-    // with a dark rim for sand and sky; behind it hangs a veil in the teal of its boards.
+    // A band where the end of the edge went: a thin line, almost white at the knife, in the green of its bars, which goes
+    // over into the teal of its boards, with a dark rim for sand and sky; behind it hangs a veil in the same teal.
     float left = vTrail.y;
     float far = abs(vTrail.x);
-    float core = 1.0 - smoothstep(0.12, 0.62, far);
-    vec3 bars = mix(vec3(0.05, 0.62, 0.5), vec3(0.72, 1.0, 0.42), smoothstep(0.15, 0.7, left));
-    vec3 streak = mix(vec3(0.0, 0.12, 0.11), mix(bars, vec3(0.97, 1.0, 0.93), core * smoothstep(0.45, 1.0, left)), core);
-    float streakAlpha = (1.0 - smoothstep(0.5, 1.0, far)) * smoothstep(0.0, 0.55, left) * mix(0.6, 0.97, core);
+    float line = 1.0 - smoothstep(gtLine * 0.1, gtLine * 0.6, far);
+    float band = 1.0 - smoothstep(0.45, 0.8, far);
+    vec3 bars = mix(vec3(0.02, 0.5, 0.42), vec3(0.45, 0.98, 0.3), smoothstep(0.2, 0.85, left) * (1.0 - 0.55 * far));
+    vec3 streak = mix(mix(vec3(0.0, 0.1, 0.1), bars, band), vec3(0.97, 1.0, 0.93), line * smoothstep(0.3, 0.9, left));
+    float streakAlpha = (1.0 - smoothstep(0.6, 1.0, far)) * smoothstep(0.0, 0.5, left) * mix(0.55, 0.95, band);
     float veil = (1.0 - vTrail.x) * (1.0 - vTrail.x) * left * left * 0.5;
     gl_FragColor = mix(vec4(streak, streakAlpha), vec4(mix(vec3(0.01, 0.24, 0.22), vec3(0.2, 0.75, 0.5), left * (1.0 - vTrail.x)), veil), step(0.5, vTrail.z));
     #include <colorspace_fragment>
@@ -75,9 +82,11 @@ const ONE = new THREE.Vector3(1, 1, 1);
 export class KnifeTrail {
   readonly root = new THREE.Group();
   private readonly geometry = new THREE.BufferGeometry();
+  /** The band, and how much of it the bright line is. */
+  private readonly wide: number;
   private readonly material = new THREE.ShaderMaterial({
     // Drawn as large as the knife is, and before the walls with it.
-    uniforms: { gtViewModelScale: viewModelKnife, gtViewModelDepth: viewModelDepth },
+    uniforms: { gtViewModelScale: viewModelKnife, gtViewModelDepth: viewModelDepth, gtLine: { value: 1 } },
     vertexShader, fragmentShader, transparent: true, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide,
   });
   private readonly position = new THREE.BufferAttribute(new Float32Array((PIECES + 1) * ACROSS * 3), 3).setUsage(THREE.DynamicDrawUsage);
@@ -91,7 +100,10 @@ export class KnifeTrail {
   /** From the world to where that was in the frame before. */
   private readonly stood = new THREE.Matrix4();
 
-  constructor() {
+  /** `share`: so much as wide as after a strike, with a line that is as wide as there. */
+  constructor(share = 1) {
+    this.wide = STREAK * share;
+    this.material.uniforms.gtLine.value = LINE / share;
     const index: number[] = [];
     for (const at of [2, 0]) {
       for (let i = 0; i < PIECES; i += 1) {
@@ -201,7 +213,7 @@ export class KnifeTrail {
       if (this.camera) {
         const far = _next.subVectors(this.camera.position, _end).length();
         _side.crossVectors(_way, _next);
-        if (_side.lengthSq() > 1e-14) _side.setLength(STREAK * Math.max(1, far / STREAK_NEAR) * left);
+        if (_side.lengthSq() > 1e-14) _side.setLength(this.wide * Math.max(1, far / STREAK_NEAR) * left * lerp(POINT, 1, Math.min(1, (1 - piece / PIECES) / POINTED)));
       }
       const to = piece * ACROSS;
       for (let across = 0; across < ACROSS; across += 1) {

@@ -90,14 +90,14 @@ export const CLAW_BLOWS: Record<MeleeBlow, ClawBlow> = {
       { ms: 178, at: [-0.15, -0.36, 0.06], seen: [-0.3, -0.3, 0.2], along: [-0.7, 0.3, -0.6], claw: [0.4, 0.75, -0.35], arm: [0.7, -0.5, 0.5], pole: [0.7, -0.7, 0] },
       { ms: 230, at: [0.1, -0.36, 0.1], seen: [-0.1, -0.3, 0.2], along: [-0.5, 0.6, -0.5], claw: [0.8, 0.4, -0.4], arm: [0.6, -0.65, 0.5], pole: [0.7, -0.7, 0], others: [[-0.58, 0.4, -0.71], [0.81, 0.41, -0.42]] },
     ],
-    leaves: 42, home: [205, 285], opens: 0.4, sinks: 0.02,
+    leaves: 42, home: [188, 266], opens: 0.4, sinks: 0.02,
     left: [
-      { ms: 45, at: [0.02, -0.07, 0.4], seen: [0.02, -0.12, 0.45], knuckles: [-0.75, 0.15, 0.62], palm: [0, -0.95, -0.3], elbow: [0.9, -0.1, -0.3], open: 1 },
-      { ms: 80, at: [0.17, -0.07, 0.4], seen: [0.2, -0.1, 0.42], knuckles: [-0.5, 0.3, 0.8], palm: [-0.1, -0.95, 0.1], elbow: [0.9, -0.2, -0.3], open: 1 },
-      { ms: 125, at: [0.42, -0.06, 0.34], seen: [0.42, -0.1, 0.34], knuckles: [-0.1, 0.4, 0.9], palm: [-0.2, -0.9, 0.3], elbow: [0.8, -0.5, -0.3], open: 1 },
+      { ms: 45, at: [-0.07, -0.1, 0.39], seen: [-0.02, -0.12, 0.45], knuckles: [-0.8, 0.2, 0.55], palm: [0, -0.95, -0.3], elbow: [0.9, -0.1, -0.3], open: 1 },
+      { ms: 85, at: [0.05, -0.085, 0.41], seen: [0.16, -0.1, 0.43], knuckles: [-0.55, 0.3, 0.78], palm: [-0.1, -0.95, 0.1], elbow: [0.9, -0.2, -0.3], open: 1 },
+      { ms: 145, at: [0.4, -0.08, 0.34], seen: [0.42, -0.1, 0.34], knuckles: [-0.1, 0.4, 0.9], palm: [-0.2, -0.9, 0.3], elbow: [0.8, -0.5, -0.3], open: 1 },
       { ms: 210, at: [0.38, -0.3, 0.3], seen: [0.42, -0.25, 0.25], knuckles: [0, 0.2, 0.95], palm: [-0.4, -0.85, 0], elbow: [0.7, -0.7, -0.3], open: 0.8 },
     ],
-    leftHome: [230, 385],
+    leftHome: [215, 370],
   },
   // The hand turned over, out of the lower left with the claw ahead, and up to the right, where the fist stands near and large.
   back: {
@@ -110,14 +110,14 @@ export const CLAW_BLOWS: Record<MeleeBlow, ClawBlow> = {
       { ms: 135, at: [0.18, -0.02, 0.09], seen: [0.36, 0.08, 0.16], along: [-0.2, 0.92, -0.2], claw: [-0.72, -0.35, -0.6], arm: [0.35, -0.88, 0.4], pole: [0.9, -0.4, 0.3], others: [[0.02, 0.67, -0.74], [-0.71, -0.52, -0.48]] },
       { ms: 200, at: [0.19, -0.32, 0.12], seen: [0.24, -0.1, 0.2], along: [-0.4, 0.8, -0.4], claw: [0.3, -0.2, -0.9], arm: [0.45, -0.8, 0.45], pole: [0.8, -0.6, 0.2], others: [[-0.32, 0.45, -0.84], [0.55, -0.63, -0.55]] },
     ],
-    leaves: 42, home: [175, 285], opens: 0.4, sinks: 0.02,
+    leaves: 42, home: [165, 266], opens: 0.4, sinks: 0.02,
     left: [
       { ms: 45, at: [-0.02, -0.12, 0.42], seen: [0, -0.16, 0.45], knuckles: [-0.6, 0.35, 0.7], palm: [0.1, -0.7, 0.7], elbow: [0.8, -0.5, -0.3], open: 1 },
       { ms: 85, at: [0.2, -0.05, 0.42], seen: [0.24, -0.06, 0.42], knuckles: [-0.15, 0.75, 0.6], palm: [0.1, -0.5, 0.85], elbow: [0.7, -0.7, -0.2], open: 1 },
       { ms: 125, at: [0.29, -0.04, 0.38], seen: [0.42, -0.02, 0.32], knuckles: [0.1, 0.85, 0.5], palm: [0.1, -0.4, 0.9], elbow: [0.5, -0.85, -0.2], open: 1 },
       { ms: 195, at: [0.31, -0.09, 0.36], seen: [0.44, -0.06, 0.28], knuckles: [0.1, 0.8, 0.55], palm: [0, -0.5, 0.85], elbow: [0.5, -0.85, -0.2], open: 1 },
     ],
-    leftHome: [215, 385],
+    leftHome: [210, 370],
   },
   // Into what the left hand holds: the fist upright from the right, the point ahead, and torn back to him.
   stab: {
@@ -130,14 +130,14 @@ export const CLAW_BLOWS: Record<MeleeBlow, ClawBlow> = {
       { ms: 110, at: [0.06, -0.09, 0.14], seen: [0.06, -0.1, 0.26], along: [-0.5, 0.78, -0.36], claw: [-0.75, -0.6, -0.2], arm: [0.55, -0.72, 0.4], pole: [0.8, -0.6, 0], others: [[-0.58, 0.52, -0.63], [-0.62, -0.78, -0.07]] },
       { ms: 185, at: [0.06, -0.3, 0.14], seen: [0.08, -0.16, 0.28], along: [-0.5, 0.78, -0.4], claw: [0.1, -0.4, -0.9], arm: [0.55, -0.72, 0.4], pole: [0.75, -0.65, 0], others: [[-0.41, 0.35, -0.84], [0.39, -0.76, -0.51]] },
     ],
-    leaves: 42, home: [160, 285], opens: 0.4, sinks: 0.03,
+    leaves: 42, home: [150, 266], opens: 0.4, sinks: 0.03,
     left: [
       { ms: 50, at: [0.27, -0.09, 0.38], seen: [0.3, -0.1, 0.4], knuckles: [-0.1, 0.65, 0.75], palm: [-0.95, 0, 0.3], elbow: [0.6, -0.8, -0.2], open: 1 },
       { ms: 105, at: [0.13, -0.07, 0.45], seen: [0.14, -0.14, 0.52], knuckles: [-0.15, 0.75, 0.65], palm: [-0.95, -0.1, 0.25], elbow: [0.7, -0.7, -0.2], open: 1 },
       { ms: 165, at: [0.15, -0.09, 0.43], seen: [0.17, -0.16, 0.48], knuckles: [-0.1, 0.75, 0.65], palm: [-0.9, -0.2, 0.35], elbow: [0.7, -0.7, -0.2], open: 0.7 },
       { ms: 240, at: [0.32, -0.24, 0.34], seen: [0.32, -0.24, 0.34], knuckles: [0, 0.5, 0.85], palm: [-0.7, -0.6, 0.2], elbow: [0.6, -0.8, -0.2], open: 0.7 },
     ],
-    leftHome: [225, 385],
+    leftHome: [215, 370],
   },
   // Both hands get out of the way of the leg (anim/knife.ts), and the knife comes back with a turn round its ring.
   kick: {
@@ -196,13 +196,13 @@ export const CLAW_BLOWS: Record<MeleeBlow, ClawBlow> = {
       { ms: 205, at: [0.005, 0.01, 0.01], seen: [0, 0.12, 0.06], along: [-0.14, 0.96, -0.24], claw: [-0.72, -0.24, -0.58], arm: [0.26, -0.87, 0.4], pole: [0.6, -0.75, 0.1], others: [[-0.22, 0.85, -0.47], [-0.71, -0.47, -0.52]] },
       { ms: 275, at: [0.03, -0.32, 0.06], seen: [0.06, -0.12, 0.2], along: [-0.3, 0.85, -0.4], claw: [-0.3, -0.2, -0.9], arm: [0.35, -0.82, 0.42], pole: [0.7, -0.7, 0.1], others: [[-0.34, 0.37, -0.86], [-0, -0.92, -0.4]] },
     ],
-    leaves: 60, home: [265, 415], opens: 0.6, sinks: 0.03,
+    leaves: 60, home: [260, 402], opens: 0.6, sinks: 0.03,
     left: [
       { ms: 70, at: [0.24, -0.3, 0.32], seen: [0.32, -0.1, 0.3], knuckles: [-0.3, 0.4, 0.85], palm: [-0.4, -0.85, 0.1], elbow: [0.7, -0.7, -0.3], open: 1 },
       { ms: 150, at: [0.34, -0.34, 0.28], seen: [0.5, 0, 0.1], knuckles: [0.3, 0.2, 0.9], palm: [-0.3, -0.9, 0.1], elbow: [0.7, -0.7, -0.3], open: 1 },
       { ms: 360, at: [0.3, -0.36, 0.3], seen: [0.48, -0.06, 0.12], knuckles: [0.2, 0.2, 0.9], palm: [-0.3, -0.9, 0.1], elbow: [0.7, -0.7, -0.3], open: 1 },
     ],
-    leftHome: [400, 570],
+    leftHome: [400, 555],
   },
   // Both knees up, the left hand on him, and the claw comes down from over his brow.
   talon: {
@@ -235,6 +235,8 @@ const OPENS_MS = 26;
 const FINGERS_MS = 26;
 /** How far his left shoulder comes along. */
 const LEFT_LEADS = 1;
+/** The others see it come up from the ground in a slide: so many times as long until it is on its way (its first place is 1). */
+const LEFT_GROUND = 2.2;
 /** Which place of the claw meets him, on the knife. */
 const MEETS: Place = [0, -0.0688, 0.1115];
 /** He sees it stop this far ahead of his eye, and the others at the air here from it, this much of the way to his aim (metres). */
@@ -534,8 +536,9 @@ export class ClawStrikes {
     const first = own > 0 ? this.own : this.seen;
     out.wrist.copy(first.at);
     out.palm.copy(first.turn);
-    out.fore.copy(this.own.arm);
-    out.elbow.copy(this.seen.arm);
+    // (Crossed before him it is carried with a whole arm, too: from there to there, or the hand does not reach on the way.)
+    out.fore.normalize().lerp(this.own.arm, lerp(1, there, out.arm));
+    out.elbow.normalize().lerp(this.seen.arm, lerp(1, there, out.elbowShare));
     if (own > 0 && own < 1) {
       out.wrist.lerp(this.seen.at, 1 - own);
       out.palm.slerp(this.seen.turn, 1 - own);
@@ -572,11 +575,12 @@ export class ClawStrikes {
       out.sounds.push(claw.opens === 1 ? CLAPS.heavy : CLAPS.light);
     }
     this.clapped = claps;
-    out.arm = out.elbowShare = smoothstep(there);
-    out.shoulder = there;
+    out.arm = lerp(out.arm, 1, smoothstep(there));
+    out.elbowShare = lerp(out.elbowShare, 1, smoothstep(there));
+    out.shoulder = lerp(out.shoulder, 1, there);
     const [goesFrom, goesTo] = claw.leftHome;
     const stays = (1 - smoothstep((gone - goesFrom) / (goesTo - goesFrom))) * smoothstep(view.share);
-    LEFT_WAYS[blow].lay(gone, own, smoothstep(gone / (claw.left[0].ms * 0.75)) * stays, smoothstep(gone / FINGERS_MS) * stays, out.left);
+    LEFT_WAYS[blow].lay(gone, own, smoothstep(gone / (claw.left[0].ms * lerp(0.75, LEFT_GROUND, frame.stance.share.slide * (1 - own)))) * stays, smoothstep(gone / FINGERS_MS) * stays, out.left);
   }
 
   /** What it struck: it goes in along its way, or is thrown back, and trembles. */
