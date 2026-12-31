@@ -108,7 +108,7 @@ const AIR = { share: 0.006, most: 0.035, seconds: 0.05 };
 /** The shoulder as far as in a punch (`MOST_SHOULDER` in punch-hand.ts), and down (metres). */
 const SHOULDER = { own: 0.5, seen: 0.1, down: 0.06 };
 /** Before his own eyes the arm is never straight: so much of its bend goes down (a share of the upper arm, which is not drawn). */
-const LEAST_BEND = 0.4;
+const LEAST_BEND = 0.6;
 /** The elbow goes round the line from shoulder to hand no faster than this, or it flips where the arm is nearly straight (radians a second). */
 const ELBOW_TURNS = 40;
 /** When a gun takes the hand out of a strike the shoulder goes home in this time (seconds). */
@@ -167,6 +167,7 @@ const _leg = new THREE.Vector3();
 const _pole = new THREE.Vector3();
 const _bend = new THREE.Vector3();
 const _side = new THREE.Vector3();
+const _laid = new THREE.Vector3();
 
 export class KnifeHand {
   /** 0-1: his shoulder came so far ahead that the sleeve goes out of the picture. */
@@ -554,8 +555,9 @@ export class KnifeHand {
       const length = Math.max(_v.length(), 1e-3);
       const lacks = LEAST_BEND - _v.dot(_side) / length;
       _w.copy(_v).divideScalar(length).addScaledVector(_side, Math.max(0, lacks)).normalize();
-      _v.subVectors(_w.multiplyScalar(upper), _v).multiplyScalar(lays);
-      moveShoulder(chain, _v);
+      _w.multiplyScalar(upper);
+      _laid.copy(this.elbow).add(_w);
+      moveShoulder(chain, _v.subVectors(_w, _v).multiplyScalar(lays));
       this.sleeve = smoothstep(lays * 2);
       this.led = true;
     }
@@ -570,6 +572,13 @@ export class KnifeHand {
     chain.twist = this.twist;
     beginStanceFrame(body.dt);
     applyStanceArmIK(rightOnly, "pistol", targets, shown.hand, 0, 0, undefined, ribs);
+    // (The collarbone has swung toward a hand this far off, and the elbow with it: back, or it comes into his picture.)
+    if (lays > 0) {
+      _v.setFromMatrixPosition(chain.upper.matrixWorld).subVectors(_laid, _v).multiplyScalar(lays);
+      // (With a gun it will swing as far again: from there the way home begins.)
+      this.joint.add(_side.copy(_v).applyQuaternion(_r.copy(body.turn).invert()));
+      moveShoulder(chain, _v);
+    }
     // From where the elbow is to where the motion wants it.
     _v.setFromMatrixPosition(chain.upper.matrixWorld);
     _bend.setFromMatrixPosition(chain.fore.matrixWorld).sub(_v);

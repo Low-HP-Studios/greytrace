@@ -214,6 +214,17 @@ describe("one strike of the karambit into the next", () => {
     }
   });
 
+  test("after a hit at the throat the elbow goes down out of his picture", async () => {
+    for (const id of Object.keys(FIGHTERS)) {
+      const { he, now } = await ready(id, 1, 200);
+      he.aim.set(0, he.body.eye.y, -0.75);
+      he.strike("light", now, 200, 390, (ms) => {
+        const { x, y, z } = he.joint("fore");
+        if (ms > 208 && ms < 330) assert.ok(Math.max(Math.abs(x / z) / 0.83, -y / Math.abs(z) / 0.466) > 0.9, `${id} after ${Math.round(ms)} ms: the elbow is in the picture`);
+      });
+    }
+  });
+
   test("a knife the hand lets go of for a gun spins on the way it set off, whenever that comes", async () => {
     for (const does of [[[0, "light"], [253, "gun"]], [[0, "light"], [207, "gun"]], [[0, "heavy"], [92, "gun"]], [[0, "jump"], [0, "light"], [345, "gun"]]]) {
       let last = null;
