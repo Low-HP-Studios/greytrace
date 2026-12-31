@@ -390,7 +390,7 @@ const _punchBody = { eye: new THREE.Vector3(), yaw: 0, pitch: 0, own: 1, drawn: 
 const _guardBody = createGuardBody();
 const _fistSituation: FistShowSituation = { bare: false, empty: false, busy: false, strike: { active: false } };
 /** Faster than this (m/s) he does not kick: the leg he stands on would run on. */
-const KICKS_UNDER = 6.2;
+const KICKS_UNDER = 3.2;
 const _punchSituation: PunchSituation = { armed: false, free: false, inAir: false, kicks: false, body: null };
 const _knifeSituation: KnifeSituation = { model: "none", empty: false, busy: false, strike: { active: false, item: "fists", serial: 0 } };
 const _knifeBody = createKnifeBody();

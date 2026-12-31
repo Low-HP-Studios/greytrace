@@ -232,6 +232,9 @@ export type PunchFrame = {
   sliding: boolean;
 };
 
+/** Through the air the leg stays bent by this much (metres): before his own eyes the knee is in the picture then. */
+const KICK_BENT = 0.15;
+
 export class PunchMotion {
   readonly cue = createCue();
   readonly beat = new PunchBeat();
@@ -240,6 +243,8 @@ export class PunchMotion {
   private readonly legs = createEased();
   private readonly lean = createEased();
   private readonly dip = createEased();
+  /** 0-1: nobody is there to kick. */
+  private readonly nobody = createEased();
   private readonly gives = createEased();
   private readonly kept = new Float32Array(EVEN.length);
   private readonly keptShoulders = new Float32Array(4);
@@ -338,7 +343,10 @@ export class PunchMotion {
     easeTowards(this.legs, up ? 1 : 0, up ? LEGS_IN_SECONDS : frame.inAir ? LEGS_OUT_SECONDS : LEGS_DOWN_SECONDS, dt);
     cue.legs = clamp(this.legs.value, 0, 1);
     cue.view = cue.kick = 0;
-    if (view.item !== "fists" && view.active) writeKnife(cue, view, beat, frame.far);
+    if (view.item !== "fists" && view.active) {
+      easeTowards(this.nobody, view.meets === "none" ? 1 : 0, 0.04, dt);
+      writeKnife(cue, view, beat, frame.far - KICK_BENT * this.nobody.value);
+    }
   }
 }
 
@@ -419,7 +427,7 @@ const OWN_KICK_LEANS = 0.8;
 /** The sole is this far under and before the ankle (metres), and so far ahead of the hips the ankle may be. */
 const SOLE = 0.085;
 const KICK_LEAST = 0.34;
-const KICK_MOST = 0.75;
+const KICK_MOST = 0.71;
 
 /**
  * Lays the punch over `pose`. `firstPerson`: his eyes stay where they are, or the picture would rock.
