@@ -179,6 +179,7 @@ export class TargetFall {
   /** A hit that may be the last one: where, along which way (length 1), and how hard (m/s at the place that was struck). */
   struck(zone: TargetHitZone, point: Readonly<THREE.Vector3>, way: Readonly<THREE.Vector3>, speed: number, reach: number): void {
     const { hit } = this;
+    if (this.down) return;
     hit.place = zone;
     hit.point.copy(point);
     hit.way.copy(way);

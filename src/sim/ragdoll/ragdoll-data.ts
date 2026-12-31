@@ -1,6 +1,6 @@
 /**
  * How a body without strength falls, as numbers. They are start values, found by looking at
- * falls (scripts/anim/falls.mjs draws them), and are read at every use.
+ * falls, and are read at every use.
  */
 
 /** Steps a second. All falls go in whole steps, so one is the same at any frame rate. */
@@ -21,7 +21,7 @@ export const RAGDOLL = {
   firstLeg: 0.45,
   /** How fast a joint loses its turning (1/s): stiff flesh at first, and what stays. */
   jointDrag: 9,
-  jointDragStays: 6,
+  jointDragStays: 3.5,
   /** What a joint is beyond its limits comes back by this share in each step. */
   limitBack: 0.02,
   /** All movement, in the air. */
