@@ -15,10 +15,10 @@ export type KnifeLook = PunchLook & {
 };
 
 export const KNIFE_LOOK: Record<MeleeBlow, KnifeLook> = {
-  slash: { side: 1, drawnBy: 0.42, wind: 0.5, bodyLeads: 0.85, stopMs: 25, home: 0.86, hips: 10 * DEG, chest: 26 * DEG, front: 5 * DEG, arch: 1 * DEG, shoulder: 10 * DEG },
-  back: { side: -1, drawnBy: 0.42, wind: 0.9, bodyLeads: 0.85, stopMs: 25, home: 0.86, hips: 5 * DEG, chest: 13 * DEG, front: 3 * DEG, arch: 1 * DEG, shoulder: 8 * DEG },
-  stab: { side: 1, drawnBy: 0.4, wind: 0.35, bodyLeads: 0.85, stopMs: 45, home: 0.86, hips: 11 * DEG, chest: 30 * DEG, front: 8 * DEG, arch: 2 * DEG, shoulder: 15 * DEG },
-  flying: { side: 1, drawnBy: 0.5, wind: 0.95, bodyLeads: 0.9, stopMs: 75, home: 0.9, hips: 20 * DEG, chest: 42 * DEG, front: 25 * DEG, arch: 9 * DEG, shoulder: 18 * DEG },
+  slash: { side: 1, wind: 0.5, bodyLeads: 0.85, stopMs: 25, home: 0.86, hips: 10 * DEG, chest: 26 * DEG, front: 5 * DEG, arch: 1 * DEG, shoulder: 10 * DEG },
+  back: { side: -1, wind: 0.9, bodyLeads: 0.85, stopMs: 25, home: 0.86, hips: 5 * DEG, chest: 13 * DEG, front: 3 * DEG, arch: 1 * DEG, shoulder: 8 * DEG },
+  stab: { side: 1, wind: 0.35, bodyLeads: 0.85, stopMs: 45, home: 0.86, hips: 11 * DEG, chest: 30 * DEG, front: 8 * DEG, arch: 2 * DEG, shoulder: 15 * DEG },
+  flying: { side: 1, wind: 0.95, bodyLeads: 0.9, stopMs: 75, home: 0.9, hips: 20 * DEG, chest: 42 * DEG, front: 25 * DEG, arch: 9 * DEG, shoulder: 18 * DEG },
 };
 
 /** So much further, in about this time (ms). */

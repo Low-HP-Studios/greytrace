@@ -77,7 +77,7 @@ const SHAKE = 0.007;
 const SHAKE_MS = 26;
 const SHAKE_EVERY_MS = 41;
 const THROUGH_MS = 42;
-/** The flying one is heavier. */
+/** The flying one is heavier, and so is the heavy one. */
 const HEAVY_BLOW = 1.7;
 /** The arm of a punch that another one overtook, or that was gone at once, gets home in this time (seconds). */
 const LEFT_SECONDS = 0.12;
@@ -284,7 +284,7 @@ export class PunchHand {
       _at.copy(_to);
       const struck = view.strike.kind !== "none";
       if (struck) {
-        const blow = (flies ? HEAVY_BLOW : 1) * scale;
+        const blow = (flies || view.weight === "heavy" ? HEAVY_BLOW : 1) * scale;
         _at.addScaledVector(_fore, -PUSHED_BACK * blow * (1 - Math.exp(-since / PUSH_MS)));
         const shake = SHAKE * blow * Math.exp(-since / SHAKE_MS) * Math.sin((since / SHAKE_EVERY_MS) * Math.PI * 2);
         _at.addScaledVector(_up, shake).addScaledVector(_right, shake * 0.6 * side);

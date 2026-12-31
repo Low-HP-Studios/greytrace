@@ -190,7 +190,7 @@ import { Gunfire } from "./runtime/gunfire";
 import { createKnifeBody, KnifeHand } from "./runtime/knife-hand";
 import { KNIFE_TIMES } from "./runtime/knife-show";
 import { gunAside, gunIsFree, PunchHand, viewNod } from "./runtime/punch-hand";
-import { isReallyInAir, type PunchLook, Punches } from "./runtime/punches";
+import { isReallyInAir, type PunchLook, type PunchSituation, Punches } from "./runtime/punches";
 import { footstepSurfaceAt } from "./beach/beach-layout";
 import { publishSpread } from "../hud/spread-readout";
 import { publishLoadoutHud } from "../hud/loadout-hud-store";
@@ -380,7 +380,7 @@ const _gunHandTargets = createGunHandTargets();
 const _punchLook: PunchLook = { eye: new THREE.Vector3(), from: new THREE.Vector3(), way: new THREE.Vector3(), firstPerson: true };
 const _punchPlace: GunPlace = { right: 0, up: 0, ahead: 0, yaw: 0, pitch: 0, roll: 0 };
 const _punchBody = { eye: new THREE.Vector3(), yaw: 0, pitch: 0, own: 1 };
-const _punchSituation = { armed: false, free: false, inAir: false };
+const _punchSituation: PunchSituation = { armed: false, free: false, inAir: false, body: null };
 const _knifeSituation: KnifeSituation = { model: "none", empty: false, busy: false, strike: { active: false, item: "fists", serial: 0 } };
 const _knifeBody = createKnifeBody();
 const _torsoBend = new THREE.Quaternion();
@@ -799,9 +799,9 @@ export const GameplayRuntime = forwardRef<
         };
       }),
       registerProbeSource("player", "melee", () => {
-        const { active, serial, kind, hand, armed, phase, landed, strike, aim, meets, share } = punches.view;
+        const { active, serial, kind, weight, waits, hand, armed, phase, landed, strike, aim, meets, share } = punches.view;
         return active
-          ? { serial, kind, hand, armed, phase, landed, meets, share, aim: aim.toArray(), struck: strike.kind, target: strike.targetId, at: strike.point.toArray() }
+          ? { serial, kind, weight, waits, hand, armed, phase, landed, meets, share, aim: aim.toArray(), struck: strike.kind, target: strike.targetId, at: strike.point.toArray() }
           : { serial };
       }),
       registerProbeSource("player", "knife", () => {
@@ -1208,6 +1208,14 @@ export const GameplayRuntime = forwardRef<
     }
   }, [punches]);
 
+  const handleAimPress = useCallback((down: boolean) => {
+    const nowMs = gameNow();
+    // With a gun in the hands, or on the way there, the button is its sight's.
+    if (down && weaponRef.current.getSwitchState(nowMs).toSlot !== null) return false;
+    punches.fire(down, nowMs, "heavy");
+    return down;
+  }, [punches]);
+
   const handleTriggerCancel = useCallback(() => {
     rifleFireIntentRef.current = false;
     weaponRef.current.cancelTrigger();
@@ -1277,6 +1285,7 @@ export const GameplayRuntime = forwardRef<
     onAction: handleAction,
     onTriggerChange: handleTriggerChange,
     onTriggerCancel: handleTriggerCancel,
+    onAimPress: handleAimPress,
     onUserGesture: handleUserGesture,
     getWeaponEquipped: handleGetWeaponEquipped,
     getActiveWeapon: handleGetActiveWeapon,
@@ -2668,6 +2677,7 @@ export const GameplayRuntime = forwardRef<
       _punchSituation.free = !switchState.active && !over.active && !wall.touching &&
         !(motionPosing && (parkour.handShare > HAND_ELSEWHERE || parkour.rightShare > HAND_ELSEWHERE));
       _punchSituation.inAir = isReallyInAir(mover.view, mover.footing.away);
+      _punchSituation.body = mover.sim;
       _punchLook.firstPerson = firstPerson;
       _punchLook.from.copy(camera.position);
       camera.getWorldDirection(_punchLook.way);

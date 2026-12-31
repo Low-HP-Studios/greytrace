@@ -31,6 +31,8 @@ export const FLINCH = {
   homeMs: 190,
   /** A hit out of the air is this much stronger ... */
   flying: 1.6,
+  /** ... as is a heavy one ... */
+  heavy: 1.5,
   /** ... and nothing, no blow on another and no slider, gets further than this many blows. */
   most: 2.4,
   head: { hips: 0.004, tilt: 4, head: 19, turn: 6, headTurn: 14, roll: 4, sink: 0.004 },

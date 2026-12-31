@@ -5,6 +5,7 @@ import {
 } from "./state";
 import { isLedgeOpen } from "./over";
 import { stepMovement } from "./step";
+import { dropStepIn, endStepIn, goStepIn, openStepIn } from "./step-in";
 import { MOVE } from "./tuning";
 import { canStand, faceAhead, groundAt, length, lerp, type MoveWorld } from "./world";
 
@@ -276,9 +277,29 @@ export class MovementSim {
     return this.held[button];
   }
 
+  /** He strikes at somebody: from now on he may go this far toward him (metres). */
+  openStep(metres: number) {
+    openStepIn(this.state, metres);
+  }
+
+  /** Which way (length 1), how far from here, and in which time (ms). Asked for anew in every frame, before the ticks. */
+  stepToward(dx: number, dz: number, metres: number, withinMs: number) {
+    goStepIn(this.state, dx, dz, metres, withinMs / 1000);
+  }
+
+  /** How much of it is left (metres). */
+  get stepLeft(): number {
+    return this.state.stepIn.left;
+  }
+
+  endStep() {
+    endStepIn(this.state);
+  }
+
   /** Focus or the mouse was lost, or play stopped: every key is up, nothing waits. A crouch that was switched on stays. */
   releaseButtons() {
     this.queued = 0;
+    dropStepIn(this.state);
     for (const button in this.held) this.held[button as MoveButton] = false;
     this.stick(0, 0, 0, false);
     this.state.jumpAt = this.state.slideWantAt = this.state.wheelUntil = NEVER;

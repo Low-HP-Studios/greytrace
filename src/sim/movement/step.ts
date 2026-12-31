@@ -4,6 +4,7 @@ import { clearToggle, stepCrouch, stepJump, stepSlide, type Intent } from "./sli
 import { NEVER, SAME, say, since, speedOf, sprintLimit, within, type MoveInput, type MoveState } from "./state";
 import { MOVE } from "./tuning";
 import { clamp, length, lerp, type MoveWorld } from "./world";
+import { stepIn } from "./step-in";
 import { stepWall } from "./wall";
 
 const intent: Intent = {
@@ -277,6 +278,7 @@ export function stepMovement(world: MoveWorld, state: MoveState, input: MoveInpu
     state.z += state.vz * dt;
     keepOut(world, state, oldX, oldZ, dt);
     loseBlockedSpeed(state, oldX, oldZ, dt);
+    stepIn(world, state, dt);
     if (state.mode === "ground" || state.mode === "slide") followGround(world, state, input, oldX, oldZ, dt);
     else flyOn(world, state, input, oldX, oldZ, dt);
   }

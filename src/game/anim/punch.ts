@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { MeleeView } from "../melee/melee";
-import type { MeleeRow } from "../melee/melee-data";
+import { type MeleeRow, type MeleeRowId, WAITS_AT } from "../melee/melee-data";
 import { createEased, easeTowards, setEased, smoothstep } from "./ease";
 import type { HumanBody } from "./human-body";
 import { KNIFE_LOOK, writeKnife } from "./knife";
@@ -13,14 +13,14 @@ import type { ArmPose, FootPose, HumanPose } from "./human-pose";
  * the legs go on with what they do. The fist itself is `scene/runtime/punch-hand.ts`, which goes by
  * the same beats, so both are there at the same moment.
  *
- * Everything follows from the time since the press. No frame counts, and nothing new per frame.
+ * Everything follows from the time since the press. No frame counts, and nothing new per frame. It is drawn back at
+ * `WAITS_AT` of its way to the landing, where the rules may let it wait: then the phase stands, and all of this with it.
  */
 const DEG = Math.PI / 180;
 const { clamp, lerp } = THREE.MathUtils;
 
 export type PunchLook = {
-  /** Of the time to the landing: drawn back this long, and how much of the turn that is. */
-  drawnBy: number;
+  /** How much of the turn it is drawn back by. */
   wind: number;
   /** Of the way from there: the trunk is ahead of the fist. */
   bodyLeads: number;
@@ -36,17 +36,19 @@ export type PunchLook = {
   shoulder: number;
 };
 
-export const PUNCH_LOOK: Record<MeleeView["kind"], PunchLook> = {
-  punch: {
-    drawnBy: 0.3, wind: 0.32, bodyLeads: 0.85, stopMs: 50, home: 0.86,
-    hips: 11 * DEG, chest: 31 * DEG, front: 7 * DEG, arch: 2 * DEG, shoulder: 15 * DEG,
-  },
-  flying: {
-    drawnBy: 0.5, wind: 0.95, bodyLeads: 0.9, stopMs: 75, home: 0.9,
-    hips: 20 * DEG, chest: 42 * DEG, front: 25 * DEG, arch: 9 * DEG, shoulder: 18 * DEG,
-  },
+const GROUND: PunchLook = {
+  wind: 0.32, bodyLeads: 0.85, stopMs: 50, home: 0.86,
+  hips: 11 * DEG, chest: 31 * DEG, front: 7 * DEG, arch: 2 * DEG, shoulder: 15 * DEG,
 };
-const lookOf = (view: MeleeView): PunchLook => (view.item === "fists" ? PUNCH_LOOK[view.kind] : KNIFE_LOOK[view.blow]);
+const FLYING: PunchLook = {
+  wind: 0.95, bodyLeads: 0.9, stopMs: 75, home: 0.9,
+  hips: 20 * DEG, chest: 42 * DEG, front: 25 * DEG, arch: 9 * DEG, shoulder: 18 * DEG,
+};
+/** The heavy ones have no motion of their own yet: they are the light ones, stretched to their times. */
+export const PUNCH_LOOK: Record<MeleeRowId, PunchLook> = {
+  punch: GROUND, heavy: { ...GROUND }, flying: FLYING, flyingHeavy: { ...FLYING },
+};
+const lookOf = (view: MeleeView): PunchLook => (view.item === "fists" ? PUNCH_LOOK[view.row] : KNIFE_LOOK[view.blow]);
 /** The left fist beside a gun does a smaller one. */
 const ARMED_FLYING = 0.72;
 /** No two are quite the same: the turn, the turn of the fist and the way home. */
@@ -86,15 +88,16 @@ export class PunchBeat {
     }
     const look = lookOf(view);
     const whole = Math.max(row.wholeMs, row.landMs);
-    const now = view.phase * whole + ahead;
+    const now = view.phase * whole + (view.waits ? 0 : ahead);
     if (view.serial !== this.serial) {
       this.serial = view.serial;
       this.landedMs = -1;
     }
     if (view.landed && this.landedMs < 0) this.landedMs = Math.max(row.landMs, view.phase * whole);
     const a = clamp(now / row.landMs, 0, 1);
-    this.drawn = smoothstep(a / look.drawnBy);
-    const way = clamp((a - look.drawnBy) / (1 - look.drawnBy), 0, 1);
+    const drawnBy = WAITS_AT[view.row];
+    this.drawn = smoothstep(a / drawnBy);
+    const way = clamp((a - drawnBy) / (1 - drawnBy), 0, 1);
     // Fastest as it arrives.
     this.out = way * (0.35 + way * (1 - 0.35 * way));
     const landed = this.landedMs < 0 ? Number.POSITIVE_INFINITY : this.landedMs;

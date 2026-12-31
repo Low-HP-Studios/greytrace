@@ -1,7 +1,7 @@
 import type { MeleeLookId } from "../weapons/melee-looks";
 
 /**
- * How a hit with the hand works, as data. The numbers are start values: the owner
+ * How a hit with the hand works, as data: a light and a heavy one, each also in the air. The numbers are start values: the owner
  * tunes them in the Melee tab (tuning/melee-values.ts). They are read at each use,
  * so never keep a copy of one.
  *
@@ -17,6 +17,12 @@ export const BLOWS_IN_TURN = ["slash", "back", "stab"] as const satisfies readon
 export const BLOWS_START_AGAIN_MS = 700;
 /** Pressed on the ground, or really in the air. */
 export type MeleeKind = "punch" | "flying";
+/** The quick one of the fire button and the melee key, or the slow, hard one of the aim button with empty hands. */
+export type MeleeWeight = "light" | "heavy";
+/** Its row in `MELEE`. */
+export type MeleeRowId = "punch" | "heavy" | "flying" | "flyingHeavy";
+export const rowIdOf = (kind: MeleeKind, weight: MeleeWeight): MeleeRowId =>
+  weight === "light" ? kind : kind === "flying" ? "flyingHeavy" : "heavy";
 
 export type MeleeRow = {
   /** By what is hit. */
@@ -25,7 +31,7 @@ export type MeleeRow = {
   leg: number;
   /** From the player's own eye to the front of the fist (metres). */
   reach: number;
-  /** From the press until the fist lands ... */
+  /** From the press until the fist lands (longer by what it waited) ... */
   landMs: number;
   /** ... for so long it can still meet somebody ... */
   openMs: number;
@@ -33,24 +39,45 @@ export type MeleeRow = {
   wholeMs: number;
   /** From one hit to the next, also with the button held. */
   nextMs: number;
-  /** The gun in the other hand can fire again this long after the press: the left hand is nearly back. */
+  /** The gun in the other hand can fire again this long after the press: the left hand is nearly back. (Beside a gun none is heavy.) */
   fireMs: number;
 };
 
 export const MELEE = {
   /** Half the width of a fist, and what is forgiven around it: both sides of the aim, never further ahead (metres). */
   fist: 0.09,
-  forgives: 0.04,
+  forgives: 0.09,
+  /** In the air it also takes somebody this far below the aim (metres). */
+  below: 0.35,
+  /** While he closes in on somebody the fist stays drawn back for up to this long, and lands as he gets there (ms). */
+  waitMs: 130,
+  /** He really goes this far toward somebody who is just too far away, in a light and in a heavy one (metres). 0: never. */
+  stepIn: 0.5,
+  heavyStepIn: 0.8,
   /** At the landing on something the view nods by this much, and back (degrees). The aim stays. */
   viewPush: 0.8,
-  punch: { head: 50, body: 30, leg: 20, reach: 1.05, landMs: 120, openMs: 30, wholeMs: 500, nextMs: 550, fireMs: 350 },
-  /** Half as much again. */
-  flying: { head: 75, body: 45, leg: 30, reach: 1.2, landMs: 170, openMs: 60, wholeMs: 700, nextMs: 750, fireMs: 500 },
-} satisfies { fist: number; forgives: number; viewPush: number } & Record<MeleeKind, MeleeRow>;
+  punch: { head: 40, body: 25, leg: 20, reach: 1.05, landMs: 110, openMs: 30, wholeMs: 390, nextMs: 400, fireMs: 300 },
+  heavy: { head: 90, body: 55, leg: 40, reach: 1.05, landMs: 320, openMs: 40, wholeMs: 850, nextMs: 900, fireMs: 850 },
+  flying: { head: 60, body: 38, leg: 25, reach: 1.2, landMs: 150, openMs: 60, wholeMs: 580, nextMs: 600, fireMs: 430 },
+  /** The only one that can kill at once: on the head. */
+  flyingHeavy: { head: 100, body: 75, leg: 50, reach: 1.2, landMs: 260, openMs: 60, wholeMs: 1000, nextMs: 1100, fireMs: 1000 },
+} satisfies Record<"fist" | "forgives" | "below" | "waitMs" | "stepIn" | "heavyStepIn" | "viewPush", number> & Record<MeleeRowId, MeleeRow>;
+
+/**
+ * At this share of the way to its landing it is drawn back and has not set off: there it waits. Whoever draws it goes by
+ * the same number, so that nothing is on its way while it waits.
+ */
+export const WAITS_AT: Record<MeleeRowId, number> = { punch: 0.38, heavy: 0.5, flying: 0.45, flyingHeavy: 0.5 };
+/** Whom he steps toward: nobody further than this from his aim (degrees). A fist waits for somebody up to the other one from it. */
+export const STEP_AIM_DEG = 15;
+export const WAIT_AIM_DEG = 25;
+/** So far before somebody's front the step ends (metres from the eye). */
+export const STEP_ENDS_AT = 0.65;
 
 /** A press this long before the hand is free still counts, like an early click of the trigger. */
 export const EARLY_PRESS_MS = 150;
 /** A hit that is cut short takes its hand back in this time. */
 export const LET_GO_MS = 120;
-/** A flying hit still lands this long after his feet are down again. */
+/** A flying hit still lands this long after his feet are down again, or this share of its way to the landing if that is longer. */
 export const LANDS_AFTER_GROUND_MS = 100;
+export const LANDS_AFTER_GROUND_SHARE = 0.6;

@@ -52,6 +52,7 @@ const _up = new THREE.Vector3();
 const _to = new THREE.Vector3();
 const _ray = new THREE.Ray();
 const _tested = createHit();
+const _lower = new THREE.Vector3();
 
 export class MeleeHit {
   /** The target, after `find` has said "target". `distance` is from the player's own eye. */
@@ -66,9 +67,25 @@ export class MeleeHit {
   /**
    * `way` (length 1): the player's aim from his own eye. `side`: +1 for the right hand, -1 for the
    * left one. `share`: how much of this frame's step the targets have done by this moment, 0 to 1.
-   * `targets`: false looks for walls only.
+   * `targets`: false looks for walls only. `below`: with nobody on his aim, somebody so far under the end of it counts, too.
    */
-  find(eye: THREE.Vector3, way: THREE.Vector3, side: number, reach: number, share: number, targets = true): "target" | "wall" | null {
+  find(
+    eye: THREE.Vector3, way: THREE.Vector3, side: number, reach: number, share: number, targets = true, below = 0,
+  ): "target" | "wall" | null {
+    const met = this.findOn(eye, way, side, reach, share, targets);
+    if (met === "target" || !targets || below <= 0) return met;
+    // In two steps, each less than the ball is wide, so nobody is missed between them.
+    for (let step = 1; step <= 2; step += 1) {
+      _lower.copy(way).multiplyScalar(reach);
+      _lower.y -= (below * step) / 2;
+      _lower.normalize();
+      if (this.findOn(eye, _lower, side, reach, share, true) === "target") return "target";
+    }
+    // The wall is the one on his aim, not one further down.
+    return met === "wall" ? this.findOn(eye, way, side, reach, share, false) : null;
+  }
+
+  private findOn(eye: THREE.Vector3, way: THREE.Vector3, side: number, reach: number, share: number, targets: boolean): "target" | "wall" | null {
     const radius = MELEE.fist + MELEE.forgives;
     const wall = this.host.castWorld(eye, way, reach);
     if (wall) this.keepWall(wall);
@@ -197,15 +214,22 @@ const _round = new THREE.Sphere();
 /** How far the shapes of a drone reach past the size one sees (metres). */
 const DRONE_MARGIN = 0.5;
 
-/** Whether no part of him can be within `reach` metres of `from`. In doubt: no. */
-function isOutOfReach({ hitboxes, raycast, middle, halfSize, moved }: TargetVisualHandle, from: THREE.Vector3, reach: number): boolean {
+/** A ball round all of him, as he was last drawn (of a drone what one sees of it). False: he has none. */
+export function roundOf({ hitboxes, raycast, middle, halfSize }: TargetVisualHandle, out: THREE.Sphere): boolean {
   if (raycast) {
     if (!middle || !halfSize) return false;
-    _round.center.copy(middle);
-    _round.radius = halfSize.width + halfSize.height + DRONE_MARGIN;
-  } else if (hitboxes) hitboxes.getWorldBounds(_round);
+    out.center.copy(middle);
+    out.radius = halfSize.width + halfSize.height;
+  } else if (hitboxes) hitboxes.getWorldBounds(out);
   else return false;
-  return from.distanceTo(_round.center) > reach + _round.radius + (moved ? moved.length() : 0);
+  return true;
+}
+
+/** Whether no part of him can be within `reach` metres of `from`. In doubt: no. */
+export function isOutOfReach(handle: TargetVisualHandle, from: THREE.Vector3, reach: number): boolean {
+  if (!roundOf(handle, _round)) return false;
+  const { raycast, moved } = handle;
+  return from.distanceTo(_round.center) > reach + _round.radius + (raycast ? DRONE_MARGIN : 0) + (moved ? moved.length() : 0);
 }
 
 function copyHit(from: TargetRaycastHit, to: TargetRaycastHit): void {
