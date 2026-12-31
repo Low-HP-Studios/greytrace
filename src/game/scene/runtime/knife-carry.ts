@@ -23,6 +23,8 @@ import type { StanceSkeleton } from "./weapon-stance";
  */
 const { clamp, lerp } = THREE.MathUtils;
 const TURN = Math.PI * 2;
+/** How fast a spin begins and ends, as a share of its mean. */
+const EVEN = 0.55;
 
 /** The right hand, told by the knife in its fist: [right, up, back] from his eye, metres. */
 type Fist = {
@@ -209,6 +211,10 @@ export class KnifeCarry {
   private angle = 0;
   /** Radians a second. */
   private angleSpeed = 0;
+  /** When the fingers opened for it, and from which angle and how fast it goes on after a change of the way he goes. */
+  private opensAt = 0;
+  private spinStart = 0;
+  private startSpeed = 0;
   private shut = 1;
   private lastSpin = -1;
   private caught = false;
@@ -239,9 +245,10 @@ export class KnifeCarry {
         this.way = begins;
         this.since = 0;
         // (With room before the first long one.)
-        this.spinAt = Number.POSITIVE_INFINITY;
-        if (begins === "turn" && doing.doing === "held" && doing.ms > HOME_MS) this.spinFrom(this.clock, 1, next === "run" ? CARRY.over.takes : CARRY.over.back);
+        if (this.spins && this.clock - this.spinAt < this.takes) this.spinHome();
+        else if (begins === "turn" && doing.doing === "held" && doing.ms > HOME_MS) this.spinFrom(this.clock, 1, next === "run" ? CARRY.over.takes : CARRY.over.back);
         else if (next === "run") this.spinFrom(this.clock + CARRY.spins.still, 2, 2 * CARRY.spins.turn);
+        else this.spinAt = Number.POSITIVE_INFINITY;
         this.station = next;
       }
     }
@@ -301,11 +308,24 @@ export class KnifeCarry {
   }
 
   private spinFrom(at: number, turns: number, takes: number): void {
-    this.spinAt = at;
+    this.spinAt = this.opensAt = at;
     this.turns = turns;
     this.takes = takes;
+    this.spinStart = 0;
+    this.startSpeed = (EVEN * TURN * turns) / takes;
     this.lastSpin = 0;
     this.caught = false;
+  }
+
+  /** He stops, jumps or slides with a spin under way: it goes on as fast as it is, to the end of its turn, and is caught there. */
+  private spinHome(): void {
+    const { angle, angleSpeed } = this;
+    if (TURN * this.turns - angle < 0.5 * TURN) return;
+    this.turns = Math.ceil(angle / TURN + 0.35);
+    this.spinStart = angle;
+    this.startSpeed = angleSpeed;
+    this.spinAt = this.clock;
+    this.takes = clamp((TURN * this.turns - angle) / (0.8 * angleSpeed), 0.08, 0.24);
   }
 
   /** How far the hand is up for a spin (0-1); and where the knife is in it. */
@@ -330,11 +350,14 @@ export class KnifeCarry {
     if (s < this.takes && s >= 0) {
       const t = s / this.takes;
       this.spins = true;
-      this.angle = TURN * this.turns * lerp(t, smoothstep(t), 0.45);
-      this.angleSpeed = ((TURN * this.turns) / this.takes) * lerp(1, 6 * t * (1 - t), 0.45);
-      this.shut = 1 - smoothstep(s / opens) * (1 - smoothstep((s - this.takes + shuts) / shuts));
+      const way = TURN * this.turns - this.spinStart;
+      const first = this.startSpeed * this.takes;
+      const last = EVEN * way;
+      this.angle = this.spinStart + t * (first + t * (3 * way - 2 * first - last + t * (first + last - 2 * way)));
+      this.angleSpeed = (first + t * (2 * (3 * way - 2 * first - last) + t * 3 * (first + last - 2 * way))) / this.takes;
+      this.shut = 1 - smoothstep((this.clock - this.opensAt) / opens) * (1 - smoothstep((s - this.takes + shuts) / shuts));
     }
-    if (this.turns < 2) return 0;
+    if (this.turns < 2 || station !== "run") return 0;
     return smoothstep((s + raise * 0.6) / raise) * (1 - smoothstep((s - this.takes + raise * 0.3) / falls));
   }
 

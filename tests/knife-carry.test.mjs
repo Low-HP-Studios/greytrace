@@ -226,6 +226,27 @@ describe("the knife round the finger in a run", () => {
     assert.ok(spins > 6 && most > 40 && most < 95, `${most} radians a second`);
   });
 
+  test("cut at any moment, by a stop, a jump, a slide or a crouch, it still comes round to the fist", () => {
+    for (const cut of [{ sprinting: false, speed: 1 }, { inAir: true, verticalSpeed: 5 }, { sliding: true }, { crouched: true, sprinting: false }]) {
+      for (let at = 100; at < 460; at += 3) {
+        const { step, stance, carry, inPalm } = createCarried();
+        for (let i = 0; i < 60; i += 1) step(1000 / 240);
+        Object.assign(stance, { sprinting: true, speed: 9 });
+        const last = new THREE.Quaternion();
+        let free = 0;
+        for (let i = 0; i < at + 160; i += 1) {
+          if (i === at) Object.assign(stance, cut);
+          last.copy(inPalm);
+          step(1000 / 240);
+          const turns = inPalm.angleTo(last) * 240;
+          assert.ok(turns < 95, `${JSON.stringify(cut)} at ${at}, ${i - at} steps after it: ${turns.toFixed(0)} radians a second`);
+          if (i >= at) free += Number(carry.spins) / 240;
+        }
+        assert.ok(free < 0.33 && !carry.spins, `${JSON.stringify(cut)} at ${at}: ${free.toFixed(2)} s to the fist`);
+      }
+    }
+  });
+
   test("the same at every frame rate", () => {
     const places = [60, 144, 240].map((rate) => {
       const { step, stance, out, fist } = createCarried();

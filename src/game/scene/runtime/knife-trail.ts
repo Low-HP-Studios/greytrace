@@ -18,6 +18,8 @@ const VEIL = 0.75;
 /** Half as wide is the streak of a strike at the knife (metres), the same in the picture from this far away on. */
 const STREAK = 0.023;
 const STREAK_NEAR = 0.9;
+/** Nearer than this it gets thinner again, or an edge that turns past his eye leaves a stripe across the picture (metres). */
+const STREAK_CLOSE = 0.42;
 /** So much of the band is the bright line. */
 const LINE = 0.5;
 /** It is pointed at the knife too: this wide there, and whole so far from it (metres). Where the knife stands nothing broad is left of it. */
@@ -215,7 +217,7 @@ export class KnifeTrail {
       if (this.camera) {
         const far = _next.subVectors(this.camera.position, _end).length();
         _side.crossVectors(_way, _next);
-        if (_side.lengthSq() > 1e-14) _side.setLength(this.wide * Math.max(1, far / STREAK_NEAR) * left * lerp(POINT, 1, Math.min(1, _front.distanceTo(_end) / POINTED)));
+        if (_side.lengthSq() > 1e-14) _side.setLength(this.wide * Math.max(Math.min(1, far / STREAK_CLOSE), far / STREAK_NEAR) * left * lerp(POINT, 1, Math.min(1, _front.distanceTo(_end) / POINTED)));
       }
       const to = piece * ACROSS;
       for (let across = 0; across < ACROSS; across += 1) {
