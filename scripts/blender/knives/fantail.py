@@ -90,6 +90,7 @@ LEAVES = [(10.0, 39.0, 7.8), (30.5, 38.5, 6.6), (50.5, 36.0, 5.4), (69.5, 33.0, 
 PIN = 3.9                      # the pins lie so far under the back
 NOSE = 2.9                     # round behind the pin
 ROOF = 0.8
+NIB = 6.0                      # the point of the roof
 
 
 def span(a, b, step):
@@ -136,13 +137,13 @@ def blade():
 
 
 def leaf(pin, long, w):
-    """One board, shut: round behind its pin, straight along, cut to a point in front. The roof ends before the points, like a swallow's tail."""
-    fore, end = long * 0.66, long * 0.76
-    # It rises over the back, so that the next board's roof has room under it.
-    top = straight((0, NOSE - PIN + 0.1), (2.6, 1.25), (end, 3.1), (long, 0.3))
-    foot = straight((0, -PIN - NOSE), (6.5, -9.9), (fore, -9.0), (long, -0.1))
-    ridge = straight((0, -PIN - 0.3), (fore, -3.1), (long, 0.12))            # where the light face ends and the dark one begins, one clean line
-    stops = [-NOSE, -NOSE * 0.86, -NOSE * 0.5, 0, 2.6, 6.5, 11, 15.5, 20, fore, end, long * 0.9, long]
+    """One board, shut: round behind its pin, straight along, cut off on a slant in front, where only the roof goes on to a point."""
+    fore, end = long * 0.45, long - NIB
+    # It rises over the back, so that the next board's roof has room under it, and its point lies on that.
+    top = straight((0, NOSE - PIN + 0.1), (2.6, 1.25), (20, 1.9), (end, 4.3), (long, 4.6))
+    foot = straight((0, -PIN - NOSE), (6.5, -9.9), (fore, -9.4), (end, 2.05))
+    ridge = straight((0, -PIN - 0.3), (fore, -3.4), (end, 2.5))              # where the light face ends and the dark one begins, one clean line
+    stops = [-NOSE, -NOSE * 0.86, -NOSE * 0.5, 0, 2.6, 6.5, 12, fore, fore + 4.5, fore + 9, end]
     rings = []
     for d in stops:
         s = pin + d
@@ -160,10 +161,17 @@ def leaf(pin, long, w):
         rings.append([(x, *PATH.at(s, back + n)) for x, n in r])
     cheek = skin(rings, ["plank_edge", "plank_edge", "plank", "liner", "plank_low", "plank_edge", "liner"], ("plank_edge", "plank_edge"))
     roof, inside = [], w - WALL + 0.2
-    for d in [2.7, 6.5, 11, 15.5, 20, fore, end - 0.5]:
+    for d in [2.7, 6.5, 12, fore, fore + 4.5, fore + 9, end]:
         s, a = pin + d, top(d) - 0.14
         roof.append([(x, *PATH.at(s, BACK(s) + n)) for x, n in ((-inside, a - ROOF), (inside, a - ROOF), (inside, a), (-inside, a))])
-    return [cheek, cheek.mirror_x(), skin(roof, ["liner", None, "plank", None], ("plank_edge", "plank_edge"))]
+    nib = []
+    for t in (0, 0.35, 0.7, 1):
+        d, x = end + NIB * t, max(0.2, w * (1 - t**1.5))
+        a, thick, lip = top(d), 2.2 - 1.5 * t, min(0.6, x * 0.4)
+        half = [(x - lip, a), (x, a - min(lip, thick * 0.6)), (x - 0.3 * lip, a - thick)]
+        nib.append([(q, *PATH.at(pin + d, BACK(pin + d) + n)) for q, n in half + [(-q, n) for q, n in reversed(half)]])
+    return [cheek, cheek.mirror_x(), skin(roof, ["liner", None, "plank", None], ("plank_edge", "liner")),
+            skin(nib, ["plank_edge", "plank_edge", "liner", "plank_edge", "plank_edge", "plank"], ("liner", "plank_edge"))]
 
 
 def cell(a, b, last):
@@ -216,7 +224,8 @@ GRIP = [(-36.5, 4.8, -18.6, -1.6, 2.0), (-32, 5.8, -17.0, 4.0, 2.4), (-27, 6.9, 
 
 
 def grip(g):
-    """Bone over a steel tang whose edge shows along back and belly, rubber where the fingers lie, a small board along the back of each side."""
+    """Bone over a steel tang whose edge shows along the back, rubber where the fingers lie, a small board along the back of each side. Where
+    the palm lies the boards are low and their edges soft, or they show through the glove."""
     g.add("body", loft([(u, rect(-w, w, low, high, c)) for u, w, low, high, c in GRIP], "frame"))
     high = straight(*[(q[0], q[3]) for q in GRIP])
     g.add("body", loft([(u, rect(-1.9 * k, 1.9 * k, high(u) - 1.2, high(u) + 0.45, 0.3)) for u, k in ((-30, 0.7), (-27, 1), (-20, 1), (-6, 1), (10, 1), (20.5, 1))], "gunmetal"))
@@ -225,12 +234,12 @@ def grip(g):
     g.add("body", pad, pad.mirror_x(), bed, bed.mirror_x())
     g.add("body", loft([(u, rect(-3.4 * k, 3.4 * k, v - 1.2, v + 0.45, 0.3)) for u, v, k in ((-17, -12.1, 0.6), (-13, -11.65, 1), (8, -11.3, 1), (12, -11.4, 0.6))], "grip_tex"))
     # The board along the back of each side: bright on top, a light and a dark face.
-    line, wide = soft((-31, 7.2), (-23, 10.8), (-9, 11.75), (22, 11.6)), soft((-37, 5.2), (-26, 7.6), (-15, 8.75), (22, 8.85))
+    line, wide = soft((-31, 6.4), (-23, 9.5), (-9, 10.2), (10, 10.4), (21, 11.3)), soft((-37, 5.0), (-26, 7.3), (-15, 8.1), (10, 8.2), (21, 8.8))
     rings = []
-    for i, u in enumerate((-29, -28, -22, -12, 4, 21.6)):
+    for i, u in enumerate((-29, -28, -22, -12, 10, 15.5, 21.6)):
         a, x = line(u), wide(u) - (0.5 if i == 0 else 0)
         lean = lambda n: u + 0.55 * (a - n) if i else u + 0.55 * (a - n) + 0.4
-        rings.append([(q, lean(n), n) for q, n in ((x - 2.4, a), (x - 0.8, a), (x, a - 0.8), (x + 0.05, a - 3.3), (x - 0.35, a - 5.1), (x - 0.8, a - 5.6), (x - 2.4, a - 5.6))])
+        rings.append([(q, lean(n), n) for q, n in ((x - 2.4, a), (x - 1.0, a), (x, a - 1.0), (x + 0.05, a - 3.3), (x - 0.35, a - 5.1), (x - 0.8, a - 5.6), (x - 2.4, a - 5.6))])
     plate = skin(rings, ["plank_edge", "plank_edge", "plank", "plank_low", "liner", "liner", None], ("plank_edge", "plank_edge"))
     g.add("body", plate, plate.mirror_x())
     # The pins through the bone, a steel tube at the rear and a screw in front.

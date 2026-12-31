@@ -82,8 +82,9 @@ def main():
         height = np.ptp(np.concatenate([glb.accessor(q["attributes"]["POSITION"])[:, 1] for m in glb.json["meshes"] for q in m["primitives"]]))
         hand = Hand(glb, "Right", GAME_HEIGHT / height)
         scale = hand.size * np.linalg.norm(hand.joint_rest("Middle", 3)) / kg.MALE_REACH
+        inside = lambda held: -np.sort(solid.at(hand.skin(held.bones())))[2] * 1000
         makers = {
-            "fist": lambda: kg.closed("fist", hand, scale, triangles, ring),
+            "fist": lambda start=0.0: kg.closed("fist", hand, scale, triangles, ring, start),
             "reverse": lambda: kg.closed("reverse", hand, scale, triangles, ring),
             "axle": lambda: kg.axle(hand, scale, triangles, solid, ring, False),
             "axleReverse": lambda: kg.axle(hand, scale, triangles, solid, ring, True),
@@ -95,11 +96,16 @@ def main():
                 continue
             t = time.time()
             held = make()
+            # A small hand may settle with a finger in the neck of the ring: then it looks once more from further up or down the grip.
+            for start in (0.004, 0.008, -0.004) if fan and kind == "fist" else ():
+                if inside(held) <= kg.MAX_DEEP_MM:
+                    break
+                held = make(start)
             bad += len(held.faults)
             turns = hand.locals(held.bend)
             out[name][kind] = {"wrist": short(held.wrist), "turn": short(matrix_quat(held.turn)),
                                "fingers": [v for bone in hand.bones[1:] for v in short(matrix_quat(turns[bone]))]}
-            deep = -np.sort(solid.at(hand.skin(held.bones())))[2] * 1000
+            deep = inside(held)
             if fan and deep > kg.MAX_DEEP_MM:
                 bad += 1
                 held.faults.append(f"{deep:.1f} mm in the metal with the boards open")

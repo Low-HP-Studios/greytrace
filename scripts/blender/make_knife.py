@@ -35,7 +35,7 @@ import make_review_guns as rg  # noqa: E402
 from make_collection_guns import bake_finer, light_material, mark_glow  # noqa: E402
 
 MAX_TRIS = 6000
-MAX_MB = 1.0
+MAX_MB = 1.25                  # the guns of a collection have 1.2 to 1.8
 LENGTH_M = (0.18, 0.24)
 SOCKETS = ("socket_ring", "socket_edge_heel", "socket_edge_end", "socket_tip")
 

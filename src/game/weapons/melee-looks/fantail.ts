@@ -36,7 +36,7 @@ export const look: MeleeLook = {
       { node: "part_leaf_3", rest: 33, wide: 54 },
       { node: "part_leaf_4", rest: 41, wide: 65 },
     ],
-    light: { shut: 0.25, rest: 0.8, wide: 1.5 },
+    light: { shut: 0.25, rest: 1, wide: 1.5 },
   },
   light: {
     bars: ["skin_light_1", "skin_light_2", "skin_light_3"],
