@@ -71,8 +71,8 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
   const withKnife = getMeleeLook(loadout.melee) !== null;
   let emptyHands = withKnife ? "With the knife out: strike" : "With empty hands: punch";
   if (byTouch) emptyHands = `${withKnife ? "With the knife out, Fire strikes" : "With empty hands, Fire punches"}${hasFist ? " too" : ", harder in a jump"}`;
-  let heavy = withKnife ? "With the knife out: heavy hook" : "With empty hands: heavy punch";
-  if (byTouch) heavy = withKnife ? "With the knife out, Aim is a heavy hook" : "With empty hands, Aim is a heavy punch";
+  let heavy = withKnife ? "With the knife out: kick or hook" : "With empty hands: heavy punch";
+  if (byTouch) heavy = withKnife ? "With the knife out, Aim is a kick or hook" : "With empty hands, Aim is a heavy punch";
   // A challenge has its own words and keys on the screen.
   const runPhase = useRun().phase;
   const inRun = runPhase !== "idle";
