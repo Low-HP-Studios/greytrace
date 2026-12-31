@@ -70,6 +70,26 @@ describe("saved crosshairs", () => {
     assert.deepEqual(paste({ crosshairVersion: 2, settings: { crosshair: GREEN_LINES } }), GREEN_LINES);
   });
 
+  test("who had turned every part off gets no crosshair with the shotgun and the snipers either", () => {
+    const off = { enabled: false };
+    const bare = oldSave({ centerDot: off, innerLines: off, outerLines: off });
+    for (const version of [undefined, 1, 2]) {
+      const now = read(bare, version);
+      assert.deepEqual([now.special, now.centerDot.enabled, now.innerLines.enabled, now.outerLines.enabled], [false, false, false, false], version);
+      // It is saved like this and stays, and so does the switch once he turns it on.
+      assert.deepEqual(read(JSON.parse(JSON.stringify(now)), 2), now);
+      assert.equal(read({ ...now, special: true }, 2).special, true);
+    }
+    // One part is enough to keep them on, and so is a part the save does not name.
+    for (const part of ["centerDot", "innerLines", "outerLines"]) assert.equal(read({ ...bare, [part]: { ...bare[part], enabled: true } }, 1).special, true, part);
+    assert.equal(read({ innerLines: off }, 1).special, true);
+    const paste = (value) => readSettingsProfile(JSON.stringify(value)).settings.crosshair.special;
+    assert.equal(paste({ crosshairVersion: 1, settings: { crosshair: bare } }), false);
+    assert.equal(paste({ crosshair: bare }), false);
+    assert.equal(paste({ crosshair: { ...bare, special: true } }), true);
+    assert.equal(paste({ settings: { fov: 60 } }), true);
+  });
+
   test("the switch for the guns is kept, and is no part of a ready crosshair", () => {
     const off = { ...DEFAULT_CROSSHAIR_SETTINGS, special: false };
     assert.deepEqual(read(off, 2), off);
