@@ -214,9 +214,9 @@ const OPENS_MS = 26;
 const FINGERS_MS = 26;
 /** How far his left shoulder comes along. */
 const LEFT_LEADS = 1;
-/** It is on its way after this share of the time to its first place. */
-const LEFT_COMES = 0.9;
-/** From further away than this to its first place it is on its way for as much longer, up to so many times: out of a crouch (metres). */
+/** It is on its way after this share of the time to its first place, on the ground and in the air. */
+const LEFT_COMES = { ground: 0.9, air: 0.75 };
+/** From further away than this to its first place it is on its way for as much longer, up to so many times: out of a crouch (metres). Not in the air. */
 const FROM_FAR = { from: 0.34, most: 1.4 };
 /** The hand stays out for the next one from so long before it would go home, soon nearly still (ms), unless it is this far on its way there. */
 const STAYS = { beforeMs: 40, softMs: 25, until: 0.5, still: 0.8 };
@@ -483,6 +483,7 @@ export class ClawStrikes {
     const claw = CLAW_BLOWS[blow];
     const made = MADE_FOR[blow];
     const fresh = this.serial !== serial;
+    const inAir = view.kind === "flying";
     handOnKnife(holds.reverse, out.at, out.turn, _home.at, _home.turn);
     if (fresh) {
       this.landedMs = -1;
@@ -494,7 +495,7 @@ export class ClawStrikes {
       copyLeft(last ? last.left : out.left, this.leftStart);
       const [first] = claw.before;
       const far = own > 0.5 ? _v.fromArray(first.at).distanceTo(this.start.at) : _v.fromArray(first.seen).add(frame.shoulder).distanceTo(this.start.at);
-      this.leaves = claw.leaves * clamp(far / FROM_FAR.from, 1, FROM_FAR.most);
+      this.leaves = claw.leaves * (inAir ? 1 : clamp(far / FROM_FAR.from, 1, FROM_FAR.most));
     }
     this.serial = serial;
     const struck = view.landed ? view.strike.kind : "none";
@@ -603,7 +604,7 @@ export class ClawStrikes {
     out.shoulder = lerp(out.shoulder, 1, there);
     const [goesFrom, goesTo] = claw.leftHome;
     const leftOut = (1 - smoothstep((gone - goesFrom) / (goesTo - goesFrom))) * share;
-    const leftComes = smoothstep(gone / (claw.left[0].ms * lerp(LEFT_COMES, LEFT_GROUND, frame.stance.share.slide * (1 - own))));
+    const leftComes = smoothstep(gone / (claw.left[0].ms * lerp(inAir ? LEFT_COMES.air : LEFT_COMES.ground, LEFT_GROUND, frame.stance.share.slide * (1 - own))));
     if (leftComes < 1 && share === 1) copyLeft(this.leftStart, out.left);
     LEFT_WAYS[blow].lay(gone, own, leftComes * leftOut, smoothstep(gone / FINGERS_MS) * leftOut, out.left);
   }
