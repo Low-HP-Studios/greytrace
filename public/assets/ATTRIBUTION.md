@@ -49,11 +49,20 @@ The hit, the steps, the slides, the crouch and the two buttons from before came 
 
 | Used for | Source | Author | License |
 |---|---|---|---|
-| Punches, the arm in the air, hands on the knife, fists and grips | Punch #4 to #13: [s2459](https://bigsoundbank.com/sound-s2459.html), [s2460](https://bigsoundbank.com/sound-s2460.html), [s2461](https://bigsoundbank.com/sound-s2461.html), [s2462](https://bigsoundbank.com/sound-s2462.html), [s2463](https://bigsoundbank.com/sound-s2463.html), [s2464](https://bigsoundbank.com/sound-s2464.html), [s2465](https://bigsoundbank.com/sound-s2465.html), [s2466](https://bigsoundbank.com/sound-s2466.html), [s2467](https://bigsoundbank.com/sound-s2467.html), [s2468](https://bigsoundbank.com/sound-s2468.html) | Joseph Sardin, BigSoundBank.com | CC0 1.0 |
-| The low weight under a punch | [Concrete footsteps, 465299](https://freesound.org/s/465299/) | SoftDistortionFX | CC0 1.0 |
+| Punches, the arm in the air, fists; the weight under the knife | Punch #4 to #13: [s2459](https://bigsoundbank.com/sound-s2459.html), [s2460](https://bigsoundbank.com/sound-s2460.html), [s2461](https://bigsoundbank.com/sound-s2461.html), [s2462](https://bigsoundbank.com/sound-s2462.html), [s2463](https://bigsoundbank.com/sound-s2463.html), [s2464](https://bigsoundbank.com/sound-s2464.html), [s2465](https://bigsoundbank.com/sound-s2465.html), [s2466](https://bigsoundbank.com/sound-s2466.html), [s2467](https://bigsoundbank.com/sound-s2467.html), [s2468](https://bigsoundbank.com/sound-s2468.html) | Joseph Sardin, BigSoundBank.com | CC0 1.0 |
+| The low weight under a punch and under the knife | [Concrete footsteps, 465299](https://freesound.org/s/465299/) | SoftDistortionFX | CC0 1.0 |
 | A fist or the knife on a wall | [Concrete hit, 321477](https://freesound.org/s/321477/) | dslrguide | CC0 1.0 |
-| The knife in the air | [Small knife whoosh, 389690](https://freesound.org/s/389690/) | shamewap | CC0 1.0 |
-| The plates of the Fantail | [Toolbox metal drop, 556648](https://freesound.org/s/556648/) | Nox_Sound | CC0 1.0 |
+| The knife in the air | [A wooden stick swung by hand: Short swooshes 2, 181906](https://freesound.org/s/181906/) | CapsLok | CC0 1.0 |
+| A big strike of the knife in the air | [A metal bar swung: Swooshes, medium variations, 855283](https://freesound.org/s/855283/) | Oldome | CC0 1.0 |
+| The knife into somebody: the slice | [Cutting, slicing flesh with knife, 637470](https://freesound.org/s/637470/) | kyles | CC0 1.0 |
+| ... deep in | [Large swede stab with whoosh, 385966](https://freesound.org/s/385966/) | minituffy | CC0 1.0 |
+| ... and the tear | [Cloth, s0013](https://bigsoundbank.com/cloth-s0013.html) | Joseph Sardin, BigSoundBank.com | CC0 1.0 |
+| The knife on a wall: the scrape | [Serpette scraped on a stone 1, s0332](https://bigsoundbank.com/serpette-scraped-on-a-stone-1-s0332.html) | DavidGreck, BigSoundBank.com | CC0 1.0 |
+| The knife on steel | [Metal sheet hit, 262516](https://freesound.org/s/262516/) | stereo-surgeon | CC0 1.0 |
+| The knife out of its sheath and back | [Unsheathing a knife, 737535](https://freesound.org/s/737535/) | Nalgotico | CC0 1.0 |
+| The clicks of the knife and its boards | [Pocket knife, 244772](https://freesound.org/s/244772/) | SyntaxSeed | CC0 1.0 |
+| The ring on the finger | [Metal, movement, rattle, handle, carabiner, 854142](https://freesound.org/s/854142/) | Oldome | CC0 1.0 |
+| The glove on the grip, the sleeve before a strike | [Foley, grab leather, soft, 719963](https://freesound.org/s/719963/) | Kinoton | CC0 1.0 |
 | Knuckles, neck | [Knuckles cracking, 217656](https://freesound.org/s/217656/) | reitanna | CC0 1.0 |
 | Voice of the man | [Male fight grunts, 511023](https://freesound.org/s/511023/) | ale_batec | CC0 1.0 |
 | Voice of the woman | [Female grunts, breaths, 218908](https://freesound.org/s/218908/) | martian | CC0 1.0 |

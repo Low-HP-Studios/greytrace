@@ -6,10 +6,16 @@ stands at its recipe below, with the second in the recording at which it begins.
 
 Sources (all CC0, not in the repo; page of a number: https://freesound.org/s/<number>/):
     s2459 to s2468  Punch #4 to #13, Joseph Sardin, https://bigsoundbank.com/sound-s2459.html and on
-    389690  Small knife whoosh, shamewap             217656  Knuckles cracking, reitanna
+    217656  Knuckles cracking, reitanna              465299  Concrete footsteps, softdistortionfx
     511023  Male fight grunts, ale-batec             218908  Female grunts breaths, martian
-    465299  Concrete footsteps, softdistortionfx     556648  Metal drop, nox_sound
-    321477  Concrete hit, dslrguide
+    321477  Concrete hit, dslrguide                  262516  Metal sheet hit, stereo-surgeon
+  and for the knife:
+    181906  Short swooshes 2 (a stick), CapsLok      855283  Swooshes, metal bar, Oldome
+    637470  Slicing with a knife, kyles              385966  Large swede stab, minituffy
+    737535  A dagger out of its sheath, Nalgotico    244772  Pocket knife, SyntaxSeed
+    854142  Carabiner, small handling, Oldome        719963  Grab leather, soft, Kinoton
+    s0013   Cloth, Joseph Sardin, https://bigsoundbank.com/cloth-s0013.html
+    s0332   Serpette scraped on a stone 1, DavidGreck, https://bigsoundbank.com/serpette-scraped-on-a-stone-1-s0332.html
 
 Writes (48 kHz, mono, 16-bit FLAC) into <out_dir>, usually public/assets/audio/melee. What stands together in PACKS goes
 into one file, each take at a slot of its own (`src/game/audio/takes.ts`); --apart writes them one by one, to listen to.
@@ -20,12 +26,18 @@ into one file, each take at a slot of its own (`src/game/audio/takes.ts`); --apa
   voice/male.flac, voice/female.flac:
     light-1..3  heavy-1..3  breath-1..2
     fists/      crack-1..3  squeeze-1..2  knock-1..2  neck-1..2   what he does with them for himself
-    fantail/    slash-1..3  stab-1..2  cut-1..3  pierce-1..2  wall-1..3  tick-1..4  catch-1..3  clap-1..2  away
+  fantail/strikes.flac:
+    slash-1..4  heavy-1..3  stab-1..3   the blade in the air, landing at KNIFE_LANDS; what follows is for a miss
+    cut-1..4    rip-1..2    pierce-1..3 into somebody: across, hooked in and pulled out, deep in and through
+    wall-1..4   wallMetal-1..2          on concrete and on steel
+  fantail/hand.flac:
+    draw-1..2   drawShort-1..2  seat-1..2  away-1..2   out of the sheath, the grip into the palm, and back
+    tick-1..7   turn-1..6       catch-1..4  clap-1..3   the ring on the finger, slow and fast, the grip caught, the boards shut
 
 Loudness goes by 100 ms, because most of these are over by then. The game plays them at level 1 into the
 bus of the hits, a voice with a level of its own. It stops when a limit is broken (see check()).
 
-Usage (Python with numpy, scipy, soundfile; ffmpeg reads the punches), then scripts/phone/make-phone-set.py:
+Usage (Python with numpy, scipy, soundfile; ffmpeg reads what is FLAC), then scripts/phone/make-phone-set.py:
     python -I scripts/audio/make_melee_sounds.py <sound-sources> <out_dir> [--apart] [--ffmpeg <path>]
     <sound-sources>  the folder with bigsoundbank/ and freesound/
 """
@@ -36,19 +48,20 @@ import glob
 import os
 import subprocess
 import sys
+from fractions import Fraction
 from typing import Callable, NamedTuple
 
 import numpy as np
 import soundfile as sf
 from scipy.ndimage import gaussian_filter1d, maximum_filter1d, uniform_filter1d
-from scipy.signal import iirnotch, resample_poly, tf2sos, sosfilt
+from scipy.signal import resample_poly
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from sound_tools import SR, add, db, fade_in, fade_out, hp, loudness, lp, norm, peak_eq, pitch, shelf  # noqa: E402
 
 PEAK = 10 ** (-3 / 20)
-# Seconds into a swing, a slash and a stab at which it lands (`SWING_LANDS_MS` in src/game/audio/melee-sounds.ts).
+# Seconds into the swing of a fist at which it lands (`SWING_LANDS_MS` in src/game/audio/melee-sounds.ts).
 LANDS = 0.120
 
 
@@ -65,7 +78,7 @@ class Library:
                 x = np.frombuffer(raw, dtype="<f4").astype(float)
             else:
                 x, rate = sf.read(path, always_2d=True)
-                x = x[:, 0] if rate == SR else resample_poly(x[:, 0], 160, 147)
+                x = x[:, 0] if rate == SR else resample_poly(x[:, 0], *Fraction(SR, rate).as_integer_ratio())
             self.kept[name] = x
         return self.kept[name]
 
@@ -106,10 +119,6 @@ def fall(x: np.ndarray, hold_ms: float, tau_ms: float) -> np.ndarray:
     """The level falls evenly after `hold_ms`: the room of the recording goes, the game has one of its own."""
     t = np.arange(len(x)) / SR * 1000
     return x * np.exp(-np.maximum(t - hold_ms, 0) / tau_ms)
-
-
-def notch(x: np.ndarray, hz: float, q: float) -> np.ndarray:
-    return sosfilt(tf2sos(*iirnotch(hz, q, fs=SR)), x)
 
 
 def mix(ms: float, *layers: tuple[np.ndarray, float, float]) -> np.ndarray:
@@ -236,93 +245,223 @@ def voice(body: str, kind: str, take: int) -> Callable[[], np.ndarray]:
 
 
 # ---------------------------------------------------------------- the knife
-def air(ratio: float, ends: float = LANDS) -> np.ndarray:
-    """A small knife through the air. The blade in the recording rings at 10 kHz after it: that note goes."""
-    x = lib("389690")[int(0.425 * SR):int(0.585 * SR)]
-    for hz, q in ((10080, 6), (10250, 8), (7520, 12), (5800, 12)):
-        x = notch(x, hz, q)
-    x = pitch(norm(fade_out(fade_in(x, 30), 22)), ratio)
-    out = np.zeros(int(SR * 0.145))
-    peak = int(np.argmax(level_of(x, 8)))
-    shift = int((ends - 0.014) * SR) - peak
-    a = max(0, shift)
-    n = min(len(out) - a, len(x) - (a - shift))
-    out[a:a + n] = x[a - shift:a - shift + n]
+# Seconds into a swing of the knife at which it lands (`KNIFE_LANDS_S` in src/game/audio/knife-sounds.ts).
+KNIFE_LANDS = {"slash": 0.180, "stab": 0.160, "heavy": 0.220}
+
+
+def touch(name: str, near: float, ms: float, fade: float = 8, high: float = 9000, low: float = 200) -> np.ndarray:
+    """A click, a grab or a knock from the moment it touches: the loudest one within 12 ms of `near` (seconds in the recording)."""
+    x = hp(lib(name)[int((near - 0.1) * SR) if near > 0.1 else 0:int((near + ms / 1000 + 0.05) * SR)], low, 4)
+    at = int(min(near, 0.1) * SR)
+    around = slice(max(0, at - int(0.012 * SR)), at + int(0.012 * SR))
+    size = np.abs(x[around])
+    start = max(0, around.start + int(np.argmax(size > 0.25 * size.max())) - int(0.0007 * SR))
+    return norm(lp(fade_out(fade_in(x[start:start + int(SR * ms / 1000)], 0.4), fade), high))
+
+
+def gust(name: str, at: float, ratio: float, lands: float, low: float, ms: float) -> np.ndarray:
+    """A real swing, laid so that it is loudest 10 ms before the blade lands: `at` is where it is loud in the recording."""
+    first = max(0.0, at - 0.20)
+    x = hp(cut(name, first, 420, 120, 60), low, 4)
+    x = pitch(x, ratio)
+    loud = int(np.argmax(level_of(x[:int((at - first + 0.09) / ratio * SR)], 14)))
+    out = np.zeros(int(SR * ms / 1000))
+    shift = int((lands - 0.010) * SR) - loud
+    a, b = max(0, shift), min(len(out), shift + len(x))
+    out[a:b] = x[a - shift:b - shift]
     return norm(out)
 
 
-def edge_air(ratio: float, name: str, body: float) -> Callable[[], np.ndarray]:
-    """The blade, and the arm that carries it."""
+def sleeve(at: float, ms: float = 160) -> np.ndarray:
+    """What the arm in its sleeve does before the blade is heard, and until then: leather that rubs."""
+    return norm(lp(hp(cut("719963", at, ms, ms * 0.55, ms * 0.3), 250), 2800))
+
+
+def slash(at: float, ratio: float, cloth: float) -> Callable[[], np.ndarray]:
+    """A stick swung by hand, without its rumble and with its edge brought up."""
     def make() -> np.ndarray:
-        x = norm(shelf(lp(air(ratio), 5000), 3000, -14.0))
-        return fade_out(hp(x + body * hold_down(arm(name, 1.0), 5), 90), 14)
+        x = shelf(peak_eq(gust("181906", at, ratio, KNIFE_LANDS["slash"], 260, 268), 3200, 5.0, 0.8), 8000, -7.0)
+        return mix(268, (norm(x), 1.0, 0), (sleeve(cloth), 0.20, 0))
     return make
 
 
-def metal(at: float, ms: float, tau: float, low: float, high: float = 9000, ratio: float = 1.0) -> np.ndarray:
-    """A small piece of metal that knocks on something, once, without what follows."""
-    return norm(lp(hp(fall(hold_down(pitch(cut("556648", at - 0.0008, ms, ms * 0.4, 0.3), ratio), 4), 2, tau), low), high))
-
-
-def palm(name: str, ms: float, tau: float, high: float = 1800) -> np.ndarray:
-    """A hand in a glove shuts: the dull part of a punch, small."""
-    return norm(lp(hp(fall(fist(name, ms, 1.0, 15, tau), 4, tau), 110), high))
-
-
-def slice_(name: str, ratio: float, at: float) -> Callable[[], np.ndarray]:
-    """An edge that goes through something: the blade's air stops on it, and a small dull hit under it."""
+def big_slash(bar: float, stick: float, ratio: float, cloth: float) -> Callable[[], np.ndarray]:
+    """A metal bar for the weight of it, slower than it was, and a stick over it, or it is a pole and not a blade."""
     def make() -> np.ndarray:
-        blade = lib("389690")[int(0.530 * SR):int(0.590 * SR)]
-        for hz, q in ((10080, 6), (10250, 8)):
-            blade = notch(blade, hz, q)
-        blade = norm(shelf(lp(fade_out(fade_in(blade, 1), 30), 7500), 3500, -10.0))
-        x = mix(170, (lp(fist(name, 160, ratio, 18, 28), 6000), 0.80, 0), (pitch(blade, ratio), 0.35, 1), (heel(at, 110, 170, 22), 0.40, 0))
-        return hold_down(peak_eq(x, 420, 6.0, 0.7), 4, 15)
+        lands = KNIFE_LANDS["heavy"]
+        body = gust("855283", bar, ratio, lands, 70, 332)
+        edge_ = shelf(peak_eq(gust("181906", stick, 0.88, lands, 300, 332), 2600, 5.0, 0.8), 7000, -8.0)
+        return mix(332, (hold_down(body, 4, 30), 0.85, 0), (norm(edge_), 0.95, 0), (sleeve(cloth, 200), 0.20, 0))
     return make
 
 
-def sink(name: str, ratio: float, at: float, tip: float) -> Callable[[], np.ndarray]:
-    """A stab: the tip goes in, and the fist lands behind it."""
+def rip_air(at: float, bar: float, ratio: float, cloth: float) -> Callable[[], np.ndarray]:
+    """Short and straight: a quick stick, and a little of the bar under it."""
     def make() -> np.ndarray:
-        x = mix(230, (metal(tip, 30, 6, 900, 5000), 0.35, 0), (peak_eq(lp(fist(name, 200, ratio, 19, 48), 4500), 380, 7.0, 0.7), 0.75, 1),
-                (heel(at, 220, 130, 50, ratio), 0.85, 4))
+        lands = KNIFE_LANDS["stab"]
+        x = shelf(peak_eq(gust("181906", at, ratio, lands, 220, 222), 2200, 4.0, 0.8), 7000, -8.0)
+        return mix(222, (norm(x), 1.0, 0), (gust("855283", bar, 1.0, lands, 90, 222), 0.45, 0), (sleeve(cloth, 140), 0.20, 0))
+    return make
+
+
+def tear(at: float, ms: float, ratio: float, hold: float, tau: float, high: float = 7500) -> np.ndarray:
+    """Cloth that is torn: dry, and what makes it a blade and not a fist."""
+    x = pitch(hp(cut("s0013", at, ms, min(40, ms * 0.5), 0.6), 180), ratio)
+    return norm(lp(fall(hold_down(shelf(x, 5000, -5.0), 5), hold, tau), high))
+
+
+def weight(name: str, at: float, ratio: float, top: float, tau: float, ms: float = 170) -> np.ndarray:
+    """What is under the edge: the low part of a punch and the heel of a boot, so low that no fist is heard."""
+    return norm(mix(ms, (lp(fist(name, ms, ratio, 19, tau), top, 3), 0.7, 0), (heel(at, ms, 170, tau * 0.7), 0.7, 0)))
+
+
+def cut_body(torn: float, sliced: float, name: str, at: float, ratio: float, sharp: float = 1.0) -> Callable[[], np.ndarray]:
+    """The edge meets it, tears through, and the arm stands behind it. Over within 0.15 s: on a kill another sound starts with it."""
+    def make() -> np.ndarray:
+        x = mix(140, (tear(torn, 110, ratio, 34, 26), sharp, 0), (touch("637470", sliced, 26, 10, 8000, 500), 0.45, 0),
+                (weight(name, at, ratio, 620, 28), 0.66, 1))
+        return hold_down(x, 5, 18)
+    return make
+
+
+def go_through(torn: float, ms: float, name: str, at: float, ratio: float, root: float) -> Callable[[], np.ndarray]:
+    """Goes in (a knife into a hard root), and 32 ms later tears through."""
+    def make() -> np.ndarray:
+        into = fall(hold_down(pitch(touch("385966", 0.2400, 150, 60, 6000, 45), root), 6), 18, 30)
+        x = mix(ms + 22, (norm(into), 0.85, 0), (weight(name, at, ratio * 0.95, 480, 48, 230), 0.85, 2),
+                (fade_in(tear(torn, ms, ratio, 40, 45, 6500), 14), 0.80, 32))
         return hold_down(x, 6, 25)
     return make
 
 
-def scratch(tip: float, second: float, ratio: float) -> Callable[[], np.ndarray]:
-    """Steel on concrete."""
+def rip(torn: float, sliced: float, name: str, at: float, ratio: float) -> Callable[[], np.ndarray]:
+    """Hooks in and is pulled out: a longer tear, less behind it."""
     def make() -> np.ndarray:
-        stone = fall(hold_down(pitch(cut("321477", second, 60, 25, 0.4), ratio), 6), 5, 13)
-        return hp(mix(130, (metal(tip, 70, 14, 700, 9000), 0.75, 0), (stone, 0.8, 0.6)), 150)
+        x = mix(172, (touch("637470", sliced, 26, 10, 7000, 500), 0.45, 0), (fade_in(tear(torn, 165, ratio, 60, 34, 5500), 5), 0.95, 5),
+                (weight(name, at, ratio, 520, 34, 200), 0.70, 1))
+        return hold_down(x, 5, 20)
     return make
 
 
-def ticks(at: float, ratio: float) -> Callable[[], np.ndarray]:
-    """The ring on the finger: it starts at once, for it is heard in the frame of the beat."""
+class Scrape(NamedTuple):
+    at: float  # seconds in the recording
+    ms: float
+    back: bool = False  # the stroke the other way
+    late: float = 0
+
+
+def scrape(ratio: float, *strokes: Scrape) -> np.ndarray:
+    """The hooked blade of a gardener, drawn over a stone."""
+    out = np.zeros(int(SR * 0.21))
+    for at, ms, back, late in strokes:
+        x = pitch(hp(cut("s0332", at, ms, 40, 0.6), 250), ratio)
+        add(out, fade_out(norm(x[::-1]), 40) if back else norm(x), 1.0, late)
+    return norm(lp(fall(hold_down(shelf(out, 5000, -8.0), 6), 70, 45), 8000))
+
+
+def on_stone(ratio: float, tip: float, *strokes: Scrape) -> Callable[[], np.ndarray]:
+    """The point clinks on it, the wall gives nothing, and the blade scrapes along."""
     def make() -> np.ndarray:
-        return mix(80, (metal(at, 45, 8, 600, 4200, ratio), 1.0, 0), (palm("s2467", 40, 8, 1400), 0.22, 1))
+        wall = fall(hold_down(pitch(cut("321477", 0.0165, 60, 25, 0.4), ratio), 6), 6, 12)
+        clink = fall(touch("244772", tip, 45, 15, 8000, 700), 2, 9)
+        return mix(158, (scrape(ratio, *strokes), 0.70, 1), (hp(wall, 140), 0.80, 0), (clink, 0.50, 0))
     return make
 
 
-def catches(at: float, hand: str) -> Callable[[], np.ndarray]:
+def on_metal(ratio: float, tip: float, *strokes: Scrape) -> Callable[[], np.ndarray]:
+    """The same on a sheet of steel, cut off before it rings."""
     def make() -> np.ndarray:
-        return mix(100, (metal(at, 60, 10, 450, 5000), 0.75, 0), (palm(hand, 80, 14), 0.75, 0.6))
+        sheet = fall(hold_down(pitch(touch("262516", 0.004, 130, 50, 7000, 160), ratio), 7), 10, 22)
+        clink = fall(touch("244772", tip, 45, 15, 9000, 700), 2, 10)
+        return mix(150, (scrape(ratio * 1.05, *strokes), 0.50, 1), (norm(sheet), 0.80, 0), (clink, 0.60, 0))
     return make
 
 
-def claps(first: float, second: float, hand: str) -> Callable[[], np.ndarray]:
-    """The boards fall shut on the grip one after the other, and the fist round them."""
+# ---------------------------------------------------------------- the knife in his hand
+def grab(at: float, ms: float, tau: float, high: float = 4500) -> np.ndarray:
+    """A glove shuts on leather."""
+    return norm(peak_eq(fall(hold_down(touch("719963", at, ms, ms * 0.5, high, 110), 7, 12), 8, tau), 320, 4.0, 0.8))
+
+
+def palm(name: str, ms: float, tau: float, high: float = 1800) -> np.ndarray:
+    """The dull part of a punch, small: the weight of the knife in the hand."""
+    return norm(lp(hp(fall(fist(name, ms, 1.0, 15, tau), 4, tau), 110), high))
+
+
+def click(at: float, tau: float, high: float = 7000, low: float = 500, ratio: float = 1.0) -> np.ndarray:
+    """A pocket knife that locks, without the ring after it."""
+    return norm(fall(hold_down(pitch(touch("244772", at, 60, 20, high, low), ratio), 3), 2.5, tau))
+
+
+def link(at: float, tau: float, high: float = 7500, ratio: float = 1.0) -> np.ndarray:
+    """Steel that touches steel once: a carabiner in a hand."""
+    return norm(fall(hold_down(pitch(touch("854142", at, 45, 15, high, 700), ratio), 4), 2, tau))
+
+
+def slide(at: float, ms: float, rise: float, high: float = 6500) -> np.ndarray:
+    """A dagger along its sheath, without the shine at the top that would hiss."""
+    x = hp(cut("737535", at, ms, 14, ms * rise), 450, 4)
+    return norm(lp(hold_down(shelf(peak_eq(x, 2000, 5.0, 0.7), 5000, -8.0), 5, 15), high))
+
+
+def draw(at: float, ms: float, lock: float, cloth: float) -> Callable[[], np.ndarray]:
+    """The hand takes it, it slides out, and the end of the sheath lets go of it with a click."""
     def make() -> np.ndarray:
-        return mix(135, (metal(first, 60, 9, 380, 6500), 0.65, 0), (metal(second, 80, 13, 300, 6500), 1.0, 9),
-                   (palm(hand, 110, 20, 1500), 0.8, 9.5))
+        return mix(ms + 60, (sleeve(cloth, 170), 0.30, 0), (slide(at, ms, 0.55), 0.75, 12), (click(lock, 9), 0.80, 8 + ms), (grab(cloth + 0.1, 70, 14, 2500), 0.35, 8 + ms))
     return make
 
 
-def pocket() -> np.ndarray:
-    """One turn round the finger, and into the cloth: the sleeve of an arm, played small."""
-    cloth = lp(hp(hold_down(arm("s2468", 1.0), 6), 250), 3000)
-    return mix(180, (metal(7.5907, 40, 7, 900, 6000), 0.55, 6), (cloth, 0.55, 20), (palm("s2464", 60, 12, 1200), 0.5, 139))
+def short_draw(at: float, ms: float, lock: float, hand: float) -> Callable[[], np.ndarray]:
+    """One pull, and 0.2 s after the start the grip is in the fist, as the picture has it."""
+    def make() -> np.ndarray:
+        pull = slide(at, ms, 0.6)
+        return mix(280, (sleeve(hand + 0.08, 130), 0.25, 0), (pull, 0.65, 190 - len(pull) / SR * 1000), (click(lock, 9), 0.55, 193), (grab(hand, 120, 26), 0.95, 195))
+    return make
+
+
+def seat(hand: float, lock: float, name: str) -> Callable[[], np.ndarray]:
+    """The end of a long draw: the grip slaps into the palm. The firmest of them."""
+    def make() -> np.ndarray:
+        return mix(130, (grab(hand, 150, 32, 5000), 0.95, 0), (palm(name, 80, 16, 900), 0.45, 0), (click(lock, 10, 6500, 400), 0.50, 1.5))
+    return make
+
+
+def put_away(at: float, ms: float, lock: float, hand: float) -> Callable[[], np.ndarray]:
+    """The slide the other way round, dull, and what it stops at."""
+    def make() -> np.ndarray:
+        into = fade_out(fade_in(slide(at, ms, 0.2, 2600)[::-1], 25), 40)
+        return mix(ms + 55, (sleeve(hand - 0.17, 100), 0.35, 0), (into, 0.60, 10), (click(lock, 7, 2600, 250), 0.60, ms - 14), (grab(hand, 100, 20, 1800), 0.90, ms - 14))
+    return make
+
+
+def tick(at: float, under: float, ratio: float = 1.0) -> Callable[[], np.ndarray]:
+    """The ring on the finger. A little of a lower click gives it a size."""
+    def make() -> np.ndarray:
+        return mix(48, (link(at, 13, 3400, ratio), 1.0, 0), (click(under, 9, 2600, 350), 0.60, 0))
+    return make
+
+
+def turn(at: float, wind: float, ratio: float) -> Callable[[], np.ndarray]:
+    """One of many turns, so fast that they nearly touch: a smaller tick, and the air the claw takes along."""
+    def make() -> np.ndarray:
+        air = fade_out(fade_in(hp(cut("181906", wind - 0.035, 105, 45, 35), 350, 4), 25), 45)
+        return mix(88, (link(at, 6, 3000, ratio), 1.0, 0), (lp(norm(air), 3000), 0.17, 4))
+    return make
+
+
+def catch(hand: float, lock: float, late: float) -> Callable[[], np.ndarray]:
+    """The glove shuts on the grip. The leather is the louder one, or it is a switch."""
+    def make() -> np.ndarray:
+        return mix(95, (grab(hand, 115, 20), 1.0, 0), (click(lock, 6), 0.42, late))
+    return make
+
+
+def clap(*boards: tuple[float, float], hand: float) -> Callable[[], np.ndarray]:
+    """The four boards fall shut one on the other, (the click, when in ms)."""
+    def make() -> np.ndarray:
+        shut = [(click(at, 5, 6500, 450, 1 - 0.03 * i), (0.55, 0.65, 0.8, 1.0)[i], ms) for i, (at, ms) in enumerate(boards)]
+        return mix(82, *shut, (grab(hand, 80, 12, 2500), 0.45, boards[-1][1]))
+    return make
 
 
 # ---------------------------------------------------------------- the list
@@ -353,37 +492,69 @@ SOUNDS: dict[str, tuple[Callable[[], np.ndarray], float, float]] = {
     "fists/neck-2": (knuckles(0.4357, ratio=0.94, high=3500), -36.0, 15),
     **{f"voice/{body}/{kind}-{i + 1}": (voice(body, kind, i), {"light": -31.0, "heavy": -26.5, "breath": -37.0}[kind], 30)
        for body, kinds in VOICES.items() for kind, takes in kinds.items() for i in range(len(takes))},
-    "fantail/slash-1": (edge_air(1.0, "s2465", 0.9), -29.0, 14),
-    "fantail/slash-2": (edge_air(0.95, "s2468", 0.9), -29.0, 14),
-    "fantail/slash-3": (edge_air(1.04, "s2466", 0.9), -29.0, 14),
-    "fantail/stab-1": (edge_air(0.94, "s2465", 1.8), -28.5, 14),
-    "fantail/stab-2": (edge_air(0.97, "s2468", 1.8), -28.5, 14),
-    "fantail/cut-1": (slice_("s2459", 1.0, 19.33), -22.5, 45),
-    "fantail/cut-2": (slice_("s2462", 0.97, 15.10), -22.5, 45),
-    "fantail/cut-3": (slice_("s2467", 1.0, 40.14), -22.5, 45),
-    "fantail/pierce-1": (sink("s2465", 0.96, 43.91, 4.2330), -20.0, 60),
-    "fantail/pierce-2": (sink("s2464", 0.96, 40.14, 7.5907), -20.0, 60),
-    "fantail/wall-1": (scratch(0.3239, 0.0165, 1.0), -24.5, 40),
-    "fantail/wall-2": (scratch(4.2330, 0.0165, 0.96), -24.5, 40),
-    "fantail/wall-3": (scratch(7.5907, 0.0165, 1.04), -24.5, 40),
-    "fantail/tick-1": (ticks(4.2330, 1.0), -33.0, 15),
-    "fantail/tick-2": (ticks(7.5907, 1.0), -33.0, 15),
-    "fantail/tick-3": (ticks(0.3239, 0.95), -33.0, 15),
-    "fantail/tick-4": (ticks(4.2330, 0.95), -33.0, 15),
-    "fantail/catch-1": (catches(5.5953, "s2467"), -29.5, 25),
-    "fantail/catch-2": (catches(11.7723, "s2464"), -29.5, 25),
-    "fantail/catch-3": (catches(8.9595, "s2465"), -29.5, 25),
-    "fantail/clap-1": (claps(5.5953, 14.2501, "s2464"), -26.5, 40),
-    "fantail/clap-2": (claps(11.9670, 11.7164, "s2466"), -26.5, 40),
-    "fantail/away": (pocket, -33.0, 30),
+    "fantail/slash-1": (slash(1.955, 0.97, 3.47), -27.5, 45),
+    "fantail/slash-2": (slash(9.285, 1.0, 0.47), -27.5, 45),
+    "fantail/slash-3": (slash(16.865, 1.03, 9.43), -27.5, 45),
+    "fantail/slash-4": (slash(10.785, 0.95, 3.57), -27.5, 45),
+    "fantail/heavy-1": (big_slash(1.345, 12.155, 0.84, 3.43), -25.0, 50),
+    "fantail/heavy-2": (big_slash(0.815, 13.615, 0.88, 0.49), -25.0, 50),
+    "fantail/heavy-3": (big_slash(3.120, 15.135, 0.80, 9.45), -25.0, 50),
+    "fantail/stab-1": (rip_air(0.250, 2.470, 0.94, 3.49), -27.0, 35),
+    "fantail/stab-2": (rip_air(3.630, 3.705, 0.97, 0.55), -27.0, 35),
+    "fantail/stab-3": (rip_air(19.190, 4.800, 0.92, 6.47), -27.0, 35),
+    "fantail/cut-1": (cut_body(0.127, 1.239, "s2459", 19.33, 1.0), -22.0, 45),
+    "fantail/cut-2": (cut_body(0.474, 2.835, "s2462", 15.10, 0.97, 1.9), -22.0, 45),
+    "fantail/cut-3": (cut_body(0.829, 4.235, "s2467", 40.14, 1.0), -22.0, 45),
+    "fantail/cut-4": (cut_body(1.838, 2.035, "s2464", 5.06, 0.98), -22.0, 45),
+    "fantail/rip-1": (rip(2.196, 4.470, "s2465", 40.14, 1.0), -21.5, 50),
+    "fantail/rip-2": (rip(3.560, 1.239, "s2466", 5.06, 0.96), -21.5, 50),
+    "fantail/pierce-1": (go_through(7.560, 220, "s2465", 43.91, 0.96, 1.0), -19.5, 70),
+    "fantail/pierce-2": (go_through(3.950, 235, "s2464", 15.10, 0.94, 0.94), -19.5, 70),
+    "fantail/pierce-3": (go_through(8.200, 210, "s2460", 11.04, 0.98, 1.05), -19.5, 70),
+    "fantail/wall-1": (on_stone(1.0, 10.796, Scrape(0.2270, 180)), -24.0, 40),
+    "fantail/wall-2": (on_stone(0.97, 25.302, Scrape(0.0630, 88), Scrape(0.3900, 80, late=62)), -24.0, 40),
+    "fantail/wall-3": (on_stone(1.03, 32.582, Scrape(0.3050, 170)), -24.0, 40),
+    "fantail/wall-4": (on_stone(0.94, 46.303, Scrape(0.2500, 150, back=True)), -24.0, 40),
+    "fantail/wallMetal-1": (on_metal(1.0, 22.850, Scrape(0.2270, 150)), -24.0, 45),
+    "fantail/wallMetal-2": (on_metal(0.95, 10.796, Scrape(0.0630, 88), Scrape(0.4000, 70, late=60)), -24.0, 45),
+    "fantail/draw-1": (draw(12.995, 165, 11.853, 0.260), -28.0, 40),
+    "fantail/draw-2": (draw(6.480, 175, 26.239, 3.250), -28.0, 40),
+    "fantail/drawShort-1": (short_draw(10.225, 142, 18.821, 6.385), -28.0, 40),
+    "fantail/drawShort-2": (short_draw(22.110, 132, 6.235, 9.385), -28.0, 40),
+    "fantail/seat-1": (seat(3.385, 10.796, "s2464"), -26.0, 40),
+    "fantail/seat-2": (seat(0.410, 32.582, "s2467"), -26.0, 40),
+    "fantail/away-1": (put_away(15.255, 120, 25.302, 6.385), -32.0, 40),
+    "fantail/away-2": (put_away(13.010, 130, 46.303, 9.385), -32.0, 40),
+    "fantail/tick-1": (tick(24.137, 10.796), -32.5, 15),
+    "fantail/tick-2": (tick(25.794, 25.302), -32.5, 15),
+    "fantail/tick-3": (tick(39.366, 32.582), -32.5, 15),
+    "fantail/tick-4": (tick(27.385, 46.303), -32.5, 15),
+    "fantail/tick-5": (tick(20.914, 2.255), -32.5, 15),
+    "fantail/tick-6": (tick(4.235, 10.796, 0.95), -32.5, 15),
+    "fantail/tick-7": (tick(34.536, 25.302), -32.5, 15),
+    "fantail/turn-1": (turn(14.209, 1.955, 1.0), -36.0, 30),
+    "fantail/turn-2": (turn(28.917, 3.630, 1.0), -36.0, 30),
+    "fantail/turn-3": (turn(36.800, 5.085, 1.0), -36.0, 30),
+    "fantail/turn-4": (turn(24.920, 6.515, 0.96), -36.0, 30),
+    "fantail/turn-5": (turn(17.297, 7.980, 1.0), -36.0, 30),
+    "fantail/turn-6": (turn(36.235, 9.285, 1.0), -36.0, 30),
+    "fantail/catch-1": (catch(0.410, 18.821, 2), -28.5, 30),
+    "fantail/catch-2": (catch(3.385, 33.661, 5), -28.5, 30),
+    "fantail/catch-3": (catch(6.385, 11.853, 3), -28.5, 30),
+    "fantail/catch-4": (catch(9.385, 25.302, 4), -28.5, 30),
+    "fantail/clap-1": (clap((18.821, 0), (33.661, 7), (6.235, 13), (10.796, 18), hand=6.385), -27.0, 25),
+    "fantail/clap-2": (clap((26.239, 0), (22.850, 5), (11.853, 12), (32.582, 19), hand=0.410), -27.0, 25),
+    "fantail/clap-3": (clap((6.235, 0), (11.853, 8), (22.850, 14), (25.302, 22), hand=9.385), -27.0, 25),
 }
 
 
-# File: (how its sounds begin in SOUNDS, seconds of a slot). Order and slots as in `PUNCHES` and `VOICE` of the game.
+# File: (how its sounds begin in SOUNDS, seconds of a slot). Order and slots as in `PUNCHES`, `VOICE` and `KNIFE_FILES` of the game.
 PACKS: dict[str, tuple[tuple[str, ...], float]] = {
     "punches": (("swing-", "heavySwing-", "body-", "heavy-", "wall-"), 0.36),
     "voice/male": (("voice/male/",), 0.22),
     "voice/female": (("voice/female/",), 0.22),
+    "fantail/strikes": (tuple(f"fantail/{sound}-" for sound in ("slash", "heavy", "stab", "cut", "rip", "pierce", "wall", "wallMetal")), 0.36),
+    "fantail/hand": (tuple(f"fantail/{sound}-" for sound in ("draw", "drawShort", "seat", "away", "tick", "turn", "catch", "clap")), 0.32),
 }
 
 
@@ -410,10 +581,19 @@ def check(name: str, x: np.ndarray, target: float) -> None:
     assert np.max(np.abs(x[:3])) < 0.02 and np.max(np.abs(x[-10:])) < 0.001, f"{name}: a click at an end"
     level = level_of(x)
     loud = int(np.argmax(level)) / SR
-    if "swing" in name.lower() or "slash" in name or "stab" in name:
-        assert 0.08 < loud < LANDS + 0.002, f"{name}: loudest at {loud * 1000:.0f} ms"
-    elif not any(part in name for part in ("voice", "away", "crack", "squeeze", "neck")):
+    knife = name.startswith("fantail/")
+    lands = next((at for swung, at in KNIFE_LANDS.items() if knife and name[8:].startswith(f"{swung}-")), LANDS if "swing" in name.lower() else None)
+    if lands:
+        assert lands - 0.04 < loud < lands + 0.002, f"{name}: loudest at {loud * 1000:.0f} ms"
+    elif not any(part in name for part in ("voice", "away", "draw", "crack", "squeeze", "neck")):
         assert loud < 0.025, f"{name}: loudest at {loud * 1000:.0f} ms"
+
+
+def alike(a: np.ndarray, b: np.ndarray) -> float:
+    """0-1, over 300 Hz and at the best shift: 1 is the same recording, also at another level."""
+    n = len(a) + len(b)
+    x, y = np.fft.rfft(hp(a, 300, 4), n), np.fft.rfft(hp(b, 300, 4), n)
+    return float(np.max(np.abs(np.fft.irfft(x * np.conj(y), n))) / np.sqrt(np.mean(np.abs(x) ** 2) * np.mean(np.abs(y) ** 2)))
 
 
 def main() -> None:
@@ -427,9 +607,15 @@ def main() -> None:
     lib = Library(args.sources, args.ffmpeg)
     grain = np.random.default_rng(1)
     files: dict[str, np.ndarray] = {}
+    knife: dict[str, np.ndarray] = {}
     for name, (build, target, tail) in SOUNDS.items():
         x = finish(build(), target, tail)
         check(name, x, target)
+        if name.startswith("fantail/"):
+            # He hears them again and again: no take is another one a little higher.
+            for other, y in knife.items():
+                assert other.split("-")[0] != name.split("-")[0] or alike(x, y) < 0.5, f"{name} is {other} again"
+            knife[name] = x
         pack = None if args.apart else next((file for file, (starts, _) in PACKS.items() if name.startswith(starts)), None)
         if pack:
             slot = int(round(PACKS[pack][1] * SR))
