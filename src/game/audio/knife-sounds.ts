@@ -3,19 +3,25 @@ import type { MeleeLookId } from '../weapons/melee-looks';
 
 /**
  * The sounds of a knife: its strikes, what it meets, and its own small noises. The files are made by
- * scripts/audio/make_rigger_sounds.py and play at level 1 into the bus of the hits, as those of the fist do. They are
+ * scripts/audio/make_rigger_sounds.py and make_fantail_sounds.py and play at level 1 into the bus of the hits, as those of the fist do. They are
  * loaded only for a knife that is chosen. A missing file is silence.
  */
-const TAKES = {
-  slash: 3, stab: 2, cut: 3, pierce: 2, wall: 3, spin: 3, catch: 2, draw: 1, away: 1, flash: 1, bar: 3,
-} as const;
-export type KnifeSound = keyof typeof TAKES;
+const STRIKES = { slash: 3, stab: 2, cut: 3, pierce: 2, wall: 3 } as const;
+/** `tick`: the ring on the finger, `catch`: the grip in the hand, `clap`: the boards of a fan shut on it. */
+type Hand = 'spin' | 'catch' | 'draw' | 'away' | 'flash' | 'bar' | 'tick' | 'clap';
+export type KnifeSound = keyof typeof STRIKES | Hand;
+const TAKES: Record<MeleeLookId, Partial<Record<KnifeSound, number>>> = {
+  rigger: { ...STRIKES, spin: 3, catch: 2, draw: 1, away: 1, flash: 1, bar: 3 },
+  fantail: { ...STRIKES, tick: 4, catch: 3, clap: 2, away: 1 },
+};
 /** One to be played now. `take`: which bar, 0 for the first. */
 export type KnifeCue = { sound: KnifeSound; level?: number; rate?: number; take?: number };
-export const KNIFE_SOUNDS = Object.keys(TAKES) as readonly KnifeSound[];
+export const getKnifeSounds = (look: MeleeLookId) => Object.keys(TAKES[look]) as readonly KnifeSound[];
 
-export const knifeSoundUrls = (look: MeleeLookId, sound: KnifeSound): string[] =>
-  Array.from({ length: TAKES[sound] }, (_, i) => `/assets/audio/melee/${look}/${sound}${TAKES[sound] > 1 ? `-${i + 1}` : ''}.flac`);
+export const knifeSoundUrls = (look: MeleeLookId, sound: KnifeSound): string[] => {
+  const takes = TAKES[look][sound] ?? 0;
+  return Array.from({ length: takes }, (_, i) => `/assets/audio/melee/${look}/${sound}${takes > 1 ? `-${i + 1}` : ''}.flac`);
+};
 
 /** One that is cut short fades in this, or it would click (seconds). */
 const CUT_S = 0.02;
@@ -38,7 +44,7 @@ export class KnifeSounds {
   load(context: BaseAudioContext, look: MeleeLookId): Promise<void> {
     if (look !== this.look) this.unload();
     this.look = look;
-    this.loading ??= Promise.all(KNIFE_SOUNDS.map(async (sound) => {
+    this.loading ??= Promise.all(getKnifeSounds(look).map(async (sound) => {
       const buffers = await Promise.all(knifeSoundUrls(look, sound).map((url) => loadAudioBuffer(context, url)));
       if (this.look === look) this.takes.set(sound, { buffers, last: 0 });
       return buffers.every(Boolean);
