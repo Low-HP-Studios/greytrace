@@ -7,7 +7,8 @@ import { BOT_ARENA_VOLUMES } from "../playground/layout";
  * exactly as long as his mirror image is, that takes away as much of the shine as
  * the floor has there (hall-shader.ts). One strip a character, from the same places
  * as the blob shadows (BlobShadows.tsx). A cover between him and the floor one looks
- * at hides him there too: the shine must never tell where somebody hides.
+ * at hides all of him there: the shine must never tell where somebody hides, and a
+ * head alone is a loose spot on the floor.
  */
 
 const f = (value: number) => value.toFixed(3);
@@ -46,7 +47,6 @@ const fragmentShader = /* glsl */ `
   varying float vShine;
   varying vec4 vWay;
   const vec4 COVERS[${COUNT}] = vec4[${COUNT}](${BOT_ARENA_VOLUMES.map(({ center, size }) => `vec4(${f(center[0])}, ${f(center[2])}, ${f(size[0] / 2)}, ${f(size[2] / 2)})`).join(", ")});
-  const float TOPS[${COUNT}] = float[${COUNT}](${BOT_ARENA_VOLUMES.map(({ center, size }) => f(center[1] + size[1] / 2)).join(", ")});
   bool isHidden() {
     if (vWay.x < 33.0) return false;
     vec2 way = vWay.zw - vWay.xy;
@@ -56,7 +56,7 @@ const fragmentShader = /* glsl */ `
       vec2 b = (COVERS[i].xy + COVERS[i].zw - vWay.xy) / way;
       float from = max(max(min(a.x, b.x), min(a.y, b.y)), 0.0);
       float to = min(min(max(a.x, b.x), max(a.y, b.y)), 1.0);
-      if (from < to && vAt.y * from < TOPS[i]) return true;
+      if (from < to) return true;
     }
     return false;
   }
