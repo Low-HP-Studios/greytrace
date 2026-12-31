@@ -3233,7 +3233,8 @@ export const GameplayRuntime = forwardRef<
         Math.max(motionPosing ? parkour.rightShare : 0, knifeShown ? knifeHand.away : 0),
       );
       const fade = fpBodyRef.current?.armFade;
-      const sleeve = Math.max(punchHand.sleeve, knifeShown ? knifeHand.sleeve : 0);
+      // (Of his fists he sees hand and forearm. In a strike the other shoulder comes ahead too.)
+      const sleeve = Math.max(punchHand.sleeve, displayedGun ? 0 : fists * ownShare, knifeShown ? knifeHand.sleeve : 0);
       if (fade && sleeve > fade.value) fade.value = sleeve;
     }
     if (knife) {

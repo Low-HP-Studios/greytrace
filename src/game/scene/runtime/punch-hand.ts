@@ -28,7 +28,7 @@ const WRIST_TO_FRONT = 0.1;
 const MOST_SHOULDER = { own: 0.19, seen: 0.1 };
 const OWN_REACH = { punch: 0.6, flying: 0.63 };
 /** ... and down there, so that the arm comes into the picture from below and not from beside it (metres). */
-const OWN_SHOULDER_DOWN = 0.09;
+const OWN_SHOULDER_DOWN = 0.12;
 /** The arm never gets straighter than this share of its length: about 30 degrees stay in the elbow. */
 const MOST_REACH = 0.965;
 
@@ -62,7 +62,7 @@ const STRAIGHT: Paths = {
   },
   own: {
     back: [0.035, -0.02, -0.07], fromShoulder: false, bulge: [0.02, 0, 0], round: [0.02, -0.05, 0], through: [-0.05, -0.03, 0.02],
-    knuckles: [-0.1, 0.05, 1], firm: 0.5, palm: [20, 62], elbow: [0.6, -0.8, 0.78, -0.62],
+    knuckles: [-0.1, 0.05, 1], firm: 0.5, palm: [20, 62], elbow: [0.6, -0.8, 0.6, -0.8],
   },
 };
 /** The hook: drawn back beside the face with the elbow coming up, then round from the side, the forearm level behind it. */
@@ -84,7 +84,7 @@ const BESIDE_GUN: Paths = {
   },
   own: {
     back: [0.055, -0.03, -0.11], fromShoulder: false, bulge: [0.05, -0.01, 0], round: [0.09, -0.07, 0], through: [-0.04, -0.03, 0.02],
-    knuckles: [-0.1, 0.05, 1], firm: 0.5, palm: [-55, 60], elbow: [0.5, -0.85, 0.78, -0.62],
+    knuckles: [-0.1, 0.05, 1], firm: 0.5, palm: [-55, 60], elbow: [0.5, -0.85, 0.6, -0.8],
   },
 };
 /** From behind the ear over the top. */
@@ -365,8 +365,9 @@ export class PunchHand {
 
     this.rests[i].copy(chain.upper.position);
     this.moved[i] = chain;
-    const sleeve = bringShoulder(chain, _right, i === 0 ? 1 : -1, _at, lerp(MOST_SHOULDER.seen, MOST_SHOULDER.own, own) * scale, OWN_SHOULDER_DOWN * own * ahead * scale, own);
-    if (sleeve !== null) this.sleeve = Math.max(sleeve, ahead * own);
+    bringShoulder(chain, _right, i === 0 ? 1 : -1, _at, lerp(MOST_SHOULDER.seen, MOST_SHOULDER.own, own) * scale, OWN_SHOULDER_DOWN * own * ahead * scale, own);
+    // He sees the fist and the forearm: what is behind his elbow stays out of the picture.
+    this.sleeve = Math.max(this.sleeve, smoothstep(ahead * 2) * own);
     // What is still too far it does not get to.
     _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
     const most = (chain.foreOffset + chain.handOffset) * scale * MOST_REACH;
