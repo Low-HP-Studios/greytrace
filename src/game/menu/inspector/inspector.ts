@@ -168,6 +168,11 @@ export class Inspector {
     if (gun?.loaded.id === id) gun.work();
   }
 
+  /** His fists box the air, one move more with each click. */
+  workFists() {
+    this.bodies.items().find(({ fists }) => fists === this.view.current)?.box();
+  }
+
   /** The body in its clothes, with a gun, a knife or nothing in its hands; with "fists" it is seen from near by. */
   showBody(look: BodyLook, held: InHand): Promise<Shown> {
     return showFirst(this.standBody(look, held));

@@ -166,10 +166,10 @@ export class FistShow {
     now.ms = now.move === null ? 0 : nowMs - this.sinceMs;
   }
 
-  /** The move under way has got where it goes. */
+  /** The move under way has got where it goes. One that the round began by itself makes no finger wait. */
   private isOpen(nowMs: number): boolean {
     const { move } = this.now;
-    return move === null || nowMs - this.sinceMs >= FIST_MOVES[move].landMs;
+    return move === null || this.inRound > 1 || nowMs - this.sinceMs >= FIST_MOVES[move].landMs;
   }
 
   /** A press: the round if nothing is on, else the next move. */

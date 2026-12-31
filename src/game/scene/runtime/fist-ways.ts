@@ -260,6 +260,9 @@ const [WEIGHT, SHUT, LEAD] = [12, 13, 14];
 const HANDS = HAND * 2;
 const ALL = HANDS + TRUNK.length;
 
+/** What says how the hand is turned. */
+const TURNS = Array.from({ length: ALL }, (_, n) => n < HANDS && n % HAND >= 3 && n % HAND < 9);
+
 type Track = { readonly from: number; readonly width: number; readonly ms: Float32Array; readonly values: Float32Array; readonly comes: Float32Array; readonly goes: Float32Array };
 
 const guardOf = (i: 0 | 1): number[] => [...FIST_GUARD.own[i], ...FIST_GUARD.knuckles, ...FIST_GUARD.palm, ...FIST_GUARD.elbow, 0, 1, 0];
@@ -321,6 +324,8 @@ function read({ from, width, ms, values, comes, goes }: Track, at: number, out: 
 const SOFT = { next: 0.05, home: 0.07, cut: 0.055 };
 /** So much of the pace it had goes on into the next one; a strike takes over from a hand that stops. */
 const CARRIED = { next: 0.8, cut: 0.25 };
+/** The hand turns over slower than it goes, or it spins between two that lie far apart. */
+const TURNS_SLOWER = 1.45;
 /** No two are quite the same: how far out they go. */
 const VARIES = 0.09;
 
@@ -377,7 +382,7 @@ export class FistWays {
       const carried = move === null ? CARRIED.cut : CARRIED.next;
       for (let n = 0; n < ALL; n += 1) {
         gap[n] = values[n] - goal[n];
-        speed[n] = pace[n] * carried;
+        speed[n] = TURNS[n] ? 0 : pace[n] * carried;
       }
       this.seconds = move !== null ? SOFT.next : struck ? SOFT.cut : SOFT.home;
       this.serial = serial;
@@ -385,10 +390,14 @@ export class FistWays {
     }
     if (this.lets) {
       // Every one on a critically damped spring (`easeTowards`).
-      const rate = 2 / this.seconds;
-      const fade = Math.exp(-rate * dt);
+      const pace = 2 / this.seconds;
+      const slow = pace / TURNS_SLOWER;
+      const fades = Math.exp(-pace * dt);
+      const fadesSlow = Math.exp(-slow * dt);
       let most = 0;
       for (let n = 0; n < ALL; n += 1) {
+        const rate = TURNS[n] ? slow : pace;
+        const fade = TURNS[n] ? fadesSlow : fades;
         const push = (speed[n] + rate * gap[n]) * dt;
         speed[n] = (speed[n] - rate * push) * fade;
         gap[n] = (gap[n] + push) * fade;

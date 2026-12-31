@@ -7,12 +7,14 @@ import { HumanBody } from "../../anim/human-body";
 import { HumanMotion, type HumanMotionInput } from "../../anim/human-motion";
 import { PunchMotion } from "../../anim/punch";
 import { loadGlbAsset } from "../../AssetLoader";
+import { FistShow, type FistShowSituation } from "../../melee/fist-show";
 import { getCharacterById } from "../../characters";
 import { loadCharacterClipSet } from "../../scene/character-clip-set";
 import { createHurry, uploadTextures } from "../../scene/gun-readiness";
 import { compileAhead } from "../../scene/runtime/compile-ahead";
 import { createFirstPersonBody, disposeFirstPersonBody } from "../../scene/runtime/fp-body";
 import { GripFingers } from "../../scene/runtime/grip-fingers";
+import { FistWays } from "../../scene/runtime/fist-ways";
 import { createGuardBody, GuardHands } from "../../scene/runtime/guard-hands";
 import { firstFrameTurns } from "../../scene/runtime/kept-pose";
 import { shareCharacterSkeletons } from "../../scene/runtime/skeleton-share";
@@ -60,9 +62,12 @@ export type MenuBody = {
   /** Puts a gun in his hands, a knife in the right one, or both fists up. */
   hold: (thing: Held) => void;
   readonly held: Held;
+  /** With his fists up: what the key for a look does in play, a round of boxing or the next move of it. */
+  box: () => void;
   dispose: () => void;
 };
 
+const OPEN = [0, 0] as const;
 const FINGERS = /Hand(Thumb|Index|Middle|Ring|Pinky)\d/;
 /** The gun points down this far (radians), or it hides his face. A sidearm is held out, or his forearm is in his clothes. */
 const LOWERED = { long: -0.3, sidearm: -0.12 };
@@ -73,6 +78,9 @@ const ASIDE = { empty: 0.45, armed: 0.95 };
 const REACH = { long: { pull: 0.3, share: 0.98 }, heavy: { pull: 0.25, share: undefined }, swing: THREE.MathUtils.degToRad(50) };
 /** Long enough for the smoothing of the hand code to arrive in one step (seconds). */
 const SETTLE_S = 10;
+
+/** Nobody is here, and nothing else to do. */
+const ALONE: FistShowSituation = { bare: true, empty: true, busy: false, strike: { active: false } };
 
 /** Hair whose file is slow keeps nobody waiting longer than this after the clothes: until it comes the head is painted. */
 const HAIR_WAIT_MS = 250;
@@ -146,6 +154,10 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
   const guard = new PunchMotion().cue;
   guard.guard = guard.fists = 1;
   const guardHands = new GuardHands();
+  const show = new FistShow();
+  const ways = guardHands.show = new FistWays();
+  guard.show = ways.trunk;
+  let lastNow = 0;
   // As in play, seen from outside.
   const stance = Object.assign(createGuardBody(), { yaw: input.aimYaw, own: 0, scale: model.scale.x });
   const knifeFingers = GRIP_FINGERS.flatMap((finger) => [1, 2, 3].map((joint) => model.getObjectByName(`RightHand${finger}${joint}`)));
@@ -166,6 +178,11 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
   const stand = (dt: number, now: number, handDt = dt) => {
     resetStanceArmStretch(skeleton);
     guardHands.undo();
+    lastNow = now;
+    if (held === "fists") {
+      show.step(ALONE, now);
+      ways.step(show.view, false, dt);
+    }
     motion.update(input, dt);
     if (held === "fists") {
       stance.dt = dt;
@@ -174,8 +191,8 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       guardHands.place(skeleton, guard, stance);
     }
     if (!armed) {
-      const closed = held === "fists" ? 1 : 0;
-      fingers.setFists(closed, closed, handDt);
+      const [left, right] = held === "fists" ? guardHands.closed : OPEN;
+      fingers.setFists(left, right, handDt);
       fingers.loose(0, 0, 1, handDt);
       if (knife) carryKnife(knife, dt);
       return;
@@ -301,6 +318,8 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       input.pistol = input.aim = input.aimPitch = 0;
       input.punch = thing === "fists" ? guard : null;
       motion.reset();
+      show.reset();
+      ways.reset();
       fingers.release();
       if (!gun) {
         if (!thing) return;
@@ -326,6 +345,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       stand(0, 0, SETTLE_S);
       parent?.add(root);
     },
+    box: () => show.ask(lastNow),
     dispose: free,
   };
 }
