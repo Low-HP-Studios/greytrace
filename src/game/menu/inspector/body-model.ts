@@ -8,6 +8,8 @@ import { HumanMotion, type HumanMotionInput } from "../../anim/human-motion";
 import { PunchMotion } from "../../anim/punch";
 import { loadGlbAsset } from "../../AssetLoader";
 import { FistShow, type FistShowSituation } from "../../melee/fist-show";
+import { KnifeCount, KnifeState } from "../../melee/knife-state";
+import { Melee } from "../../melee/melee";
 import { getCharacterById } from "../../characters";
 import { loadCharacterClipSet } from "../../scene/character-clip-set";
 import { createHurry, uploadTextures } from "../../scene/gun-readiness";
@@ -16,6 +18,7 @@ import { createFirstPersonBody, disposeFirstPersonBody } from "../../scene/runti
 import { GripFingers } from "../../scene/runtime/grip-fingers";
 import { FistWays } from "../../scene/runtime/fist-ways";
 import { createGuardBody, GuardHands } from "../../scene/runtime/guard-hands";
+import { createKnifeBody, KnifeHand } from "../../scene/runtime/knife-hand";
 import { firstFrameTurns } from "../../scene/runtime/kept-pose";
 import { shareCharacterSkeletons } from "../../scene/runtime/skeleton-share";
 import {
@@ -40,7 +43,6 @@ import {
 import { DEFAULT_GAME_SETTINGS } from "../../settings/settings-storage";
 import type { SuitChoice } from "../../suits/catalog";
 import { WeaponSystem } from "../../Weapon";
-import { GRIP_FINGERS } from "../../weapons/grips";
 import { getMeleeHolds } from "../../weapons/melee-looks/holds";
 import { isShoulderedStance } from "../../weapons/stances";
 import type { MenuGun } from "./gun-model";
@@ -78,6 +80,10 @@ const ASIDE = { empty: 0.45, armed: 0.95 };
 const REACH = { long: { pull: 0.3, share: 0.98 }, heavy: { pull: 0.25, share: undefined }, swing: THREE.MathUtils.degToRad(50) };
 /** Long enough for the smoothing of the hand code to arrive in one step (seconds). */
 const SETTLE_S = 10;
+
+/** His eye is so far under the joint of his head (metres), and the hands are where they stay after so many steps. */
+const EYE_UNDER_HEAD = 0.085;
+const KNIFE_SETTLES = 40;
 
 /** Nobody is here, and nothing else to do. */
 const ALONE: FistShowSituation = { bare: true, empty: true, busy: false, strike: { active: false } };
@@ -130,7 +136,8 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
   root.add(model, ground, gunGroup);
 
   const attach = createWeaponHandAttach(definition.weaponAttach);
-  const motion = new HumanMotion(new HumanBody(model, attach, firstFrameTurns(clips?.get("rifleIdle"), FINGERS)));
+  const human = new HumanBody(model, attach, firstFrameTurns(clips?.get("rifleIdle"), FINGERS));
+  const motion = new HumanMotion(human);
   const input: HumanMotionInput = {
     velocityRight: 0, velocityForward: 0, verticalSpeed: 0, grounded: true, sliding: false, crouch: 0, lean: 0,
     sprint: 0, aim: 0, aimPitch: 0, aimYaw: Math.PI, firstPerson: 0, pistol: 0, empty: 1,
@@ -160,13 +167,40 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
   let lastNow = 0;
   // As in play, seen from outside.
   const stance = Object.assign(createGuardBody(), { yaw: input.aimYaw, own: 0, scale: model.scale.x });
-  const knifeFingers = GRIP_FINGERS.flatMap((finger) => [1, 2, 3].map((joint) => model.getObjectByName(`RightHand${finger}${joint}`)));
+  /** With a knife both hands are where the game has them at rest, as others see him. */
+  const knifeHand = new KnifeHand();
+  const knifeGuard = new PunchMotion().cue;
+  const { view: nothing, row } = new Melee();
+  const knifeBody = Object.assign(createKnifeBody(), {
+    doing: { ...new KnifeState().view, doing: "held" as const, ms: SETTLE_S * 1000 }, strike: nothing, row, count: new KnifeCount(), firstPerson: false, own: 0, scale: stance.scale,
+  });
+  knifeBody.turn.setFromAxisAngle(new THREE.Vector3(0, 1, 0), input.aimYaw);
+  stance.turn.copy(knifeBody.turn);
+  let knifeMs = 0;
 
-  /** The hand goes where the motion has it; the knife is laid into it as the made hold has the two. */
+  const raiseKnife = ({ look: worn }: MenuKnife, dt: number) => {
+    const holds = getMeleeHolds(worn.id, look.characterId);
+    const rest = worn.rest[look.characterId];
+    if (!holds || !rest) return;
+    knifeMs += dt * 1000;
+    Object.assign(knifeBody, { holds, rest, dt, nowMs: knifeMs });
+    stance.dt = dt;
+    stance.nowMs = knifeMs;
+    const { head } = human;
+    knifeBody.eye.set(head.x, head.y - EYE_UNDER_HEAD, 0).multiplyScalar(stance.scale);
+    stance.eye.copy(knifeBody.eye);
+    knifeBody.stance.step(dt);
+    model.updateMatrixWorld(true);
+    guardHands.show = knifeHand.left;
+    knifeHand.pose({ look: worn }, knifeBody, skeleton);
+    guardHands.place(skeleton, knifeGuard, stance, 1, 0);
+    knifeHand.reach(knifeBody, null);
+  };
+
+  /** The knife is laid into the hand as the made hold has the two. */
   const carryKnife = (carried: MenuKnife, dt: number) => {
     const hold = getMeleeHolds(carried.look.id, look.characterId)?.reverse;
     if (!hold) return;
-    knifeFingers.forEach((bone, i) => bone?.quaternion.copy(hold.fingers[i]));
     model.updateMatrixWorld(true);
     const place = carried.takeUp();
     place.quaternion.copy(hold.turn).invert().premultiply(handBone.getWorldQuaternion(anchor.quaternion));
@@ -177,7 +211,9 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
   /** One step of him, standing unturned in the world. `handDt`: seconds for the smoothing of the hand code. */
   const stand = (dt: number, now: number, handDt = dt) => {
     resetStanceArmStretch(skeleton);
+    knifeHand.undo();
     guardHands.undo();
+    guardHands.show = ways;
     lastNow = now;
     if (held === "fists") {
       show.step(ALONE, now);
@@ -190,10 +226,11 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       model.updateMatrixWorld(true);
       guardHands.place(skeleton, guard, stance);
     }
+    if (knife) raiseKnife(knife, dt);
     if (!armed) {
       const [left, right] = held === "fists" ? guardHands.closed : OPEN;
       fingers.setFists(left, right, handDt);
-      fingers.loose(0, 0, 1, handDt);
+      fingers.loose(0, 0, 1, handDt, knife ? knifeHand.fingers : null);
       if (knife) carryKnife(knife, dt);
       return;
     }
@@ -239,6 +276,8 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
         ? sidearm
           ? { yaw: FACES_CAMERA + 0.9, tilt: 0.1, zoom: 3.4, focus: [0, headAt.y - 0.16, 0.42] }
           : { yaw: FACES_CAMERA + 0.6, tilt: 0.14, zoom: 2.9, focus: [0, headAt.y - 0.3, 0.14] }
+        : knife
+          ? { yaw: FACES_CAMERA + 0.55, tilt: 0.12, zoom: 3, focus: [0, headAt.y - 0.3, 0.3] }
         : held === "fists"
           ? { yaw: FACES_CAMERA + 0.75, tilt: 0.1, zoom: 3.6, focus: [0, headAt.y - 0.12, 0.24] }
         // His right one, from its own side.
@@ -320,6 +359,8 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       motion.reset();
       show.reset();
       ways.reset();
+      knifeHand.reset();
+      guardHands.reset();
       fingers.release();
       if (!gun) {
         if (!thing) return;
@@ -331,6 +372,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
         const { parent } = root;
         parent?.remove(root);
         stand(0, 0, SETTLE_S);
+        if (knife) for (let i = 0; i < KNIFE_SETTLES; i += 1) stand(1 / 60, 0);
         parent?.add(root);
         return;
       }

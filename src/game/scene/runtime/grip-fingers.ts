@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { EASY_HAND, RUNNING_HAND } from "../../anim/free-arms";
+import { EASY_HAND, RUNNING_HAND, SPREAD_HAND } from "../../anim/free-arms";
 import type { WeaponId } from "../../weapons/catalog";
 import { type BodyGrips, GRIP_FINGERS, GRIP_JOINTS, type GunGrip, INDEX_JOINT } from "../../weapons/grips";
 import { isHandAway, type ReloadFrame } from "../../weapons/reload-choreography";
@@ -39,7 +39,13 @@ type Finger = {
 
 export type GripHand = "Right" | "Left";
 /** In the order of the made holds (`GRIP_FINGERS`). */
-export type KnifeFingers = { readonly fingers: readonly THREE.Quaternion[]; readonly share: number };
+export type KnifeFingers = {
+  readonly fingers: readonly THREE.Quaternion[];
+  readonly share: number;
+  /** 0-1: the knife's motion has the left hand too, and so far it is open with its fingers apart. */
+  readonly left: number;
+  readonly spread: number;
+};
 
 export class GripFingers {
   private readonly hands: Record<GripHand, Finger[]>;
@@ -131,7 +137,7 @@ export class GripFingers {
 
   /**
    * Empty hands, laid on by `weight`: at ease, lightly closed by `closed` in a run, the left one flat on a block by `open`.
-   * `knife`: what the right one has round a knife, and how much of that (`share`); its motion has eased it already.
+   * `knife`: what the right one has round a knife, and how much of that (`share`); its motion has eased it already. The left one is then as that says.
    */
   loose(open: number, closed: number, weight: number, dt: number, knife: KnifeFingers | null = null): void {
     if (this.hands.Right.length !== GRIP_JOINTS || this.hands.Left.length !== GRIP_JOINTS) return;
@@ -144,10 +150,13 @@ export class GripFingers {
     const right = shaper.get("Right", EASY_HAND);
     const leftRun = shaper.get("Left", RUNNING_HAND);
     const rightRun = shaper.get("Right", RUNNING_HAND);
+    const apart = shaper.get("Left", SPREAD_HAND);
+    const beside = knife?.left ?? 0;
+    const spread = knife?.spread ?? 0;
     for (let i = 0; i < GRIP_JOINTS; i += 1) {
-      Left[i].pose.slerp(_finger.copy(left[i]).slerp(leftRun[i], closed).slerp(flat[i], open), hold);
+      Left[i].pose.slerp(_finger.copy(left[i]).slerp(leftRun[i], closed * (1 - beside)).slerp(apart[i], spread * beside).slerp(flat[i], open), hold);
       Right[i].pose.slerp(_finger.copy(right[i]).slerp(rightRun[i], closed), hold);
-      lay(Left[i], weight);
+      lay(Left[i], weight + (1 - weight) * beside);
       if (knife && knife.share > 0) {
         _finger.copy(Right[i].pose);
         Right[i].pose.slerp(knife.fingers[i], knife.share);
