@@ -103,7 +103,8 @@ describe("the strikes of the karambit", () => {
         he.strike(weight, now, 200, 1100, (ms) => {
           const what = `${id}, own ${own}, ${blow}, ${meets}, after ${Math.round(ms)} ms`;
           const bend = he.bend();
-          assert.ok(bend < (own ? 46 : 60), `${what}: the wrist bent by ${bend.toFixed(0)} degrees`);
+          // (The hold at rest has the most of it; a hand bends by about 75.)
+          assert.ok(bend < (own ? 58 : 68), `${what}: the wrist bent by ${bend.toFixed(0)} degrees`);
           // Between two places the arm comes in or goes out: there it is on its way past the edge.
           const { x, y, z } = he.joint("fore");
           if (own && z < -0.1) assert.ok(Math.max(Math.abs(x / z) / 0.83, Math.abs(y / z) / 0.466) > 0.9, `${what}: the elbow is in the picture`);

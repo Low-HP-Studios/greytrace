@@ -509,14 +509,15 @@ export class PlayerMotion {
       }
       const from = this.feetStand ? footGround[i] : at;
       footGround[i] = ground + (from - ground) * 0.5 ** (dt / FOOT_STEP_SECONDS);
-      // The legs of a flying punch have no ground under them: in a fast fall `footGround` is still far above.
-      const by = (footGround[i] - at) * (1 - this.punch.cue.legs);
+      // The legs of a flying punch and of a kick have no ground under them: in a fast fall `footGround` is still far above.
+      const { legs: flies, kick } = this.punch.cue;
+      const by = (footGround[i] - at) * (1 - Math.max(flies, i === 1 ? Math.min(1, kick) : 0));
       if (Math.abs(by) <= 1e-4) continue;
       const { matrixWorld } = legs[i].foot.bone;
       const wanted = matrixWorld.elements[13] + by;
       raiseFoot(legs[i], by);
       // Under his own eyes the hips stay on the ramp when he stands: where the leg ends too high, on the toes.
-      if (by < 0) pointFoot(legs[i], (matrixWorld.elements[13] - wanted) * this.ownView.value, this.punch.cue.legs > 0);
+      if (by < 0) pointFoot(legs[i], (matrixWorld.elements[13] - wanted) * this.ownView.value, flies > 0);
     }
     this.feetStand = true;
   }
@@ -570,6 +571,11 @@ export class PlayerMotion {
   /** 0-1: how fast the empty hands swing, for their fingers and the look of the run. */
   get dash(): number {
     return this.posing ? this.player?.motion.dash ?? 0 : 0;
+  }
+
+  /** Of two steps, 0-1: at 0 the left foot comes down, at 0.5 the right one. Goes on only in a walk or a run, and not on Classic. */
+  get stride(): number {
+    return this.posing ? this.player?.motion.phase ?? 0 : 0;
   }
 
   /** The camera's tilt in a peek, in a turn in the air, and with the steps of a run flat out (radians, for rotateZ). */

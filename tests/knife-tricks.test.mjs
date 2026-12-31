@@ -331,7 +331,10 @@ async function createPlayer(id, own) {
       root.position.set(head.x, 1.685 - head.y - (own ? 0 : motion.bow), own ? head.z : 0);
       root.updateMatrixWorld(true);
       Object.assign(body, { row: melee.row, nowMs: now, dt });
-      if (state.view.doing !== "away") hand.take(knife, body, skeleton, null);
+      if (state.view.doing !== "away") {
+        hand.pose(knife, body, skeleton);
+        hand.reach(body, null);
+      }
       root.updateMatrixWorld(true);
       hand.draw(knife, body, state.view.doing !== "away");
     },

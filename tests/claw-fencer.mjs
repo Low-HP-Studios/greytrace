@@ -41,6 +41,7 @@ export async function createClawFencer(id, own) {
   const trunk = new PunchMotion();
   const hand = new KnifeHand();
   const guard = new GuardHands();
+  guard.show = hand.left;
   const state = new KnifeState(() => 0.5);
   const opened = [];
   const knife = {
@@ -66,7 +67,7 @@ export async function createClawFencer(id, own) {
   const [gun, feet, hold, down] = [{}, new THREE.Vector3(), new THREE.Vector3(0.14, 1.36, -0.22), new THREE.Vector3(0.3, -1, 0)];
   const turn = new THREE.Quaternion();
   const he = {
-    melee, hand, state, knife, body, input, skeleton, motion, opened, opening: 1, has: true, free: true, meets: "target", waits: undefined, sounds: [],
+    melee, hand, guard, trunk, state, knife, body, input, skeleton, motion, opened, opening: 1, has: true, free: true, meets: "target", waits: undefined, sounds: [],
     aim: new THREE.Vector3(0, EYE - 0.12, -0.95),
     step(now, dt) {
       const { shown } = melee;
@@ -92,11 +93,14 @@ export async function createClawFencer(id, own) {
       root.position.set(head.x, EYE + EYE_BELOW_HEAD - head.y - (own ? 0 : motion.bow), own ? head.z : 0);
       root.updateMatrixWorld(true);
       Object.assign(body, { row: melee.row, nowMs: now, dt });
+      Object.assign(body.stance, { inAir: !input.grounded, verticalSpeed: input.verticalSpeed, crouched: input.crouch > 0.5 });
+      body.stance.step(dt);
       Object.assign(fists, { nowMs: now, dt, inAir: !input.grounded, clears: melee.view.active ? hand.crosses : 0 });
       parkour.step(stands, feet, 0, 0, 0, false, dt);
       if (he.has) {
+        if (state.view.doing !== "away") hand.pose(knife, body, skeleton);
         guard.place(skeleton, trunk.cue, fists, 1, 0);
-        if (state.view.doing !== "away") hand.take(knife, body, skeleton, null);
+        if (state.view.doing !== "away") hand.reach(body, null);
         skeleton.right.hand.getWorldQuaternion(turn);
       } else {
         hand.leave(skeleton, body);

@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const { KnifeState, nextLook } = await loadModule("/src/game/melee/knife-state.ts");
+const { KnifeStance } = await loadModule("/src/game/melee/knife-stance.ts");
 const { TrickShow } = await loadModule("/src/game/scene/runtime/trick-show.ts");
 const { createKnifePose, turnTo } = await loadModule("/src/game/scene/runtime/knife-pose.ts");
 const { handOnKnife } = await loadModule("/src/game/scene/runtime/melee-model.ts");
@@ -24,7 +25,7 @@ export function createTrickPlayer({ id = "m-noedge", random = evenly() } = {}) {
   const situation = { model: "there", empty: true, busy: false, strike: { active: false, item: "fists", serial: 0 } };
   const frame = {
     look: TRICK_LOOK, rest, holds, own: 1, speed: 0, dt: 0, aim: new THREE.Vector3(), meets: "none", shoulder: new THREE.Vector3(), arm: 0.5,
-    down: new THREE.Vector3(0, -1, 0),
+    down: new THREE.Vector3(0, -1, 0), stance: new KnifeStance(),
   };
   const he = {
     state, show, out, holds, rest, situation, frame,
