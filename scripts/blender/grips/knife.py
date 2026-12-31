@@ -39,6 +39,8 @@ TO_HOLD = np.array([[-1, 0, 0], [0, 0, -1], [0, -1, 0]], float)
 # The finger is the axle: it points out of the palm and a little ahead, so that the circle the knife draws stays clear of the
 # forearm. The other fingers stand open behind it.
 AXLE = dict(Thumb=(0, -16, 0, 0, 2), Index=(3, 62, 6, 4), Middle=(3, -10, 10, 6), Ring=(-3, -7, 14, 8), Pinky=(-10, -2, 18, 10))
+# The finger straight up out of an easy fist, the thumb away from it: the circle of the knife lies across the finger, over the others.
+POINT = dict(Thumb=(8, -14, 0, 4, 6), Index=(2, 6, 10, 6), Middle=(1, 62, 74, 40), Ring=(-1, 68, 78, 42), Pinky=(-3, 70, 76, 40))
 # The open hand under a knife that goes over the backs of its fingers.
 ROLL = dict(Thumb=(4, -10, 0, 0, 0), Index=(5, 8, 16, 8), Middle=(1, 10, 18, 8), Ring=(-3, 14, 20, 10), Pinky=(-8, 20, 24, 12))
 
@@ -167,10 +169,10 @@ def closed(hand, scale, triangles, ring):
                 f"{grip.deep(bones):.1f} mm deep, cost {grip.cost:.0f}")
 
 
-def axle(hand, scale, triangles, solid, ring):
+def axle(hand, scale, triangles, solid, ring, bends=AXLE, wanted=0.8):
     """The knife on the index finger, its blade towards the thumb's side; it turns about its own +X through the ring's middle.
     The finger comes from the right flat, as in the reverse grip."""
-    bend = angles(AXLE)
+    bend = angles(bends)
     bones = hand.pose(np.zeros(3), np.eye(3), bend)
     a, b = hand.joint(bones, "Index2"), hand.joint(bones, "Index3")
     finger = unit(b - a)
@@ -193,7 +195,7 @@ def axle(hand, scale, triangles, solid, ring):
             at = np.stack([local[:, 0], c * y - s * z + centre[1], s * y + c * z + centre[2]], 1)
             far = solid.at(at)
             gaps = [min(gaps[0], np.sort(far[mine])[2]), min(gaps[1], far[~mine].min())]
-        score = min(gaps[0], 0.001) * 10 + min(gaps[1], 0.005) * 3 - 0.004 * abs(along - 0.8)
+        score = min(gaps[0], 0.001) * 10 + min(gaps[1], 0.005) * 3 - 0.004 * abs(along - wanted)
         if best is None or score > best[0]:
             best = score, along, gaps, place
     _, along, (own, others), place = best
@@ -201,6 +203,12 @@ def axle(hand, scale, triangles, solid, ring):
     faults += [f"another finger is {-others * MM:.1f} mm in the way of the turn"] if others < 0.001 else []
     return Held(hand, turn, place, np.eye(3), np.zeros(3), bend, faults,
                 f"at {along:.2f} of the middle joint, room for the finger {own * MM:.1f} mm, for the others {others * MM:.1f} mm through a whole turn")
+
+
+def mirrored(held):
+    """The same hold with the other hand: the knife is alike on both flats. The wrist, and the turn of its palm (along the fingers, to the thumb, out of it)."""
+    flip = np.diag([-1.0, 1.0, 1.0])
+    return flip @ held.wrist, flip @ held.turn @ held.hand.palm
 
 
 def roll(hand, scale, triangles, solid):

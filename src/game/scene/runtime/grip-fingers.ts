@@ -47,6 +47,9 @@ export type KnifeFingers = {
   /** 0-1: the knife's motion has the left hand too, and so far it is open with its fingers apart. */
   readonly left: number;
   readonly spread: number;
+  /** 0-1: it has the knife itself, with these fingers. */
+  readonly grips: number;
+  readonly leftFingers: readonly THREE.Quaternion[] | null;
 };
 
 export class GripFingers {
@@ -158,6 +161,7 @@ export class GripFingers {
     for (let i = 0; i < GRIP_JOINTS; i += 1) {
       Left[i].pose.slerp(_finger.copy(left[i]).slerp(leftRun[i], closed * (1 - beside)).slerp(apart[i], spread * beside).slerp(flat[i], open), hold);
       Right[i].pose.slerp(_finger.copy(right[i]).slerp(rightRun[i], closed), hold);
+      if (knife?.leftFingers && knife.grips > 0) Left[i].pose.slerp(knife.leftFingers[i], knife.grips * beside);
       lay(Left[i], weight + (1 - weight) * beside);
       if (knife && knife.share > 0) {
         _finger.copy(Right[i].pose);

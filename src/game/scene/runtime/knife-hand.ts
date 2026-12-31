@@ -6,6 +6,7 @@ import type { MeleeView } from "../../melee/melee";
 import type { MeleeRow } from "../../melee/melee-data";
 import { GRIP_JOINTS, type HandGrip } from "../../weapons/grips";
 import { type MeleeHold, type MeleeLook, type MeleeRest, readLights } from "../../weapons/melee-looks";
+import { getLeftHold } from "../../weapons/melee-looks/holds";
 import { normalizeBoneName } from "../CharacterModel";
 import { type ArmChain, resetArmStretch, solveArmIK } from "./arm-ik";
 import { createKnifePose, type KnifeFrame, type KnifePose } from "./knife-pose";
@@ -36,7 +37,7 @@ const { clamp, lerp } = THREE.MathUtils;
 export type LoadedKnife = {
   look: MeleeLook;
   model: MeleeModel;
-  trail: KnifeTrail;
+  trail: KnifeTrail & { spins?: number };
 };
 
 /** Whose hand it is, in this frame. */
@@ -152,7 +153,7 @@ const _laid = new THREE.Vector3();
 export class KnifeHand {
   /** 0-1: his shoulder came so far ahead that the sleeve goes out of the picture. */
   sleeve = 0;
-  readonly fingers: { readonly fingers: readonly THREE.Quaternion[]; share: number; left: number; spread: number };
+  readonly fingers: { readonly fingers: readonly THREE.Quaternion[]; share: number; left: number; spread: number; grips: number; leftFingers: readonly THREE.Quaternion[] | null };
   /** The left hand as it is shown in this frame. */
   readonly left = new KnifeLeft();
   /** What the last `pose` came to, for tests. */
@@ -220,7 +221,7 @@ export class KnifeHand {
   private legs: (readonly [THREE.Object3D, THREE.Object3D, number, number])[] = [];
 
   constructor() {
-    this.fingers = { fingers: this.shown.fingers, share: 0, left: 0, spread: 0 };
+    this.fingers = { fingers: this.shown.fingers, share: 0, left: 0, spread: 0, grips: 0, leftFingers: null };
     this.frame = {
       look: null as unknown as MeleeLook, rest: null as unknown as KnifeFrame["rest"], holds: null as unknown as KnifeFrame["holds"], down: new THREE.Vector3(0, -1, 0), speed: 0, dt: 0, own: 1, stance: null as unknown as KnifeStance, aim: new THREE.Vector3(), meets: "none",
       shoulder: new THREE.Vector3(), arm: 0.5,
@@ -246,7 +247,7 @@ export class KnifeHand {
     this.turned = false;
     this.fan.reset();
     this.left.reset();
-    this.fingers.left = this.fingers.spread = 0;
+    this.fingers.left = this.fingers.spread = this.fingers.grips = 0;
     this.shown.hand = this.fingers.share = this.sleeve = this.crosses = 0;
     this.t = 1;
     this.serial = -1;
@@ -356,6 +357,8 @@ export class KnifeHand {
     this.left.step(out.left, view.doing, view.serial !== this.serial, nowMs, dt);
     this.fingers.left = this.left.hands[0].weight;
     this.fingers.spread = this.left.hands[0].spread;
+    this.fingers.grips = this.left.hands[0].grips;
+    this.fingers.leftFingers = getLeftHold(holds)?.fingers ?? null;
     let begins = 0;
     if (view.serial !== this.serial || body.firstPerson !== this.firstPerson) {
       const turned = view.serial === this.serial;
@@ -443,7 +446,8 @@ export class KnifeHand {
     }
     for (let i = 0; i < GRIP_JOINTS; i += 1) {
       shown.fingers[i].copy(from.fingers[i]).slerp(to.fingers[i], goes);
-      if (out.flat > 0) shown.fingers[i].slerp(holds.roll.fingers[i], out.flat);
+      if (out.bends) shown.fingers[i].copy(out.fingers[i]);
+      else if (out.flat > 0) shown.fingers[i].slerp(holds.roll.fingers[i], out.flat);
     }
     _knifeAt.copy(out.at);
     _knifeTurn.copy(out.turn);
@@ -639,6 +643,7 @@ export class KnifeHand {
       if (look.fan) model.fan(this.fan.opening);
     }
     this.trail = trail;
+    trail.spins = out.spins;
     if (body.strike) trail.step(body.strike, model, root.visible, body.nowMs);
   }
 }
@@ -652,7 +657,7 @@ function moveShoulder({ upper }: Pick<ArmChain, "upper">, by: THREE.Vector3): vo
 }
 
 const RESTING = {
-  toShare: 0, free: false, hand: 1, shown: true, shoulder: 0, elbowShare: 0, arm: 0, flat: 0, grown: 0, claps: false, opens: 0, softened: false,
+  toShare: 0, free: false, bends: false, spins: 0, hand: 1, shown: true, shoulder: 0, elbowShare: 0, arm: 0, flat: 0, grown: 0, claps: false, opens: 0, softened: false,
 } as const;
 
 function keep(from: Shown, to: Shown): void {

@@ -19,7 +19,7 @@ export type MeleeLookId = "fantail";
 const FORMER: ReadonlyMap<unknown, MeleeLookId> = new Map([["rigger", "fantail"]]);
 
 /** The hand's fixed poses on a knife: what they are is told in `holds.ts`. */
-export const MELEE_HOLDS = ["reverse", "axleReverse", "roll"] as const;
+export const MELEE_HOLDS = ["reverse", "axleReverse", "point", "roll"] as const;
 export type MeleeHold = (typeof MELEE_HOLDS)[number];
 
 /** Where the knife is before the player's own eyes: metres from the camera, and the ways its blade and its spine look. [right, up, back] */
