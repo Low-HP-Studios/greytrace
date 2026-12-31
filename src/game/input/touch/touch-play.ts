@@ -51,6 +51,7 @@ export class TouchPlay {
   private onHeldGun: { id: number; ms: number } | null = null;
   private shotMs = Number.NEGATIVE_INFINITY;
   private takenMs = Number.NEGATIVE_INFINITY;
+  private struckMs = Number.NEGATIVE_INFINITY;
 
   /** `getHeldPlate`: the plate of the gun in the hands; null with empty ones. */
   constructor(private readonly hands: Hands, private readonly getHeldPlate: () => "longGun" | "shortGun" | null) {
@@ -292,7 +293,8 @@ export class TouchPlay {
   private fights(nowMs: number): boolean {
     const { hands } = this;
     return hands.held("fire") || hands.held("aim") || hands.seen.raise > 0 ||
-      nowMs - this.shotMs < TOUCH.awayAfterShotMs || nowMs - this.takenMs < TOUCH.awayAfterTakeMs;
+      nowMs - this.shotMs < TOUCH.awayAfterShotMs || nowMs - this.takenMs < TOUCH.awayAfterTakeMs ||
+      nowMs - this.struckMs < TOUCH.awayAfterMeleeMs;
   }
 
   private buttonOf(place: GlassPlace): TouchButton | undefined {
@@ -320,6 +322,7 @@ export class TouchPlay {
 
   private press(action: HandAction | null, nowMs: number, atMs: number) {
     if (!action) return;
+    if (action === "melee") this.struckMs = nowMs;
     if (!HAND_ACTIONS[action].held) {
       this.hands.press("touch", action, atMs);
       this.hands.release("touch", action, atMs);

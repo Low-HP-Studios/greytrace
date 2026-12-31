@@ -62,6 +62,8 @@ export const TOUCH = {
   awayAfterShotMs: 300,
   awayAfterTakeMs: 400,
   awaySlip: 2,
+  /** Nor so long after a press of the melee button: a flying punch is over by then. */
+  awayAfterMeleeMs: 700,
   /** A tapped crouch goes up so long after the jump that uses it (ms): slide jump and high kick still see it. */
   crouchAfterJumpMs: 20,
 
