@@ -7,7 +7,7 @@ import { ASSIST_NAMES, assistNote, DEVICE_NAMES } from "../input/device-words";
 import type { Device } from "../input/hands";
 import { stepOnArrow } from "../menu/step-on-arrow";
 import { getWeapon } from "../weapons/catalog";
-import { bestOf, type CareerData, countRuns, dayOf, getRecord, type Kind } from "./career-data";
+import { bestOf, type CareerData, countRuns, dayOf, getRecord, type Kind, wasReset } from "./career-data";
 import {
   askToReplace,
   count,
@@ -94,16 +94,14 @@ export function CareerPage({ onShowChallenges }: { onShowChallenges: () => void 
                 </p>
               )}
             <dl className="gt-cr-facts">
-              {kind === "air" ? null : (
-                <>
-                  <Fact name="Head hits" value={orNone(numbers.heads, percent)} note={numbers.heads === null ? "" : "of hits"} />
-                  <Fact
-                    name="Hits to kill"
-                    value={orNone(numbers.hitsToKill, tenths)}
-                    note={numbers.bestPossible === null ? "" : `best possible ${tenths(numbers.bestPossible)}`}
-                  />
-                </>
-              )}
+              {kind === "air"
+                ? null
+                : <Fact name="Head hits" value={orNone(numbers.heads, percent)} note={numbers.heads === null ? "" : "of hits"} />}
+              <Fact
+                name="Hits to kill"
+                value={orNone(numbers.hitsToKill, tenths)}
+                note={numbers.bestPossible === null ? "" : `best possible ${tenths(numbers.bestPossible)}`}
+              />
               <Fact name="Kills" value={count(numbers.kills)} />
             </dl>
           </div>
@@ -296,8 +294,8 @@ const COLUMNS: readonly Column[] = [
   { id: "shots", name: "Shots", show: ({ shots }) => count(shots), of: EVERYWHERE },
   { id: "accuracy", name: "Accuracy", show: ({ accuracy }) => orNone(accuracy, percent), canBeFew: true, of: EVERYWHERE },
   { id: "heads", name: "Head hits", show: ({ heads }) => orNone(heads, percent), canBeFew: true, of: ON_FOOT },
-  { id: "hitsToKill", name: "Hits to kill", show: (row) => orNone(row.hitsToKill, tenths), canBeFew: true, of: ON_FOOT },
-  { id: "bestPossible", name: "Best possible", show: (row) => orNone(row.bestPossible, tenths), of: ON_FOOT },
+  { id: "hitsToKill", name: "Hits to kill", show: (row) => orNone(row.hitsToKill, tenths), canBeFew: true, of: EVERYWHERE },
+  { id: "bestPossible", name: "Best possible", show: (row) => orNone(row.bestPossible, tenths), of: EVERYWHERE },
   { id: "kills", name: "Kills", show: ({ kills }) => count(kills), of: ["air"] },
 ];
 
@@ -390,6 +388,8 @@ function BestScores({ device, data, today, onShowChallenges }: {
               <span className="gt-cr-run-note">
                 {best
                   ? `${getWeapon(best.gun).name}${assistNote(best.run.help)}, ${day === today ? "today" : shortDay(day)}. ${count(runs)} ${runs === 1 ? "run" : "runs"}`
+                  : wasReset(data, id, device)
+                  ? "Reset, because the guns have changed"
                   : "No runs yet"}
               </span>
               {best && record

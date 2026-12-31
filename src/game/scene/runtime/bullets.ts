@@ -13,7 +13,7 @@ import {
 /**
  * Bullets that take time to arrive. A shot becomes a `Bullet` in a fixed pool
  * and flies a straight line from the eye, where the crosshair is, at the speed
- * of its gun's family (`GUN_FAMILIES.bulletSpeed`); nothing falls. A place on
+ * of its gun (`getBulletSpeed` in catalog.ts); nothing falls. A place on
  * that line is one number, the metres from the camera (`P(s) = from + way * s`).
  *
  * What stands still is decided at the click: the map and the range dummies are

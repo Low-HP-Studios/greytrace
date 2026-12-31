@@ -24,6 +24,10 @@ export const MAP_COLORS = {
   floorPaint: "#2a3a48",
   /** What the player can switch, and the floor lights of a section that is on. */
   control: "#0fae7c",
+  /** The same in the halls of the range, where it also is the line of light along the walls. */
+  hallControl: "#17c2a5",
+  /** Cover in the halls: a shade darker than under the sky, against the pale wall behind it. */
+  hallCover: "#8fa3a8",
   /** Marks out in the scenery: buoys, the lifeguard tower's roof. */
   marker: "#e0a526",
   /** Sign boards: white words on near black, with a pale strip on top. */

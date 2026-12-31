@@ -388,7 +388,7 @@ export class HumanBody {
     const bend = kneeBend(leg, Math.min(reach, leg.length * MAX_LEG));
     _pole.set(Math.sin(foot.kneeYaw), 0, Math.cos(foot.kneeYaw));
     // A leg held out level or higher has its knee on top; ahead alone says nothing there.
-    const up = leg.side > 0 ? Math.max(this.kneesUp, this.leftKneeUp) : this.kneesUp;
+    const up = Math.max(this.kneesUp, leg.side > 0 ? this.leftKneeUp : 0);
     if (up > 0) _pole.y += up * 2 * Math.max(0, _pole.dot(_axis)) ** 2;
     _pole.addScaledVector(_axis, -_pole.dot(_axis)).normalize();
     const lead = thighLead(leg, bend);

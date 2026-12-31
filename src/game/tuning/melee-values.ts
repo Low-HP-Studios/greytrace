@@ -1,5 +1,5 @@
 import { FLINCH } from "../melee/flinch-data";
-import { MELEE, type MeleeKind, type MeleeRow } from "../melee/melee-data";
+import { type FistRowId, MELEE, type MeleeRow, type MeleeTimes } from "../melee/melee-data";
 import type { TunedValue, TuningTab } from "./values";
 
 /** The Melee tab: what a punch does, where it gets to and how long it takes (melee/melee-data.ts). */
@@ -21,18 +21,18 @@ const valueOf = <K extends string>(live: Record<K, number>, field: K, key: strin
 const DAMAGE = { unit: "", min: 0, max: 150, step: 1 } as const;
 const TIME = { unit: "ms", step: 10 } as const;
 
-function rowValues(kind: MeleeKind): TunedValue[] {
+function rowValues(id: FistRowId): TunedValue[] {
   const one = (field: keyof MeleeRow, scale: number, about: About) =>
-    valueOf<keyof MeleeRow>(MELEE[kind], field, `melee.${kind}.${field}`, `MELEE.${kind}`, scale, about);
-  const flies = kind === "flying";
-  return [
+    valueOf<keyof MeleeRow>(MELEE[id], field, `melee.${id}.${field}`, `MELEE.${id}`, scale, about);
+  const flies = id === "flying" || id === "flyingHeavy";
+  const values = [
     one("head", 1, { ...DAMAGE, name: "Damage: head", hint: "A target has 100." }),
     one("body", 1, { ...DAMAGE, name: "Damage: body", hint: "Chest, stomach and arms." }),
     one("leg", 1, { ...DAMAGE, name: "Damage: leg", hint: "Less than the body." }),
     one("reach", 100, {
       name: "Reach", hint: `From your eyes to the front of the fist. The arm you see gets as far as ${flies ? 120 : 105} cm.`, unit: "cm", min: 60, max: 300, step: 5,
     }),
-    one("landMs", 1, { ...TIME, name: "Lands after", hint: "From the press to the hit.", min: 30, max: 400 }),
+    one("landMs", 1, { ...TIME, name: "Lands after", hint: "From the press to the hit, if it does not wait.", min: 30, max: 600 }),
     one("openMs", 1, {
       ...TIME, name: "Can still hit for", hint: "For this long after that the fist takes somebody who comes into it.", min: 0, max: 200,
     }),
@@ -40,29 +40,77 @@ function rowValues(kind: MeleeKind): TunedValue[] {
     one("nextMs", 1, {
       ...TIME, name: flies ? "Next punch after" : "Next one after", hint: "From press to press, also with the button held.", min: 200, max: 2000,
     }),
-    one("fireMs", 1, { ...TIME, name: "Gun fires again after", hint: "With a gun in your hand. A click before that waits.", min: 0, max: 1500 }),
   ];
+  // Beside a gun none is heavy.
+  if (id === "punch" || id === "flying") {
+    values.push(one("fireMs", 1, { ...TIME, name: "Gun fires again after", hint: "With a gun in your hand. A click before that waits.", min: 0, max: 1500 }));
+  }
+  return values;
 }
+
+/** Times of its own, also under a save from before it had them: the fist's, which it went by then, were too fast to follow. */
+function knifeValue(field: keyof MeleeTimes, about: About): TunedValue {
+  return valueOf<keyof MeleeTimes>(MELEE.knife, field, `melee.knife.${field}`, "MELEE.knife", 1, about);
+}
+
+type FistField = "fist" | "forgives" | "below" | "waitMs" | "stepIn" | "heavyStepIn" | "viewPush";
+/** One of the numbers that hold for every punch. */
+const fistValue = (field: FistField, scale: number, about: About): TunedValue =>
+  valueOf<FistField>(MELEE, field, `melee.${field}`, "MELEE", scale, about);
+/** A save with a punch in it and without these is from before a fist waited, stepped or looked below. */
+const NOT_YET = { before: { beside: "melee.fist", was: 0 } } as const;
 
 export const MELEE_TAB: TuningTab = {
   id: "melee",
   name: "Melee",
-  sources: [MELEE, MELEE.punch, MELEE.flying, FLINCH],
+  sources: [MELEE, MELEE.punch, MELEE.knife, MELEE.heavy, MELEE.flying, MELEE.flyingHeavy, FLINCH],
   presets: [],
   groups: [
-    { id: "melee-punch", name: "Punch", values: rowValues("punch") },
-    { id: "melee-flying", name: "Punch in the air", values: rowValues("flying") },
+    { id: "melee-punch", name: "Light: left click, melee key", values: rowValues("punch") },
+    {
+      id: "melee-knife",
+      name: "Knife: left click, on the ground",
+      values: [
+        knifeValue("landMs", { name: "Lands after", hint: "From the press to the hit. More, and you see the hand draw back. The damage is the fist's.", unit: "ms", min: 30, max: 600, step: 10 }),
+        knifeValue("openMs", { name: "Can still hit for", hint: "For this long after that the knife takes somebody who comes into it.", unit: "ms", min: 0, max: 200, step: 10 }),
+        knifeValue("wholeMs", { name: "Whole time", hint: "Until the hand is back at rest.", unit: "ms", min: 200, max: 1500, step: 10 }),
+        knifeValue("nextMs", { name: "Next one after", hint: "From press to press, also with the button held.", unit: "ms", min: 200, max: 2000, step: 10 }),
+      ],
+    },
+    { id: "melee-heavy", name: "Heavy: right click, empty hands", values: rowValues("heavy") },
+    { id: "melee-flying", name: "Light in the air", values: rowValues("flying") },
+    { id: "melee-flying-heavy", name: "Heavy in the air", values: rowValues("flyingHeavy") },
+    {
+      id: "melee-near",
+      name: "Getting there",
+      values: [
+        fistValue("waitMs", 1, {
+          ...NOT_YET, name: "Waits up to", hint: "While you close in on somebody near your crosshair the fist stays drawn back. 0 is never.",
+          unit: "ms", min: 0, max: 300, step: 10,
+        }),
+        fistValue("stepIn", 100, {
+          ...NOT_YET, name: "Step in: light", hint: "You go this far toward somebody just out of reach. Never off an edge, never faster after it. 0 is no step.",
+          unit: "cm", min: 0, max: 150, step: 5,
+        }),
+        fistValue("heavyStepIn", 100, {
+          ...NOT_YET, name: "Step in: heavy", hint: "The same for the heavy one.", unit: "cm", min: 0, max: 200, step: 5,
+        }),
+        fistValue("below", 100, {
+          ...NOT_YET, name: "In the air: below the aim", hint: "A punch in a jump also takes somebody this far under your crosshair.", unit: "cm", min: 0, max: 80, step: 5,
+        }),
+      ],
+    },
     {
       id: "melee-fist",
       name: "The fist",
       values: [
-        valueOf<"fist" | "forgives">(MELEE, "fist", "melee.fist", "MELEE", 100, {
+        fistValue("fist", 100, {
           name: "Half as wide as", hint: "How big the fist is that has to touch somebody.", unit: "cm", min: 1, max: 30, step: 0.5,
         }),
-        valueOf<"fist" | "forgives">(MELEE, "forgives", "melee.forgives", "MELEE", 100, {
+        fistValue("forgives", 100, {
           name: "Forgives", hint: "This much on top, all round. It never makes the fist longer.", unit: "cm", min: 0, max: 30, step: 0.5,
         }),
-        valueOf<"fist" | "forgives" | "viewPush">(MELEE, "viewPush", "melee.viewPush", "MELEE", 1, {
+        fistValue("viewPush", 1, {
           name: "View nods at a hit", hint: "A short push of the picture. Your aim stays where it is. 0 is none.", unit: "°", min: 0, max: 2, step: 0.1,
         }),
         {

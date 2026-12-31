@@ -5,6 +5,12 @@ import { normalizeBoneName } from "./scene/CharacterModel";
 /**
  * Pose-following hitboxes for any skinned humanoid.
  *
+ * In the game no bullet and no fist asks them: those meet the drawn triangles
+ * (scene/runtime/drawn-body.ts), because the corners of the boxes stand up to
+ * 11 cm beside a round trunk. They give a body its bounds, its outline for the
+ * aim assist and the part each bone belongs to, and `raycast` is the coarse test
+ * for a body whose triangles are not there.
+ *
  * `HitboxRig.fromObject(root)` finds the skeleton, works out which bone is
  * which from the bone names (Mixamo, gt_rig, Unreal and most `left/right`,
  * `_l/_r` styles), and fits shapes per body part to the mesh in its bind
@@ -19,8 +25,8 @@ import { normalizeBoneName } from "./scene/CharacterModel";
  * coverage check (`__hitboxDebug.coverage`, scene/hitbox-coverage.ts). The
  * fit is cached per geometry, so clones of one model share it.
  *
- * The game's own two bodies wear loose clothes, and what can be hit must not
- * grow with cloth. Their shapes are therefore measured once on the bodies
+ * The game's own two bodies wear loose clothes, and these shapes must not grow
+ * with cloth. They are therefore measured once on the bodies
  * under the clothes (`scripts/characters/measure-hitboxes.mjs`) and kept in
  * `hitbox-fits.json`; any other humanoid is measured as it comes.
  *
@@ -1090,6 +1096,12 @@ export class HitboxRig {
       if (part) return part;
       node = node.parent;
     }
+    return null;
+  }
+
+  /** A bone of this part, for what hangs on it. */
+  getBone(part: HitboxPart): THREE.Object3D | null {
+    for (const [bone, its] of this.partByBone) if (its === part) return bone;
     return null;
   }
 

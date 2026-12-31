@@ -1,12 +1,15 @@
 import * as THREE from "three";
-import type { TargetRaycastHit } from "../../target-logic";
+import type { TargetRaycastHit, TargetVisualHandle } from "../../target-logic";
 import { getWeapon, type WeaponId } from "../../weapons/catalog";
 import type { WorldRaycastHit } from "../scene-constants";
 import { probeDigest, registerProbeSource } from "./behaviour-probe";
 import { bulletMarks, spawnBulletMark } from "./shot-fx/bullet-marks";
 import { bulletSurfaceOf, waterEntry } from "./shot-fx/bullet-surface";
-import { impactParticles, sprayFromBody, sprayFromDrone, sprayFromSurface } from "./shot-fx/impact-particles";
+import { impactParticles, sprayFromBody, sprayFromDrone, sprayFromKill, sprayFromSurface } from "./shot-fx/impact-particles";
 import { fxAim, fxTime, restartFxClock, setFxTime } from "./shot-fx/instance-ring";
+import { casings } from "./shot-fx/casings";
+import { gunSmoke } from "./shot-fx/gun-smoke";
+import { clearLeaks, startLeak, stepLeaks } from "./shot-fx/leaks";
 import { clearMuzzleFlash, fireMuzzleFlash, muzzleFlashMaterial } from "./shot-fx/muzzle-flash";
 import {
   endTracer,
@@ -22,14 +25,14 @@ import {
 
 /**
  * Everything a shot shows: muzzle flash, the bullet's trail, impact, bullet mark
- * and miss ring. The gameplay loop calls these as shots are fired and as bullets
+ * and miss ring. (Cases and smoke are let go by gun-leavings.ts.) The gameplay loop calls these as shots are fired and as bullets
  * land (bullets.ts), and `update` once per frame after them, so an effect is on
  * screen in the frame of what caused it. All of it lives in fixed pools
  * (shot-fx/), drawn by ShotEffects.tsx; a shot creates no objects, no React
  * state and no shaders.
  */
 
-const pools = [tracers.ring, impactParticles.ring, bulletMarks.ring];
+const pools = [tracers.ring, impactParticles.ring, bulletMarks.ring, casings.ring, gunSmoke.ring];
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _entry = new THREE.Vector3();
@@ -83,6 +86,11 @@ export const shotVisuals = {
     if (drone) sprayFromSurface("metal", hit.point, hit.normal, share(id), nowMs);
     else sprayFromBody(hit.zone, hit.point, hit.normal, share(id), nowMs);
   },
+  /** The hit that brought somebody down, after `hitTarget` or `punchTarget`. `backMs`: how long until it stands again, null: never. */
+  bringDown(id: WeaponId | null, handle: TargetVisualHandle | undefined, hit: TargetRaycastHit, backMs: number | null, nowMs: number): void {
+    sprayFromKill(hit.point, hit.normal, id ? share(id) : PUNCH_SHARE, nowMs);
+    if (handle) startLeak(handle, hit.part, hit.point, hit.normal, backMs, nowMs);
+  },
   /** A fist on something hard: what flies off and no mark. */
   punchWorld(hit: WorldRaycastHit, way: THREE.Vector3, nowMs: number): void {
     const surface = bulletSurfaceOf(hit);
@@ -112,12 +120,14 @@ export const shotVisuals = {
   update(nowMs: number, aimT: number): void {
     setFxTime(nowMs);
     stepTracers(nowMs);
+    stepLeaks(nowMs);
     fxAim.value = aimT;
     for (const pool of pools) pool.rest(nowMs);
   },
   clear(nowMs: number): void {
     for (const pool of pools) pool.clear();
     hideMissRing();
+    clearLeaks();
     clearMuzzleFlash();
     restartFxClock(nowMs);
   },
@@ -132,9 +142,9 @@ registerProbeSource("effects", "shots", () => ({
     const { value } = muzzleFlashMaterial.uniforms[name];
     return [name, typeof value === "number" ? value : value.toArray()];
   })),
-  bodyColor: impactParticles.material.uniforms.uDropEdge.value.toArray(),
+  dropCore: impactParticles.material.uniforms.uDropCore.value,
   ...Object.fromEntries(
-    Object.entries({ tracers, impacts: impactParticles, marks: bulletMarks }).map(([name, { ring }]) => [
+    Object.entries({ tracers, impacts: impactParticles, marks: bulletMarks, casings, smoke: gunSmoke }).map(([name, { ring }]) => [
       name,
       { drawn: ring.geometry.instanceCount, newest: [...ring.newest()], all: probeDigest(ring.array) },
     ]),

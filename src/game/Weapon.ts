@@ -719,6 +719,11 @@ export class WeaponSystem {
     return remaining <= 0 ? 0 : this.shotIndex * remaining;
   }
 
+  /** The gun in the hands, also on its way down or up; null: none. */
+  getRaisedWeaponId(): WeaponId | null {
+    return this.resolveRaisedSlotState()?.weaponId ?? null;
+  }
+
   /** Every shot of the raised gun lands inside this angle of the aim, in degrees. */
   getCurrentSpreadDegrees(nowMs: number): number {
     const definition = this.resolveRaisedDefinition();

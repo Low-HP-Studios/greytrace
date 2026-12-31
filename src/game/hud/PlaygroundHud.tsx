@@ -3,6 +3,7 @@ import { useRun } from "../challenges/run-store";
 import { gameNow } from "../game-clock";
 import { useDevice } from "../input/hands";
 import type { PicturedAction } from "../input/pad/pad-names";
+import { useFistButton } from "../input/touch/use-fist-button";
 import { PLAYGROUND_AREAS, SECTION_LIGHT } from "../scene/playground/layout";
 import {
   BOT_DIFFICULTIES,
@@ -15,6 +16,7 @@ import { formatKeyCode } from "../settings-labels";
 import { type ActionKeys, isKeyInUse, isWheel, WHEEL_DOWN, WHEEL_UP } from "../settings/bindings";
 import type { ControlBindings } from "../types";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
+import { getMeleeLook } from "../weapons/melee-looks";
 import { getLoadoutSight, getSightView } from "../weapons/sight-choice";
 import { KeyPrint } from "./KeyPrint";
 import { ActionPrint } from "./PadPrint";
@@ -48,7 +50,7 @@ const actionOf = (key: MoveKey): PicturedAction => key.startsWith("move") ? "mov
 const DOT_OFF = "#5b636d";
 
 const NOTES: Record<WorldId, string> = {
-  range: "Walk along the firing line to change areas. Entering one turns it on, leaving turns it off. Shoot its plate to switch it by hand.",
+  range: "Doorways behind the firing line lead to the other halls. Entering one turns it on, leaving turns it off. Shoot the switch on the back wall to do it by hand.",
   movement: "Every sign says what to press. The course is on the left of the start: run through the arches, the next one is green.",
   saltern: "Bots walk the whole map and do not shoot back. In the north the pans, in the middle the pumps with the tunnel under them, in the south the sheds and the court.",
 };
@@ -64,8 +66,13 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
   const [, forceToastRefresh] = useState(0);
   const device = useDevice();
   const byPad = device === "pad";
-  // No button of its own there: with empty hands Fire punches.
-  const byFire = device !== "mouse";
+  const byTouch = device === "touch";
+  const hasFist = useFistButton();
+  const withKnife = getMeleeLook(loadout.melee) !== null;
+  let emptyHands = withKnife ? "With the knife out: strike" : "With empty hands: punch";
+  if (byTouch) emptyHands = `${withKnife ? "With the knife out, Fire strikes" : "With empty hands, Fire punches"}${hasFist ? " too" : ", harder in a jump"}`;
+  let heavy = withKnife ? "Knife: big slash down" : "With empty hands: heavy punch";
+  if (byTouch) heavy = withKnife ? "Knife: Aim is a big slash down" : "With empty hands, Aim is a heavy punch";
   // A challenge has its own words and keys on the screen.
   const runPhase = useRun().phase;
   const inRun = runPhase !== "idle";
@@ -142,16 +149,29 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
               <ActionPrint action="guns"><span className="pg-hud__key">B</span></ActionPrint>
               Guns
             </div>
-            {keybinds.melee === "" && !byFire
+            {(device === "mouse" && keybinds.melee === "") || (byTouch && !hasFist)
               ? null
               : (
                 <div className="pg-hud__row">
-                  <ActionPrint action="fire">
+                  <ActionPrint action="melee">
                     <span className="pg-hud__key"><KeyPrint code={keybinds.melee} /></span>
                   </ActionPrint>
-                  {byFire ? "With empty hands: punch, harder in a jump" : "Punch, harder in a jump"}
+                  {byTouch ? "The fist button: punch" : "Punch"}, harder in a jump
                 </div>
               )}
+            {device === "mouse"
+              ? null
+              : (
+                <div className="pg-hud__row">
+                  <ActionPrint action="fire">{null}</ActionPrint>
+                  {withKnife ? <ActionPrint action="melee">{null}</ActionPrint> : null}
+                  {emptyHands}
+                </div>
+              )}
+            <div className="pg-hud__row">
+              <ActionPrint action="aim"><span className="pg-hud__key">Right click</span></ActionPrint>
+              {heavy}
+            </div>
             {keybinds.inspect === "" && !byPad
               ? null
               : (
@@ -181,13 +201,13 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
             {onRange
               ? (
                 <div className="pg-hud__row pg-hud__row--plain">
-                  Bot speed: {BOT_SPEEDS[hud.botSpeed].label} (shoot the speed plate)
+                  Bot speed: {BOT_SPEEDS[hud.botSpeed].label} (shoot Speed on the back wall)
                 </div>
               )
               : null}
             <div className="pg-hud__row">
               <ActionPrint action="help"><span className="pg-hud__key">H</span></ActionPrint>
-              Hide
+              {byPad ? "Hold: hide" : "Hide"}
             </div>
           </div>
         )
@@ -200,7 +220,7 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
             </div>
             <div className="pg-hud__row">
               <ActionPrint action="help"><span className="pg-hud__key">H</span></ActionPrint>
-              Help
+              {byPad ? "Hold: help" : "Help"}
             </div>
           </div>
         )}

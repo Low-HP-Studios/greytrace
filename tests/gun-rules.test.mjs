@@ -7,9 +7,9 @@ import { loadModule } from "../scripts/load-module.mjs";
 const require = createRequire(import.meta.url);
 const settled = require("./settled/guns.cjs");
 // What he saved, the newest last.
-const ownerChanges = ["owner-changes", "owner-changes-2"].map((name) => require(`./settled/${name}.json`).changed);
+const ownerChanges = ["owner-changes", "owner-changes-2", "owner-changes-3"].map((name) => require(`./settled/${name}.json`).changed);
 const rules = await loadModule("/src/game/weapons/gun-rules.ts");
-const { WEAPON_CATALOG } = await loadModule("/src/game/weapons/catalog.ts");
+const { getBulletSpeed, WEAPON_CATALOG } = await loadModule("/src/game/weapons/catalog.ts");
 const { ownShape, shapedPath } = await loadModule("/src/game/tuning/recoil-shapes.ts");
 const { GUN_FAMILIES, GUN_RULES } = rules;
 const IDS = Object.keys(GUN_RULES);
@@ -18,7 +18,7 @@ const near = (actual, expected, note) =>
   assert.ok(Math.abs(actual - expected) < 1e-9, `${note}: ${actual}, settled ${expected}`);
 
 test("what he saved is the game's, exactly", () => {
-  assert.deepEqual(ownerChanges.map((changes) => changes.length), [64, 64]);
+  assert.deepEqual(ownerChanges.map((changes) => changes.length), [64, 64, 57]);
   const saved = {};
   for (const { key, rules: wanted } of ownerChanges.flat()) {
     const [first, second] = key.split(".");
@@ -30,7 +30,7 @@ test("what he saved is the game's, exactly", () => {
   for (const [id, wanted] of Object.entries(saved)) {
     const gun = GUN_RULES[id] ?? GUN_FAMILIES[id];
     // What a gun does not name because it is so by itself.
-    const meant = { ...gun, damageFar: gun.damageFar ?? gun.damage, returnWaitMs: gun.returnWaitMs ?? (gun.burst ? 40 : undefined) };
+    const meant = { ...gun, damageFar: gun.damageFar ?? gun.damage, returnWaitMs: gun.returnWaitMs ?? (gun.burst ? 40 : undefined), ownReturn: gun.ownReturn ?? false };
     for (const [entry, value] of Object.entries(wanted)) assert.deepEqual(meant[entry], value, `${id}: ${entry}`);
   }
 });
@@ -73,6 +73,7 @@ test("every number of every gun is the settled one", () => {
         back: gun.returnMs,
         ownReturn: Boolean(gun.ownReturn),
         hopUp: gun.hopUp,
+        speed: getBulletSpeed(id),
         pellets: gun.pellets,
         slot: WEAPON_CATALOG[id].slot,
         zoom: WEAPON_CATALOG[id].adsZoom.at(-1),
@@ -96,6 +97,8 @@ test("every number of every gun is the settled one", () => {
         back: want.back,
         ownReturn: Boolean(want.ownReturn),
         hopUp: want.hopUp,
+        // Its own, or its family's.
+        speed: want.speed,
         pellets: want.pellets,
         slot: want.slot,
         zoom: want.zoom,
@@ -120,7 +123,7 @@ test("path, hip ring and damage are the settled ones for every shot and distance
       const ring = want.hipEnd ? Math.max(want.hipEnd, want.hip - (want.hip - want.hipEnd) * shot / want.hipShots) : want.hip;
       near(rules.hipRingAt(gun, shot), ring, `${id}, hip ring at shot ${shot}`);
     }
-    for (const distance of [0.5, 5, 10, 10.1, 22, 22.1, 30, 30.1, 70]) {
+    for (const distance of [0.5, 5, 10, 10.1, 15, 15.1, 22, 30, 30.1, 40, 40.1, 70]) {
       for (const zone of ["head", "body"]) {
         assert.equal(rules.damageAt(gun, zone, distance), settled.dmg(want, distance, zone), `${id}, ${zone} at ${distance} m`);
       }

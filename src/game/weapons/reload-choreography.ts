@@ -65,7 +65,7 @@ export type ReloadFrame = {
   cues: CueKey[];
 };
 
-const handAtRest = (): HandState => ({ from: GRIP, to: GRIP, blend: 0, bend: null, turnBy: null });
+const handAtRest = (): HandState => ({ from: GRIP, to: GRIP, blend: 0, bend: null, turnBy: null, way: null });
 
 export function createReloadFrame(): ReloadFrame {
   return {

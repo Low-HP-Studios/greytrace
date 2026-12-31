@@ -62,7 +62,7 @@ export default function TouchHud({ paused, loadout }: { paused: boolean; loadout
   return (
     <div
       ref={root}
-      className={`touch-hud${covered ? " is-covered" : ""}`}
+      className={`touch-hud${covered ? " is-covered" : ""}${wanted === null ? " has-empty-hands" : ""}`}
       aria-hidden="true"
     >
       <div ref={safe} className="touch-safe"><i className="touch-edge" /></div>

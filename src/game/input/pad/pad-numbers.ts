@@ -38,6 +38,8 @@ export const PAD = {
 
   /** Holding the button for the other gun this long empties the hands (ms). */
   unarmHoldMs: 300,
+  /** The same for the button of the bot level: from here on it is the help, before that a tap (ms). */
+  helpHoldMs: 300,
 
   /**
    * With two connected: the other one is his after a button or a stick pushed past `takeStick`, once his own has

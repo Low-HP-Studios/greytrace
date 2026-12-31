@@ -157,7 +157,7 @@ describe("the feel in the game", () => {
     const at = now;
     step(200);
     assert.equal(calls.length, 2);
-    assert.ok(Math.abs(calls[0][1] - 0.6 * 0.55) < 0.01, `${calls[0][1]}`);
+    assert.ok(Math.abs(calls[0][1] - 0.6 * 0.5) < 0.01, `${calls[0][1]}`);
     assert.ok(calls[0][0] - at <= 10 && calls[1][1] === 0 && calls[1][0] - at < 90);
     setHandSettings({ ...handSettings, pad: { ...DEFAULT_PAD_SETTINGS, vibration: 0 } });
     everything();

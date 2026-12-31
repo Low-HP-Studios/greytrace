@@ -104,6 +104,19 @@ test("its shots are no louder than the gun's own, with peaks under -1 dB", () =>
   }
 });
 
+test("its shots are made from the gun's own as they are now", () => {
+  const product = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
+  for (const { id, look } of looks) {
+    for (const name of ["shot_1.wav", "shot_2.wav", "shot_3.wav", "tail.wav"]) {
+      const own = readSound(file(`assets/audio/weapons/${id}/${name}`));
+      const worn = readSound(new URL(name, file(look.sounds)));
+      assert.equal(worn.length, own.length, `${id} ${name}: run scripts/audio/make_collection_sounds.py`);
+      const alike = product(own, worn) / Math.sqrt(product(own, own) * product(worn, worn));
+      assert.ok(alike > 0.9, `${id} ${name}: only ${alike.toFixed(2)} alike, run scripts/audio/make_collection_sounds.py`);
+    }
+  }
+});
+
 test("every part, socket and sight of the normal gun is in its model, at the same place", () => {
   for (const { id, look } of looks) {
     const own = readNodes(`assets/weapons/gt_wpn_${id}.glb`);

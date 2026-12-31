@@ -1,4 +1,5 @@
 import { type Buzz, CUE_TOUCH, FEEL, type FeltGun, type FeltMove, LOOSE, moveFeel, type ShotFeel, shotFeel } from "./feel-data";
+import type { MeleeWeight } from "../melee/melee-data";
 import { Mixer } from "./mixer";
 import type { FireSide, Outlet } from "./outlets";
 import type { ReloadCue } from "../weapons/reloads/plan";
@@ -85,8 +86,8 @@ export class FeelPlayer {
   }
 
   /** Part of what he does with his body, like a landing. */
-  punch(nowMs: number): void {
-    if (this.settings.felt.movement) this.add(FEEL.punch, nowMs);
+  punch(weight: MeleeWeight, nowMs: number): void {
+    if (this.settings.felt.movement) this.add(weight === "heavy" ? FEEL.heavyPunch : FEEL.punch, nowMs);
   }
 
   /** Several at once are felt one after the other, and only so many, by the rule of their sound (`KillRun`). */

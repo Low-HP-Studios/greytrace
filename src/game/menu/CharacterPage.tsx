@@ -16,6 +16,7 @@ import { getLoadoutFinish, getWeapon, type WeaponLoadout } from "../weapons/cata
 import { getMeleeLook } from "../weapons/melee-looks";
 import { getLoadoutSight } from "../weapons/sight-choice";
 import { Choices, Tiles } from "./Choices";
+import { FISTS } from "./melee-choice";
 import { HairRows } from "./HairRows";
 import type { Inspector } from "./inspector/inspector";
 import { InspectorStage } from "./inspector/InspectorStage";
@@ -88,13 +89,13 @@ export function CharacterPage({ characterId, onCharacterPick, suit, onSuitPick, 
   const dressed: SuitChoice = undressed ? { ...suit, outfit: "fitted" } : suit;
   const worn = getOutfit(suit.outfit);
   const text = describe(picked);
-  /** Without a gun he has what he chose on the Guns page. */
+  /** Without a gun he has what he chose on the Guns page: a knife, or his fists up as in play. */
   const melee = getMeleeLook(loadout.melee);
 
   useEffect(() => {
     if (!inspector) return;
     const id = inHand === "none" ? null : loadout[inHand];
-    const thing = id === null ? melee?.id ?? null : { id, finish: getLoadoutFinish(loadout, id), sight: getLoadoutSight(loadout, id) };
+    const thing = id === null ? melee?.id ?? "guard" : { id, finish: getLoadoutFinish(loadout, id), sight: getLoadoutSight(loadout, id) };
     return followShown(inspector.showBody({ characterId, suit: shown }, thing), (next) => {
       setStatus(next);
       if (next === "shown") setStanding({ inspector, characterId });
@@ -140,7 +141,7 @@ export function CharacterPage({ characterId, onCharacterPick, suit, onSuitPick, 
     sheet?.characterId === characterId ? getSheetStyle(sheet.url, options, id) : undefined;
   const widthOf = (column: string) => page.current?.querySelector<HTMLElement>(column)?.offsetWidth ?? 0;
   const guns = [
-    { id: "none", name: melee?.name ?? "Nothing" },
+    { id: "none", name: melee?.name ?? FISTS.name },
     { id: "primary", name: getWeapon(loadout.primary).name },
     { id: "sidearm", name: getWeapon(loadout.sidearm).name },
   ] satisfies { id: InHand; name: string }[];

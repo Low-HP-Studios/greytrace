@@ -18,4 +18,4 @@ export function loadBody(file) {
   return new Promise((resolve, reject) => new GLTFLoader().parse(all.buffer, "", ({ scene }) => resolve(scene), reject));
 }
 
-export const BODIES = { male: "gt_m_body_noedge.glb", female: "gt_f_body_swat.glb" };
+export const BODIES = { male: "gt_m_body_noedge.glb", female: "gt_f_body_swat.glb", robot: "../robot/gt_robot.glb" };

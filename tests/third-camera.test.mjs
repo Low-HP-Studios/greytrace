@@ -13,7 +13,7 @@ const { getActionKeys } = await loadModule("/src/game/settings/bindings.ts");
 const { DEFAULT_CONTROL_BINDINGS, DEFAULT_SECOND_KEYS } = await loadModule("/src/game/types.ts");
 const KEYS = getActionKeys({ keybinds: DEFAULT_CONTROL_BINDINGS, secondKeys: DEFAULT_SECOND_KEYS });
 const { PRACTICE_MAPS } = await loadModule("/src/game/scene/practice-maps.ts");
-const { isFree } = await loadModule("/src/sim/movement/world.ts");
+const { createMoveWorld, isFree } = await loadModule("/src/sim/movement/world.ts");
 const { MOVE } = await loadModule("/src/sim/movement/tuning.ts");
 
 const DEG = Math.PI / 180;
@@ -182,8 +182,8 @@ describe("the camera behind the shoulder", () => {
     let flicks = 0;
     let tooNear = 0;
     while (flicks < 600) {
-      const x = -85 + 170 * random();
-      const z = -50 + 60 * random();
+      const x = -77 + 154 * random();
+      const z = -50 + 58 * random();
       const away = gapTo({ x, y: 1, z });
       if (away < MOVE.radius || away > 3) continue;
       flicks += 1;
@@ -224,11 +224,13 @@ describe("the camera behind the shoulder", () => {
     }
   });
 
-  test("ducked at the low walkway wall he is never hidden while he looks up", () => {
-    const wall = VOLUMES.find(({ center, size }) => size[0] > 100 && size[1] < 1.2 && center[2] > 5);
+  test("ducked at a low wall he is never hidden while he looks up", () => {
+    // As the walkway of the range had one until it got a roof.
+    const wall = { center: [0, 0.55, 9.25], size: [150, 1.1, 0.5], material: "wall" };
+    const world = createMoveWorld({ walkableSurfaces: [{ kind: "slab", minX: -80, maxX: 80, minZ: -80, maxZ: 20, y: 0 }], blockingVolumes: [wall] });
     const top = wall.center[1] + wall.size[1] / 2;
     const z = wall.center[2] - wall.size[2] / 2 - MOVE.radius - 0.001;
-    const seen = follow({ start: { x: 5, z, yaw: 0 }, maxS: 4, drive: () => ({ crouch: true }), pitch: (t) => Math.max(0, t - 1) * 16 });
+    const seen = follow({ start: { x: 5, z, yaw: 0 }, maxS: 4, drive: () => ({ crouch: true }), pitch: (t) => Math.max(0, t - 1) * 16 }, new ThirdCamera(), world, [wall]);
     assert.ok(seen.step < 0.2, `${seen.step} m in one frame`);
     // The line from the lens to the head goes over the wall.
     const head = STANDING - 0.3 - 0.15;

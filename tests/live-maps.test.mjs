@@ -37,7 +37,8 @@ test("every spawn is free ground, and he can run, slide and jump off it", () => 
   }
 });
 
-for (const [name, world] of [["range", LIVE_WORLD], ["movement map", MOVEMENT_WORLD]]) test(`out to sea he wades until the edge of the ${name}, and gets back`, () => {
+test("out to sea he wades until the edge of the movement map, and gets back", () => {
+  const world = MOVEMENT_WORLD;
   const { bounds } = world;
   const middle = { x: (bounds.minX + bounds.maxX) / 2, z: (bounds.minZ + bounds.maxZ) / 2 };
   let wet = 0;
@@ -58,10 +59,28 @@ for (const [name, world] of [["range", LIVE_WORLD], ["movement map", MOVEMENT_WO
   assert.ok(wet > 10, `${wet} places in the water`);
 });
 
+test("the halls are closed: only through the ways behind the line one gets from one to the next", () => {
+  const { minX, maxX, minZ, maxZ } = LIVE_WORLD.bounds;
+  const runTo = (x, z, yaw) => last(play(LIVE_WORLD, { start: { x, y: 0, z, yaw }, maxS: 4, drive: (_, t) => ({ ...RUN, yaw, jump: Math.floor(t * 2) % 2 === 0 }) }).rows);
+  for (let z = minZ + 1.3; z < maxZ - 1; z += 4.1) {
+    for (const [from, yaw] of [[-30, 90], [30, -90]]) {
+      const { x } = runTo(from, z, yaw);
+      const isWay = z > 2 + MOVE.radius && z < 7 - MOVE.radius;
+      assert.equal(Math.abs(x) > 34, isWay, `from ${from}, ${z} he gets to ${x}`);
+    }
+  }
+  for (let x = minX + 2; x < maxX; x += 5.3) {
+    const far = runTo(x, -30, 0);
+    assert.ok(far.z >= minZ + MOVE.radius - 1e-6 && far.y >= -1e-6, `${x}: ${far.z}`);
+    const back = runTo(x, 3, 180);
+    assert.ok(back.z <= maxZ - MOVE.radius + 1e-6, `${x}: ${back.z}`);
+  }
+});
+
 test("every closed wall is higher than kicks off closed walls lift the feet", () => {
   // The covers between the bots are lower: they hold because one kick alone does not reach their tops.
   const highestCover = Math.max(...BOT_ARENA_COVER.flatMap(({ volumes }) => volumes.map(({ center, size }) => center[1] + size[1] / 2)));
-  const walls = LIVE_WORLD.boxes.filter((box) => box.noClimb && box.maxY > highestCover + 1e-6);
+  const walls = LIVE_WORLD.boxes.filter((box) => box.noClimb && !box.noAutoOver && box.maxY > highestCover + 1e-6);
   assert.ok(walls.length > 3 && highestCover < MOVE.closedFeet, `${walls.length} walls, covers up to ${highestCover} m`);
   for (const { minX, minZ, maxY } of walls) {
     assert.ok(maxY >= MOVE.closedFeet + 0.1 - 1e-6, `the wall at ${minX}, ${minZ} is ${maxY} m high: MOVE.closedFeet lets feet up to ${MOVE.closedFeet} m`);

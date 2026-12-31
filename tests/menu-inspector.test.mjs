@@ -286,24 +286,24 @@ describe("the inspector", () => {
   test("a knife lies in the page like a gun, and goes into the hand of the body", async () => {
     const { inspector, log, arrive } = createInspector();
     const late = inspector.showGun(gun("viper"));
-    const knife = inspector.showKnife("rigger");
-    arrive("rigger");
+    const knife = inspector.showKnife("fantail");
+    arrive("fantail");
     assert.equal(await knife, "shown");
     arrive("viper");
     assert.equal(await late, "outdated");
-    inspector.workKnife("rigger");
-    const held = inspector.showBody({ characterId: "m", suit: {} }, "rigger");
+    inspector.workKnife("fantail");
+    const held = inspector.showBody({ characterId: "m", suit: {} }, "fantail");
     arrive("body|m");
     assert.equal(await held, "shown");
-    inspector.workKnife("rigger");
-    assert.deepEqual(log, ["show rigger", "work rigger", "show body|m"], "it shows a kill only where it lies alone");
-    assert.equal(await inspector.showKnife("rigger"), "shown");
+    inspector.workKnife("fantail");
+    assert.deepEqual(log, ["show fantail", "work fantail", "show body|m"], "it shows a kill only where it lies alone");
+    assert.equal(await inspector.showKnife("fantail"), "shown");
     assert.equal(await inspector.showBody({ characterId: "m", suit: {} }, "fists"), "shown");
     assert.equal(inspector.view.current.key, "fists|m");
     assert.equal(await inspector.showBody({ characterId: "m", suit: {} }, null), "shown");
     assert.equal(inspector.view.current.key, "body|m");
     await inspector.close();
-    assert.deepEqual(log.slice(-3), ["viper gone", "rigger gone", "view gone"]);
+    assert.deepEqual(log.slice(-3), ["viper gone", "fantail gone", "view gone"]);
   });
 
   test("closing while something loads leaves nothing behind", async () => {
@@ -348,8 +348,8 @@ describe("the small pictures of the character", () => {
 describe("what is in the hands without a gun", () => {
   test("the fists leave no entry, and the rest of what he carries stays", () => {
     const before = { primary: "arc", sidearm: "wren", finishes: { arc: "strake" }, sights: { arc: "irons" } };
-    const knife = withLoadoutMelee(before, "rigger");
-    assert.deepEqual(knife, { ...before, melee: "rigger" });
+    const knife = withLoadoutMelee(before, "fantail");
+    assert.deepEqual(knife, { ...before, melee: "fantail" });
     assert.deepEqual(withLoadoutMelee(knife, "fists"), before);
     assert.deepEqual(withLoadoutMelee(knife, "spoon"), before);
     assert.ok(!("melee" in before));
@@ -358,19 +358,19 @@ describe("what is in the hands without a gun", () => {
 
   test("what the page says are the numbers of the punch, as they are at that moment", () => {
     const read = () => Object.fromEntries(getMeleeFacts().map(({ name, value }) => [name, value]));
-    const { punch, flying } = MELEE;
+    const { punch, heavy, flying, flyingHeavy } = MELEE;
     const { head, body } = punch;
     assert.deepEqual(read(), {
-      Damage: `${body} body, ${head} head, ${punch.leg} leg`,
-      Reach: `${punch.reach} m`,
-      "In a jump": `${flying.body} body, ${flying.head} head, ${flying.leg} leg`,
-      "Hits to kill": `${Math.ceil(100 / body)} body, ${Math.ceil(100 / head)} head`,
+      Quick: `${body} body, ${head} head, ${punch.leg} leg`,
+      Heavy: `${heavy.body} body, ${heavy.head} head, ${heavy.leg} leg`,
+      "In a jump": `quick ${flying.body}, heavy ${flyingHeavy.body} body`,
+      "Hits to kill": `quick ${Math.ceil(100 / body)}, heavy ${Math.ceil(100 / heavy.body)} body`,
     });
-    punch.head = 100;
+    punch.body = 100;
     try {
-      assert.match(read()["Hits to kill"], / 1 head$/);
+      assert.match(read()["Hits to kill"], /^quick 1, /);
     } finally {
-      punch.head = head;
+      punch.body = body;
     }
   });
 });

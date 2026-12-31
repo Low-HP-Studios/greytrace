@@ -1,7 +1,7 @@
 import { BULLET_INSTANT_METRES } from "../scene/scene-constants";
 import { TARGET_RULES } from "../target-health";
 import { LOWER_MS } from "../weapons/ads";
-import { getWeapon, hitsToKill, WEAPON_IDS, type WeaponDefinition, type WeaponId } from "../weapons/catalog";
+import { getBulletSpeed, getWeapon, hitsToKill, WEAPON_IDS, type WeaponDefinition, type WeaponId } from "../weapons/catalog";
 import {
   damageAt,
   farDistance,
@@ -154,6 +154,7 @@ function gunGroups(id: WeaponId): TunedGroup[] {
   });
 
   const irons = IRON_SIGHTS[id].view;
+  const familySpeed = `bulletSpeed.${family}`;
 
   const pelletGun = gun.pellets !== undefined;
   /** At the first shot. Not `hipRingAt`: that one never goes below where the ring closes to, which is measured by this. */
@@ -425,6 +426,19 @@ function gunGroups(id: WeaponId): TunedGroup[] {
             }),
           ]),
         AIM_SPEED_VALUES[family],
+        {
+          ...one("bulletSpeed", {
+            name: "Bullet speed",
+            hint: today[id].bulletSpeed === undefined
+              ? `Of this gun alone. It is that of all ${FAMILY_NAMES[family]} guns until you set it yourself.`
+              : "How fast its bullet flies after the first 5 m, which take no time. Slower needs more lead on a runner.",
+            unit: "m/s", ...BULLET_SPEEDS, dependsOn: [familySpeed],
+            follows: ({ [familySpeed]: all = todaysFamilySpeed[family] }) => today[id].bulletSpeed ?? all,
+            live: () => describeFlight(getBulletSpeed(id)),
+          }, () => families[family].bulletSpeed),
+          // Before a gun could have its own, it had its family's. Every save with all numbers has the `equip`.
+          before: { beside: key("equip"), was: (numberOf) => numberOf(familySpeed) },
+        },
         BULLET_SPEED_VALUES[family],
         zoom(0, {
           field: "zoom",
@@ -491,7 +505,7 @@ function describeFire(gun: GunRules): string {
 const TARGET_HEALTH_VALUE: TunedValue = {
   key: "targetHealth",
   name: "Health of the targets, for all guns",
-  hint: "Dummies, bots and large drones. Hurt ones keep their share of it.",
+  hint: "Dummies, bots and drones. Hurt ones keep their share of it.",
   unit: "", min: 25, max: 400, step: 5,
   code: { at: "src/game/target-health.ts: DEFAULT_HEALTH", text: () => String(TARGET_RULES.health) },
   get: () => TARGET_RULES.health,
@@ -519,12 +533,18 @@ const AIM_SPEED_VALUES: Record<GunFamily, TunedValue> = {
   far: aimSpeedValue("far"),
 };
 
+const BULLET_SPEEDS = { min: 150, max: 2000, step: 10 };
+const describeFlight = (speed: number) => `${Math.round((40 - BULLET_INSTANT_METRES) / speed * 1000)} ms to 40 m`;
+const todaysFamilySpeed: Record<GunFamily, number> = {
+  close: GUN_FAMILIES.close.bulletSpeed, middle: GUN_FAMILIES.middle.bulletSpeed, far: GUN_FAMILIES.far.bulletSpeed,
+};
 const bulletSpeedValue = (family: GunFamily): TunedValue => ({
   key: `bulletSpeed.${family}`,
-  name: `Bullet speed, all ${FAMILY_NAMES[family]} guns`,
-  hint: "How fast a bullet flies after its first 5 m, which take no time. Slower needs more lead on a runner.",
-  unit: "m/s", min: 150, max: 2000, step: 10,
-  live: () => `${Math.round((40 - BULLET_INSTANT_METRES) / families[family].bulletSpeed * 1000)} ms to 40 m`,
+  name: `Bullet speed, ${FAMILY_NAMES[family]} guns without their own`,
+  hint: "How fast a bullet flies after its first 5 m, which take no time. Slower needs more lead on a runner. A gun with a speed of its own keeps it.",
+  shown: () => WEAPON_IDS.some((id) => today[id].family === family && today[id].bulletSpeed === undefined),
+  unit: "m/s", ...BULLET_SPEEDS,
+  live: () => describeFlight(families[family].bulletSpeed),
   code: { at: `${RULES_FILE}: GUN_FAMILIES.${family}.bulletSpeed`, text: () => `bulletSpeed: ${families[family].bulletSpeed}` },
   get: () => families[family].bulletSpeed,
   set: (value) => {

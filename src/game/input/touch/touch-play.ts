@@ -51,6 +51,9 @@ export class TouchPlay {
   private onHeldGun: { id: number; ms: number } | null = null;
   private shotMs = Number.NEGATIVE_INFINITY;
   private takenMs = Number.NEGATIVE_INFINITY;
+  private struckMs = Number.NEGATIVE_INFINITY;
+  /** The aim button was pressed with empty hands: that was a heavy blow, and it stays one until it is lifted. */
+  private aimStrikes = false;
 
   /** `getHeldPlate`: the plate of the gun in the hands; null with empty ones. */
   constructor(private readonly hands: Hands, private readonly getHeldPlate: () => "longGun" | "shortGun" | null) {
@@ -184,6 +187,8 @@ export class TouchPlay {
       hands.press("touch", "jump", atMs);
     }
 
+    // Put away with the sight tapped up: it must not come up with the next gun by itself.
+    if (this.getHeldPlate() === null) this.unlatch("aim", atMs);
     // A tapped sight ends with the reload that takes it down; a finger still on the button keeps it, as a held mouse button does.
     if (seen.reloads && !this.reloaded) this.unlatch("aim", atMs);
     this.reloaded = seen.reloads;
@@ -292,7 +297,8 @@ export class TouchPlay {
   private fights(nowMs: number): boolean {
     const { hands } = this;
     return hands.held("fire") || hands.held("aim") || hands.seen.raise > 0 ||
-      nowMs - this.shotMs < TOUCH.awayAfterShotMs || nowMs - this.takenMs < TOUCH.awayAfterTakeMs;
+      nowMs - this.shotMs < TOUCH.awayAfterShotMs || nowMs - this.takenMs < TOUCH.awayAfterTakeMs ||
+      nowMs - this.struckMs < TOUCH.awayAfterMeleeMs;
   }
 
   private buttonOf(place: GlassPlace): TouchButton | undefined {
@@ -301,6 +307,8 @@ export class TouchPlay {
 
   /** What only happens on the press cannot stay down. */
   private kindOf(place: GlassPlace): PressKind {
+    // With empty hands it strikes: a tap is one blow, a finger that stays goes on.
+    if (place === "aim" && this.aimStrikes) return "hold";
     return LATCHING_PLACES.includes(place as TouchPlace) ? this.buttonOf(place)?.press ?? "hold" : "hold";
   }
 
@@ -320,6 +328,8 @@ export class TouchPlay {
 
   private press(action: HandAction | null, nowMs: number, atMs: number) {
     if (!action) return;
+    if (action === "melee") this.struckMs = nowMs;
+    if (action === "aim") this.aimStrikes = this.getHeldPlate() === null;
     if (!HAND_ACTIONS[action].held) {
       this.hands.press("touch", action, atMs);
       this.hands.release("touch", action, atMs);

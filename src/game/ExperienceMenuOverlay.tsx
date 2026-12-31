@@ -11,7 +11,7 @@ import { type PadHint, PadHints } from "./hud/PadPrint";
 import { padFocus } from "./input/focus/focus-move";
 import { padModel } from "./input/focus/pad-model";
 import { useFocusLayer } from "./input/focus/use-focus-layer";
-import { useDevice } from "./input/hands";
+import { hands, useDevice } from "./input/hands";
 import { CareerPage } from "./career/CareerPage";
 import { type ChallengePick, ChallengesPage } from "./challenges/ChallengesPage";
 import { CharacterPage } from "./menu/CharacterPage";
@@ -310,7 +310,10 @@ export function ExperienceMenuOverlay({
   useEffect(() => {
     if (!behindSettings) return;
     const button = settingsButtonRef.current;
-    return () => button?.focus({ preventScroll: true });
+    // A controller stands on a control again already.
+    return () => {
+      if (hands.device !== "pad") button?.focus({ preventScroll: true });
+    };
   }, [behindSettings]);
 
   /** Which of the two carried guns the Guns page shows, or his empty hands. */

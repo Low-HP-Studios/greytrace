@@ -88,6 +88,11 @@ type UsePlayerControllerOptions = {
   onTriggerChange: (firing: boolean) => void;
   /** Held input was dropped (pause, lost pointer): forget clicks not fired yet. */
   onTriggerCancel: () => void;
+  /**
+   * The aim button went down or up. True for a press: the empty hands strike with it, and until it is pressed again no
+   * sight comes up by it, whatever is in the hands by then.
+   */
+  onAimPress: (down: boolean) => boolean;
   onUserGesture: () => void;
   getWeaponEquipped: () => boolean;
   getActiveWeapon: () => WeaponKind;
@@ -359,6 +364,7 @@ export function usePlayerController({
   onAction,
   onTriggerChange,
   onTriggerCancel,
+  onAimPress,
   onUserGesture,
   getWeaponEquipped,
   getActiveWeapon,
@@ -422,6 +428,8 @@ export function usePlayerController({
   const adsRef = useRef(false);
   /** The aim button is down; survives reloads, bolt cycling and gun switches. */
   const mouseAdsHeldRef = useRef(false);
+  /** The held aim button is the fists'. */
+  const aimIsFistsRef = useRef(false);
   const adsLerpRef = useKeptRef(kept, 'player.adsLerp', 0);
   const crouchLerpRef = useKeptRef(kept, 'player.crouchLerp', 0);
   const crouchCameraLerpRef = useKeptRef(kept, 'player.crouchCameraLerp', 0);
@@ -471,6 +479,7 @@ export function usePlayerController({
   const actionCallbackRef = useRef(onAction);
   const triggerCallbackRef = useRef(onTriggerChange);
   const triggerCancelCallbackRef = useRef(onTriggerCancel);
+  const aimPressCallbackRef = useRef(onAimPress);
   const userGestureCallbackRef = useRef(onUserGesture);
   const weaponEquippedGetterRef = useRef(getWeaponEquipped);
   const activeWeaponGetterRef = useRef(getActiveWeapon);
@@ -504,9 +513,19 @@ export function usePlayerController({
     triggerCallbackRef.current(nextHeld);
   }, []);
 
+  /** From the input event itself. While another device still holds the button nothing is let go. */
+  const pressAim = useCallback((down: boolean) => {
+    if (down) aimIsFistsRef.current = aimPressCallbackRef.current(true);
+    else if (!mouseAdsHeldRef.current && !hands.held('aim')) {
+      if (aimIsFistsRef.current) aimPressCallbackRef.current(false);
+      aimIsFistsRef.current = false;
+    }
+  }, []);
+
   const clearHeldCombatInput = useCallback(() => {
     mouseTriggerHeldRef.current = false;
     mouseAdsHeldRef.current = false;
+    aimIsFistsRef.current = false;
     adsRef.current = false;
     syncTriggerHeld(false);
     triggerCancelCallbackRef.current();
@@ -636,7 +655,8 @@ export function usePlayerController({
   useEffect(() => {
     triggerCallbackRef.current = onTriggerChange;
     triggerCancelCallbackRef.current = onTriggerCancel;
-  }, [onTriggerCancel, onTriggerChange]);
+    aimPressCallbackRef.current = onAimPress;
+  }, [onAimPress, onTriggerCancel, onTriggerChange]);
 
   useEffect(() => {
     userGestureCallbackRef.current = onUserGesture;
@@ -768,6 +788,7 @@ export function usePlayerController({
       }
       if (event.button === 2) {
         mouseAdsHeldRef.current = pointerLockedRef.current;
+        if (mouseAdsHeldRef.current) pressAim(true);
         return;
       }
 
@@ -798,8 +819,10 @@ export function usePlayerController({
 
     const onMouseUp = (event: MouseEvent) => {
       if (event.button === 2) {
+        const wasHeld = mouseAdsHeldRef.current;
         mouseAdsHeldRef.current = false;
         adsRef.current = false;
+        if (wasHeld) pressAim(false);
         return;
       }
 
@@ -905,7 +928,7 @@ export function usePlayerController({
       window.removeEventListener('wheel', keepPageSize);
       document.removeEventListener('pointerlockchange', onPointerLockChange);
     };
-  }, [crouchByRef, firstPersonRef, getZoomSteps, gl.domElement, isInHands, mover, nextZoom, releaseInput, requestLock, syncTriggerHeld, walkToggledRef]);
+  }, [crouchByRef, firstPersonRef, getZoomSteps, gl.domElement, isInHands, mover, nextZoom, pressAim, releaseInput, requestLock, syncTriggerHeld, walkToggledRef]);
 
   // Controller and fingers: a press acts at once, inside the reading, like a key.
   useEffect(() => hands.onAction((action, down, atMs) => {
@@ -921,7 +944,12 @@ export function usePlayerController({
       syncTriggerHeld(down || mouseTriggerHeldRef.current);
       return;
     }
-    // The sight and the peeks are read in every frame.
+    // The sight and the peeks are read in every frame, but a blow with the aim button starts at its press.
+    if (action === 'aim') {
+      if (down) userGestureCallbackRef.current();
+      pressAim(down);
+      return;
+    }
     if (!down) return;
     const gunAction = GUN_ACTIONS[action];
     if (gunAction) {
@@ -950,7 +978,7 @@ export function usePlayerController({
         pressBotLevel();
         break;
     }
-  }), [crouchByRef, firstPersonRef, getZoomSteps, isInHands, mover, nextZoom, syncTriggerHeld]);
+  }), [crouchByRef, firstPersonRef, getZoomSteps, isInHands, mover, nextZoom, pressAim, syncTriggerHeld]);
 
   usePlayerFrame((_, rawDelta, live) => {
     const delta = live ? Math.min(rawDelta, 1 / 20) : stillStep.player;
@@ -965,7 +993,7 @@ export function usePlayerController({
     const activeWeapon = activeWeaponGetterRef.current();
 
     // A held aim button comes back by itself once the gun is free again.
-    const aimHeld = mouseAdsHeldRef.current || hands.held('aim');
+    const aimHeld = !aimIsFistsRef.current && (mouseAdsHeldRef.current || hands.held('aim'));
     adsRef.current = inHands &&
       aimHeld &&
       weaponEquipped &&

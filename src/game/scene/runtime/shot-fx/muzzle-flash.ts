@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { getWeapon, type WeaponClass, type WeaponId } from "../../../weapons/catalog";
 import { ADS_READY_T } from "../../../weapons/ads";
 import { VIEW_MODEL_DEPTH_VERTEX, viewModelDepth, viewModelScale } from "../view-model";
-import { fxAim, fxSeconds, fxTime } from "./instance-ring";
+import { fxAim, fxGlass, fxSeconds, fxTime } from "./instance-ring";
 
 /**
  * Muzzle flash: a ragged star around the muzzle that faces the camera and a
@@ -295,12 +295,13 @@ export function fireMuzzleFlash(id: WeaponId, nowMs: number): void {
   uniforms.uAimed.value.set(style.aimedReach * size, style.aimedSide);
 }
 
-/** What one looks through, for the next shot (`uLens`, `uFoot`). */
+/** What one looks through, for the next shot (`uLens`, `uFoot`), and at once for smoke and cases (`fxGlass`). */
 let lens = 0;
 let windowFoot = 0;
 export function setMuzzleFlashSight(scopeRadius: number, foot: number): void {
   lens = scopeRadius;
   windowFoot = foot;
+  fxGlass.value = scopeRadius;
 }
 
 export function clearMuzzleFlash(): void {

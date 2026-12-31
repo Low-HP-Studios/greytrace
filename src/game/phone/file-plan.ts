@@ -1,4 +1,5 @@
-import { CHARACTER_REGISTRY } from "../characters";
+import { CHARACTER_REGISTRY, ROBOT } from "../characters";
+import { CASE_SHEETS, caseSheetsOf } from "../audio/case-sounds";
 import { killSoundUrls, type KillSoundId } from "../audio/kill-sounds";
 import { markUrl, listOutlines } from "../hud/gun-marks";
 import { getFinishTileUrls, getPictureUrls, getRackPictureUrls } from "../hud/rack/gun-pictures";
@@ -41,6 +42,7 @@ export function planFiles(files: FileList, { loadout, characterId, suit, killSou
       const model = `${ASSETS}weapons/gt_wpn_${gun}.glb`;
       add(model, `${ASSETS}weapons/finishes/gt_fin_wpn_${gun}.webp`);
       addFolder(`${GUN_SOUNDS}${gun}/`);
+      add(...caseSheetsOf(gun).map((kind) => CASE_SHEETS[kind].url));
       return;
     }
     for (const { id } of getFinishChoices(gun)) {
@@ -57,7 +59,9 @@ export function planFiles(files: FileList, { loadout, characterId, suit, killSou
   add(`${ASSETS}weapons/weapons.json`, `${ASSETS}weapons/finishes/zones.json`);
   const guns = [...PRIMARY_WEAPON_IDS, ...SIDEARM_WEAPON_IDS];
   const carried = [loadout.primary, loadout.sidearm];
-  add(bodies[0].modelUrl, bodies[0].animationUrl ?? "", ...bodies[0].farModelUrls);
+  add(bodies[0].modelUrl, bodies[0].animationUrl ?? "");
+  // Dummies and bots.
+  add(ROBOT.modelUrl, ...ROBOT.farModelUrls, ROBOT.animationUrl);
   const { files: worn } = OUTFITS.find(({ id }) => id === suit.outfit) ?? OUTFITS[0];
   if (worn) add(`${MODELS}outfits/gt_${letter(bodies[0].id)}_outfit_${worn}.glb`, `${MODELS}outfits/${worn}.webp`);
   addFolder(`${MODELS}hair/gt_${letter(bodies[0].id)}_hair_${suit.hair}`);
@@ -83,13 +87,13 @@ export function planFiles(files: FileList, { loadout, characterId, suit, killSou
     addGun(gun, false);
     addPictures(getFinishTileUrls(gun));
   }
-  for (const [index, { id, modelUrl, animationUrl, farModelUrls }] of bodies.entries()) {
-    // The targets wear the picked body, so its far bodies come with it; the other one comes last.
+  for (const [index, { id, modelUrl, animationUrl }] of bodies.entries()) {
+    // The other body comes last.
     if (index > 0) {
       add(...MELEE_LOOKS.map(({ model }) => model));
       for (const gun of guns) addGun(gun, true);
     }
-    add(modelUrl, animationUrl ?? "", ...farModelUrls);
+    add(modelUrl, animationUrl ?? "");
     addFolder(`${MODELS}hair/gt_${letter(id)}_`);
     addFolder(`${MODELS}outfits/gt_${letter(id)}_`);
     addFolder(`${MODELS}outfits/`);

@@ -38,7 +38,7 @@ export const FINGER_SHAPES = {
     Thumb: [50, 14, 6, 10, 16], Index: [3, 46, 36, 14], Middle: [0, 50, 38, 16], Ring: [-2, 60, 56, 28], Pinky: [-6, 64, 58, 30],
   },
   fist: {
-    Thumb: [46, 26, 8, 26, 34], Index: [0, 74, 92, 48], Middle: [0, 76, 94, 50], Ring: [0, 78, 94, 50], Pinky: [0, 80, 92, 48],
+    Thumb: [22, 13, 0, 31, 48], Index: [0, 84, 120, 84], Middle: [0, 86, 110, 70], Ring: [0, 88, 110, 70], Pinky: [0, 90, 108, 68],
   },
 } satisfies Record<string, FingerBends>;
 

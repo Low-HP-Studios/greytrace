@@ -166,16 +166,16 @@ describe("MovementDriver", () => {
     }
   });
 
-  test("in the three areas nobody gets on anything high, and plates are not run over", async () => {
+  test("in the three areas nobody gets on anything high, and what stands at the back wall is not run over", async () => {
     const { PRACTICE_MAPS } = await loadModule("/src/game/scene/practice-maps.ts");
-    const { ACTIVATOR_PEDESTAL, ACTIVATOR_PLATES } = await loadModule("/src/game/scene/playground/layout.ts");
+    const { FURNITURE } = await loadModule("/src/game/scene/hall/halls.ts");
     const { boxes } = createMoveWorld({ ...PRACTICE_MAPS.range, bounds: null });
     const open = boxes.filter((box) => !box.noClimb).map((box) => box.maxY);
     assert.ok(boxes.length > 20 && Math.max(...open) <= 1.6, `${Math.max(...open)}`);
     assert.ok(boxes.some((box) => box.maxY === 1.1 && !box.noClimb), "the low cover stays open");
-    const plates = boxes.filter((box) => box.noAutoOver);
-    assert.equal(plates.length, ACTIVATOR_PLATES.length);
-    assert.ok(plates.every((box) => Math.abs(box.maxY - ACTIVATOR_PEDESTAL.height) < 1e-9));
+    const things = boxes.filter((box) => box.noAutoOver);
+    assert.equal(things.length, FURNITURE.length);
+    assert.ok(things.every((box) => box.noClimb && box.minZ > 7));
   });
 
   test("falling out of the map is told once", () => {

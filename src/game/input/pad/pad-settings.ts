@@ -4,7 +4,7 @@ import { PAD_BUTTONS, type PadButton } from "./pad-state";
 /** What the player sets for his controller, saved as `settings.pad`. What is no setting is in `pad-numbers.ts`. */
 
 /** The rows of the button list: what one button can be given. The others go along with one of these, or are fixed. */
-export type PadAction = Exclude<HandAction, "primary" | "sidearm" | "unarm" | "zoom" | "view" | "pause" | "lookAround" | "melee">;
+export type PadAction = Exclude<HandAction, "primary" | "sidearm" | "unarm" | "zoom" | "view" | "pause" | "help" | "lookAround">;
 export type PadLayout = Record<PadAction, PadButton>;
 
 export type AssistStrength = "off" | "light" | "standard" | "strong";
@@ -55,7 +55,7 @@ const STANDARD: PadLayout = {
   zoomOrView: "r3",
   inspect: "up",
   reset: "down",
-  help: "left",
+  melee: "left",
   botLevel: "right",
   guns: "view",
 };
@@ -111,14 +111,15 @@ const isFreeForAll = (value: unknown): value is PadButton =>
 /**
  * The player's own buttons. An action the save does not know yet (it came with a
  * later version) gets its standard button, or the first free one. A button used twice,
- * one that cannot be used, or a broken block gives null.
+ * one that cannot be used, or a broken block gives null. In saves from before melee the
+ * help had a button, which is melee's now: all buttons are taken, so there is no other.
  */
 function readButtons(raw: unknown): PadLayout | null {
   if (!isRecord(raw)) return null;
   const taken = new Set<PadButton>();
   const layout = {} as PadLayout;
   for (const action of PAD_ACTIONS) {
-    const button = raw[action];
+    const button = action === "melee" && raw.melee === undefined ? raw.help : raw[action];
     if (button === undefined) continue;
     if (!isFreeForAll(button) || taken.has(button)) return null;
     taken.add(button);

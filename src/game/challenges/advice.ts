@@ -14,7 +14,8 @@ const FEW_SLOW_SHOTS = 6;
 const ENOUGH_MISSES = 15;
 const MOST = 0.6;
 const GOOD_SHARE = 0.6;
-const FAR_METRES = 30;
+/** How far away most of them stand. */
+const FAR_METRES = { target: 30, bot: 30, drone: 18 } as const;
 
 const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const inWords = (value: number) => NUMBER_WORDS[value] ?? String(value);
@@ -37,11 +38,11 @@ export function getAdvice(challenge: Challenge, gun: WeaponId, tally: Readonly<R
     if (under >= near * MOST) return `${misses(under)} under the ${target}. Aim higher.`;
   }
   if (hits < shots * GOOD_SHARE) return `Take a moment longer. ${shots - hits} of ${shots} shots missed.`;
-  if (target !== "drone" && gun !== "breach" && heads < hits * GOOD_SHARE) {
-    const head = hitsToKill(gun, "head", FAR_METRES);
-    const body = hitsToKill(gun, "body", FAR_METRES);
+  if (gun !== "breach" && heads < hits * GOOD_SHARE) {
+    const head = hitsToKill(gun, "head", FAR_METRES[target]);
+    const body = hitsToKill(gun, "body", FAR_METRES[target]);
     if (body - head >= 2) {
-      return `Go for the head more often. The ${getWeapon(gun).name} needs ${inWords(head)} ${
+      return `Go for the ${target === "drone" ? "bright ball" : "head"} more often. The ${getWeapon(gun).name} needs ${inWords(head)} ${
         head === 1 ? "hit" : "hits"
       } there and ${inWords(body)} on the body.`;
     }

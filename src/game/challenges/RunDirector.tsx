@@ -297,11 +297,11 @@ function placePlayer({ challenge, gun }: RunState, runtime: GameplayRuntimeHandl
 
 function letTargetsIn({ challenge: id, seed }: RunState, course: Course, store: TargetStore) {
   if (!id) return;
-  const { cast, pattern } = getChallenge(id);
+  const { cast, pattern, respawnMs = RUN_RESPAWN_MS } = getChallenge(id);
   course.fellAt = course.fallen = null;
   if (cast.length > 0) {
     course.order = null;
-    store.setCast({ ids: new Set(cast), respawnMs: RUN_RESPAWN_MS, play: { seed, pattern } }, "all");
+    store.setCast({ ids: new Set(cast), respawnMs, play: { seed, pattern } }, "all");
     return;
   }
   course.order = new FirstShotOrder(seed);

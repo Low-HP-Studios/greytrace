@@ -1,32 +1,13 @@
 {
   "name": "Steelwork",
-  "description": "Crisp and mechanical: bright crack, loud bolt clack and a short metallic ring, with a crackly tail.",
+  "description": "An AK-47 in 7.62 x 39: a hard, dry knock with its bolt falling behind it.",
   "sources": [
-    "Freesound 541164 by Resaural (CC0)",
-    "Freesound 556533 by Uberproduktion (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)",
-    "Freesound 855653 by serøutōnin--deprivəd (CC0)",
-    "Freesound 855842 by serøutōnin--deprivəd (CC0)",
-    "Freesound 881733 by serøutōnin--deprivəd (CC0)"
+    "AK-47, 7.62x39, near distance, Free Firearm Sound Library C_28P (CC0)",
+    "AK-47, 7.62x39, mid distance, Free Firearm Sound Library C_31P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "casing_1.wav",
-      "casing_2.wav",
-      "casing_3.wav",
-      "casing_4.wav",
-      "casing_5.wav",
-      "casing_6.wav"
-    ],
-    "casingCascade": "casing_cascade.wav",
-    "casingDelayMs": [
-      380,
-      520
-    ],
     "hissShort": "hiss_short.wav",
     "hissLong": "hiss_long.wav",
-    "hissMinShots": 6,
-    "hissLongShots": 15,
     "sources": [
       "Freesound 210102 by GrayJoy (CC0)",
       "Freesound 318964 by GryffDavid (CC0)",

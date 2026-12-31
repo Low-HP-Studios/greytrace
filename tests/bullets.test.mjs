@@ -136,7 +136,7 @@ test("a strafing head is hit or missed as it really is, at 30, 60 and 144 frames
     for (let i = 0; i < shots; i += 1) {
       const z = -(10 + random() * 50);
       const turn = random() * 6;
-      const speed = [340, 480, 800][i % 3];
+      const speed = [340, 480, 800, 240, 1100][i % 5];
       // Side to side at up to 5.5 m/s, with real turns.
       const path = (s) => v3(1.2 * Math.sin(4.58 * s + turn), 1.6, z);
       const range = createRange({ walls: [wallAt(z - 4)] });
@@ -166,8 +166,9 @@ test("a strafing head is hit or missed as it really is, at 30, 60 and 144 frames
   }
 });
 
-test("a bullet arrives after the time of its family, in the frame it is due", () => {
-  for (const [family, ms] of [["close", 103], ["middle", 73], ["far", 44]]) {
+test("a bullet arrives after the time of its speed, in the frame it is due", () => {
+  const { close, middle, far } = GUN_FAMILIES;
+  for (const [speed, ms] of [[close.bulletSpeed, 103], [middle.bulletSpeed, 73], [far.bulletSpeed, 44], [240, 146], [1100, 32]]) {
     for (const fps of [30, 60, 144]) {
       for (let i = 0; i < 20; i += 1) {
         const range = createRange({ walls: [wallAt(-60)] });
@@ -177,12 +178,12 @@ test("a bullet arrives after the time of its family, in the frame it is due", ()
         let firedMs = 0;
         range.frame(1000 / fps, (nowMs) => {
           firedMs = nowMs - ago;
-          range.shoot(EYE, AHEAD, { speed: GUN_FAMILIES[family].bulletSpeed, ago });
+          range.shoot(EYE, AHEAD, { speed, ago });
         });
         run(range, fps / 4, 1000 / fps);
         assert.equal(range.hits.length, 1);
         const took = range.hits[0].nowMs - firedMs;
-        assert.ok(took >= ms - 1 && took < ms + 1000 / fps + 1, `${family} at ${fps} fps: ${took} ms`);
+        assert.ok(took >= ms - 1 && took < ms + 1000 / fps + 1, `${speed} m/s at ${fps} fps: ${took} ms`);
       }
     }
   }

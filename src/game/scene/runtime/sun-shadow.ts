@@ -65,8 +65,8 @@ export const SUN_SHADOW_PROFILES: Record<ShadowQuality, SunShadowProfile> = {
 };
 
 /** Light-space axes of the shadow camera (it looks down -SUN_DIRECTION, up = +Y). */
-export const SUN_RIGHT = new THREE.Vector3();
-export const SUN_UP = new THREE.Vector3();
+const SUN_RIGHT = new THREE.Vector3();
+const SUN_UP = new THREE.Vector3();
 {
   const basis = new THREE.Matrix4().lookAt(
     SUN_DIRECTION,
@@ -74,6 +74,15 @@ export const SUN_UP = new THREE.Vector3();
     new THREE.Vector3(0, 1, 0),
   );
   basis.extractBasis(SUN_RIGHT, SUN_UP, new THREE.Vector3());
+}
+
+/** The light that casts on the map being played: the sun, or the lamps of the range (hall/hall-environment.ts). */
+export const keyLight = { direction: SUN_DIRECTION.clone(), right: SUN_RIGHT.clone(), up: SUN_UP.clone() };
+
+export function setKeyDirection(direction: THREE.Vector3) {
+  keyLight.direction.copy(direction);
+  new THREE.Matrix4().lookAt(direction, new THREE.Vector3(), new THREE.Vector3(0, 1, 0))
+    .extractBasis(keyLight.right, keyLight.up, new THREE.Vector3());
 }
 
 /** Where the shadow box is this frame; read by the blob shadows. */
@@ -95,13 +104,13 @@ export function snapShadowFocus(
   profile: SunShadowProfile,
 ): THREE.Vector3 {
   const texel = profile.boxSize / profile.mapSize;
-  const right = focus.dot(SUN_RIGHT);
-  const up = focus.dot(SUN_UP);
+  const right = focus.dot(keyLight.right);
+  const up = focus.dot(keyLight.up);
   const snappedRight = Math.round(right / texel) * texel;
   const snappedUp = Math.round(up / texel) * texel;
   focus
-    .addScaledVector(SUN_RIGHT, snappedRight - right)
-    .addScaledVector(SUN_UP, snappedUp - up);
+    .addScaledVector(keyLight.right, snappedRight - right)
+    .addScaledVector(keyLight.up, snappedUp - up);
   sunShadowState.centerRight = snappedRight;
   sunShadowState.centerUp = snappedUp;
   sunShadowState.halfSize = profile.boxSize / 2;
@@ -114,8 +123,8 @@ export function snapShadowFocus(
  */
 export function outsideShadowBox(x: number, y: number, z: number): number {
   if (!sunShadowState.active) return 1;
-  const right = x * SUN_RIGHT.x + y * SUN_RIGHT.y + z * SUN_RIGHT.z;
-  const up = x * SUN_UP.x + y * SUN_UP.y + z * SUN_UP.z;
+  const right = x * keyLight.right.x + y * keyLight.right.y + z * keyLight.right.z;
+  const up = x * keyLight.up.x + y * keyLight.up.y + z * keyLight.up.z;
   const reach = Math.max(
     Math.abs(right - sunShadowState.centerRight),
     Math.abs(up - sunShadowState.centerUp),

@@ -1,13 +1,15 @@
 import { loadAudioBuffer } from "../AssetLoader";
 import { readJson } from "../phone/files";
+import { CASE_SHEETS, CASE_SOUNDS, type CaseSoundKind, caseSheetsOf } from "./case-sounds";
+import { TakeSheet } from "./take-sheet";
 import type { LookCue } from "../weapons/collections";
 import { getWeapon, type WeaponDefinition, type WeaponId } from "../weapons/catalog";
 
 /**
  * Each gun's own sound set (public/assets/audio/weapons/<id>/) and the rules
  * that play it, ported from the review page (review/sound.ts): shot variation,
- * tail, bolt/pump/cylinder, casings, belt links, barrel hiss and the casing
- * cascade.
+ * tail, bolt/pump/cylinder. Cases, belt links and steam are played by who draws
+ * them (scene/runtime/gun-leavings.ts), in the moment it is seen: never by a timer.
  *
  * The review page knows its whole shot pattern up front. The game does not, so
  * a "run" of shots ends when the trigger is up and the gun has been quiet for
@@ -56,11 +58,12 @@ const WEAPON_MANIFEST_URL = "/assets/weapons/weapons.json";
 const GUN_SET_GAIN = 1;
 
 const PITCH_JITTER = 0.03;
-const CASING_PITCH_JITTER = 0.04;
+const CASING_PITCH_JITTER = 0.02;
 const CASING_MIN_GAIN_DB = -3;
-const LINK_EXTRA_DELAY_S: readonly [number, number] = [0.01, 0.04];
-const CASCADE_AFTER_LAST_CASING_S = 0.09;
-const HISS_AFTER_LAST_SHOT_S = 0.12;
+/** On sand and in water a case has no ring: what is let through (Hz) and how loud. */
+const SOFT_GROUND = { sand: { hz: 1100, gain: 0.55 }, water: { hz: 700, gain: 0.4 } };
+/** A shot cuts the steam of the spray before it. */
+const STEAM_STOP_FADE_S = 0.08;
 export const BOLT_AFTER_SHOT_S = 0.12;
 export const PUMP_AFTER_SHOT_S = 0.25;
 export const CYLINDER_AFTER_SHOT_S = 0.27;
@@ -78,7 +81,7 @@ const MAX_TAIL_VOICES = 4;
 const MAX_CASING_VOICES = 4;
 const MAX_LINK_VOICES = 4;
 const MAX_CYLINDER_VOICES = 2;
-const MAX_END_VOICES = 2;
+const MAX_STEAM_VOICES = 1;
 const MAX_RELOAD_VOICES = 4;
 
 const RELOAD_FAMILY_ROOT = "/assets/audio/weapons/reload/";
@@ -112,14 +115,8 @@ export type GunSoundSet = {
   bolt: AudioBuffer | null;
   pump: AudioBuffer | null;
   cylinder: AudioBuffer[];
-  casings: AudioBuffer[];
-  links: AudioBuffer[];
-  casingCascade: AudioBuffer | null;
-  casingDelayS: readonly [number, number];
   hissShort: AudioBuffer | null;
   hissLong: AudioBuffer | null;
-  hissMinShots: number;
-  hissLongShots: number;
   /** Reload cues and dry fire (reload.json); null when the gun has none. */
   reload: ReloadSoundSet | null;
 };
@@ -215,9 +212,6 @@ async function loadGunSoundSet(
   const optional = (file: string | null) => (file ? buffer(file) : Promise.resolve(null));
   // The sound build may put these at the top level or under extras.
   const files = {
-    casings: stringList(extras?.casings),
-    links: stringList(extras?.links ?? info?.links),
-    casingCascade: stringOrNull(extras?.casingCascade),
     hissShort: stringOrNull(extras?.hissShort),
     hissLong: stringOrNull(extras?.hissLong),
     bolt: stringOrNull(info?.bolt) ?? stringOrNull(extras?.bolt),
@@ -228,18 +222,15 @@ async function loadGunSoundSet(
     console.warn(`[Audio] Could not load the ${id} reload sounds`, error);
     return null;
   });
-  const [shots, tail, casings, casingCascade, hissShort, hissLong, bolt, pump, cylinder, links, reload] =
+  const [shots, tail, hissShort, hissLong, bolt, pump, cylinder, reload] =
     await Promise.all([
       Promise.all(["shot_1.wav", "shot_2.wav", "shot_3.wav"].map(buffer)),
       buffer("tail.wav"),
-      Promise.all(files.casings.map(buffer)),
-      optional(files.casingCascade),
       optional(files.hissShort),
       optional(files.hissLong),
       optional(files.bolt),
       optional(files.pump),
       Promise.all(files.cylinder.map(buffer)),
-      Promise.all(files.links.map(buffer)),
       reloadRequest,
     ]);
 
@@ -248,9 +239,6 @@ async function loadGunSoundSet(
     console.warn(`[Audio] No shot sounds for ${id} in ${dir}`);
     return null;
   }
-  const delay = Array.isArray(extras?.casingDelayMs) ? extras.casingDelayMs : [];
-  const minDelayMs = numberOr(delay[0], 380);
-  const maxDelayMs = Math.max(minDelayMs, numberOr(delay[1], 520));
   return {
     shots: shotBuffers,
     tail,
@@ -258,14 +246,8 @@ async function loadGunSoundSet(
     bolt,
     pump,
     cylinder: loaded(cylinder),
-    casings: loaded(casings),
-    links: loaded(links),
-    casingCascade,
-    casingDelayS: [minDelayMs / 1000, maxDelayMs / 1000],
     hissShort,
     hissLong,
-    hissMinShots: numberOr(extras?.hissMinShots, 6),
-    hissLongShots: numberOr(extras?.hissLongShots, 15),
     reload,
   };
 }
@@ -422,7 +404,6 @@ function pickNoRepeat(buffers: AudioBuffer[], previous: AudioBuffer | null): Aud
 }
 
 const jitter = (amount: number) => 1 + (Math.random() * 2 - 1) * amount;
-const randomIn = (range: readonly [number, number]) => range[0] + Math.random() * (range[1] - range[0]);
 
 /**
  * Loads and plays the per-gun sound sets. All sounds go through `output`
@@ -445,20 +426,21 @@ export class GunSoundPlayer {
   /** Fast guns throw the next casing while the last one still rings. */
   private readonly casingVoices = new VoicePool(MAX_CASING_VOICES, true);
   private readonly linkVoices = new VoicePool(MAX_LINK_VOICES, false);
-  private readonly endVoices = new VoicePool(MAX_END_VOICES, true);
+  private readonly steamVoices = new VoicePool(MAX_STEAM_VOICES, true);
+  /** What the cases of all guns sound like; a gun loads those it needs. */
+  private readonly cases = Object.fromEntries(
+    Object.entries(CASE_SHEETS).map(([kind, plan]) => [kind, new TakeSheet(plan)]),
+  ) as Record<CaseSoundKind, TakeSheet<CaseSoundKind>>;
+  private readonly softGround: Record<"sand" | "water", BiquadFilterNode>;
   /** Reload cues and dry fire share this small pool. */
   private readonly reloadVoices = new VoicePool(MAX_RELOAD_VOICES, true);
 
-  private lastCasing: AudioBuffer | null = null;
-  private lastLink: AudioBuffer | null = null;
+  private lastShot: AudioBuffer | null = null;
   private lastCylinder: AudioBuffer | null = null;
 
   // The current run of shots (no object per run: these are reset in place).
   private runGun: WeaponId | null = null;
-  private runSet: GunSoundSet | null = null;
-  private runShots = 0;
   private runLastShotTime = 0;
-  private runLastCasingTime = -1;
   private runEndAfterS = 0;
   private triggerHeld = false;
 
@@ -466,6 +448,16 @@ export class GunSoundPlayer {
     this.output = context.createGain();
     this.output.gain.value = GUN_SET_GAIN;
     this.output.connect(destination);
+    const soft = ({ hz, gain }: { hz: number; gain: number }) => {
+      const filter = context.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = hz;
+      const level = context.createGain();
+      level.gain.value = gain;
+      filter.connect(level).connect(this.output);
+      return filter;
+    };
+    this.softGround = { sand: soft(SOFT_GROUND.sand), water: soft(SOFT_GROUND.water) };
   }
 
   /** The sounds of this gun as it is worn now, or its own if those of its collection are missing. */
@@ -541,7 +533,11 @@ export class GunSoundPlayer {
    * only if the other cannot be had. Later calls share the same requests.
    */
   async preload(id: WeaponId, dir: string | null = this.looks.get(id) ?? null): Promise<GunSoundSet | null> {
-    return (dir ? await this.load(id, dir) : null) ?? this.load(id, null);
+    const [set] = await Promise.all([
+      (async () => (dir ? await this.load(id, dir) : null) ?? this.load(id, null))(),
+      ...caseSheetsOf(id).map((kind) => this.cases[kind].load(this.context)),
+    ]);
+    return set;
   }
 
   private load(id: WeaponId, dir: string | null): Promise<GunSoundSet | null> {
@@ -575,24 +571,17 @@ export class GunSoundPlayer {
     const sameRun = this.runGun === id &&
       (this.triggerHeld || now - this.runLastShotTime <= this.runEndAfterS);
     if (!sameRun) {
-      this.endRun(false);
+      this.runGun = id;
+      this.runEndAfterS = timing.runEndAfterS;
     } else if (time - this.runLastShotTime < timing.minGapS * 0.5) {
       // Several shots in one frame (a long frame at a high fire rate): keep their spacing.
       time = this.runLastShotTime + timing.minGapS;
     }
-    if (!sameRun) {
-      this.runGun = id;
-      this.runSet = set;
-      this.runShots = 0;
-      this.runLastCasingTime = -1;
-      this.runEndAfterS = timing.runEndAfterS;
-    }
-    this.runShots += 1;
     this.runLastShotTime = time;
 
-    // Shot, with a little pitch variation.
-    const shot = set.shots[Math.floor(Math.random() * set.shots.length)];
-    this.play(this.shotVoices, shot, time, jitter(PITCH_JITTER), 1, true);
+    // Shot, with a little pitch variation: never the same recording twice in a row.
+    this.lastShot = pickNoRepeat(set.shots, this.lastShot);
+    this.play(this.shotVoices, this.lastShot, time, jitter(PITCH_JITTER), 1, true);
 
     // Tail: every shot on slow guns; otherwise each shot's tail is cut by the
     // next shot of the run, so only the last one rings out.
@@ -618,22 +607,30 @@ export class GunSoundPlayer {
       this.lastCylinder = pickNoRepeat(set.cylinder, this.lastCylinder);
       this.play(this.cylinderVoices, this.lastCylinder, time + CYLINDER_AFTER_SHOT_S, jitter(PITCH_JITTER), 1, false);
     }
-
-    // One casing per shot, at a random point in casingDelayMs (on bolt guns it
-    // already includes the bolt opening).
-    if (set.casings.length > 0) {
-      const casingTime = time + randomIn(set.casingDelayS);
-      this.lastCasing = pickNoRepeat(set.casings, this.lastCasing);
-      this.play(this.casingVoices, this.lastCasing, casingTime, jitter(CASING_PITCH_JITTER), casingLevel(), false);
-      this.runLastCasingTime = Math.max(this.runLastCasingTime, casingTime);
-    }
-    // One belt link per shot, just after the casing timing.
-    if (set.links.length > 0) {
-      const linkTime = time + randomIn(set.casingDelayS) + randomIn(LINK_EXTRA_DELAY_S);
-      this.lastLink = pickNoRepeat(set.links, this.lastLink);
-      this.play(this.linkVoices, this.lastLink, linkTime, jitter(CASING_PITCH_JITTER), casingLevel(), false);
-    }
     return true;
+  }
+
+  /** An empty case of `id`, or a link of its belt, has touched something for the first time: now. */
+  playCasing(id: WeaponId, isLink: boolean, surface: "hard" | "sand" | "water") {
+    const { kind, rate } = isLink ? { kind: "link" as const, rate: 1 } : CASE_SOUNDS[id];
+    const { buffer, plan: { slotS } } = this.cases[kind];
+    if (!buffer) return;
+    this.play(
+      isLink ? this.linkVoices : this.casingVoices, buffer, this.context.currentTime, rate * jitter(CASING_PITCH_JITTER), casingLevel(), false,
+      this.cases[kind].pick(kind) * slotS, surface === "hard" ? this.output : this.softGround[surface], slotS,
+    );
+  }
+
+  /** The steam of a hot gun, as its smoke begins. */
+  playSteam(id: WeaponId, long: boolean) {
+    const set = this.getSet(id);
+    const steam = (long ? set?.hissLong : null) ?? set?.hissShort;
+    if (steam) this.play(this.steamVoices, steam, this.context.currentTime, 1, 1, true);
+  }
+
+  /** The smoke has ended before its time. */
+  stopSteam() {
+    this.steamVoices.fadeAll(this.context.currentTime, STEAM_STOP_FADE_S);
   }
 
   /** The rest of a bolt cycle that a weapon switch had cut, `elapsedS` after its shot. */
@@ -660,50 +657,24 @@ export class GunSoundPlayer {
     }
   }
 
-  /**
-   * Ends the current run now (weapon switch, reload): plays its hiss and
-   * cascade, timed from the last shot. `cutAction` also fades a bolt or pump
-   * that is still sounding.
-   */
+  /** Ends the current run now (weapon switch, reload). `cutAction` also fades a bolt or pump that is still sounding. */
   endRun(cutAction: boolean) {
     if (cutAction) {
       const action = this.actionVoices.latestSounding(this.context.currentTime);
       if (action >= 0) this.actionVoices.cut(action, this.context.currentTime, true);
     }
-    const set = this.runSet;
-    const shots = this.runShots;
-    const last = this.runLastShotTime;
-    const lastCasing = this.runLastCasingTime;
     this.runGun = null;
-    this.runSet = null;
-    this.runShots = 0;
-    this.runLastCasingTime = -1;
-    if (!set || shots === 0) return;
-
-    if (shots >= set.hissLongShots) {
-      if (set.casingCascade) {
-        const casingTime = lastCasing >= 0 ? lastCasing : last + set.casingDelayS[1];
-        this.play(this.endVoices, set.casingCascade, casingTime + CASCADE_AFTER_LAST_CASING_S, 1, 1, true);
-      }
-      // A long run without the long file still gets the short one.
-      const hiss = set.hissLong ?? set.hissShort;
-      if (hiss) this.play(this.endVoices, hiss, last + HISS_AFTER_LAST_SHOT_S, 1, 1, true);
-    } else if (shots >= set.hissMinShots && set.hissShort) {
-      this.play(this.endVoices, set.hissShort, last + HISS_AFTER_LAST_SHOT_S, 1, 1, true);
-    }
   }
 
   stopAll() {
     this.runGun = null;
-    this.runSet = null;
-    this.runShots = 0;
     this.shotVoices.stopAll();
     this.tailVoices.stopAll();
     this.actionVoices.stopAll();
     this.cylinderVoices.stopAll();
     this.casingVoices.stopAll();
     this.linkVoices.stopAll();
-    this.endVoices.stopAll();
+    this.steamVoices.stopAll();
     this.reloadVoices.stopAll();
   }
 
@@ -716,6 +687,9 @@ export class GunSoundPlayer {
     ownGain: boolean,
     /** Skip this much of the sound (seconds). */
     offset = 0,
+    output: AudioNode = this.output,
+    /** Only so much of it (seconds). */
+    lastsS = buffer.duration - offset,
   ) {
     const context = this.context;
     const start = Math.max(time, context.currentTime);
@@ -727,12 +701,12 @@ export class GunSoundPlayer {
     if (ownGain || level !== 1) {
       gain = context.createGain();
       gain.gain.value = level;
-      source.connect(gain).connect(this.output);
+      source.connect(gain).connect(output);
     } else {
-      source.connect(this.output);
+      source.connect(output);
     }
-    source.start(start, offset);
-    pool.set(index, source, gain, level, start, start + (buffer.duration - offset) / rate);
+    source.start(start, offset, lastsS);
+    pool.set(index, source, gain, level, start, start + lastsS / rate);
   }
 }
 

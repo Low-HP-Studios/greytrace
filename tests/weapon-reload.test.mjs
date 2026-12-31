@@ -301,7 +301,7 @@ test("a stopped reload leaves its plan where it looks the same", () => {
 });
 
 test("a long frame loses no round and no time", () => {
-  for (const [id, magazine] of [["breach", 5], ["wren", 12]]) {
+  for (const [id, magazine] of [["breach", 5], ["wren", 15]]) {
     const range = hold(id, 1000);
     range.shootTo(0);
     range.until(() => range.ammo() === magazine, 20_000);

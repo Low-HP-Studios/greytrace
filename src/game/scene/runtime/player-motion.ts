@@ -154,7 +154,7 @@ export class PlayerMotion {
   pistol = false;
   /** Nothing is in the hands (as above). */
   empty = false;
-  /** ... but for a knife in the right one. */
+  /** ... but for a knife in the right one, held up before his chin like a fist. */
   knife = false;
   /** This frame's body comes from the motion, not from the clips. */
   posing = false;
@@ -167,7 +167,7 @@ export class PlayerMotion {
   /** What the trunk and the legs do in a punch, and the guard; `fists` are the rules it goes by (GameplayRuntime says so). */
   readonly punch = new PunchMotion();
   fists: Melee | null = null;
-  private readonly punchFrame: PunchFrame = { far: 0, low: 0, inAir: false, empty: false, knife: false, dash: 0, sliding: false };
+  private readonly punchFrame: PunchFrame = { far: 0, low: 0, inAir: false, empty: false, carried: false, knife: false, dash: 0, sliding: false };
   private punchStepped = false;
   private readonly runFrame: RunFrame = { sprinting: false, hands: false, aiming: false, busy: 0, running: false, speed: 0, verticalSpeed: 0, turnRate: 0, aimPitch: 0 };
   private readonly runTrunk = { share: 0, chest: 0, sway: 0, faces: 0, shoulders: 0 };
@@ -326,6 +326,7 @@ export class PlayerMotion {
     punchFrame.low = view.active ? -_toEye.y : 0;
     punchFrame.inAir = this.enabled && !frame.grounded;
     punchFrame.empty = this.empty;
+    punchFrame.carried = this.posing;
     punchFrame.knife = this.knife;
     punchFrame.dash = this.dash;
     punchFrame.sliding = frame.sliding;
@@ -509,13 +510,14 @@ export class PlayerMotion {
       const from = this.feetStand ? footGround[i] : at;
       footGround[i] = ground + (from - ground) * 0.5 ** (dt / FOOT_STEP_SECONDS);
       // The legs of a flying punch have no ground under them: in a fast fall `footGround` is still far above.
-      const by = (footGround[i] - at) * (1 - this.punch.cue.legs);
+      const flies = this.punch.cue.legs;
+      const by = (footGround[i] - at) * (1 - flies);
       if (Math.abs(by) <= 1e-4) continue;
       const { matrixWorld } = legs[i].foot.bone;
       const wanted = matrixWorld.elements[13] + by;
       raiseFoot(legs[i], by);
       // Under his own eyes the hips stay on the ramp when he stands: where the leg ends too high, on the toes.
-      if (by < 0) pointFoot(legs[i], (matrixWorld.elements[13] - wanted) * this.ownView.value, this.punch.cue.legs > 0);
+      if (by < 0) pointFoot(legs[i], (matrixWorld.elements[13] - wanted) * this.ownView.value, flies > 0);
     }
     this.feetStand = true;
   }
@@ -569,6 +571,11 @@ export class PlayerMotion {
   /** 0-1: how fast the empty hands swing, for their fingers and the look of the run. */
   get dash(): number {
     return this.posing ? this.player?.motion.dash ?? 0 : 0;
+  }
+
+  /** Of two steps, 0-1: at 0 the left foot comes down, at 0.5 the right one. Goes on only in a walk or a run, and not on Classic. */
+  get stride(): number {
+    return this.posing ? this.player?.motion.phase ?? 0 : 0;
   }
 
   /** The camera's tilt in a peek, in a turn in the air, and with the steps of a run flat out (radians, for rotateZ). */

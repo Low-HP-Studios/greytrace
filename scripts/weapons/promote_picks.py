@@ -5,7 +5,8 @@ Reads review/picks.json and the final 1K bake in review/assets/models/final/
 
   public/assets/weapons/gt_wpn_<gun>.glb      one model per gun
   public/assets/weapons/gt_opt_<optic>.glb    each optic a gun uses
-  public/assets/audio/weapons/<gun>/          the picked sound set (no far versions)
+  public/assets/audio/weapons/<gun>/          the picked cases, steam, bolt and so on (the shots there stay:
+                                              scripts/audio/make_gun_shots.py makes them)
   public/assets/weapons/weapons.json          what the game loads for each gun
 
 Run from the repo root:  python scripts/weapons/promote_picks.py [--dry-run]
@@ -18,6 +19,9 @@ import json
 import shutil
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "audio"))
+from source_list import write_part  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 PICKS = ROOT / "review" / "picks.json"
@@ -34,13 +38,21 @@ GUNS = [
 # The optic a gun ships with and its magnification; the others aim with their irons.
 OPTICS = {"viper": ("holo", 1), "forge": ("dot", 1), "tally": ("2x", 2), "pike": ("3x", 3), "kestrel": ("8x", 8)}
 
-# Far versions are for hearing someone else's gun; the trainer only plays the player's own.
-SKIP_SOUND_PREFIXES = ("far_",)
+# Old review sets still have shots; the game's own are made by scripts/audio/make_gun_shots.py.
+SKIP_SOUND_PREFIXES = ("far_", "shot_", "tail", "pump")
+KEPT_SOUNDS = ("shot_1.wav", "shot_2.wav", "shot_3.wav", "tail.wav", "pump.wav", "reload.json", "info.json")
+# The Breach's pump comes from there too: the recording of the review set, and the one in the game.
+PUMP_SOURCES = ("Freesound 755495 by TotallyPhilip (CC0)", "Freesound 159710 by anthonychan0 (CC0)")
 
 
 def fail(message: str) -> None:
     print(f"error: {message}", file=sys.stderr)
     sys.exit(1)
+
+
+def with_own_pump(sources: list[str]) -> list[str]:
+    old, own = PUMP_SOURCES
+    return sorted({own if s == old else s for s in sources} | {own}, key=lambda s: int(s.split()[1]))
 
 
 def sound_files(folder: Path) -> list[Path]:
@@ -79,7 +91,8 @@ def main() -> None:
         info_path = sound_dir / "info.json"
         if not info_path.exists():
             fail(f"{info_path.relative_to(ROOT)} is missing")
-        info = json.loads(info_path.read_text(encoding="utf-8"))
+        own_info = OUT_SOUNDS / gun / "info.json"
+        info = json.loads((own_info if own_info.exists() else info_path).read_text(encoding="utf-8"))
         files = sound_files(sound_dir)
         for f in files:
             copies.append((f, OUT_SOUNDS / gun / f.name))
@@ -110,14 +123,13 @@ def main() -> None:
         return
 
     # Start from clean folders so a changed pick leaves no stale files behind,
-    # but keep each gun's reload.json (written by scripts/audio/make_reload_sounds.py,
-    # which this script does not rebuild).
+    # but keep what other scripts wrote: the shots and their text in info.json, and reload.json.
     kept: dict[Path, bytes] = {}
     for folder in [OUT_SOUNDS / g for g in GUNS]:
         if folder.exists():
-            reload_info = folder / "reload.json"
-            if reload_info.exists():
-                kept[reload_info] = reload_info.read_bytes()
+            for name in KEPT_SOUNDS:
+                if (folder / name).exists():
+                    kept[folder / name] = (folder / name).read_bytes()
             shutil.rmtree(folder)
     for path, data in kept.items():
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -126,7 +138,19 @@ def main() -> None:
         old.unlink()
     for src, dst in copies:
         dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst)
+        # Cases and links are the same four files for all guns (scripts/audio/make_hit_sounds.py).
+        if not src.name.startswith(("casing_", "link_")):
+            shutil.copy2(src, dst)
+        # When cases and steam are heard is not the sounds' business there (src/game/scene/runtime/gun-leavings.ts).
+        if dst.name == "info.json" and REVIEW_SOUNDS in src.parents:
+            info = json.loads(dst.read_text(encoding="utf-8"))
+            if dst in kept:
+                info = {**json.loads(kept[dst]), "extras": info.get("extras")}
+            if "pump" in (info.get("extras") or {}):
+                info["extras"]["sources"] = with_own_pump(info["extras"].get("sources", []))
+            for key in ("casings", "links", "casingCascade", "casingDelayMs", "hissMinShots", "hissLongShots"):
+                (info.get("extras") or {}).pop(key, None)
+            dst.write_text(json.dumps(info, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     manifest = OUT_WEAPONS / "weapons.json"
     manifest.write_text(json.dumps(weapons, indent=2) + "\n", encoding="utf-8")
@@ -135,21 +159,21 @@ def main() -> None:
 
 
 def write_sound_sources(picks: dict) -> None:
-    """List the Freesound recordings each shipped sound set is layered from."""
+    """List the Freesound recordings the cases, steam, bolts and so on are cut from."""
     lines = [
-        "# Gun sound sources",
+        "Listed by `scripts/weapons/promote_picks.py`, made by `scripts/audio/make_gun_extras.py` from the Freesound",
+        "recordings below. Every one is CC0 1.0 (checked on each sound page), so no attribution is required; it is",
+        "recorded anyway.",
         "",
-        "Written by `scripts/weapons/promote_picks.py`. Each gun's sounds were layered and processed by",
-        "`scripts/audio/make_review_sounds.py` from the Freesound recordings below. Every one is CC0 1.0",
-        "(checked on each sound page), so no attribution is required; it is recorded anyway.",
-        "",
-        "| Gun | Set | Recordings |",
-        "| --- | --- | --- |",
+        "| Gun | Recordings |",
+        "| --- | --- |",
     ]
     for gun in GUNS:
         pick = picks[gun]
         info = json.loads((REVIEW_SOUNDS / gun / pick["sound"] / "info.json").read_text(encoding="utf-8"))
-        sources = list(info.get("sources", [])) + list((info.get("extras") or {}).get("sources", []))
+        sources = list((info.get("extras") or {}).get("sources", []))
+        if "pump" in (info.get("extras") or {}):
+            sources = with_own_pump(sources)
         ids = sorted({s for s in sources}, key=lambda s: int(s.split()[1]) if s.split()[1].isdigit() else 0)
         links = []
         for s in ids:
@@ -158,10 +182,8 @@ def write_sound_sources(picks: dict) -> None:
                 links.append(f"[{parts[1]}](https://freesound.org/s/{parts[1]}/) {parts[3]}")
             else:
                 links.append(s)
-        lines.append(f"| {gun} | {info.get('name', pick['sound'])} | {', '.join(links)} |")
-    out = OUT_SOUNDS / "SOURCES.md"
-    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"wrote {out.relative_to(ROOT)}")
+        lines.append(f"| {gun} | {', '.join(links)} |")
+    write_part("Cases, belt links, steam, bolts, pump and cylinder", lines)
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ import { loadBody } from "./real-body.mjs";
 
 const { TargetFlinch, FlinchBones, flinchTarget } = await loadModule("/src/game/scene/runtime/target-flinch.ts");
 const { BotMotion, DummyMotion } = await loadModule("/src/game/scene/runtime/target-motion.ts");
+const { TargetFall } = await loadModule("/src/game/scene/runtime/target-fall.ts");
 const { attachTargetAnimLod, createTargetAnimLod } = await loadModule("/src/game/scene/runtime/target-anim-lod.ts");
 const { resolveTargetVisualHandle } = await loadModule("/src/game/target-logic.ts");
 const { createWeaponHandAttach } = await loadModule("/src/game/scene/runtime/weapon-visuals.ts");
@@ -31,6 +32,7 @@ export async function standTarget(kind, { file, id }, { yaw = 0, clips = false, 
   attachTargetAnimLod(lod, model);
   const flinch = new TargetFlinch();
   handle.flinch = flinch;
+  handle.fall = new TargetFall(model, lod);
   const sim = { x: root.position.x, z: root.position.z, yaw, speed: Math.abs(vx), crouch, faceMove: false };
   const mixer = new THREE.AnimationMixer(model);
   const laid = clips ? new FlinchBones(model, flinch) : null;
@@ -39,12 +41,12 @@ export async function standTarget(kind, { file, id }, { yaw = 0, clips = false, 
     : new DummyMotion(model, EMPTY, 0.2, lod, flinch);
   if (kind === "bot") motion?.start(sim);
   const target = {
-    root, model, bones, handle, flinch, lod, motion, mixer, now: 50_000,
+    root, model, bones, handle, flinch, fall: handle.fall, lod, motion, mixer, now: 50_000,
     frame(ms) {
       target.now += ms;
       holdGameTime(target.now);
-      if (clips) laid.step(mixer, ms / 1000, target.now);
-      else if (target.falls) motion.stepFall(mixer, ms / 1000);
+      if (target.fall.down) target.fall.step(ms / 1000);
+      else if (clips) laid.step(mixer, ms / 1000, target.now);
       else if (kind === "bot") {
         sim.x += (vx * ms) / 1000;
         root.position.x = sim.x;

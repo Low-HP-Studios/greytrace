@@ -1,31 +1,14 @@
 {
   "name": "Slidework",
-  "description": "Crisp and mechanical: bright 9 mm snap with a clearly audible slide cycling after each shot.",
+  "description": "A Walther PPQ in 9 mm: a dry snap with its own slide behind it.",
   "sources": [
-    "Freesound 385812 by morganpurkis (CC0)",
-    "Freesound 386745 by ken788 (CC0)",
-    "Freesound 556533 by Uberproduktion (CC0)",
-    "Freesound 731942 by DledeSOUND (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)"
+    "Walther PPQ, 9mm, near distance, Free Firearm Sound Library X_39P (CC0)",
+    "close single shots in .22, 7.5 mm and 9 mm, Freesound 377786 by johanwestling (CC0)",
+    "Walther PPQ, 9mm, mid distance, Free Firearm Sound Library X_31P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "casing_1.wav",
-      "casing_2.wav",
-      "casing_3.wav",
-      "casing_4.wav",
-      "casing_5.wav",
-      "casing_6.wav"
-    ],
-    "casingCascade": "casing_cascade.wav",
-    "casingDelayMs": [
-      320,
-      440
-    ],
     "hissShort": "hiss_short.wav",
     "hissLong": "hiss_long.wav",
-    "hissMinShots": 8,
-    "hissLongShots": 12,
     "sources": [
       "Freesound 210102 by GrayJoy (CC0)",
       "Freesound 318964 by GryffDavid (CC0)",

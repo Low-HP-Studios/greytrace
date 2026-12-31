@@ -48,9 +48,17 @@ describe("which kill sound", () => {
     assert.equal(read({ fov: 60 }).killSound, DEFAULT_KILL_SOUND);
     assert.equal(read({ fov: 60 }).skinKillSounds, true);
     for (const odd of ["trumpet", "", 3, null, {}]) assert.equal(readKillSound(odd), DEFAULT_KILL_SOUND);
-    for (const { id } of KILL_SOUNDS) assert.equal(read({ killSound: id }).killSound, id);
+    for (const { id } of KILL_SOUNDS) assert.equal(parsePersistedSettings({ killVersion: 1, settings: { killSound: id } }).settings.killSound, id);
     assert.equal(read({ skinKillSounds: false }).skinKillSounds, false);
     assert.equal(readSettingsProfile(JSON.stringify({ settings: { killSound: "off" } })).settings.killSound, "off");
+  });
+
+  test("Real comes first and is the default; an old save that never picked anything goes to it, any other choice stays", () => {
+    assert.equal(KILL_SOUNDS[0].id, "real");
+    assert.equal(DEFAULT_KILL_SOUND, "real");
+    const old = (killSound) => parsePersistedSettings({ settings: { killSound } }).settings.killSound;
+    assert.equal(old("mallet"), "real", "it was the default, and every save has it");
+    for (const { id } of KILL_SOUNDS) if (id !== "mallet") assert.equal(old(id), id);
   });
 
   test("a save with the setting for rising kills loads as if it had none", () => {

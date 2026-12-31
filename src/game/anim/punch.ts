@@ -1,26 +1,27 @@
 import * as THREE from "three";
 import type { MeleeView } from "../melee/melee";
-import type { MeleeRow } from "../melee/melee-data";
+import { type FistRowId, type MeleeRow, WAITS_AT } from "../melee/melee-data";
 import { createEased, easeTowards, setEased, smoothstep } from "./ease";
 import type { HumanBody } from "./human-body";
 import { KNIFE_LOOK, writeKnife } from "./knife";
 import type { ArmPose, FootPose, HumanPose } from "./human-pose";
+import type { ShownTrunk } from "../scene/runtime/fist-ways";
 
 /**
- * What the body does in a punch: the trunk turns into it, the shoulder goes with the fist, empty
- * hands come up in a loose guard, and in the air the whole body unwinds over the top of it while
+ * What the body does in a punch: the trunk turns into it, the shoulder goes with the fist, and in the air the whole body unwinds over the top of it while
  * the legs change over. It is laid over the finished pose by eased shares, like a parkour move, so
- * the legs go on with what they do. The fist itself is `scene/runtime/punch-hand.ts`, which goes by
+ * the legs go on with what they do. Between two punches empty hands are fists all the same: he stands to them,
+ * the left shoulder ahead and the chin down (`guard`), and `scene/runtime/guard-hands.ts` holds them up. The fist itself is `scene/runtime/punch-hand.ts`, which goes by
  * the same beats, so both are there at the same moment.
  *
- * Everything follows from the time since the press. No frame counts, and nothing new per frame.
+ * Everything follows from the time since the press. No frame counts, and nothing new per frame. It is drawn back at
+ * `WAITS_AT` of its way to the landing, where the rules may let it wait: then the phase stands, and all of this with it.
  */
 const DEG = Math.PI / 180;
 const { clamp, lerp } = THREE.MathUtils;
 
 export type PunchLook = {
-  /** Of the time to the landing: drawn back this long, and how much of the turn that is. */
-  drawnBy: number;
+  /** How much of the turn it is drawn back by. */
   wind: number;
   /** Of the way from there: the trunk is ahead of the fist. */
   bodyLeads: number;
@@ -36,17 +37,26 @@ export type PunchLook = {
   shoulder: number;
 };
 
-export const PUNCH_LOOK: Record<MeleeView["kind"], PunchLook> = {
+/** What each one is like: a quick straight one, a hook out of the hips that he winds up for and that stands for a moment, and the two out of the air. */
+export const PUNCH_LOOK: Record<FistRowId, PunchLook> = {
   punch: {
-    drawnBy: 0.3, wind: 0.32, bodyLeads: 0.85, stopMs: 50, home: 0.86,
-    hips: 11 * DEG, chest: 31 * DEG, front: 7 * DEG, arch: 2 * DEG, shoulder: 15 * DEG,
+    wind: 0.34, bodyLeads: 0.85, stopMs: 45, home: 0.86,
+    hips: 13 * DEG, chest: 32 * DEG, front: 6 * DEG, arch: 2 * DEG, shoulder: 16 * DEG,
+  },
+  heavy: {
+    wind: 0.78, bodyLeads: 0.82, stopMs: 105, home: 0.88,
+    hips: 27 * DEG, chest: 47 * DEG, front: 10 * DEG, arch: 4 * DEG, shoulder: 20 * DEG,
   },
   flying: {
-    drawnBy: 0.5, wind: 0.95, bodyLeads: 0.9, stopMs: 75, home: 0.9,
+    wind: 0.95, bodyLeads: 0.9, stopMs: 70, home: 0.9,
     hips: 20 * DEG, chest: 42 * DEG, front: 25 * DEG, arch: 9 * DEG, shoulder: 18 * DEG,
   },
+  flyingHeavy: {
+    wind: 1, bodyLeads: 0.86, stopMs: 120, home: 0.88,
+    hips: 26 * DEG, chest: 48 * DEG, front: 34 * DEG, arch: 15 * DEG, shoulder: 22 * DEG,
+  },
 };
-const lookOf = (view: MeleeView): PunchLook => (view.item === "fists" ? PUNCH_LOOK[view.kind] : KNIFE_LOOK[view.blow]);
+const lookOf = (view: MeleeView): PunchLook => (view.item === "fists" ? PUNCH_LOOK[view.row as FistRowId] : KNIFE_LOOK[view.blow]);
 /** The left fist beside a gun does a smaller one. */
 const ARMED_FLYING = 0.72;
 /** No two are quite the same: the turn, the turn of the fist and the way home. */
@@ -86,15 +96,16 @@ export class PunchBeat {
     }
     const look = lookOf(view);
     const whole = Math.max(row.wholeMs, row.landMs);
-    const now = view.phase * whole + ahead;
+    const now = view.phase * whole + (view.waits ? 0 : ahead);
     if (view.serial !== this.serial) {
       this.serial = view.serial;
       this.landedMs = -1;
     }
     if (view.landed && this.landedMs < 0) this.landedMs = Math.max(row.landMs, view.phase * whole);
     const a = clamp(now / row.landMs, 0, 1);
-    this.drawn = smoothstep(a / look.drawnBy);
-    const way = clamp((a - look.drawnBy) / (1 - look.drawnBy), 0, 1);
+    const drawnBy = WAITS_AT[view.row];
+    this.drawn = smoothstep(a / drawnBy);
+    const way = clamp((a - drawnBy) / (1 - drawnBy), 0, 1);
     // Fastest as it arrives.
     this.out = way * (0.35 + way * (1 - 0.35 * way));
     const landed = this.landedMs < 0 ? Number.POSITIVE_INFINITY : this.landedMs;
@@ -114,10 +125,10 @@ const ASIDE_BY = 0.7;
 
 /** The rest of a punch that was cut or overtaken fades (half the time, seconds). */
 const KEPT_SECONDS = 0.045;
-/** Up into the guard, how long it stays after the last blow, and down again (half the time, seconds). */
-const GUARD_UP_SECONDS = 0.055;
-const GUARD_STAYS_SECONDS = 1;
-const GUARD_DOWN_SECONDS = 0.2;
+/** He goes into his stance, and out of it for a gun (half the time, seconds); on Classic a gun gets the hands as fast. */
+const GUARD_UP_SECONDS = 0.09;
+const GUARD_DOWN_SECONDS = 0.1;
+const FISTS_DOWN_SECONDS = 0.04;
 /** The legs of the flying one: in, and out of it once he has landed, or in the air when it is over. */
 const LEGS_IN_SECONDS = 0.035;
 const LEGS_DOWN_SECONDS = 0.05;
@@ -129,10 +140,17 @@ const MOST_AHEAD = { punch: 0.38, flying: 0.56 };
 const LOW_FROM = 0.42;
 const MOST_DOWN = 0.24;
 
-/** So much of the guard is left out in a run flat out and in a slide, and half the time to that (seconds). */
-const DASH_GIVES = 0.5;
-const SLIDE_GIVES = 0.7;
+/** So much of the stance is left out in a run flat out and in a slide, and half the time to that (seconds). */
+const DASH_GIVES = 0.8;
+const SLIDE_GIVES = 0.9;
 const GIVES_SECONDS = 0.07;
+/**
+ * The stance of the fists: the left shoulder ahead, a little bent over, the shoulders up beside the chin, which goes down.
+ * The feet are those of somebody with a gun, one ahead and one behind (`HumanMotion`).
+ */
+const FIGHTS = { yaw: -9 * DEG, front: 5 * DEG, chin: 5 * DEG, up: 9 * DEG, forward: 13 * DEG };
+/** Flat out the shut fists come higher, as others see it. */
+const DASH_FISTS = { swing: 9 * DEG, bend: 12 * DEG };
 
 /** What is laid over the pose. */
 export type PunchCue = {
@@ -145,24 +163,39 @@ export type PunchCue = {
   /** Left and right shoulder, forward and up (radians). */
   forward: [number, number];
   up: [number, number];
-  /** 0-1: empty hands are up. */
+  /** 0-1: he stands to his fists. */
   guard: number;
+  /** 0-1: empty hands are fists and held up, whatever he does: for whoever places them. `dash`: how far he runs flat out. */
+  fists: number;
+  dash: number;
   /** 0-1: the arm that does not strike (`other`, 0 left) reaches out ahead, and is drawn back to the hip. */
   other: 0 | 1;
   reach: number;
   pulled: number;
-  /** 0-1: the legs of the flying one; 0 the knee is up, 1 they have changed over. `knee`: the leg on the side of the fist. */
+  /**
+   * 0-1: the legs of the flying one; 0 the knee is up, 1 they have changed over. `knee`: the leg on the side of the fist.
+   * `both`: both knees come up, and stay there until he is through.
+   */
   legs: number;
   over: number;
   knee: 0 | 1;
+  both: boolean;
+  /**
+   * What only a strike with the knife writes (`writeKnife`), 0 is without it: his own picture tips round the aim by this much
+   * (radians, + to his left). It fades by itself when another strike or none takes over; within a strike it has to be soft.
+   */
+  view: number;
+  /** What he does with his fists for himself: it has eased itself. Whoever has it puts it here. */
+  show: Readonly<ShownTrunk> | null;
 };
 
 const createCue = (): PunchCue => ({
-  hipYaw: 0, chestYaw: 0, front: 0, ahead: 0, down: 0, forward: [0, 0], up: [0, 0], guard: 0, other: 1, reach: 0, pulled: 0, legs: 0, over: 0, knee: 0,
+  hipYaw: 0, chestYaw: 0, front: 0, ahead: 0, down: 0, forward: [0, 0], up: [0, 0], guard: 0, fists: 0, dash: 0, other: 1, reach: 0, pulled: 0, legs: 0, over: 0, knee: 0, both: false,
+  view: 0, show: null,
 });
 
 /** The numbers of a cue that may not jump when one punch overtakes another. */
-const EVEN = ["hipYaw", "chestYaw", "front", "ahead", "down", "reach", "pulled", "over"] as const;
+const EVEN = ["hipYaw", "chestYaw", "front", "ahead", "down", "reach", "pulled", "over", "view"] as const;
 
 /** What the body needs to know besides the punch. */
 export type PunchFrame = {
@@ -171,7 +204,9 @@ export type PunchFrame = {
   low: number;
   inAir: boolean;
   empty: boolean;
-  /** The right one has a knife: they do not come up. */
+  /** Whoever takes the arms over from a gun and back does it softly: the fists are up at once. */
+  carried: boolean;
+  /** The right one has a knife: that is up before his chin like a fist, and he stands to it. */
   knife: boolean;
   /** In a run flat out (0-1) and in a slide the arms have work of their own: the guard gives way. */
   dash: number;
@@ -182,6 +217,7 @@ export class PunchMotion {
   readonly cue = createCue();
   readonly beat = new PunchBeat();
   private readonly guard = createEased();
+  private readonly fists = createEased();
   private readonly legs = createEased();
   private readonly lean = createEased();
   private readonly dip = createEased();
@@ -190,15 +226,13 @@ export class PunchMotion {
   private readonly keptShoulders = new Float32Array(4);
   private serial = 0;
   private active = false;
-  private sincePunch = Number.POSITIVE_INFINITY;
 
   reset(): void {
-    for (const one of [this.guard, this.legs, this.lean, this.dip, this.gives]) setEased(one, 0);
+    for (const one of [this.guard, this.fists, this.legs, this.lean, this.dip, this.gives]) setEased(one, 0);
     this.kept.fill(0);
     this.keptShoulders.fill(0);
-    this.sincePunch = Number.POSITIVE_INFINITY;
     this.active = false;
-    this.cue.guard = this.cue.legs = 0;
+    this.cue.guard = this.cue.fists = this.cue.dash = this.cue.legs = 0;
     for (const key of EVEN) this.cue[key] = 0;
     this.cue.forward.fill(0);
     this.cue.up.fill(0);
@@ -207,7 +241,7 @@ export class PunchMotion {
   /** Nothing of a punch is left in the body. */
   get idle(): boolean {
     const { cue } = this;
-    return !this.active && cue.guard < 1e-3 && cue.legs < 1e-3 && Math.abs(cue.chestYaw) + cue.reach + cue.pulled + cue.ahead + cue.down < 1e-4;
+    return !this.active && cue.guard < 1e-3 && cue.legs < 1e-3 && Math.abs(cue.view) < 1e-4 && Math.abs(cue.chestYaw) + cue.reach + cue.pulled + cue.ahead + cue.down < 1e-4;
   }
 
   /** Before the body's pose. `view` is that of the frame before: it is read `dt` further on. */
@@ -217,9 +251,12 @@ export class PunchMotion {
     beat.read(view, row, view.active ? dt * 1000 : 0);
     const changed = view.active !== this.active || (view.active && view.serial !== this.serial);
     const flies = view.active && view.kind === "flying";
-    this.sincePunch = view.active && view.share === 1 ? 0 : this.sincePunch + dt;
-    const guards = frame.empty && !frame.knife && this.sincePunch < GUARD_STAYS_SECONDS;
-    easeTowards(this.guard, guards ? 1 : 0, guards ? GUARD_UP_SECONDS : GUARD_DOWN_SECONDS, dt);
+    const guards = frame.empty && !frame.knife;
+    easeTowards(this.guard, frame.empty ? 1 : 0, frame.empty ? GUARD_UP_SECONDS : GUARD_DOWN_SECONDS, dt);
+    if (guards || frame.carried) setEased(this.fists, guards ? 1 : 0);
+    else easeTowards(this.fists, 0, FISTS_DOWN_SECONDS, dt);
+    cue.fists = this.fists.value < 1e-3 ? 0 : this.fists.value;
+    cue.dash = frame.dash;
     if (changed) {
       for (let i = 0; i < EVEN.length; i += 1) kept[i] = cue[EVEN[i]];
       for (let i = 0; i < 2; i += 1) {
@@ -273,13 +310,15 @@ export class PunchMotion {
     cue.guard = this.guard.value * (1 - this.gives.value);
     cue.other = left ? 1 : 0;
     cue.reach = flies ? Math.max(0, -beat.turn / look.wind) * view.share : 0;
-    cue.pulled = view.active && !view.armed ? into : 0;
+    cue.pulled = view.active && !view.armed ? Math.min(1, into) : 0;
     cue.knee = view.active ? fist : cue.knee;
+    if (view.active) cue.both = view.item !== "fists" && view.blow === "talon";
     if (flies) cue.over = smoothstep(beat.out * 1.15);
     else if (this.legs.value < 0.01) cue.over = 0;
     const up = flies && view.share === 1 && frame.inAir && beat.home < 0.2;
     easeTowards(this.legs, up ? 1 : 0, up ? LEGS_IN_SECONDS : frame.inAir ? LEGS_OUT_SECONDS : LEGS_DOWN_SECONDS, dt);
     cue.legs = clamp(this.legs.value, 0, 1);
+    cue.view = 0;
     if (view.item !== "fists" && view.active) writeKnife(cue, view, beat);
   }
 }
@@ -289,10 +328,7 @@ export class PunchMotion {
 const angles = (swing: number, out: number, turn: number, bend: number, palm: number): ArmPose =>
   ({ swing: swing * DEG, out: out * DEG, turn: turn * DEG, bend: bend * DEG, palm: palm * DEG });
 
-/** Loose fists before the chest, the left one a little ahead: as others see it, and low at both sides of his own picture. */
-const GUARD = [angles(44, 12, 20, 112, 4), angles(34, 14, 24, 122, 4)] as const;
-const GUARD_SEEN = [angles(47, 13, 4, 74, 4), angles(43, 15, 6, 79, 4)] as const;
-/** The other arm of the flying one: out ahead as a sight, then back to the hip. */
+/** The left arm beside a knife (a fist has its own place): of the flying one out ahead as a sight, then back to the hip. */
 const REACHES = angles(84, 8, 14, 26, 30);
 const PULLED = angles(-6, 20, 22, 112, 0);
 /** How far the arm that does not strike is drawn back in one on the ground. */
@@ -312,11 +348,19 @@ type LegPlace = { along: number; up: number; pitch: number };
 const STRIKING: readonly [LegPlace, LegPlace] = [{ along: 0.2, up: 0.5, pitch: 24 * DEG }, { along: -0.6, up: 0.3, pitch: 78 * DEG }];
 const TRAILING: readonly [LegPlace, LegPlace] = [{ along: -0.44, up: 0.2, pitch: 64 * DEG }, { along: 0.12, up: 0.4, pitch: 26 * DEG }];
 
+/** Both drawn up under him, the one on the side of the claw a little higher, and thrust down and ahead as it lands. */
+const KNEES_UP: readonly [readonly [LegPlace, LegPlace], readonly [LegPlace, LegPlace]] = [
+  [{ along: 0.12, up: 0.56, pitch: 34 * DEG }, { along: 0.2, up: 0.44, pitch: 10 * DEG }],
+  [{ along: 0.02, up: 0.5, pitch: 44 * DEG }, { along: 0.06, up: 0.4, pitch: 26 * DEG }],
+];
+const KNEES_DROP = 0.9;
+
 const LEAST_UNDER_HIPS = 0.34;
 
 function placeLeg(body: HumanBody, i: number, cue: PunchCue, foot: FootPose): void {
-  const [from, to] = i === cue.knee ? STRIKING : TRAILING;
-  const { legs: share, over } = cue;
+  const [from, to] = cue.both ? KNEES_UP[i === cue.knee ? 0 : 1] : i === cue.knee ? STRIKING : TRAILING;
+  const { legs: share } = cue;
+  const over = cue.both ? cue.over * KNEES_DROP : cue.over;
   const leg = body.legs[i];
   const pitch = lerp(from.pitch, to.pitch, over);
   // The foot swings through under the hips, not in a straight line.
@@ -361,10 +405,39 @@ export function applyPunch(body: HumanBody, pose: HumanPose, cue: PunchCue, firs
   }
   const { guard } = cue;
   if (guard > 0) {
+    chest.yaw += FIGHTS.yaw * guard;
+    chest.front += FIGHTS.front * guard * lerp(1, 0.4, own);
+    pose.headTurn.front += FIGHTS.chin * guard;
+    pose.headTurn.yaw -= FIGHTS.yaw * 0.3 * guard;
     for (let i = 0; i < 2; i += 1) {
-      put(_guard, GUARD[i], 1);
-      put(_guard, GUARD_SEEN[i], own);
-      put(arms[i], _guard, guard);
+      gun.shoulderForward[i] += FIGHTS.forward * guard;
+      gun.shoulderUp[i] += FIGHTS.up * guard;
+    }
+  }
+  if (cue.show) {
+    const { show } = cue;
+    // His eyes stay where they are: of what takes the head along he sees a share.
+    const seen = lerp(1, 0.3, own);
+    hips.yaw += show.hipYaw;
+    chest.yaw += show.chestYaw;
+    hips.front += show.front * 0.4 * seen;
+    chest.front += show.front * seen;
+    hips.side += show.side * 0.4 * seen;
+    chest.side += show.side * seen;
+    pose.head.x += show.aside * (1 - own);
+    pose.hipHeight -= show.down * (1 - own);
+    pose.headTurn.yaw += show.headYaw;
+    pose.headTurn.side += show.headSide;
+    pose.headTurn.front += show.headFront;
+    gun.shoulderForward[0] += show.leftAhead;
+    gun.shoulderForward[1] += show.rightAhead;
+    for (let i = 0; i < 2; i += 1) gun.shoulderUp[i] += show.shrug;
+  }
+  const pumps = cue.fists * cue.dash;
+  if (pumps > 0) {
+    for (const arm of arms) {
+      arm.swing += DASH_FISTS.swing * pumps;
+      arm.bend += DASH_FISTS.bend * pumps;
     }
   }
   const other = arms[cue.other];

@@ -238,6 +238,9 @@ const CATCH_UP_LIFT = 0.05;
 const CATCH_UP_SECONDS = 0.03;
 /** More than this in one frame is no easing. */
 const SNAP = 0.4;
+/** 0-1: he stands at ease. With nothing in his hands, but not behind his fists. */
+const easeOf = ({ empty, punch }: HumanMotionInput): number => empty * (1 - (punch?.guard ?? 0));
+
 /** A landing throws empty arms out and up (radians for each metre the knees give). */
 const LANDING_ARMS = 1.6;
 
@@ -743,7 +746,8 @@ export class HumanMotion {
   /** Hips, chest and head of the standing body. */
   private standTrunk(input: HumanMotionInput, crouch: number, pose: HumanPose): void {
     const down = smoothstep(crouch);
-    const { pistol, aim, empty } = input;
+    const { pistol, aim } = input;
+    const empty = easeOf(input);
     const breath = Math.sin(TAU * this.idle * BREATHS);
     const shift = Math.sin(TAU * this.idle);
     const drift = Math.sin(TAU * this.idle * 3 + 1.1);
@@ -777,7 +781,7 @@ export class HumanMotion {
     this.standTrunk(input, input.crouch, pose);
     for (let i = 0; i < 2; i += 1) {
       const free = Math.max(0, i === 0 ? input.lean : -input.lean);
-      stanceFoot(body, i, input.crouch, turn.yaw[i], free * PEEK_HEEL, pose.feet[i], input.empty);
+      stanceFoot(body, i, input.crouch, turn.yaw[i], free * PEEK_HEEL, pose.feet[i], easeOf(input));
       pose.feet[i].y += turn.lift[i];
     }
   }
@@ -880,7 +884,9 @@ export class HumanMotion {
     const upright = walk * (1 - input.crouch);
     heading.legYaw = facing * lerp(LEG_SHARE, WALK_LEG_SHARE, upright);
     heading.hipYaw = facing * lerp(HIP_SHARE, WALK_HIP_SHARE, upright);
-    const { empty } = input;
+    this.dash = input.sprint * input.empty * smoothstep((heading.speed - DASH_FROM) / (DASH_FULL - DASH_FROM));
+    // Behind his fists he goes as somebody with a gun does, but flat out he runs like anybody with empty hands.
+    const empty = lerp(easeOf(input), input.empty, this.dash);
     heading.chestYaw = lerp(
       lerp(CHEST_YAW + facing * CHEST_FOLLOW, facing * EMPTY_CHEST_FOLLOW, empty), PISTOL_CHEST_YAW, input.pistol,
     );
@@ -892,7 +898,6 @@ export class HumanMotion {
     heading.chestYaw += over * (1 - fromHips);
     const { gait } = this;
     const sideways = Math.min(1, Math.abs(facing) / (Math.PI / 2));
-    this.dash = input.sprint * empty * smoothstep((heading.speed - DASH_FROM) / (DASH_FULL - DASH_FROM));
     mixGait(gait, heading.way, sideways, walk, input.crouch, input.sprint, this.dash, this.gaitScratch);
     const long = clamp((LONG_DUTY_FROM - heading.speed) / (LONG_DUTY_FROM - LONG_DUTY_FULL), 0, 1) * (1 - input.crouch);
     const duty = Math.min(LONG_DUTY, LONGEST_CONTACT / (heading.speed * cycleSeconds(gait, heading.speed)));

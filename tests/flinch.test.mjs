@@ -8,6 +8,7 @@ import { BODIES } from "./real-body.mjs";
 
 const { Flinch, endFlinches } = await loadModule("/src/game/melee/flinch.ts");
 const { FLINCH } = await loadModule("/src/game/melee/flinch-data.ts");
+const { MELEE } = await loadModule("/src/game/melee/melee-data.ts");
 const { createHitboxHit } = await loadModule("/src/game/hitboxes.ts");
 const { Punches } = await loadModule("/src/game/scene/runtime/punches.ts");
 
@@ -163,9 +164,8 @@ describe("a flinch", () => {
     struck.strike("head", 0, 1.5);
     both(pair, 30);
     const flinching = ["Head", "LeftHand", "LeftLeg"].map((bone) => struck.at(bone));
-    struck.motion.fall();
-    struck.falls = true;
-    assert.equal(struck.flinch.on, false);
+    struck.flinch.clear();
+    struck.fall.start({ boxes: [], ramps: [], floors: [] }, 0, 0, 0, null);
     struck.frame(0);
     ["Head", "LeftHand", "LeftLeg"].forEach((bone, i) => {
       const off = Math.hypot(...struck.at(bone).map((v, k) => v - flinching[i][k]));
@@ -232,10 +232,12 @@ describe("a flinch", () => {
     const one = await standTarget("dummy", MALE, { yaw: Math.PI });
     const target = { id: "made", kind: "dummy", disabled: false };
     let killed = false;
+    const wounds = [];
     const audio = new Proxy({}, { get: () => () => {} });
     const punches = new Punches({
-      castWorld: () => null, getTargets: () => [target], getHandle: () => one.handle,
+      castWorld: () => null, getTargets: () => [target], getHandle: () => one.handle, bringDown: () => {},
       bullets: { handleOf: () => one.handle },
+      wound: (hit, _way, blow) => wounds.push(blow),
       game: { getAudio: () => audio, getStore: () => ({ hit: () => ({ hpBefore: 100, hpAfter: 70, killed, kind: "dummy" }) }) },
     });
     const chest = one.root.position.clone().setY(1.27);
@@ -259,5 +261,52 @@ describe("a flinch", () => {
     killed = true;
     assert.equal(land(), "target");
     assert.equal(one.flinch.on, false, "no flinch before a fall");
+    assert.deepEqual(wounds, ["fist", "fist"], "each leaves its dent");
+  });
+
+  test("a knife in his hand: each strike cuts at its own time, deals what the fist deals, and the bars count it", async () => {
+    const one = await standTarget("dummy", MALE, { yaw: Math.PI });
+    const target = { id: "made", kind: "dummy", disabled: false };
+    const heard = [];
+    const wounds = [];
+    const damages = [];
+    const audio = new Proxy({}, { get: (_, name) => (...args) => { heard.push([name, ...args]); } });
+    const punches = new Punches({
+      castWorld: () => null, getTargets: () => [target], getHandle: () => one.handle, bringDown: () => {},
+      bullets: { handleOf: () => one.handle },
+      wound: (_hit, _way, blow) => wounds.push(blow),
+      game: { getAudio: () => audio, getStore: () => ({ hit: (_, damage) => { damages.push(damage); return { hpBefore: 100, hpAfter: 45, killed: false, kind: "dummy" }; } }) },
+    });
+    punches.melee.inEmptyHand = "fantail";
+    let counted = 0;
+    punches.count.struck = () => { counted += 1; };
+    const chest = one.root.position.clone().setY(1.27);
+    const eye = chest.clone().add(new THREE.Vector3(0, 0.25, 0.75));
+    const look = { eye, from: eye, way: chest.clone().sub(eye).normalize(), firstPerson: true };
+    const strike = (weight) => {
+      heard.length = wounds.length = damages.length = 0;
+      const from = one.now;
+      punches.press(from, weight);
+      for (let ms = 0; ms < 1000; ms += 10) {
+        one.now += 10;
+        punches.step({ armed: false, free: true, inAir: false }, look, one.now);
+        if (punches.melee.landed) return { blow: punches.view.blow, after: one.now - punches.melee.startedAt };
+      }
+      return null;
+    };
+    const names = () => heard.map(([name]) => name);
+    for (const [i, [weight, blow, afterMs, dent, damage]] of [
+      ["light", "slash", MELEE.knife.landMs, "slash", MELEE.punch.body], ["heavy", "hook", MELEE.heavy.landMs, "stab", MELEE.heavy.body], ["heavy", "hook", MELEE.heavy.landMs, "stab", MELEE.heavy.body],
+    ].entries()) {
+      const struck = strike(weight);
+      assert.equal(struck.blow, blow);
+      assert.ok(Math.abs(struck.after - afterMs) <= 10, `${struck.after}`);
+      assert.deepEqual(wounds, [dent]);
+      assert.ok(names().includes("playKnife") && !names().includes("playPunch"), names().join());
+      assert.deepEqual(damages, [damage]);
+      assert.equal(counted, i + 1);
+      assert.equal(one.flinch.on, true);
+      one.now += 700;
+    }
   });
 });
