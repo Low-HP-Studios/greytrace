@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, mock, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const { RangeHold } = await loadModule("/src/game/audio/range-hold.ts");
+const { CEILING, makeCeilingCurve } = await loadModule("/src/game/audio/ceiling.ts");
 const { MenuSounds } = await loadModule("/src/game/audio/menu-sounds.ts");
 
 const settle = async () => {
@@ -22,7 +23,7 @@ describe("the range's sounds in a pause", () => {
       currentTime: 0,
       destination: {},
       createGain: () => ({
-        connect: () => undefined,
+        connect: (next) => next,
         gain: {
           value: 1,
           cancelScheduledValues: () => undefined,
@@ -30,6 +31,7 @@ describe("the range's sounds in a pause", () => {
           linearRampToValueAtTime(value) { this.value = value; },
         },
       }),
+      createWaveShaper: () => ({ connect: (next) => next }),
       resume: async () => { context.state = "running"; },
       suspend: async () => { context.state = "suspended"; },
     };
@@ -88,6 +90,61 @@ describe("the range's sounds in a pause", () => {
     hold.start();
     hold.set(true);
     assert.equal(context.state, "suspended");
+  });
+});
+
+describe("the ceiling over the sounds of the range", () => {
+  /** Plays single values through the nodes as a browser works them out (all of them float32). */
+  function made() {
+    const destination = { got: 0 };
+    const all = [];
+    const node = (work, more = {}) => {
+      const self = { ...more, to: [], connect(next) { this.to.push(next); return next; } };
+      self.take = (value) => { for (const next of self.to) if (next === destination) destination.got = Math.fround(destination.got + work(self, value)); else next.take(work(self, value)); };
+      all.push(self);
+      return self;
+    };
+    const context = {
+      destination,
+      createGain: () => node(({ gain }, value) => Math.fround(value * gain.value), { gain: { value: 1 } }),
+      createWaveShaper: () => node(({ curve }, value) => {
+        const at = Math.min(curve.length - 1, Math.max(0, ((curve.length - 1) / 2) * (value + 1)));
+        const from = Math.min(curve.length - 2, Math.floor(at));
+        return Math.fround((1 - (at - from)) * curve[from] + (at - from) * curve[from + 1]);
+      }, { oversample: "none" }),
+    };
+    const { input } = new RangeHold(context);
+    return { all, hear: (value) => { destination.got = 0; input.take(Math.fround(value)); return destination.got; } };
+  }
+  const db = (value) => 20 * Math.log10(value);
+
+  test("a sound under it is the same to the last digit", () => {
+    const { hear, all } = made();
+    for (let i = -8400; i <= 8400; i += 7) assert.equal(hear(i / 10_000), Math.fround(i / 10_000));
+    assert.ok(db(CEILING.from) > -1.6 && db(CEILING.from) < -1);
+    // Oversampling would come late and shift the two ways against each other.
+    assert.ok(all.every(({ oversample = "none" }) => oversample === "none"));
+  });
+
+  test("nothing gets through above it, and louder never sounds softer", () => {
+    const { hear } = made();
+    let last = 0;
+    for (let i = 0; i <= 16_000; i += 1) {
+      const loud = hear(i / 1000);
+      assert.ok(loud <= CEILING.top + 1e-4 && loud >= last - 1e-4, `${i / 1000}: ${loud}`);
+      assert.ok(Math.abs(hear(-i / 1000) + loud) < 1e-6);
+      last = loud;
+    }
+    assert.ok(db(CEILING.top + 1e-4) < -0.1);
+    // No step where it begins.
+    const { from } = CEILING;
+    assert.ok(Math.abs(hear(from + 0.01) - from - 0.01) < 1e-3);
+  });
+
+  test("silence stays silence", () => {
+    const curve = makeCeilingCurve();
+    assert.equal(curve.length % 2, 1);
+    assert.equal(curve[(curve.length - 1) / 2], 0);
   });
 });
 
