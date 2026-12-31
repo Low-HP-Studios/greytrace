@@ -19,7 +19,7 @@ const { GUN_FAMILIES, hipRingAt, kickAt, pelletReach, recoilAt } = await loadMod
 const { TARGET_RULES } = await loadModule("/src/game/target-health.ts");
 const { WeaponSystem } = await loadModule("/src/game/Weapon.ts");
 const { describeGun, getHitsToKill, getKick } = await loadModule("/src/game/hud/rack/gun-facts.ts");
-const { todaysGun, valuesForPathEnd } = await loadModule("/src/game/tuning/gun-values.ts");
+const { valuesForPathEnd } = await loadModule("/src/game/tuning/gun-values.ts");
 const { ownShape } = await loadModule("/src/game/tuning/recoil-shapes.ts");
 /** What he saved, the newest last. */
 const ownerChanges = await Promise.all(["owner-changes", "owner-changes-2", "owner-changes-3"].map(async (name) =>

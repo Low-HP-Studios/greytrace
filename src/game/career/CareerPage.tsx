@@ -7,7 +7,7 @@ import { ASSIST_NAMES, assistNote, DEVICE_NAMES } from "../input/device-words";
 import type { Device } from "../input/hands";
 import { stepOnArrow } from "../menu/step-on-arrow";
 import { getWeapon } from "../weapons/catalog";
-import { bestOf, type CareerData, countRuns, dayOf, getRecord, type Kind } from "./career-data";
+import { bestOf, type CareerData, countRuns, dayOf, getRecord, type Kind, wasReset } from "./career-data";
 import {
   askToReplace,
   count,
@@ -390,6 +390,8 @@ function BestScores({ device, data, today, onShowChallenges }: {
               <span className="gt-cr-run-note">
                 {best
                   ? `${getWeapon(best.gun).name}${assistNote(best.run.help)}, ${day === today ? "today" : shortDay(day)}. ${count(runs)} ${runs === 1 ? "run" : "runs"}`
+                  : wasReset(data, id, device)
+                  ? "Reset, because the guns have changed"
                   : "No runs yet"}
               </span>
               {best && record
