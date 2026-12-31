@@ -1,12 +1,9 @@
 {
   "name": "Piston",
-  "description": "Crisp and mechanical: a muted pop under a loud, steely bolt clack.",
+  "description": "A Carl Gustav M45 in 9 mm, its blast filtered as if by a silencer, its bolt up.",
   "sources": [
-    "Freesound 385812 by morganpurkis (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)",
-    "Freesound 795318 by Guy_Personface (CC0)",
-    "Freesound 828790 by areniporgen (CC0)",
-    "Freesound 867604 by Biro2131 (CC0)"
+    "Carl Gustav M45, 9mm, near distance, Free Firearm Sound Library G_31P (CC0)",
+    "Carl Gustav M45, 9mm, mid distance, Free Firearm Sound Library G_20P (CC0)"
   ],
   "extras": {
     "casings": [

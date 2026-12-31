@@ -1,12 +1,9 @@
 {
   "name": "Rivet",
-  "description": "Crisp and mechanical: bright cracks with the slide hammering through the burst.",
+  "description": "A Colt 1911 in .45: rounder and deeper than the 9 mm, three quick knocks.",
   "sources": [
-    "Freesound 385812 by morganpurkis (CC0)",
-    "Freesound 386745 by ken788 (CC0)",
-    "Freesound 541818 by Nox_Sound (CC0)",
-    "Freesound 731942 by DledeSOUND (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)"
+    "1911, .45, near distance, Free Firearm Sound Library A_42P (CC0)",
+    "1911, .45, mid distance, Free Firearm Sound Library A_34P (CC0)"
   ],
   "extras": {
     "casings": [

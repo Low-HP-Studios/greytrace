@@ -1,15 +1,13 @@
 {
   "name": "Avalanche",
-  "description": "Heavy and cinematic: the widest blast, stacked boom and a long rolling tail.",
+  "description": "Benelli Nova and Winchester Model 12 in 12 gauge, close and from in front: the widest blast.",
   "sources": [
-    "Freesound 159710 by AnthonyChan0 (CC0)",
-    "Freesound 388054 by morganpurkis (CC0)",
-    "Freesound 486060 by craigsmith (CC0)",
-    "Freesound 541164 by Resaural (CC0)",
-    "Freesound 660299 by hyperix6 (CC0)",
-    "Freesound 702672 by areniporgen (CC0)",
-    "Freesound 732089 by GammaGool (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)"
+    "Benelli Nova, 12 gauge, near distance, Free Firearm Sound Library O_21P (CC0)",
+    "Benelli Nova, 12 gauge, mid distance, Free Firearm Sound Library O_17P (CC0)",
+    "Charles Daly, 12 gauge, mid distance, Free Firearm Sound Library H_16P (CC0)",
+    "Mossberg Model 190, 12 gauge, mid distance, Free Firearm Sound Library N_26P (CC0)",
+    "Winchester Model 12, 12 gauge, near distance, Free Firearm Sound Library K_22P (CC0)",
+    "Winchester Model 12, 12 gauge, mid distance, Free Firearm Sound Library K_17P (CC0)"
   ],
   "extras": {
     "casings": [

@@ -1,12 +1,11 @@
 {
   "name": "Longbow",
-  "description": "Heavy and cinematic: a fuller body under the whip and a longer wooded tail.",
+  "description": "A Tikka T3 in .30-06, an Arisaka for the third: a thin, long crack with little weight under it.",
   "sources": [
-    "Freesound 385785 by Rijam (CC0)",
-    "Freesound 541164 by Resaural (CC0)",
-    "Freesound 696023 by areniporgen (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)",
-    "Freesound 883067 by serøutōnin--deprivəd (CC0)"
+    "Tikka Model T3, .30-06, near distance, Free Firearm Sound Library W_29P (CC0)",
+    "Arisaka, .30-06, mid distance, Free Firearm Sound Library E_18P (CC0)",
+    "Tikka Model T3, .30-06, mid distance, Free Firearm Sound Library W_24P (CC0)",
+    "Arisaka, .30-06, near distance, Free Firearm Sound Library E_25P (CC0)"
   ],
   "extras": {
     "casings": [

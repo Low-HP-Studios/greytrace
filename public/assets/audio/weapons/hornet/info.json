@@ -1,11 +1,11 @@
 {
   "name": "Wasp",
-  "description": "Tight and punchy: a very short dry crack that buzzes cleanly at full rate.",
+  "description": "A Bersa in .380 with the thin crack of a .22 pistol on it: small, high and gone at once.",
   "sources": [
-    "Freesound 385812 by morganpurkis (CC0)",
-    "Freesound 668348 by DeltaCode (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)",
-    "Freesound 828786 by areniporgen (CC0)"
+    "Bersa, .380, near distance, Free Firearm Sound Library F_47P (CC0)",
+    "Ruger Mark III, .22, near distance, Free Firearm Sound Library R_35P (CC0)",
+    "Bersa, .380, mid distance, Free Firearm Sound Library F_41P (CC0)",
+    "Ruger Mark III, .22, mid distance, Free Firearm Sound Library R_30P (CC0)"
   ],
   "extras": {
     "casings": [

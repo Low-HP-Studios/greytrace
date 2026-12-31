@@ -1,13 +1,9 @@
 {
   "name": "Chainlink",
-  "description": "Crisp and mechanical: a bright bark with the feed tray and belt rattling through it.",
+  "description": "An SKS in 7.62 x 39, a little lower, with its bolt: an even, heavy chug.",
   "sources": [
-    "Freesound 165809 by sidohzen (CC0)",
-    "Freesound 417688 by SuperPhat (CC0)",
-    "Freesound 486053 by craigsmith (CC0)",
-    "Freesound 541164 by Resaural (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)",
-    "Freesound 881369 by serøutōnin--deprivəd (CC0)"
+    "Norinco SKS, 7.62x39, near distance, Free Firearm Sound Library U_14P (CC0)",
+    "Norinco SKS, 7.62x39, mid distance, Free Firearm Sound Library U_19P (CC0)"
   ],
   "extras": {
     "casings": [

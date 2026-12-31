@@ -1,11 +1,9 @@
 {
   "name": "Ratchet",
-  "description": "Crisp and mechanical: a bright rattle with the bolt clattering between shots.",
+  "description": "A PPSh in 7.62 Tokarev, a gun that really fires about this fast: short hard cracks.",
   "sources": [
-    "Freesound 385812 by morganpurkis (CC0)",
-    "Freesound 417689 by SuperPhat (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)",
-    "Freesound 740896 by areniporgen (CC0)"
+    "PPSh, 7.62x25 Tokarev, near distance, Free Firearm Sound Library P_30P (CC0)",
+    "PPSh, 7.62x25 Tokarev, mid distance, Free Firearm Sound Library P_16P (CC0)"
   ],
   "extras": {
     "casings": [
