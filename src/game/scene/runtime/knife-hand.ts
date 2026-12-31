@@ -303,7 +303,7 @@ export class KnifeHand {
   }
 
   /** Works out this frame. `skeleton`: its arms and chest as the body motion or the clip has them. */
-  pose({ look }: LoadedKnife, body: Readonly<KnifeBody>, skeleton: StanceSkeleton): void {
+  pose({ look }: Pick<LoadedKnife, "look">, body: Readonly<KnifeBody>, skeleton: StanceSkeleton): void {
     const { frame, out, was } = this;
     const { holds, rest, doing: view, strike, row, count, nowMs, dt } = body;
     const { right } = skeleton;
