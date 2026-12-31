@@ -3,6 +3,7 @@ import { useRun } from "../challenges/run-store";
 import { gameNow } from "../game-clock";
 import { useDevice } from "../input/hands";
 import type { PicturedAction } from "../input/pad/pad-names";
+import { useFistButton } from "../input/touch/use-fist-button";
 import { PLAYGROUND_AREAS, SECTION_LIGHT } from "../scene/playground/layout";
 import {
   BOT_DIFFICULTIES,
@@ -66,9 +67,10 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
   const device = useDevice();
   const byPad = device === "pad";
   const byTouch = device === "touch";
+  const hasFist = useFistButton();
   const withKnife = getMeleeLook(loadout.melee) !== null;
   let emptyHands = withKnife ? "With the knife out: strike" : "With empty hands: punch";
-  if (byTouch) emptyHands = withKnife ? "With the knife out, Fire strikes" : "With empty hands, Fire punches too";
+  if (byTouch) emptyHands = `${withKnife ? "With the knife out, Fire strikes" : "With empty hands, Fire punches"}${hasFist ? " too" : ", harder in a jump"}`;
   // A challenge has its own words and keys on the screen.
   const runPhase = useRun().phase;
   const inRun = runPhase !== "idle";
@@ -145,7 +147,7 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
               <ActionPrint action="guns"><span className="pg-hud__key">B</span></ActionPrint>
               Guns
             </div>
-            {keybinds.melee === "" && device === "mouse"
+            {(device === "mouse" && keybinds.melee === "") || (byTouch && !hasFist)
               ? null
               : (
                 <div className="pg-hud__row">

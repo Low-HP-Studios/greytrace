@@ -55,10 +55,10 @@ describe("touch settings", () => {
       assert.deepEqual(plain(read.own), old);
       assert.equal(read.layout, layout);
       assert.equal(getTouchLayout(read).melee, undefined);
-      assert.match(getButtonHint(read), /no Melee button/);
+      assert.match(getButtonHint(read), /no fist button.*Add Melee/);
     }
-    assert.doesNotMatch(getButtonHint(readTouchSettings({ layout: "three", own: old })), /no Melee/);
-    assert.doesNotMatch(getButtonHint(readTouchSettings({ layout: "own1", own: { own1: READY_LAYOUTS.two } })), /no Melee/);
+    assert.doesNotMatch(getButtonHint(readTouchSettings({ layout: "three", own: old })), /no fist/);
+    assert.doesNotMatch(getButtonHint(readTouchSettings({ layout: "own1", own: { own1: READY_LAYOUTS.two } })), /no fist/);
   });
 
   test("a button saved outside of the glass can still be hit", () => {
