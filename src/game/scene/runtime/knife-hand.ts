@@ -111,7 +111,7 @@ const SHOULDER = { own: 0.5, seen: 0.1, down: 0.06 };
 const SHOULDER_HOME = 0.12;
 
 /**
- * It is before his face in both views, the claw toward the crosshair: his one fierce stance. From
+ * It is before his chest in both views, the fist upright and the claw out at its bottom: his one fierce stance. From
  * outside the same place a little further in, and not all of a look up or down (metres, shares).
  */
 const STANCE = {
