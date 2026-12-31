@@ -18,15 +18,8 @@
       "../grinder/casing_5.wav",
       "../grinder/casing_6.wav"
     ],
-    "casingCascade": "../grinder/casing_cascade.wav",
-    "casingDelayMs": [
-      380,
-      520
-    ],
     "hissShort": "../grinder/hiss_short.wav",
     "hissLong": "../grinder/hiss_long.wav",
-    "hissMinShots": 15,
-    "hissLongShots": 40,
     "links": [
       "../grinder/link_1.wav",
       "../grinder/link_2.wav",

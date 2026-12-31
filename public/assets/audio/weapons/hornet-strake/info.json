@@ -16,15 +16,8 @@
       "../hornet/casing_5.wav",
       "../hornet/casing_6.wav"
     ],
-    "casingCascade": "../hornet/casing_cascade.wav",
-    "casingDelayMs": [
-      300,
-      420
-    ],
     "hissShort": "../hornet/hiss_short.wav",
     "hissLong": "../hornet/hiss_long.wav",
-    "hissMinShots": 8,
-    "hissLongShots": 18,
     "sources": [
       "Freesound 210102 by GrayJoy (CC0)",
       "Freesound 318964 by GryffDavid (CC0)",

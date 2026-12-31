@@ -17,15 +17,8 @@
       "casing_5.wav",
       "casing_6.wav"
     ],
-    "casingCascade": "casing_cascade.wav",
-    "casingDelayMs": [
-      320,
-      440
-    ],
     "hissShort": "hiss_short.wav",
     "hissLong": "hiss_long.wav",
-    "hissMinShots": 8,
-    "hissLongShots": 12,
     "sources": [
       "Freesound 210102 by GrayJoy (CC0)",
       "Freesound 318964 by GryffDavid (CC0)",

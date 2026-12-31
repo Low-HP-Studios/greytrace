@@ -729,13 +729,23 @@ export class AudioManager {
     this.gunSounds?.update(triggerHeld);
   }
 
-  /**
-   * Ends the current run of shots now (weapon switch, reload, menu): its
-   * hiss and casing cascade follow the last shot. `cutAction` also fades a
-   * bolt or pump that is still sounding.
-   */
+  /** Ends the current run of shots now (weapon switch, reload, menu). `cutAction` also fades a bolt or pump that is still sounding. */
   endGunRun(cutAction = false) {
     this.gunSounds?.endRun(cutAction);
+  }
+
+  /** An empty case or a belt link touches something; only gun-leavings.ts knows when. */
+  playCasing(id: WeaponId, isLink: boolean, surface: 'hard' | 'sand' | 'water') {
+    if (this.hold?.canPlay) this.gunSounds?.playCasing(id, isLink, surface);
+  }
+
+  /** The steam of a hot gun goes with its smoke and ends with it. */
+  playSteam(id: WeaponId, long: boolean) {
+    if (this.hold?.canPlay) this.gunSounds?.playSteam(id, long);
+  }
+
+  stopSteam() {
+    this.gunSounds?.stopSteam();
   }
 
   /** The rest of a bolt cycle that a weapon switch had cut (ms after its shot). */

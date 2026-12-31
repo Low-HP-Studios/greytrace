@@ -9,6 +9,8 @@ import * as THREE from "three";
 export const fxTime = { value: 0 };
 /** How far the gun is raised to the eye (0 to 1): effects keep off the middle of the view then. */
 export const fxAim = { value: 0 };
+/** The radius of the scope's glass on the screen while one looks through it, 1 being half its height; 0: none. */
+export const fxGlass = { value: 0 };
 let epochMs = 0;
 
 export function setFxTime(nowMs: number): void {
@@ -31,7 +33,7 @@ const FLOATS = 4;
 const NEVER = -1e6;
 
 /**
- * A fixed number of instanced quads, written in turn: the newest effect takes
+ * A fixed number of instanced pieces (quads; the cases have a shape), written in turn: the newest effect takes
  * the place of the oldest. Every instance is `vectors` vec4 attributes in one
  * interleaved buffer; the first vec4 must end with the start time, and dead
  * instances are the shader's job (it collapses them to a point). Writing
@@ -138,5 +140,5 @@ export class InstanceRing {
   }
 }
 
-/** Corners at -1 and 1; every effect is a flat piece placed by its own shader. */
+/** Corners at -1 and 1; most effects are a flat piece placed by its own shader. */
 export const fxQuad = new THREE.PlaneGeometry(2, 2);

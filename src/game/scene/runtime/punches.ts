@@ -214,6 +214,7 @@ export class Punches {
       });
       shotLedger.hurtByHand(strike.targetId);
       shotVisuals.punchTarget(hit.target, strike.drone, nowMs);
+      if (result?.killed) this.gunfire.bringDown(hit.target, null, nowMs);
       // A drone is hard.
       if (knife) {
         this.audio.playKnife(strike.drone ? "wall" : view.blow === "slash" || view.blow === "back" ? "cut" : "pierce");

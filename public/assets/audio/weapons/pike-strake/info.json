@@ -15,14 +15,8 @@
       "../pike/casing_3.wav",
       "../pike/casing_4.wav"
     ],
-    "casingDelayMs": [
-      300,
-      400
-    ],
     "hissShort": "../pike/hiss_short.wav",
     "hissLong": "../pike/hiss_long.wav",
-    "hissMinShots": 3,
-    "hissLongShots": 5,
     "bolt": "../pike/bolt.wav",
     "sources": [
       "Freesound 210102 by GrayJoy (CC0)",

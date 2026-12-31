@@ -18,15 +18,8 @@
       "casing_5.wav",
       "casing_6.wav"
     ],
-    "casingCascade": "casing_cascade.wav",
-    "casingDelayMs": [
-      380,
-      520
-    ],
     "hissShort": "hiss_short.wav",
     "hissLong": "hiss_long.wav",
-    "hissMinShots": 15,
-    "hissLongShots": 40,
     "links": [
       "link_1.wav",
       "link_2.wav",

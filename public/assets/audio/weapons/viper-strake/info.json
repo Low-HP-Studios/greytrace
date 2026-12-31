@@ -16,15 +16,8 @@
       "../viper/casing_5.wav",
       "../viper/casing_6.wav"
     ],
-    "casingCascade": "../viper/casing_cascade.wav",
-    "casingDelayMs": [
-      300,
-      420
-    ],
     "hissShort": "../viper/hiss_short.wav",
     "hissLong": "../viper/hiss_long.wav",
-    "hissMinShots": 8,
-    "hissLongShots": 20,
     "sources": [
       "Freesound 210102 by GrayJoy (CC0)",
       "Freesound 318964 by GryffDavid (CC0)",

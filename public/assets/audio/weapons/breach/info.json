@@ -18,13 +18,7 @@
       "casing_3.wav",
       "casing_4.wav"
     ],
-    "casingDelayMs": [
-      450,
-      560
-    ],
     "hissShort": "hiss_short.wav",
-    "hissMinShots": 3,
-    "hissLongShots": 6,
     "pump": "pump.wav",
     "sources": [
       "Freesound 205126 by Danwardvs (CC0)",

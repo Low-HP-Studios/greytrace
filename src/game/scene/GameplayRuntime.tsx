@@ -160,6 +160,7 @@ import { IK_DEBUG_ENABLED, setIkDebugContext, setIkDebugTransient } from "./runt
 import { beginIkCorrections } from "./runtime/ik-corrections";
 import { ClassicArms } from "./runtime/classic-arms";
 import { GripFingers } from "./runtime/grip-fingers";
+import { GunLeavings, type LeavingsSituation } from "./runtime/gun-leavings";
 import { isShoulderedStance } from "../weapons/stances";
 import { SightWindow } from "./runtime/sight-glass";
 import { ViewChange } from "./runtime/view-change";
@@ -324,6 +325,8 @@ const THIRD_PERSON_REACH_SHARE = 0.98;
 // ... and, if that is not enough, swing it about the grip (at most this far).
 const THIRD_PERSON_MAX_SWING = THREE.MathUtils.degToRad(50);
 const _inspectSituation: InspectSituation = { weaponId: null, ready: false, busy: false };
+/** Filled in every frame before it is read. */
+const _leavings = { velocity: new THREE.Vector3() } as LeavingsSituation;
 /**
  * Share of the chest twist taken out while holding a pistol. The pistol clips
  * are already square (so this measures ~0 over them); it still matters where a
@@ -646,6 +649,7 @@ export const GameplayRuntime = forwardRef<
     getAudio: () => audioRef.current,
     getSkinKill: (id) => getGunLook(id, getLoadoutFinish(loadout, id))?.killSound ?? null,
   };
+  const [leavings] = useState(() => kept.get("gun.leavings", () => new GunLeavings()));
   const [punches] = useState(() => kept.get("melee", () => new Punches(gunfire)));
   playerMotion.fists = punches.melee;
   const [punchHand] = useState(() => new PunchHand());
@@ -804,6 +808,7 @@ export const GameplayRuntime = forwardRef<
           ? { serial, kind, hand, armed, phase, landed, meets, share, aim: aim.toArray(), struck: strike.kind, target: strike.targetId, at: strike.point.toArray() }
           : { serial };
       }),
+      registerProbeSource("player", "leavings", () => leavings.probe()),
       registerProbeSource("player", "knife", () => {
         if (!knife) return undefined;
         const { root, ring, sockets } = knife.model;
@@ -911,7 +916,7 @@ export const GameplayRuntime = forwardRef<
     return () => {
       for (const remove of removers) remove();
     };
-  }, [camera, characterModel, guns.slotA, guns.slotB, knife, knifeHand, knifeState, playerMotion, punches]);
+  }, [camera, characterModel, guns.slotA, guns.slotB, knife, knifeHand, knifeState, leavings, playerMotion, punches]);
 
   useEffect(() => {
     weaponEquippedCallbackRef.current = onWeaponEquippedChange;
@@ -1299,6 +1304,7 @@ export const GameplayRuntime = forwardRef<
       spawnPitch,
     );
     gunfire.clear();
+    leavings.clear();
     punches.reset();
     punchHand.reset();
     knifeState.reset();
@@ -1373,6 +1379,7 @@ export const GameplayRuntime = forwardRef<
     weaponEquippedCallbackRef.current(true);
     setJumpPadActivatedAt(jumpPads.map(() => Number.NEGATIVE_INFINITY));
   }, [
+    leavings,
     gunfire,
     jumpPads,
     knifeHand,
@@ -2493,7 +2500,10 @@ export const GameplayRuntime = forwardRef<
     const switchState = weapon.getSwitchState(nowMs);
     // A pump still sounding stops as its gun leaves the hands.
     const gunSwapped = switchState.shownSlot !== lastSwitchRef.current.shownSlot;
-    if (gunSwapped) audio.endGunRun(true);
+    if (gunSwapped) {
+      audio.endGunRun(true);
+      leavings.putAway();
+    }
     if (gunSwapped || !switchState.active) _holsterPose.turn.set(0, 0, 0, 0);
     lastSwitchRef.current = switchState;
     const handBone = characterWeaponAttachBoneRef.current;
@@ -3208,6 +3218,18 @@ export const GameplayRuntime = forwardRef<
       bulletHittableMeshesDirtyRef.current = false;
     }
 
+    const { sim } = mover;
+    _leavings.gun = playerChar?.visible ? displayedGun : null;
+    _leavings.held = characterWeaponRef.current;
+    _leavings.muzzle = characterMuzzleRef.current;
+    _leavings.camera = camera;
+    _leavings.feet = playerPosition;
+    _leavings.velocity.set(sim.state.vx, sim.state.vy, sim.state.vz);
+    _leavings.world = sim.world;
+    _leavings.reload = reloadFrame;
+    _leavings.open = gunPartsRef.current.open;
+    _leavings.triggerHeld = fireInputHeld;
+    _leavings.aimed = gunAimT;
     const shotCount = shots.length + (debugShots?.length ?? 0);
     for (let shotIdx = 0; shotIdx < shotCount; shotIdx += 1) {
       // Dev (?hitboxes) test shots start exactly at their origin, with no muzzle.
@@ -3225,6 +3247,7 @@ export const GameplayRuntime = forwardRef<
         }
         : shots[shotIdx];
       if (shot.pelletIndex === 0 && !debugShot) {
+        leavings.shot(shot.weaponId, _leavings, nowMs);
         audio.playGunShot(shot.weaponId, shot.weaponType, !shot.lastRound);
         feel.shot(shot.weaponId, shot.lastRound);
         shotVisuals.fire(shot.weaponId, nowMs);
@@ -3243,6 +3266,7 @@ export const GameplayRuntime = forwardRef<
     }
     gunfire.holdTrails(displayedGun && playerChar?.visible ? characterMuzzleRef.current : null, camera, nowMs);
     gunfire.step(nowMs);
+    leavings.step(_leavings, live, audio, nowMs);
     if (live) {
       const { current: felt } = feltRef;
       felt.gun = displayedGun?.id ?? null;

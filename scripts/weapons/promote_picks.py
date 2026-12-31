@@ -126,7 +126,15 @@ def main() -> None:
         old.unlink()
     for src, dst in copies:
         dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst)
+        # Many cases at once have no picture in the game.
+        if src.name != "casing_cascade.wav":
+            shutil.copy2(src, dst)
+        # When cases and steam are heard is not the sounds' business there (src/game/scene/runtime/gun-leavings.ts).
+        if dst.name == "info.json" and REVIEW_SOUNDS in src.parents:
+            info = json.loads(dst.read_text(encoding="utf-8"))
+            for key in ("casingCascade", "casingDelayMs", "hissMinShots", "hissLongShots"):
+                (info.get("extras") or {}).pop(key, None)
+            dst.write_text(json.dumps(info, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     manifest = OUT_WEAPONS / "weapons.json"
     manifest.write_text(json.dumps(weapons, indent=2) + "\n", encoding="utf-8")

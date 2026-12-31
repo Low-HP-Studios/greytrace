@@ -9,10 +9,15 @@
     "Freesound 734096 by modusmogulus (CC0)"
   ],
   "extras": {
-    "casings": [],
+    "casings": [
+      "../lancer/casing_1.wav",
+      "../lancer/casing_2.wav",
+      "../lancer/casing_3.wav",
+      "../lancer/casing_4.wav",
+      "../lancer/casing_5.wav",
+      "../lancer/casing_6.wav"
+    ],
     "hissShort": "../anvil/hiss_short.wav",
-    "hissMinShots": 4,
-    "hissLongShots": 6,
     "cylinder": [
       "../anvil/cyl_1.wav",
       "../anvil/cyl_2.wav",
