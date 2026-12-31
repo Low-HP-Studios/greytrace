@@ -387,4 +387,26 @@ describe("one strike of the karambit into the next", () => {
       }
     }
   });
+
+  test("the knee of the kick bends the way a knee does, however near he is and however high it goes", async () => {
+    for (const id of Object.keys(FIGHTERS)) {
+      for (const own of [1, 0]) {
+        for (const [far, low] of [[0.45, 0], [0.45, 0.3], [0.7, 0], [0.95, 0.12], [1.1, 0], [1.1, 0.5]]) {
+          const he = await createClawFencer(id, own);
+          he.kicks = true;
+          he.aim.set(0, he.body.eye.y - low, -far);
+          let last = null;
+          he.strike("heavy", he.draw(144), 144, 1000, (ms) => {
+            const [hip, knee, ankle] = ["RightUpLeg", "RightLeg", "RightFoot"].map((name) => he.bone(name));
+            const [along, out] = [ankle.clone().sub(hip).normalize(), knee.clone().sub(hip)];
+            // To the front of a leg that hangs down, and to the top of one held out: he looks along -Z.
+            const over = -out.y * along.z + out.z * along.y;
+            assert.ok(over > -0.02, `${id}, own ${own}, ${far} m away and ${low} m down: the knee ${(over * 100).toFixed(1)} cm on the wrong side after ${Math.round(ms)} ms`);
+            if (last) assert.ok(knee.distanceTo(last) * 144 < 22, `${id}, own ${own}, ${far}: the knee at ${(knee.distanceTo(last) * 144).toFixed(1)} m/s after ${Math.round(ms)} ms`);
+            last = knee;
+          });
+        }
+      }
+    }
+  });
 });

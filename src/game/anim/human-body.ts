@@ -44,6 +44,8 @@ const HANDGUARD_FINGERS_FORWARD = THREE.MathUtils.degToRad(38);
 /** From the wrist to the end of lightly closed fingers (metres on the 1.80 m body). */
 const EASY_HAND_LENGTH = 0.15;
 /** The leg bends no straighter than this share of its length: IK legs snap when they lock. */
+/** How surely the knee of a leg that is thrown up stays on its upper side, beside what else turns it. */
+const KNEE_LEAST = 0.8;
 const MAX_LEG = 0.992;
 const SOFT_LEG = 0.973;
 
@@ -392,6 +394,14 @@ export class HumanBody {
     // A leg held out level or higher has its knee on top; ahead alone says nothing there.
     const up = Math.max(this.kneesUp, leg.side > 0 ? this.leftKneeUp : this.rightKneeUp);
     if (up > 0) _pole.y += up * 2 * Math.max(0, _pole.dot(_axis)) ** 2;
+    if (leg.side < 0 && this.rightKneeUp > 0) {
+      // Thrown up higher than that the knee would turn over: at least so much of it goes the way a knee bends.
+      const lacks = KNEE_LEAST - (_pole.y * _axis.z - _pole.z * _axis.y);
+      if (lacks > 0) {
+        _pole.y += this.rightKneeUp * lacks * _axis.z;
+        _pole.z -= this.rightKneeUp * lacks * _axis.y;
+      }
+    }
     _pole.addScaledVector(_axis, -_pole.dot(_axis)).normalize();
     const lead = thighLead(leg, bend);
     _knee.copy(_axis).multiplyScalar(Math.cos(lead)).addScaledVector(_pole, Math.sin(lead));
