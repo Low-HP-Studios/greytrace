@@ -220,9 +220,11 @@ export class GunLeavings {
     // Half by the gun, half by the world: a gun that lies on its side still throws them up.
     _up.copy(UP).applyQuaternion(_turn).add(UP).normalize();
     const [right, up, ahead] = item.way;
+    // With the sight up it goes lower and further to the side, out of what he looks at.
+    const { aimed } = now;
     _way.copy(now.velocity)
-      .addScaledVector(_right, right * spread(0.18))
-      .addScaledVector(_up, up * spread(0.15))
+      .addScaledVector(_right, right * spread(0.18) * (1 + 0.8 * aimed))
+      .addScaledVector(_up, up * spread(0.15) * (1 - 0.4 * aimed))
       .addScaledVector(_along, ahead * spread(0.3));
     throwCase(id, item, world, now.feet, _port, _along, _way, nowMs);
     recordEvent("case", { gun: id, kind: item.kind });

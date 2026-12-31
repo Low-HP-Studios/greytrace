@@ -98,7 +98,7 @@ export function letSmokeOut(at: THREE.Vector3, drift: THREE.Vector3, strength: n
   drift.toArray(array, i + 4);
   array[i + 7] = 0.006;
   array[i + 8] = Math.random();
-  array[i + 9] = 0.42 * strength;
+  array[i + 9] = 0.5 * strength;
   array[i + 10] = 0.042 + 0.02 * Math.random();
   array[i + 11] = fxSeconds(nowMs);
 }
