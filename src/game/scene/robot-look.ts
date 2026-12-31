@@ -79,6 +79,8 @@ export const ROBOT_NUMBER = {
 const NUMBERS = 16;
 /** The dents lie right before it (robot-wounds.ts). */
 const DENTS = WOUNDS.most * WOUNDS.numbers;
+/** The bone picture of 52 bones has 16 by 16 texels. */
+const BONE_TEXELS = 256;
 /** From the end of the texture, in texels of four. */
 const DENTS_FROM_END = (NUMBERS + DENTS) / 4;
 
@@ -152,9 +154,8 @@ uniform highp sampler2D boneTexture;
 uniform vec3 robotFresh;
 uniform vec3 robotCoolant;
 vec4 robotTexel(int fromEnd) {
-  ivec2 size = textureSize(boneTexture, 0);
-  int at = size.x * size.y - fromEnd;
-  return texelFetch(boneTexture, ivec2(at % size.x, at / size.x), 0);
+  int at = ${BONE_TEXELS} - fromEnd;
+  return texelFetch(boneTexture, ivec2(at & 15, at >> 4), 0);
 }
 vec3 robotBend(vec3 n, vec2 rise, vec3 px, vec3 py, float face) {
   vec3 a = cross(py, n);
@@ -163,7 +164,10 @@ vec3 robotBend(vec3 n, vec2 rise, vec3 px, vec3 py, float face) {
   return normalize(abs(det) * n - sign(det) * (rise.x * a + rise.y * b));
 }`;
 
-/** Every dent near this place: into bare, hole, soot, wet and the slope. Lengths are metres of the resting body. */
+/**
+ * Every dent near this place: into bare, hole, soot, wet and the slope. Lengths are metres of the resting body. Keep
+ * noise and whole-number division out of the loop: with them in it this shader took five times as long to build.
+ */
 const DENTS_LOOP = /* glsl */ `
 vec3 dentSlope = vec3(0.0);
 float dentBare = 0.0;
@@ -178,77 +182,75 @@ if (vNumbers.y > 0.5) {
   bool glass = vPartLook.x < 0.15;
   // From afar a dent is never smaller than about two pixels, up to a limit.
   float least = min(robotPixel * 1.1, 0.016);
+  float ragged = (robotNoise(vRest * 330.0) * 0.6 + robotNoise(vRest * 150.0) * 0.4 - 0.5) * robotNear;
+  float flake = robotNoise(vRest * 120.0 + 3.0) * 0.6 + robotBlot * 0.25;
   for (int i = 0; i < int(vNumbers.y + 0.5); i++) {
     int texel = ${DENTS_FROM_END} - i * 3;
     vec4 place = robotTexel(texel);
     vec3 away = vRest - place.xyz;
-    if (dot(away, away) > 0.04) continue;
     vec4 out_ = robotTexel(texel - 1);
     float deep = dot(away, out_.xyz);
-    if (abs(deep) > 0.045) continue;
-    vec4 run = robotTexel(texel - 2);
-    vec3 across = cross(out_.xyz, run.xyz);
-    vec2 at = vec2(dot(away, across), dot(away, run.xyz));
-    float kind = out_.w;
-    float size = max(place.w, least);
-    float soft = clamp(robotPixel / size, 0.04, 1.0);
-    float ragged = (robotNoise(vRest * 330.0 + float(i) * 5.0) * 0.6 + robotNoise(vRest * 150.0 + float(i) * 3.0) * 0.4 - 0.5) * robotNear;
-
-    vec2 q = at;
-    if (kind > 1.5) {
-      // A cut: a long narrow dent.
-      float tilt = kind < 2.5 ? 0.15 : kind < 3.5 ? 0.95 : -0.95;
-      float half_ = kind < 2.5 ? 0.015 : 0.058;
-      vec2 way = vec2(cos(tilt), sin(tilt));
-      float along = dot(at, way) / half_;
-      q = vec2(dot(at, vec2(-way.y, way.x)) / max(0.12, 1.0 - along * along), max(0.0, abs(along) - 1.0) * half_);
-    }
-    float r = length(q) / size;
-    float r2 = r * (1.0 + ragged * (kind > 0.5 && kind < 1.5 ? 0.9 : 0.75));
-    // Nothing of it on what lies further in or stands out, but for the leak.
-    float here = 1.0 - smoothstep(0.55, 1.0, abs(deep) / (0.018 + size));
-    vec3 outward = r > 1e-4 ? (across * q.x + run.xyz * q.y) / (length(q) + 1e-5) : vec3(0.0);
-    if (kind > 1.5) {
-      float tilt = kind < 2.5 ? 0.15 : kind < 3.5 ? 0.95 : -0.95;
-      outward = (across * -sin(tilt) + run.xyz * cos(tilt)) * sign(q.x);
-    }
-    if (kind > 0.5 && kind < 1.5) {
-      // A fist: a wide shallow dent, the paint knocked off in flakes.
-      float flakes = smoothstep(0.42, 0.56, robotNoise(vRest * 120.0 + 3.0) * 0.6 + robotBlot * 0.25 + (1.0 - r) * 0.34);
-      dentBare = max(dentBare, here * mix(0.55, flakes, robotNear) * (1.0 - smoothstep(0.80, 0.80 + soft, r2)));
-      dentSoot = max(dentSoot, here * 0.45 * (1.0 - smoothstep(0.3, 1.25, r)));
-      dentHole = max(dentHole, here * robotNear * (1.0 - smoothstep(0.0, 0.0011 + robotPixel, abs(q.x + (robotNoise(vRest * 160.0) - 0.5) * 0.012))) * (1.0 - smoothstep(0.35, 0.5, r)));
-      if (r < 1.0) dentSlope += outward * here * 2.0 * r * (1.0 - r * r) * (1.0 + ragged);
-      else dentSlope -= outward * here * 0.35 * smoothstep(1.35, 1.0, r);
-    } else {
-      float bare = 1.0 - smoothstep(1.0 - soft * 0.5, 1.0 + soft * 0.6, r2);
-      if (glass) {
-        // The dark glass of the face crazes.
-        float turn = atan(at.y, at.x + 1e-5) * 1.7507 + (robotNoise(vRest * 90.0) - 0.5) * 1.1;
-        float craze = 1.0 - smoothstep(0.02, 0.10 + soft, abs(fract(turn) - 0.5) * r);
-        bare = max(bare * 0.6, craze * (1.0 - smoothstep(1.2, 3.4, r)) * 0.8);
+    // No "continue": that too takes longer to build.
+    if (dot(away, away) < 0.04 && abs(deep) < 0.045) {
+      vec4 run = robotTexel(texel - 2);
+      vec3 across = cross(out_.xyz, run.xyz);
+      vec2 at = vec2(dot(away, across), dot(away, run.xyz));
+      float kind = out_.w;
+      float size = max(place.w, least);
+      float soft = clamp(robotPixel / size, 0.04, 1.0);
+      vec2 q = at;
+      // A cut: a long narrow dent along this way.
+      vec2 way = kind < 2.5 ? vec2(0.989, 0.149) : vec2(0.582, kind < 3.5 ? 0.813 : -0.813);
+      if (kind > 1.5) {
+        float half_ = kind < 2.5 ? 0.015 : 0.058;
+        float along = dot(at, way) / half_;
+        q = vec2(dot(at, vec2(-way.y, way.x)) / max(0.12, 1.0 - along * along), max(0.0, abs(along) - 1.0) * half_);
       }
-      dentBare = max(dentBare, here * bare);
-      if (!glass) dentPrimer = max(dentPrimer, here * robotNear * (1.0 - smoothstep(1.12, 1.12 + soft, r2)));
-      dentHole = max(dentHole, here * (1.0 - smoothstep(0.40 - soft * 0.4, 0.44 + soft * 0.5, r2)) * (1.0 - soft * 0.55));
-      dentSoot = max(dentSoot, here * 0.8 * (1.0 - smoothstep(0.9, 2.1 + ragged * 2.0, r)));
-      if (r < 1.0) dentSlope += outward * here * 3.4 * r * (1.0 - r * r) * (1.0 + ragged * 2.0);
-      else dentSlope -= outward * here * 0.7 * smoothstep(1.5, 1.0, r);
-    }
+      float r = length(q) / size;
+      float r2 = r * (1.0 + ragged * (kind > 0.5 && kind < 1.5 ? 0.9 : 0.75));
+      // Nothing of it on what lies further in or stands out, but for the leak.
+      float here = 1.0 - smoothstep(0.55, 1.0, abs(deep) / (0.018 + size));
+      vec3 outward = r > 1e-4 ? (across * q.x + run.xyz * q.y) / (length(q) + 1e-5) : vec3(0.0);
+      if (kind > 1.5) outward = (across * -way.y + run.xyz * way.x) * sign(q.x);
+      if (kind > 0.5 && kind < 1.5) {
+        // A fist: a wide shallow dent, the paint knocked off in flakes.
+        float flakes = smoothstep(0.42, 0.56, flake + (1.0 - r) * 0.34);
+        dentBare = max(dentBare, here * mix(0.55, flakes, robotNear) * (1.0 - smoothstep(0.80, 0.80 + soft, r2)));
+        dentSoot = max(dentSoot, here * 0.45 * (1.0 - smoothstep(0.3, 1.25, r)));
+        dentHole = max(dentHole, here * robotNear * (1.0 - smoothstep(0.0, 0.0011 + robotPixel, abs(q.x + ragged * 0.014))) * (1.0 - smoothstep(0.35, 0.5, r)));
+        if (r < 1.0) dentSlope += outward * here * 2.0 * r * (1.0 - r * r) * (1.0 + ragged);
+        else dentSlope -= outward * here * 0.35 * smoothstep(1.35, 1.0, r);
+      } else {
+        float bare = 1.0 - smoothstep(1.0 - soft * 0.5, 1.0 + soft * 0.6, r2);
+        if (glass) {
+          // The dark glass of the face crazes.
+          float turn = atan(at.y, at.x + 1e-5) * 1.7507 + ragged * 0.7;
+          float craze = 1.0 - smoothstep(0.02, 0.10 + soft, abs(fract(turn) - 0.5) * r);
+          bare = max(bare * 0.6, craze * (1.0 - smoothstep(1.2, 3.4, r)) * 0.8);
+        }
+        dentBare = max(dentBare, here * bare);
+        if (!glass) dentPrimer = max(dentPrimer, here * robotNear * (1.0 - smoothstep(1.12, 1.12 + soft, r2)));
+        dentHole = max(dentHole, here * (1.0 - smoothstep(0.40 - soft * 0.4, 0.44 + soft * 0.5, r2)) * (1.0 - soft * 0.55));
+        dentSoot = max(dentSoot, here * 0.8 * (1.0 - smoothstep(0.9, 2.1 + ragged * 2.0, r)));
+        if (r < 1.0) dentSlope += outward * here * 3.4 * r * (1.0 - r * r) * (1.0 + ragged * 2.0);
+        else dentSlope -= outward * here * 0.7 * smoothstep(1.5, 1.0, r);
+      }
 
-    // The leak: a thread that wavers a little, with a drop at its end.
-    if (run.w > 0.001 && at.y > 0.0 && at.y < run.w + 0.006 && deep < 0.02) {
-      float waver = (robotNoise(vec3(at.y * 62.0, float(i) * 9.0, place.x * 50.0)) - 0.5) * 0.0085 * smoothstep(0.0, 0.03, at.y);
-      float end = at.y / run.w;
-      float wide = (0.0014 + place.w * 0.045) * mix(1.25, 0.72, end) + 0.0012 * smoothstep(0.006, 0.0, abs(run.w - 0.002 - at.y));
-      wide = max(wide, min(robotPixel * 0.8, 0.0055));
-      float side = (at.x + waver) / wide;
-      float wet = (1.0 - smoothstep(1.0 - min(0.5, robotPixel / wide), 1.0 + min(1.0, robotPixel / wide), abs(side))) * (1.0 - smoothstep(run.w, run.w + 0.002 + robotPixel, at.y))
-        * smoothstep(0.15, 0.6, at.y / size + 0.25 * (1.0 - abs(side)));
-      if (wet > 0.01) {
-        dentWet = max(dentWet, wet);
-        dentRim = min(1.0, side * side);
-        dentSlope = mix(dentSlope, -across * side * 0.8, wet);
+      // The leak: a thread that wavers a little, with a drop at its end.
+      if (run.w > 0.001 && at.y > 0.0 && at.y < run.w + 0.006 && deep < 0.02) {
+        float own = place.x * 900.0 + place.y * 500.0;
+        float waver = (sin(at.y * 88.0 + own) + 0.7 * sin(at.y * 157.0 + own * 1.7) + 0.35 * sin(at.y * 391.0 + own)) * 0.0016 * smoothstep(0.0, 0.03, at.y);
+        float end = at.y / run.w;
+        float wide = (0.0014 + place.w * 0.045) * mix(1.25, 0.72, end) + 0.0012 * smoothstep(0.006, 0.0, abs(run.w - 0.002 - at.y));
+        wide = max(wide, min(robotPixel * 0.8, 0.0055));
+        float side = (at.x + waver) / wide;
+        float wet = (1.0 - smoothstep(1.0 - min(0.5, robotPixel / wide), 1.0 + min(1.0, robotPixel / wide), abs(side))) * (1.0 - smoothstep(run.w, run.w + 0.002 + robotPixel, at.y))
+          * smoothstep(0.15, 0.6, at.y / size + 0.25 * (1.0 - abs(side)));
+        if (wet > 0.01) {
+          dentWet = max(dentWet, wet);
+          dentRim = min(1.0, side * side);
+          dentSlope = mix(dentSlope, -across * side * 0.8, wet);
+        }
       }
     }
   }

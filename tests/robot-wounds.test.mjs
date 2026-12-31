@@ -108,6 +108,8 @@ describe("the wounds of a robot", () => {
     for (let i = 0; i < 8; i += 1) wounds.add(place(i / 100), "slash", 30, 0.9, false, 0);
     setRobotWounds(skeleton, wounds);
     const list = skeleton.boneTexture.image.data;
+    const { width, height } = skeleton.boneTexture.image;
+    assert.deepEqual([width, height], [16, 16], "the shader counts on it");
     const last = list.length - 16;
     assert.deepEqual([...list.subarray(last - 96, last)], [...wounds.list]);
     assert.deepEqual([list[last + ROBOT_NUMBER.dents], list[last + ROBOT_NUMBER.plateOff]], [8, 1]);
