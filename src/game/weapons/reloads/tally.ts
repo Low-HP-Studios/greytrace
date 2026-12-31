@@ -1,6 +1,5 @@
 import type { FingerBends } from "./finger-shapes";
 import type { GunReload } from "./gun-reload";
-import { backToGrip } from "./pieces";
 import { type HandWay, held, MAG, NO_POSE, type Plan, PlanBuilder, type PlanNeed, type Vec3 } from "./plan";
 
 /**
@@ -33,14 +32,18 @@ const WITH_THE_MAG: HandWay = { fingers: ROUND_MAG, until: 1 };
 const TWO_FINGERS: FingerBends = {
   Thumb: [14, -4, 0, 4, 6], Index: [1, 26, 30, 14], Middle: [-1, 28, 34, 16], Ring: [-3, 50, 60, 30], Pinky: [-6, 60, 60, 30],
 };
+/** Hooked in front of the handle, the tips beside the receiver and not in it. */
+const ON_THE_HANDLE: FingerBends = {
+  Thumb: [30, -4, 0, 30, 40], Index: [1, 19, 86, 46], Middle: [-1, 29, 87, 48], Ring: [-3, 45, 79, 39], Pinky: [-6, 45, 79, 39],
+};
 const OFF_THE_HANDLE: FingerBends = {
-  Thumb: [18, -4, 0, 4, 6], Index: [2, 10, 14, 8], Middle: [0, 12, 16, 8], Ring: [-3, 32, 42, 20], Pinky: [-6, 44, 46, 22],
+  Thumb: [24, -4, 0, 18, 22], Index: [2, 8, 58, 30], Middle: [0, 18, 60, 32], Ring: [-3, 34, 62, 32], Pinky: [-6, 38, 62, 32],
 };
 const FROM_THE_LEFT = { fingers: [-0.08, 0.546, 0.834], palm: [-0.988, 0.077, -0.137] } as const;
-const FROM_BELOW = { fingers: [-0.28, 0.82, 0.5], palm: [-0.95, -0.2, -0.2] } as const;
+const ALONG_THE_SIDE = { fingers: [-0.145, 0.61, 0.78], palm: [-0.989, -0.086, -0.117] } as const;
 
-/** The hand swings out to the left on its way between the magazine and its hold, and comes in from the side. */
-const BESIDE_THE_GUN: Vec3 = [0.09, -0.02, 0];
+/** Down and a little to the left between the hold and the magazine, so that no finger is drawn through the fore grip. */
+const UNDER_THE_GUN: Vec3 = [0.03, -0.09, 0];
 
 const CATCH = "part_mag_catch";
 const ROUNDS = "part_mag_rounds";
@@ -86,24 +89,24 @@ function empty({ ms }: PlanNeed): Plan {
   b.view(0, NO_POSE).view(b.at(190), RISING, 0.6).view(b.at(440), MAG_POSE).view(b.at(560), MAG_POSE).view(b.at(850), AWAY)
     .view(b.at(1180), WELL).view(b.at(1310), WELL).view(b.at(1650), KNOB_POSE).view(b.at(1740), KNOB_POSE)
     .view(b.at(1880), KNOB_BACK).view(b.at(1930), KNOB_BACK).view(b.at(2285), NO_POSE);
-  b.thing(ROUNDS, 0, "hidden").left(b.at(40), b.at(430), "mag", BESIDE_THE_GUN, null, ROUND_THE_EDGES);
+  b.thing(ROUNDS, 0, "hidden").left(b.at(40), b.at(430), "mag", UNDER_THE_GUN, null, ROUND_THE_EDGES);
   swapNeatly(b, 480).thing(ROUNDS, b.at(845), "track");
 
-  b.left(b.at(1462), b.at(1695), "charging", [0.08, -0.06, 0], null, ROUND_THE_EDGES)
+  b.left(b.at(1462), b.at(1695), "charging", [0.08, -0.06, 0], null, { ...ROUND_THE_EDGES, until: 0.6 })
     .part("bolt", 0, 0, b.at(1735), 0, b.at(1870), 1, b.at(1912), 1, b.at(1946), 0)
     .left(b.at(1910), b.at(1932), "letGo")
     .cue(b.at(1790), "chargingBack").cue(b.at(1938), "chargingForward")
     .push(b.at(1934), held(2, -2.5, 0, 0, 0, -0.005), 35, 170);
-  return backToGrip(b, b.at(1945), b.at(2190)).done(b.at(2285));
+  return b.left(b.at(1945), b.at(2190), "grip", UNDER_THE_GUN, null, ROUND_THE_EDGES).done(b.at(2285));
 }
 
 function tactical({ ms }: PlanNeed): Plan {
   const b = new PlanBuilder("tactical", ms, WRITTEN_FOR_MS);
   b.view(0, NO_POSE).view(b.at(200), RISING, 0.6).view(b.at(480), MAG_POSE).view(b.at(620), MAG_POSE).view(b.at(930), AWAY)
     .view(b.at(1260), WELL).view(b.at(1510), WELL).view(b.at(1700), TURNING, 0.95).view(b.at(1850), GLANCE, 0.9).view(b.at(1960), GLANCE, 0.9).view(b.at(2290), NO_POSE);
-  b.left(b.at(50), b.at(480), "mag", BESIDE_THE_GUN, null, ROUND_THE_EDGES);
+  b.left(b.at(50), b.at(480), "mag", UNDER_THE_GUN, null, ROUND_THE_EDGES);
   swapNeatly(b, 560);
-  return b.left(b.at(1575), b.at(1860), "grip", BESIDE_THE_GUN, null, ROUND_THE_EDGES).done(b.at(2290));
+  return b.left(b.at(1575), b.at(1860), "grip", UNDER_THE_GUN, null, ROUND_THE_EDGES).done(b.at(2290));
 }
 
 const TO_THE_HANDLE = held(24, 2, 14, -0.026, -0.002, -0.022);
@@ -131,10 +134,10 @@ function inspect({ ms }: PlanNeed): Plan {
 export const tally: GunReload = {
   stations: {
     mag: { node: MAG, at: [0.0139, -0.0102, 0.136], turns: true, palm: FROM_THE_LEFT, fingers: ROUND_MAG },
-    charging: { node: "part_bolt", at: [0.05, 0.055, 0.128], palm: FROM_BELOW, fingers: TWO_FINGERS },
+    charging: { node: "part_bolt", at: [0.0543, 0.0818, 0.142], palm: ALONG_THE_SIDE, fingers: ON_THE_HANDLE },
     /** From the side, the fingers hooked in front of the handle: the gun can roll over in this hand. */
     pinch: { node: "part_bolt", at: [0.085, 0.075, 0.15], palm: { fingers: [-0.8, 0.35, 0.48], palm: [-0.5, 0.05, -0.86] }, fingers: TWO_FINGERS },
-    letGo: { at: [0.06, 0.053, 0.128 - HAND_TRAVEL_M], palm: FROM_BELOW, fingers: OFF_THE_HANDLE },
+    letGo: { at: [0.07, 0.08, 0.142 - HAND_TRAVEL_M], palm: ALONG_THE_SIDE, fingers: OFF_THE_HANDLE },
   },
   empty,
   tactical,
