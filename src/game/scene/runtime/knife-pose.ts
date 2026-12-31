@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { KnifeCue } from "../../audio/knife-sounds";
 import type { MeleeStrike } from "../../melee/melee";
-import type { HandGrip } from "../../weapons/grips";
+import { GRIP_JOINTS, type HandGrip } from "../../weapons/grips";
 import type { KnifeStance } from "../../melee/knife-stance";
 import type { MeleeHold, MeleeLook, MeleeRest } from "../../weapons/melee-looks";
 import { createShownHand, type ShownHand } from "./fist-ways";
@@ -10,10 +10,10 @@ import { createShownHand, type ShownHand } from "./fist-ways";
  * The left hand beside the knife, told like the hands of the fists: out to its own side (so what is on his right is less
  * than 0), up and ahead. With `weight` 1 the wrist is exactly there, from his eye in the frame of his aim, in both views and
  * in metres of the world like the knife itself; at 0 the guard of the fists has the hand. `spread` 0-1: open, its fingers
- * apart and easy; `shut` goes over it.
+ * apart and easy; `shut` goes over it. `grips` 0-1: round the knife, which it has taken for a moment.
  */
-export type OpenHand = ShownHand & { spread: number };
-export const createOpenHand = (): OpenHand => ({ ...createShownHand(), spread: 0 });
+export type OpenHand = ShownHand & { spread: number; grips: number };
+export const createOpenHand = (): OpenHand => ({ ...createShownHand(), spread: 0, grips: 0 });
 
 /**
  * What the makers of the knife's motions write and `knife-hand.ts` puts on the bones and the model: `claw-strikes.ts` for
@@ -37,6 +37,9 @@ export type KnifePose = {
   free: boolean;
   readonly wrist: THREE.Vector3;
   readonly palm: THREE.Quaternion;
+  /** The motion bends the fingers itself (`fingers`), whatever the holds say. */
+  bends: boolean;
+  readonly fingers: THREE.Quaternion[];
   /** 0-1: the arm goes with it. At 0 the arm is as if the hand were empty, and the knife is where `at` says without a hand. */
   hand: number;
   /** Drawn at all. */
@@ -74,7 +77,7 @@ export type KnifePose = {
 
 export const createKnifePose = (): KnifePose => ({
   at: new THREE.Vector3(), turn: new THREE.Quaternion(), hold: "reverse", toHold: "reverse", toShare: 0, hand: 1, shown: true,
-  free: false, wrist: new THREE.Vector3(), palm: new THREE.Quaternion(),
+  free: false, wrist: new THREE.Vector3(), palm: new THREE.Quaternion(), bends: false, fingers: Array.from({ length: GRIP_JOINTS }, () => new THREE.Quaternion()),
   shoulder: 0, elbow: new THREE.Vector3(0.35, -0.9, 0), elbowShare: 0, arm: 0, fore: new THREE.Vector3(0.4, -0.7, 0.6), left: createOpenHand(), lights: [], flat: 0, grown: 0, claps: false, opens: 0, softened: false, sounds: [],
 });
 
