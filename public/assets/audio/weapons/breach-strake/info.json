@@ -18,13 +18,7 @@
       "../breach/casing_3.wav",
       "../breach/casing_4.wav"
     ],
-    "casingDelayMs": [
-      450,
-      560
-    ],
     "hissShort": "../breach/hiss_short.wav",
-    "hissMinShots": 3,
-    "hissLongShots": 6,
     "pump": "../breach/pump.wav",
     "sources": [
       "Freesound 205126 by Danwardvs (CC0)",

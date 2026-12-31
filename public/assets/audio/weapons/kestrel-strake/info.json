@@ -20,13 +20,7 @@
       "../kestrel/casing_3.wav",
       "../kestrel/casing_4.wav"
     ],
-    "casingDelayMs": [
-      520,
-      640
-    ],
     "hissShort": "../kestrel/hiss_short.wav",
-    "hissMinShots": 3,
-    "hissLongShots": 5,
     "bolt": "../kestrel/bolt.wav",
     "sources": [
       "Freesound 210102 by GrayJoy (CC0)",

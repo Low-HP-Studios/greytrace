@@ -234,7 +234,7 @@ describe("a flinch", () => {
     let killed = false;
     const audio = new Proxy({}, { get: () => () => {} });
     const punches = new Punches({
-      castWorld: () => null, getTargets: () => [target], getHandle: () => one.handle,
+      castWorld: () => null, getTargets: () => [target], getHandle: () => one.handle, bringDown: () => {},
       bullets: { handleOf: () => one.handle },
       game: { getAudio: () => audio, getStore: () => ({ hit: () => ({ hpBefore: 100, hpAfter: 70, killed, kind: "dummy" }) }) },
     });

@@ -18,15 +18,8 @@
       "../forge/casing_5.wav",
       "../forge/casing_6.wav"
     ],
-    "casingCascade": "../forge/casing_cascade.wav",
-    "casingDelayMs": [
-      380,
-      520
-    ],
     "hissShort": "../forge/hiss_short.wav",
     "hissLong": "../forge/hiss_long.wav",
-    "hissMinShots": 6,
-    "hissLongShots": 15,
     "sources": [
       "Freesound 210102 by GrayJoy (CC0)",
       "Freesound 318964 by GryffDavid (CC0)",

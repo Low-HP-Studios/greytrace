@@ -20,13 +20,7 @@
       "casing_3.wav",
       "casing_4.wav"
     ],
-    "casingDelayMs": [
-      520,
-      640
-    ],
     "hissShort": "hiss_short.wav",
-    "hissMinShots": 3,
-    "hissLongShots": 5,
     "bolt": "bolt.wav",
     "sources": [
       "Freesound 210102 by GrayJoy (CC0)",

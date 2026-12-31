@@ -16,15 +16,8 @@
       "../arc/casing_5.wav",
       "../arc/casing_6.wav"
     ],
-    "casingCascade": "../arc/casing_cascade.wav",
-    "casingDelayMs": [
-      380,
-      520
-    ],
     "hissShort": "../arc/hiss_short.wav",
     "hissLong": "../arc/hiss_long.wav",
-    "hissMinShots": 6,
-    "hissLongShots": 15,
     "sources": [
       "Freesound 210102 by GrayJoy (CC0)",
       "Freesound 318964 by GryffDavid (CC0)",

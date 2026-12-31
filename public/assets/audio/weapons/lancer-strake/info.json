@@ -17,15 +17,8 @@
       "../lancer/casing_5.wav",
       "../lancer/casing_6.wav"
     ],
-    "casingCascade": "../lancer/casing_cascade.wav",
-    "casingDelayMs": [
-      320,
-      440
-    ],
     "hissShort": "../lancer/hiss_short.wav",
     "hissLong": "../lancer/hiss_long.wav",
-    "hissMinShots": 6,
-    "hissLongShots": 15,
     "sources": [
       "Freesound 210102 by GrayJoy (CC0)",
       "Freesound 318964 by GryffDavid (CC0)",

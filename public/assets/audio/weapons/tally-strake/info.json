@@ -17,15 +17,7 @@
       "../tally/casing_5.wav",
       "../tally/casing_6.wav"
     ],
-    "casingCascade": "../tally/casing_cascade.wav",
-    "casingDelayMs": [
-      400,
-      540
-    ],
     "hissShort": "../tally/hiss_short.wav",
-    "hissLong": "../tally/hiss_long.wav",
-    "hissMinShots": 6,
-    "hissLongShots": 15,
     "sources": [
       "Freesound 210102 by GrayJoy (CC0)",
       "Freesound 337236 by Anthousai (CC0)",

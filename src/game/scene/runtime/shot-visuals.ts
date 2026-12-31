@@ -7,6 +7,8 @@ import { bulletMarks, spawnBulletMark } from "./shot-fx/bullet-marks";
 import { bulletSurfaceOf, waterEntry } from "./shot-fx/bullet-surface";
 import { impactParticles, sprayFromBody, sprayFromDrone, sprayFromKill, sprayFromSurface } from "./shot-fx/impact-particles";
 import { fxAim, fxTime, restartFxClock, setFxTime } from "./shot-fx/instance-ring";
+import { casings } from "./shot-fx/casings";
+import { gunSmoke } from "./shot-fx/gun-smoke";
 import { clearLeaks, startLeak, stepLeaks } from "./shot-fx/leaks";
 import { clearMuzzleFlash, fireMuzzleFlash, muzzleFlashMaterial } from "./shot-fx/muzzle-flash";
 import {
@@ -23,14 +25,14 @@ import {
 
 /**
  * Everything a shot shows: muzzle flash, the bullet's trail, impact, bullet mark
- * and miss ring. The gameplay loop calls these as shots are fired and as bullets
+ * and miss ring. (Cases and smoke are let go by gun-leavings.ts.) The gameplay loop calls these as shots are fired and as bullets
  * land (bullets.ts), and `update` once per frame after them, so an effect is on
  * screen in the frame of what caused it. All of it lives in fixed pools
  * (shot-fx/), drawn by ShotEffects.tsx; a shot creates no objects, no React
  * state and no shaders.
  */
 
-const pools = [tracers.ring, impactParticles.ring, bulletMarks.ring];
+const pools = [tracers.ring, impactParticles.ring, bulletMarks.ring, casings.ring, gunSmoke.ring];
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _entry = new THREE.Vector3();
@@ -142,7 +144,7 @@ registerProbeSource("effects", "shots", () => ({
   })),
   dropCore: impactParticles.material.uniforms.uDropCore.value,
   ...Object.fromEntries(
-    Object.entries({ tracers, impacts: impactParticles, marks: bulletMarks }).map(([name, { ring }]) => [
+    Object.entries({ tracers, impacts: impactParticles, marks: bulletMarks, casings, smoke: gunSmoke }).map(([name, { ring }]) => [
       name,
       { drawn: ring.geometry.instanceCount, newest: [...ring.newest()], all: probeDigest(ring.array) },
     ]),
