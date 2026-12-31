@@ -350,9 +350,9 @@ export class Melee {
     if (!now.active) return;
     const { landMs } = this.row;
     const wholeMs = Math.max(this.row.wholeMs, landMs);
-    // While it waits it stands exactly where it waits, and not up to one look further.
-    const standsAtMs = !now.waits ? Number.POSITIVE_INFINITY : this.isOnItsWay ? landMs : landMs * WAITS_AT[now.row];
-    const goneMs = Math.min(standsAtMs, nowMs - this.startedAt);
+    // While it waits it stands exactly where it waits, and not up to one look before or after that.
+    let goneMs = nowMs - this.startedAt;
+    if (now.waits) goneMs = this.isOnItsWay ? landMs : landMs * WAITS_AT[now.row];
     now.landsAt = landMs / wholeMs;
     now.share = this.cutAtMs === null ? 1 : Math.max(0, 1 - (nowMs - this.cutAtMs) / LET_GO_MS);
     if (now.share === 0 || (goneMs >= wholeMs && !this.isBeforeLanding())) {

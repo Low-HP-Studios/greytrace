@@ -358,19 +358,19 @@ describe("what is in the hands without a gun", () => {
 
   test("what the page says are the numbers of the punch, as they are at that moment", () => {
     const read = () => Object.fromEntries(getMeleeFacts().map(({ name, value }) => [name, value]));
-    const { punch, flying } = MELEE;
+    const { punch, heavy, flying, flyingHeavy } = MELEE;
     const { head, body } = punch;
     assert.deepEqual(read(), {
-      Damage: `${body} body, ${head} head, ${punch.leg} leg`,
-      Reach: `${punch.reach} m`,
-      "In a jump": `${flying.body} body, ${flying.head} head, ${flying.leg} leg`,
-      "Hits to kill": `${Math.ceil(100 / body)} body, ${Math.ceil(100 / head)} head`,
+      Quick: `${body} body, ${head} head, ${punch.leg} leg`,
+      Heavy: `${heavy.body} body, ${heavy.head} head, ${heavy.leg} leg`,
+      "In a jump": `quick ${flying.body}, heavy ${flyingHeavy.body} body`,
+      "Hits to kill": `quick ${Math.ceil(100 / body)}, heavy ${Math.ceil(100 / heavy.body)} body`,
     });
-    punch.head = 100;
+    punch.body = 100;
     try {
-      assert.match(read()["Hits to kill"], / 1 head$/);
+      assert.match(read()["Hits to kill"], /^quick 1, /);
     } finally {
-      punch.head = head;
+      punch.body = body;
     }
   });
 });
