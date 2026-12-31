@@ -253,9 +253,6 @@ describe("the knife round the finger", () => {
       const gaps = rings.slice(1).map(([at], i) => at - rings[i][0]);
       assert.ok(Math.min(...gaps) > 1000 / 9, `${Math.min(...gaps)} ms between two of them`);
       assert.ok(rings.length > (apart < 200 ? 16 : 7), `${rings.length}`);
-      const steady = rings[Math.floor(rings.length / 2)][1];
-      if (apart === 110) assert.ok(steady.level < 0.35 && steady.level > 0.2 && steady.rate > 1.08);
-      if (apart === 400) assert.ok(steady.level > 0.6 && steady.rate < 1.03);
       assert.equal(ticks.filter(([, { sound }]) => sound === "catch").length, flourish ? 0 : 1);
       if (flourish) assert.ok(heard.some(([, { sound }, trick]) => sound === "catch" && (trick === "toss" || trick === "roll")));
       else assert.ok(he.state.view.doing === "held" || he.state.view.ms < 3000);

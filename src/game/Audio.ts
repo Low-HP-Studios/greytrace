@@ -7,8 +7,8 @@ import {
 } from './audio/kill-sounds';
 import { FightVoice, type PunchWeight, type VoiceBody } from './audio/fight-voice';
 import { HitSounds, type WallKind } from './audio/hit-sounds';
-import { type KnifeCue, KnifeSounds } from './audio/knife-sounds';
-import { MeleeSounds } from './audio/melee-sounds';
+import { type KnifeCue, type KnifeHit, KnifeSounds, type KnifeSwing } from './audio/knife-sounds';
+import { MeleeSounds, SWING_LANDS_MS } from './audio/melee-sounds';
 import type { FistCue } from './melee/fist-show';
 import type { MeleeLookId } from './weapons/melee-looks';
 import { MenuSounds } from './audio/menu-sounds';
@@ -972,22 +972,22 @@ export class AudioManager {
     if (this.context) this.meleeSounds.stopFists(this.context);
   }
 
-  /** ... with a knife in it. */
-  playKnifeSwing(sound: 'slash' | 'stab', intoS: number) {
+  /** ... with a knife in it. `intoS` counts as for `playSwing`, whatever the length of the sound: the knife's own land later in their files. */
+  playKnifeSwing(sound: KnifeSwing, intoS: number) {
     if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
-    this.knifeSounds.strike(this.context, this.hitGain, sound, intoS);
+    this.knifeSounds.strike(this.context, this.hitGain, sound, SWING_LANDS_MS / 1000 - intoS);
   }
 
   /** In the frame a knife lands, instead of `playPunch`. */
-  playKnife(on: 'cut' | 'pierce' | 'wall') {
+  playKnife(on: KnifeHit) {
     if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
     this.knifeSounds.land(this.context, this.hitGain, on);
   }
 
   /** The small noises of a knife in the hand. */
-  playKnifeCue({ sound, level = 1, rate = 1 }: Readonly<KnifeCue>) {
+  playKnifeCue({ sound, level = 1 }: Readonly<KnifeCue>) {
     if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
-    this.knifeSounds.hand(this.context, this.hitGain, sound, level, rate);
+    this.knifeSounds.hand(this.context, this.hitGain, sound, level);
   }
 
   /** What the hand did with it was cut short. */

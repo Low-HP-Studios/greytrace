@@ -202,8 +202,9 @@ const scenes = {
       check("every shot of the Forge is a beat of its own, in the frame of its sound",
         shots.length >= 7 && starts.length === shots.length && Math.max(...late) < 8,
         `${shots.length} shots, ${starts.length} beats, ${Math.max(...late).toFixed(1)} ms apart at most, ${spray.felt.length} messages`);
+      // The Forge has 0.5 (tests/feel.test.mjs).
       check("at 60% of the gun's strength, with a buzz in the right trigger",
-        Math.abs(starts[0].strong - 0.33) < 0.01 && starts[0].right > 0.15 && starts[0].left === 0 && starts[0].kind === "trigger-rumble",
+        Math.abs(starts[0].strong - 0.6 * 0.5) < 0.01 && starts[0].right > 0.15 && starts[0].left === 0 && starts[0].kind === "trigger-rumble",
         JSON.stringify(starts[0]));
       check("and it ends still", spray.felt.at(-1).strong === 0);
 

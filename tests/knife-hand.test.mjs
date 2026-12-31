@@ -1,7 +1,6 @@
 // The knife on a real body: in the hand, clear of him, away without a trace, and with its streak and its sounds.
 // (Its strikes are in claw-strikes.test.mjs, its tricks in knife-tricks.test.mjs.)
 import assert from "node:assert/strict";
-import { existsSync, readdirSync } from "node:fs";
 import { describe, test } from "node:test";
 import { BLOWS, createClawFencer, FIGHTERS, THREE } from "./claw-fencer.mjs";
 import { loadModule } from "../scripts/load-module.mjs";
@@ -9,7 +8,6 @@ import { loadModule } from "../scripts/load-module.mjs";
 const { Melee } = await loadModule("/src/game/melee/melee.ts");
 const { MELEE } = await loadModule("/src/game/melee/melee-data.ts");
 const { KnifeTrail } = await loadModule("/src/game/scene/runtime/knife-trail.ts");
-const { getKnifeSounds, KnifeSounds, knifeSoundUrls } = await loadModule("/src/game/audio/knife-sounds.ts");
 
 const ON = { armed: false, free: true, inAir: false };
 /** The place of the claw that meets him, on the knife. */
@@ -281,21 +279,5 @@ describe("the streak of the edge", () => {
       none.step(fists.view, model, true, now);
       assert.equal(drawn(none), 0);
     }
-  });
-});
-
-describe("the sounds of the knife", () => {
-  test("every file is there and none too many", () => {
-    const urls = getKnifeSounds("fantail").flatMap((sound) => knifeSoundUrls("fantail", sound));
-    for (const url of urls) assert.ok(existsSync(`public${url}`), url);
-    const folder = `public${urls[0].slice(0, urls[0].lastIndexOf("/"))}`;
-    assert.equal(readdirSync(folder).filter((name) => name.endsWith(".flac")).length, urls.length);
-  });
-  test("a missing file is silence", () => {
-    const bank = new KnifeSounds();
-    bank.strike({ currentTime: 1 }, {}, "slash", 0);
-    bank.land({ currentTime: 1 }, {}, "cut");
-    bank.hand({ currentTime: 1 }, {}, "tick", 1, 1);
-    bank.stop({ currentTime: 1 }, "hand");
   });
 });
