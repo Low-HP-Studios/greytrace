@@ -281,6 +281,7 @@ export class Melee {
     if (item !== "fists") {
       now.hand = "right";
       const last = now.item === item && waited <= BLOWS_START_AGAIN_MS ? BLOWS_IN_TURN.indexOf(now.blow as typeof BLOWS_IN_TURN[number]) : -1;
+      if (waited > BLOWS_START_AGAIN_MS) this.kicked = false;
       const heavy = HEAVY_BLOWS.ground[kicks && !this.kicked ? 0 : 1];
       if (isHeavy && !inAir) this.kicked = heavy === "kick";
       now.blow = inAir ? (isHeavy ? HEAVY_BLOWS.air : "flying") : isHeavy ? heavy : BLOWS_IN_TURN[(last + 1) % BLOWS_IN_TURN.length];

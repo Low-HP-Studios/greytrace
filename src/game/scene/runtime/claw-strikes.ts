@@ -81,18 +81,18 @@ export const CLAW_BLOWS: Record<MeleeBlow, ClawBlow> = {
   // From the upper right edge to the lower left. The left hand sweeps across first and opens the way.
   slash: {
     before: [
-      { ms: 48, at: [0.32, 0.075, -0.42], seen: [0.26, 0.14, -0.14], along: [-0.8, 0.25, -0.55], claw: [-0.35, -0.75, -0.5], arm: [0.8, -0.05, 0.6], pole: [0.95, 0.1, 0.3] },
+      { ms: 48, at: [0.31, 0.095, -0.42], seen: [0.26, 0.18, -0.12], along: [-0.75, 0.05, -0.65], claw: [-0.3, -0.6, -0.72], arm: [0.8, -0.05, 0.6], pole: [0.95, 0.1, 0.3] },
     ],
-    hit: { at: [0, 0, 0], seen: [0, 0, 0], along: [-0.93, 0.05, -0.37], claw: [0.33, -0.12, -0.83], arm: [0.72, -0.25, 0.65], pole: [0.95, 0.12, 0.2] },
+    hit: { at: [0, 0, 0], seen: [0, 0, 0], along: [-0.93, 0.05, -0.37], claw: [0.1, -0.55, -0.72], arm: [0.76, -0.2, 0.62], pole: [0.95, 0.12, 0.2] },
     after: [
-      { ms: 42, at: [-0.2, -0.13, 0.015], seen: [-0.3, -0.2, 0.12], along: [-0.85, 0.15, -0.5], claw: [0.35, 0.72, -0.45], arm: [0.8, -0.35, 0.45], pole: [0.85, -0.4, 0.1] },
-      { ms: 120, at: [-0.215, -0.14, 0.02], seen: [-0.36, -0.24, 0.18], along: [-0.86, 0.12, -0.5], claw: [0.3, 0.78, -0.4], arm: [0.8, -0.35, 0.45], pole: [0.75, -0.6, 0] },
+      { ms: 42, at: [-0.2, -0.165, 0.015], seen: [-0.3, -0.24, 0.12], along: [-0.85, 0.12, -0.5], claw: [0.33, 0.55, -0.68], arm: [0.8, -0.35, 0.45], pole: [0.85, -0.4, 0.1] },
+      { ms: 120, at: [-0.215, -0.175, 0.02], seen: [-0.36, -0.28, 0.18], along: [-0.86, 0.12, -0.5], claw: [0.3, 0.66, -0.6], arm: [0.8, -0.35, 0.45], pole: [0.75, -0.6, 0] },
       { ms: 178, at: [-0.15, -0.36, 0.06], seen: [-0.3, -0.3, 0.2], along: [-0.7, 0.3, -0.6], claw: [0.4, 0.75, -0.35], arm: [0.7, -0.5, 0.5], pole: [0.7, -0.7, 0] },
       { ms: 230, at: [0.1, -0.36, 0.1], seen: [-0.1, -0.3, 0.2], along: [-0.5, 0.6, -0.5], claw: [0.8, 0.4, -0.4], arm: [0.6, -0.65, 0.5], pole: [0.7, -0.7, 0] },
     ],
     leaves: 42, home: [205, 285], opens: 0.4, sinks: 0.02,
     left: [
-      { ms: 45, at: [0.02, -0.084, 0.4], seen: [0.02, -0.12, 0.45], knuckles: [-0.75, 0.15, 0.62], palm: [0, -0.95, -0.3], elbow: [0.9, -0.1, -0.3], open: 1 },
+      { ms: 45, at: [0.02, -0.07, 0.4], seen: [0.02, -0.12, 0.45], knuckles: [-0.75, 0.15, 0.62], palm: [0, -0.95, -0.3], elbow: [0.9, -0.1, -0.3], open: 1 },
       { ms: 80, at: [0.17, -0.07, 0.4], seen: [0.2, -0.1, 0.42], knuckles: [-0.5, 0.3, 0.8], palm: [-0.1, -0.95, 0.1], elbow: [0.9, -0.2, -0.3], open: 1 },
       { ms: 125, at: [0.42, -0.06, 0.34], seen: [0.42, -0.1, 0.34], knuckles: [-0.1, 0.4, 0.9], palm: [-0.2, -0.9, 0.3], elbow: [0.8, -0.5, -0.3], open: 1 },
       { ms: 210, at: [0.38, -0.3, 0.3], seen: [0.42, -0.25, 0.25], knuckles: [0, 0.2, 0.95], palm: [-0.4, -0.85, 0], elbow: [0.7, -0.7, -0.3], open: 0.8 },
@@ -222,8 +222,8 @@ export const CLAW_BLOWS: Record<MeleeBlow, ClawBlow> = {
       { ms: 160, at: [0.1, -0.08, 0.48], seen: [0.12, -0.06, 0.52], knuckles: [-0.2, 0.75, 0.6], palm: [-0.1, -0.5, 0.85], elbow: [0.7, -0.7, -0.3], open: 1 },
       { ms: 275, at: [0.34, -0.32, 0.26], seen: [0.42, -0.2, 0.12], knuckles: [-0.1, 0.4, 0.9], palm: [-0.4, -0.85, 0.2], elbow: [0.7, -0.7, -0.3], open: 1 },
       { ms: 470, at: [0.3, -0.34, 0.28], seen: [0.4, -0.2, 0.14], knuckles: [-0.2, 0.4, 0.9], palm: [-0.4, -0.85, 0.2], elbow: [0.7, -0.7, -0.3], open: 1 },
-      { ms: 560, at: [0.08, -0.2, 0.38], seen: [0.2, -0.3, 0.3], knuckles: [-0.6, 0.35, 0.7], palm: [-0.1, -0.9, 0.1], elbow: [0.85, -0.4, -0.3], open: 1 },
-      { ms: 700, at: [0.09, -0.21, 0.38], seen: [0.2, -0.3, 0.3], knuckles: [-0.6, 0.35, 0.7], palm: [-0.1, -0.9, 0.1], elbow: [0.85, -0.4, -0.3], open: 1 },
+      { ms: 560, at: [0.09, -0.145, 0.38], seen: [0.2, -0.3, 0.3], knuckles: [-0.6, 0.35, 0.7], palm: [-0.1, -0.9, 0.1], elbow: [0.85, -0.4, -0.3], open: 1 },
+      { ms: 700, at: [0.1, -0.15, 0.38], seen: [0.2, -0.3, 0.3], knuckles: [-0.6, 0.35, 0.7], palm: [-0.1, -0.9, 0.1], elbow: [0.85, -0.4, -0.3], open: 1 },
     ],
     leftHome: [710, 920],
   },
@@ -231,6 +231,8 @@ export const CLAW_BLOWS: Record<MeleeBlow, ClawBlow> = {
 
 /** The fist opens and shuts for a turn of the ring in this time (ms). */
 const OPENS_MS = 26;
+/** Its fingers are open or shut after this time (ms), long before it is where the blow wants it. */
+const FINGERS_MS = 26;
 /** How far his left shoulder comes along. */
 const LEFT_LEADS = 1;
 /** Which place of the claw meets him, on the knife. */
@@ -371,8 +373,8 @@ class LeftWay {
     }
   }
 
-  /** Lays it over the hand as it is carried, by `share`. */
-  lay(ms: number, own: number, share: number, out: OpenHand): void {
+  /** Lays it over the hand as it is carried, by `share`, and its fingers by `fingers`. */
+  lay(ms: number, own: number, share: number, fingers: number, out: OpenHand): void {
     const { keys, values, slopes } = this;
     let i = 0;
     while (i < keys.length - 2 && ms > keys[i + 1].ms) i += 1;
@@ -389,8 +391,8 @@ class LeftWay {
     out.knuckles.normalize().lerp(_v.fromArray(_numbers, 6).normalize(), over);
     out.palm.normalize().lerp(_v.fromArray(_numbers, 9).normalize(), over);
     out.elbow.normalize().lerp(_v.fromArray(_numbers, 12).normalize(), over);
-    out.shut = lerp(out.shut, 1 - _numbers[15], share);
-    out.spread = lerp(out.spread, _numbers[15], share);
+    out.shut = lerp(out.shut, 1 - _numbers[15], fingers);
+    out.spread = lerp(out.spread, _numbers[15], fingers);
     out.lead = lerp(out.lead, LEFT_LEADS, share);
     out.weight = lerp(out.weight, 1, share);
   }
@@ -573,8 +575,8 @@ export class ClawStrikes {
     out.arm = out.elbowShare = smoothstep(there);
     out.shoulder = there;
     const [goesFrom, goesTo] = claw.leftHome;
-    const sweeps = smoothstep(gone / claw.left[0].ms) * (1 - smoothstep((gone - goesFrom) / (goesTo - goesFrom))) * smoothstep(view.share);
-    LEFT_WAYS[blow].lay(gone, own, sweeps, out.left);
+    const stays = (1 - smoothstep((gone - goesFrom) / (goesTo - goesFrom))) * smoothstep(view.share);
+    LEFT_WAYS[blow].lay(gone, own, smoothstep(gone / (claw.left[0].ms * 0.75)) * stays, smoothstep(gone / FINGERS_MS) * stays, out.left);
   }
 
   /** What it struck: it goes in along its way, or is thrown back, and trembles. */
