@@ -28,6 +28,8 @@ export type MeleeSituation = {
   free: boolean;
   /** Really in the air, by a jump or a fall: a hit that starts now is a flying one. */
   inAir: boolean;
+  /** He stands well enough to kick with a knife in his hand. */
+  kicks?: boolean;
 };
 
 /** What the last landing met. Written once, as the fist lands. */
@@ -161,6 +163,8 @@ export class Melee {
   private busyAtMs = Number.NEGATIVE_INFINITY;
   /** One flying hit for each time in the air. */
   private flown = false;
+  /** The last heavy one with a knife on the ground was the kick. */
+  private kicked = false;
   private groundedAtMs: number | null = null;
 
   /** A punch is under way, not only its hand on the way back from one that was cut. */
@@ -200,7 +204,7 @@ export class Melee {
   }
 
   /** Once per frame. `started` and `landed` then say what happened in it. */
-  step({ armed, free, inAir }: Readonly<MeleeSituation>, nowMs: number, look: MeleeLook, waits?: MeleeWaits): void {
+  step({ armed, free, inAir, kicks = false }: Readonly<MeleeSituation>, nowMs: number, look: MeleeLook, waits?: MeleeWaits): void {
     this.started = this.landed = this.shifted = false;
     if (armed) {
       this.held.light = this.held.heavy = false;
@@ -220,7 +224,7 @@ export class Melee {
     const isHeld = this.held.light || this.held.heavy;
     const wanted = this.pressedAtMs !== null || (isHeld && !(inAir && this.flown));
     // The last one has landed long before the next one is due.
-    if (free && wanted && nowMs >= this.nextAtMs && !this.isBeforeLanding()) this.start(armed, inAir, nowMs);
+    if (free && wanted && nowMs >= this.nextAtMs && !this.isBeforeLanding()) this.start(armed, inAir, kicks, nowMs);
     this.goOn(nowMs, look, waits);
     // Looked at after the start, so every press gets one frame's chance, however long that frame took.
     if (this.pressedAtMs !== null && nowMs - this.pressedAtMs >= EARLY_PRESS_MS) this.pressedAtMs = null;
@@ -236,7 +240,7 @@ export class Melee {
 
   /** As before the first punch. */
   reset(): void {
-    this.held.light = this.held.heavy = this.started = this.landed = this.shifted = this.flown = false;
+    this.held.light = this.held.heavy = this.started = this.landed = this.shifted = this.flown = this.kicked = false;
     this.waitedMs = 0;
     this.pressedAtMs = this.cutAtMs = this.groundedAtMs = null;
     this.nextAtMs = this.busyAtMs = Number.NEGATIVE_INFINITY;
@@ -262,7 +266,7 @@ export class Melee {
     return this.held.heavy ? "heavy" : "light";
   }
 
-  private start(armed: boolean, inAir: boolean, nowMs: number): void {
+  private start(armed: boolean, inAir: boolean, kicks: boolean, nowMs: number): void {
     const { now } = this;
     const from = Math.max(this.nextAtMs, this.pressedAtMs ?? this.nextAtMs);
     const waited = this.nextAtMs === Number.NEGATIVE_INFINITY ? Number.POSITIVE_INFINITY : nowMs - this.nextAtMs;
@@ -277,7 +281,10 @@ export class Melee {
     if (item !== "fists") {
       now.hand = "right";
       const last = now.item === item && waited <= BLOWS_START_AGAIN_MS ? BLOWS_IN_TURN.indexOf(now.blow as typeof BLOWS_IN_TURN[number]) : -1;
-      now.blow = inAir ? (isHeavy ? HEAVY_BLOWS.air : "flying") : isHeavy ? HEAVY_BLOWS.ground : BLOWS_IN_TURN[(last + 1) % BLOWS_IN_TURN.length];
+      if (waited > BLOWS_START_AGAIN_MS) this.kicked = false;
+      const heavy = HEAVY_BLOWS.ground[kicks && !this.kicked ? 0 : 1];
+      if (isHeavy && !inAir) this.kicked = heavy === "kick";
+      now.blow = inAir ? (isHeavy ? HEAVY_BLOWS.air : "flying") : isHeavy ? heavy : BLOWS_IN_TURN[(last + 1) % BLOWS_IN_TURN.length];
     }
     now.item = item;
     this.flown = inAir;

@@ -4,8 +4,10 @@ import * as THREE from "three";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const { KnifeState, nextLook } = await loadModule("/src/game/melee/knife-state.ts");
+const { KnifeStance } = await loadModule("/src/game/melee/knife-stance.ts");
 const { TrickShow } = await loadModule("/src/game/scene/runtime/trick-show.ts");
 const { createKnifePose, turnTo } = await loadModule("/src/game/scene/runtime/knife-pose.ts");
+const { restLeft } = await loadModule("/src/game/scene/runtime/knife-left.ts");
 const { handOnKnife } = await loadModule("/src/game/scene/runtime/melee-model.ts");
 const { getMeleeLook, readLights } = await loadModule("/src/game/weapons/melee-looks/index.ts");
 const { getMeleeHolds } = await loadModule("/src/game/weapons/melee-looks/holds.ts");
@@ -24,8 +26,9 @@ export function createTrickPlayer({ id = "m-noedge", random = evenly() } = {}) {
   const situation = { model: "there", empty: true, busy: false, strike: { active: false, item: "fists", serial: 0 } };
   const frame = {
     look: TRICK_LOOK, rest, holds, own: 1, speed: 0, dt: 0, aim: new THREE.Vector3(), meets: "none", shoulder: new THREE.Vector3(), arm: 0.5,
-    down: new THREE.Vector3(0, -1, 0),
+    down: new THREE.Vector3(0, -1, 0), stance: new KnifeStance(),
   };
+  situation.stance = frame.stance;
   const he = {
     state, show, out, holds, rest, situation, frame,
     knife: { at: new THREE.Vector3(), turn: new THREE.Quaternion() },
@@ -36,8 +39,9 @@ export function createTrickPlayer({ id = "m-noedge", random = evenly() } = {}) {
     step(now, dt) {
       state.step(situation, now);
       frame.dt = dt;
-      Object.assign(out, { hold: "reverse", toHold: "reverse", toShare: 0, hand: 1, shown: true, free: false, flat: 0, grown: 0, claps: false, softened: false });
+      Object.assign(out, { hold: "reverse", toHold: "reverse", toShare: 0, hand: 1, shown: true, free: false, bends: false, spins: 0, arm: 0, elbowShare: 0, flat: 0, grown: 0, claps: false, softened: false });
       out.sounds.length = 0;
+      restLeft(out.left);
       readLights(TRICK_LOOK.light, 0, null, out.lights);
       out.at.fromArray(rest.reverse.at);
       turnTo(rest.reverse.blade, rest.reverse.spine, out.turn);

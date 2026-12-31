@@ -1,16 +1,20 @@
 import * as THREE from "three";
-import { createEased, easeTowards, setEased, smoothstep } from "../../anim/ease";
+import { smoothstep } from "../../anim/ease";
+import { KnifeStance } from "../../melee/knife-stance";
 import type { KnifeCount, KnifeView } from "../../melee/knife-state";
 import type { MeleeView } from "../../melee/melee";
 import type { MeleeRow } from "../../melee/melee-data";
 import { GRIP_JOINTS, type HandGrip } from "../../weapons/grips";
 import { type MeleeHold, type MeleeLook, type MeleeRest, readLights } from "../../weapons/melee-looks";
+import { getLeftHold } from "../../weapons/melee-looks/holds";
 import { normalizeBoneName } from "../CharacterModel";
 import { type ArmChain, resetArmStretch, solveArmIK } from "./arm-ik";
-import { createKnifePose, type KnifeFrame, type KnifePose, turnTo } from "./knife-pose";
+import { createKnifePose, type KnifeFrame, type KnifePose } from "./knife-pose";
 import { ClawStrikes } from "./claw-strikes";
+import { KnifeCarry } from "./knife-carry";
 import { KnifeFan } from "./knife-fan";
 import { KnifeFlow } from "./knife-flow";
+import { KnifeLeft, restLeft } from "./knife-left";
 import type { KnifeTrail } from "./knife-trail";
 import { handOnKnife, type MeleeModel } from "./melee-model";
 import type { RibRoom } from "./rib-room";
@@ -21,11 +25,11 @@ import { applyStanceArmIK, beginStanceFrame, createGunHandTargets, type StanceSk
 /**
  * Puts the knife into the right hand. It works out how the knife is carried in this frame (at its place in the picture,
  * and nearly the same as others see it, alive with the steps), lets the strikes (claw-strikes.ts) or the tricks (trick-show.ts)
- * go on from there, softens whatever was cut short, and puts arm, fingers and knife where that leads. The left arm stays
- * the free arm of the body motion.
+ * go on from there, softens whatever was cut short, and puts arm, fingers and knife where that leads. They tell the left
+ * hand too: `left` has that for `GuardHands.show`.
  *
- * In a frame: `undo` first of all, `take` after the free arms are placed and before `Parkour.keepHands`, or `leave` before
- * the arms go to a gun, `draw` when every bone is where it stays. The knife is drawn in the hand as that turned out, so the two never come apart.
+ * In a frame: `undo` first of all, `pose` before `GuardHands.place`, `reach` after the free arms are placed and before
+ * `Parkour.keepHands`, or `leave` before the arms go to a gun, `draw` when every bone is where it stays. The knife is drawn in the hand as that turned out, so the two never come apart.
  */
 const { clamp, lerp } = THREE.MathUtils;
 
@@ -33,7 +37,7 @@ const { clamp, lerp } = THREE.MathUtils;
 export type LoadedKnife = {
   look: MeleeLook;
   model: MeleeModel;
-  trail: KnifeTrail;
+  trail: KnifeTrail & { spins?: number };
 };
 
 /** Whose hand it is, in this frame. */
@@ -55,16 +59,13 @@ export type KnifeBody = {
   firstPerson: boolean;
   /** 0-1: seen by himself. */
   own: number;
-  /** What the steps do to a held thing: right, up, ahead (metres). */
-  readonly step: THREE.Vector3;
   /** V goes over softly in `own`, and not in one frame. */
   softView: boolean;
-  sprints: boolean;
+  /** Crouched, sliding, in the air, in a sprint, just landed: how much, and for how long. */
+  stance: KnifeStance;
   /** Over the ground, 0 in the air; and up, 0 on the ground (m/s). */
   speed: number;
   verticalSpeed: number;
-  /** 0-1: down in a crouch or a slide. */
-  low: number;
   /** 0-1: drawn up over an edge. */
   tuck: number;
   /** 0-1: he is right at a wall, where a gun would stand up. */
@@ -76,8 +77,8 @@ export type KnifeBody = {
 export const createKnifeBody = (): KnifeBody => ({
   // Never read before they are filled in.
   ...({} as Pick<KnifeBody, "holds" | "rest" | "doing" | "strike" | "row" | "count">),
-  nowMs: 0, dt: 0, eye: new THREE.Vector3(), turn: new THREE.Quaternion(), firstPerson: true, own: 1, softView: true, step: new THREE.Vector3(),
-  sprints: false, speed: 0, verticalSpeed: 0, low: 0, tuck: 0, atWall: 0, scale: 1,
+  nowMs: 0, dt: 0, eye: new THREE.Vector3(), turn: new THREE.Quaternion(), firstPerson: true, own: 1, softView: true,
+  stance: new KnifeStance(), speed: 0, verticalSpeed: 0, tuck: 0, atWall: 0, scale: 1,
 });
 
 /** As others see it, a knife that is put away is gone after this. */
@@ -97,33 +98,17 @@ const CROSSES = { from: 0.1, over: 0.15 };
 /** On Classic V changes the view in one frame. */
 const VIEW_SECONDS = 0.24;
 
-/** Before his own eyes: so much of the steps, and where a sprint takes it (metres, radians). */
-const OWN_STEP = 1.8;
-const OWN_STEP_ROLL = 5;
-const OWN_SPRINT = { right: 0.015, up: -0.03, back: 0.035, tip: 0.32, roll: -0.12 };
-/** Half the time it takes into a sprint (seconds). */
-const SPRINT_SECONDS = 0.09;
-/** It hangs back in a jump and a fall (metres for each m/s, at most). */
-const AIR = { share: 0.006, most: 0.035, seconds: 0.05 };
 /** The shoulder as far as in a punch (`MOST_SHOULDER` in punch-hand.ts), and down (metres). */
 const SHOULDER = { own: 0.5, seen: 0.1, down: 0.06 };
+/** Before his own eyes the arm is never straight: so much of its bend goes down (a share of the upper arm, which is not drawn). */
+const LEAST_BEND = 0.6;
+/** The elbow goes round the line from shoulder to hand no faster than this, or it flips where the arm is nearly straight (radians a second). */
+const ELBOW_TURNS = 40;
 /** When a gun takes the hand out of a strike the shoulder goes home in this time (seconds). */
 const SHOULDER_HOME = 0.12;
 
-/**
- * It is before his chest in both views, the fist upright and the claw out at its bottom: his one fierce stance. From
- * outside the same place a little further in, and not all of a look up or down (metres, shares).
- */
-const STANCE = {
-  shift: [0.035, -0.06, 0.045], tilts: 0.5, neck: [0.1, -0.2, 0.05],
-  /** At a wall, over an edge, and down on his legs: nearer to him, and lower or higher. */
-  atWall: [0.03, -0.05, 0.13], tuck: [0.03, 0.04, 0.1], low: [0, 0.02, 0.03],
-} as const;
-
 /** How thick his legs are at hip, knee and foot, and what of the knife may not come nearer: places along it, and how thick it is there (metres). */
 const LEG = { hip: 0.095, knee: 0.07, foot: 0.045, up: 0.7, ahead: 0.6, seconds: 0.02, pace: 5, places: [[0, 0.02], [0.07, 0.012], [0.15, 0.006]] } as const;
-
-const toFixed = (out: THREE.Vector3, from: readonly [number, number, number]) => out.fromArray(from);
 
 type Shown = {
   /** The wrist and the hand, and the knife in the hand. */
@@ -162,15 +147,20 @@ const _need = new THREE.Vector3();
 const _leg = new THREE.Vector3();
 const _pole = new THREE.Vector3();
 const _bend = new THREE.Vector3();
+const _side = new THREE.Vector3();
+const _laid = new THREE.Vector3();
 
 export class KnifeHand {
   /** 0-1: his shoulder came so far ahead that the sleeve goes out of the picture. */
   sleeve = 0;
-  readonly fingers: { readonly fingers: readonly THREE.Quaternion[]; share: number };
+  readonly fingers: { readonly fingers: readonly THREE.Quaternion[]; share: number; left: number; spread: number; grips: number; leftFingers: readonly THREE.Quaternion[] | null };
+  /** The left hand as it is shown in this frame. */
+  readonly left = new KnifeLeft();
   /** What the last `pose` came to, for tests. */
   readonly out: KnifePose = createKnifePose();
   readonly claws = new ClawStrikes();
   readonly tricks = new TrickShow();
+  readonly carry = new KnifeCarry();
   readonly fan = new KnifeFan();
   /** 0-1: a strike has the arm across his chest, or soon will: the left fist goes down out of its way (`GuardBody.clears`). */
   crosses = 0;
@@ -184,6 +174,8 @@ export class KnifeHand {
   /** In this change the flow has the hand and the knife. */
   private flows = false;
   private before: KnifeView["doing"] = "away";
+  /** In the last frame it went round the finger while it was only carried. */
+  private turned = false;
   /**
    * What the knife was off by when the motion changed. It turns on meanwhile: mixed with one that stands still it would flip
    * over past half a turn.
@@ -203,8 +195,6 @@ export class KnifeHand {
   private drawnMs = Number.NEGATIVE_INFINITY;
   private readonly fromAt = new THREE.Vector3();
   private readonly fromTurn = new THREE.Quaternion();
-  private readonly air = createEased();
-  private readonly sprint = createEased();
   private readonly targets = createGunHandTargets();
   private rightOnly: StanceSkeleton | null = null;
   private skeleton: StanceSkeleton | null = null;
@@ -222,15 +212,18 @@ export class KnifeHand {
   /** The streak that is in the world now. */
   private trail: KnifeTrail | null = null;
   private readonly elbow = new THREE.Vector3();
+  /** Which way the elbow went in the last frame, in the frame of his aim. */
+  private readonly bent = new THREE.Vector3();
+  private bends = false;
   /** What his legs push it away by now. */
   private readonly push = new THREE.Vector3();
   /** From one joint to the next, and how thick there. */
   private legs: (readonly [THREE.Object3D, THREE.Object3D, number, number])[] = [];
 
   constructor() {
-    this.fingers = { fingers: this.shown.fingers, share: 0 };
+    this.fingers = { fingers: this.shown.fingers, share: 0, left: 0, spread: 0, grips: 0, leftFingers: null };
     this.frame = {
-      look: null as unknown as MeleeLook, rest: null as unknown as KnifeFrame["rest"], holds: null as unknown as KnifeFrame["holds"], down: new THREE.Vector3(0, -1, 0), speed: 0, dt: 0, own: 1, aim: new THREE.Vector3(), meets: "none",
+      look: null as unknown as MeleeLook, rest: null as unknown as KnifeFrame["rest"], holds: null as unknown as KnifeFrame["holds"], down: new THREE.Vector3(0, -1, 0), speed: 0, dt: 0, own: 1, stance: null as unknown as KnifeStance, aim: new THREE.Vector3(), meets: "none",
       shoulder: new THREE.Vector3(), arm: 0.5,
     };
   }
@@ -250,28 +243,30 @@ export class KnifeHand {
     this.flow.stop();
     this.before = "away";
     this.tricks.reset();
+    this.carry.reset();
+    this.turned = false;
     this.fan.reset();
+    this.left.reset();
+    this.fingers.left = this.fingers.spread = this.fingers.grips = 0;
     this.shown.hand = this.fingers.share = this.sleeve = this.crosses = 0;
     this.t = 1;
     this.serial = -1;
     this.push.set(0, 0, 0);
     this.twist.last = Number.NaN;
-    this.led = false;
+    this.led = this.bends = false;
     this.leadLeft = 0;
     this.trail?.clear();
     this.trail = null;
-    for (const one of [this.air, this.sprint]) setEased(one, 0);
   }
 
-  /** `pose`, and the arm goes after it. */
-  take(knife: LoadedKnife, body: Readonly<KnifeBody>, skeleton: StanceSkeleton, ribs: RibRoom | null): void {
-    this.pose(knife, body, skeleton);
+  /** The right arm goes after what `pose` came to in this frame. */
+  reach(body: Readonly<KnifeBody>, ribs: RibRoom | null): void {
     if (body.firstPerson) ribs?.reset();
     this.solve(body, body.firstPerson ? null : ribs);
   }
 
   /**
-   * In place of `take` while a gun has the hands, before the arms go to it. A strike it cut had the shoulder far ahead:
+   * In place of `reach` while a gun has the hands, before the arms go to it. A strike it cut had the shoulder far ahead:
    * without this it is home in one frame, and `Parkour.keepHands` starts from a place the arm does not reach any more.
    */
   leave({ right: chain }: StanceSkeleton, body: Readonly<KnifeBody>): void {
@@ -294,6 +289,8 @@ export class KnifeHand {
   /** The knife in the hand as it was last drawn there. */
   private readonly lastInHand = new THREE.Vector3();
   private readonly lastInHandTurn = new THREE.Quaternion();
+  /** From how the hand would have it to its own way, while the hand lets go. */
+  private readonly apart = new THREE.Quaternion();
 
   private keepJoint({ upper }: ArmChain, { eye, turn }: Readonly<KnifeBody>): void {
     this.joint.setFromMatrixPosition(upper.matrixWorld).sub(eye).applyQuaternion(_r.copy(turn).invert());
@@ -307,7 +304,7 @@ export class KnifeHand {
   }
 
   /** Works out this frame. `skeleton`: its arms and chest as the body motion or the clip has them. */
-  pose({ look }: LoadedKnife, body: Readonly<KnifeBody>, skeleton: StanceSkeleton): void {
+  pose({ look }: Pick<LoadedKnife, "look">, body: Readonly<KnifeBody>, skeleton: StanceSkeleton): void {
     const { frame, out, was } = this;
     const { holds, rest, doing: view, strike, row, count, nowMs, dt } = body;
     const { right } = skeleton;
@@ -330,27 +327,38 @@ export class KnifeHand {
     frame.speed = Math.hypot(body.speed, body.verticalSpeed);
     frame.dt = dt;
     frame.own = body.own;
+    frame.stance = body.stance;
     frame.aim.subVectors(strike.aim, body.eye).applyQuaternion(_back);
     frame.meets = strike.meets;
     right.hand.updateWorldMatrix(true, false);
     right.hand.matrixWorld.decompose(_w, _q, _size);
     frame.shoulder.setFromMatrixPosition(right.upper.matrixWorld).sub(body.eye).applyQuaternion(_back);
     frame.arm = (right.foreOffset + right.handOffset) * _size.x;
-    easeTowards(this.air, clamp(-body.verticalSpeed * AIR.share, -AIR.most, AIR.most), AIR.seconds, dt);
-    easeTowards(this.sprint, body.sprints ? 1 : 0, SPRINT_SECONDS, dt);
 
     Object.assign(out, RESTING);
     out.hold = out.toHold = "reverse";
     out.elbow.set(0.35, -0.9, 0);
     out.sounds.length = 0;
     readLights(look.light, count.hits(nowMs), count.sinceKill(nowMs), out.lights);
-    this.stand(body, out);
+    restLeft(out.left);
+    this.carry.pose(body, rest.reverse, frame.down, skeleton, out);
     if (view.doing === "striking") this.claws.pose(strike, row, frame, out);
     else if (view.doing === "away") {
       out.shown = false;
       out.hand = 0;
-    } else this.tricks.pose(view, frame, out);
+    } else {
+      this.tricks.pose(view, frame, out);
+      if (view.doing === "held") this.carry.twirl(holds, out);
+      // Cut in the middle of a turn the trick does not know of.
+      else if (this.turned) out.softened = false;
+    }
+    this.turned = view.doing === "held" && this.carry.spins;
 
+    this.left.step(out.left, view.doing, view.serial !== this.serial, nowMs, dt);
+    this.fingers.left = this.left.hands[0].weight;
+    this.fingers.spread = this.left.hands[0].spread;
+    this.fingers.grips = this.left.hands[0].grips;
+    this.fingers.leftFingers = getLeftHold(holds)?.fingers ?? null;
     let begins = 0;
     if (view.serial !== this.serial || body.firstPerson !== this.firstPerson) {
       const turned = view.serial === this.serial;
@@ -438,7 +446,8 @@ export class KnifeHand {
     }
     for (let i = 0; i < GRIP_JOINTS; i += 1) {
       shown.fingers[i].copy(from.fingers[i]).slerp(to.fingers[i], goes);
-      if (out.flat > 0) shown.fingers[i].slerp(holds.roll.fingers[i], out.flat);
+      if (out.bends) shown.fingers[i].copy(out.fingers[i]);
+      else if (out.flat > 0) shown.fingers[i].slerp(holds.roll.fingers[i], out.flat);
     }
     _knifeAt.copy(out.at);
     _knifeTurn.copy(out.turn);
@@ -481,37 +490,6 @@ export class KnifeHand {
     _knifeTurn.premultiply(_q.identity().slerp(this.freeOff, left));
   }
 
-  /** At its place before his own eyes, alive with the steps. */
-  private carryOwn({ at, blade, spine }: MeleeRest, { step }: Readonly<KnifeBody>, out: KnifePose): void {
-    const sprint = this.sprint.value;
-    const low = this.air.value;
-    out.at.fromArray(at);
-    turnTo(blade, spine, out.turn);
-    out.at.x += step.x * OWN_STEP + OWN_SPRINT.right * sprint;
-    out.at.y += step.y * OWN_STEP + OWN_SPRINT.up * sprint + low;
-    out.at.z += -step.z * OWN_STEP + OWN_SPRINT.back * sprint;
-    // The tip comes back in a sprint, and the fist rolls with the steps.
-    out.turn.premultiply(_q.setFromAxisAngle(RIGHT, OWN_SPRINT.tip * sprint + step.y * OWN_STEP_ROLL * 1.5 - low * 2));
-    out.turn.premultiply(_q.setFromAxisAngle(BACK, OWN_SPRINT.roll * sprint - step.x * OWN_STEP_ROLL * 2));
-  }
-
-  /** The stance, the same from outside. */
-  private stand(body: Readonly<KnifeBody>, out: KnifePose): void {
-    this.carryOwn(this.frame.rest.reverse, body, out);
-    const seen = 1 - body.own;
-    if (seen <= 0) return;
-    const { down } = this.frame;
-    out.at.addScaledVector(toFixed(_v, STANCE.shift), seen);
-    out.at.addScaledVector(toFixed(_v, STANCE.low), seen * body.low);
-    out.at.addScaledVector(toFixed(_v, STANCE.tuck), seen * body.tuck);
-    out.at.addScaledVector(toFixed(_v, STANCE.atWall), seen * body.atWall);
-    // Back by a share of his look up or down, about his neck: his fists stay before his chin.
-    _q.setFromAxisAngle(RIGHT, Math.atan2(-down.z, -down.y) * (1 - STANCE.tilts) * seen);
-    toFixed(_v, STANCE.neck);
-    out.at.sub(_v).applyQuaternion(_q).add(_v).multiplyScalar(lerp(1, body.scale, seen));
-    out.turn.premultiply(_q);
-  }
-
   /** The arm after it, over whatever it does now. `ribs`: from outside it stays clear of them. */
   private solve(body: Readonly<KnifeBody>, ribs: RibRoom | null): void {
     const { shown, targets, rightOnly } = this;
@@ -520,6 +498,7 @@ export class KnifeHand {
     this.led = false;
     if (!chain || !rightOnly || shown.hand <= 0) {
       this.twist.last = Number.NaN;
+      this.bends = false;
       return;
     }
     targets.rightWrist.copy(shown.wrist).applyQuaternion(body.turn).add(body.eye);
@@ -531,13 +510,22 @@ export class KnifeHand {
     // (`frame.arm` is both of them in the world.)
     const size = this.frame.arm / (chain.foreOffset + chain.handOffset);
     const [upper, fore] = [chain.foreOffset * size, chain.handOffset * size];
-    const lays = shown.arm * body.own;
+    // (Not before the hand is on its way to the knife: the shoulder would be there in one frame.)
+    const lays = shown.arm * shown.hand * body.own;
     if (lays > 0) {
       // Where he sees it come from; the shoulder is as near to its own place as that lets it be.
       this.elbow.copy(shown.fore).normalize().applyQuaternion(body.turn).multiplyScalar(fore).add(targets.rightWrist);
       _v.setFromMatrixPosition(chain.upper.matrixWorld).sub(this.elbow);
-      _v.multiplyScalar((upper / Math.max(_v.length(), 1e-3) - 1) * lays);
-      moveShoulder(chain, _v);
+      // Straight, it would have no side for its elbow.
+      _bend.copy(shown.fore).normalize().applyQuaternion(body.turn);
+      _side.copy(this.frame.down).applyQuaternion(body.turn);
+      _side.addScaledVector(_bend, -_side.dot(_bend)).normalize();
+      const length = Math.max(_v.length(), 1e-3);
+      const lacks = LEAST_BEND - _v.dot(_side) / length;
+      _w.copy(_v).divideScalar(length).addScaledVector(_side, Math.max(0, lacks)).normalize();
+      _w.multiplyScalar(upper);
+      _laid.copy(this.elbow).add(_w);
+      moveShoulder(chain, _v.subVectors(_w, _v).multiplyScalar(lays));
       this.sleeve = smoothstep(lays * 2);
       this.led = true;
     }
@@ -552,25 +540,57 @@ export class KnifeHand {
     chain.twist = this.twist;
     beginStanceFrame(body.dt);
     applyStanceArmIK(rightOnly, "pistol", targets, shown.hand, 0, 0, undefined, ribs);
+    // (The collarbone has swung toward a hand this far off, and the elbow with it: back, or it comes into his picture.)
+    if (lays > 0) {
+      _v.setFromMatrixPosition(chain.upper.matrixWorld).subVectors(_laid, _v).multiplyScalar(lays);
+      // (With a gun it will swing as far again: from there the way home begins.)
+      this.joint.add(_side.copy(_v).applyQuaternion(_r.copy(body.turn).invert()));
+      moveShoulder(chain, _v);
+    }
+    // From where the elbow is to where the motion wants it.
+    _v.setFromMatrixPosition(chain.upper.matrixWorld);
+    _bend.setFromMatrixPosition(chain.fore.matrixWorld).sub(_v);
+    _w.setFromMatrixPosition(chain.hand.matrixWorld).sub(_v).normalize();
+    _bend.addScaledVector(_w, -_bend.dot(_w)).normalize();
     if (shown.elbowShare > 0) {
-      // From where the elbow is to where the motion wants it.
-      _v.setFromMatrixPosition(chain.upper.matrixWorld);
-      _bend.setFromMatrixPosition(chain.fore.matrixWorld).sub(_v);
-      _w.setFromMatrixPosition(chain.hand.matrixWorld).sub(_v).normalize();
-      _bend.addScaledVector(_w, -_bend.dot(_w)).normalize();
       _pole.copy(shown.elbow).normalize().applyQuaternion(body.turn);
       if (lays > 0) {
         _joint.subVectors(this.elbow, _v);
         _joint.addScaledVector(_w, -_joint.dot(_w)).normalize();
         _pole.lerp(_joint, body.own);
       }
-      _pole.lerpVectors(_bend, _pole, shown.elbowShare);
+      _pole.lerpVectors(_bend, _pole, lerp(shown.elbowShare, smoothstep(shown.elbowShare * 2.5), body.own));
+    } else _pole.copy(_bend);
+    // (And the shoulder has gone back with the whole arm.)
+    if (this.followElbow(body) || shown.elbowShare > 0 || lays > 0) {
       // (The collarbone has swung already. Again, and the elbow jumps as soon as there is any share at all.)
       solveArmIK(chain, targets.rightWrist, targets.rightQuat, _pole, shown.hand, 0, false);
     }
     // (`Parkour.keepHands` goes by his eye in first person, and from outside by the shoulder as the collarbone has it by now.)
     if (this.led && !body.firstPerson) this.keepJoint(chain, body);
     chain.twist = twist;
+  }
+
+  /** `_pole`, square to the arm (`_w`), and no further round it than an elbow gets in this frame. True where that held it back. */
+  private followElbow({ turn, dt }: Readonly<KnifeBody>): boolean {
+    _pole.addScaledVector(_w, -_pole.dot(_w));
+    if (_pole.lengthSq() < 1e-6) _pole.copy(_bend);
+    _pole.normalize();
+    let held = false;
+    if (this.bends) {
+      _side.copy(this.bent).applyQuaternion(turn);
+      _side.addScaledVector(_w, -_side.dot(_w));
+      if (_side.lengthSq() > 1e-3) {
+        _side.normalize();
+        const goes = Math.atan2(_joint.crossVectors(_side, _pole).dot(_w), _side.dot(_pole));
+        const most = ELBOW_TURNS * dt;
+        held = Math.abs(goes) > most;
+        if (held) _pole.copy(_side).applyAxisAngle(_w, clamp(goes, -most, most));
+      }
+    }
+    this.bent.copy(_pole).applyQuaternion(_r.copy(turn).invert());
+    this.bends = true;
+    return held;
   }
 
   /**
@@ -585,19 +605,26 @@ export class KnifeHand {
     // From outside it goes with the hand the gun has taken, by its ring, and is gone before that has the grip:
     // on a way of its own it would hang in the air beside him.
     // (Before the first play there is no state to ask: only a knife that is drawn has one.)
-    const goes = root.visible && body.doing.doing === "going" && body.own < 0.5 && body.softView;
+    const goes = root.visible && body.doing.doing === "going" && body.own < 0.5;
     if (goes && body.doing.ms > GONE_OUTSIDE_MS) root.visible = false;
     if (root.visible && chain) {
       root.position.copy(_knifeAt).applyQuaternion(body.turn).add(body.eye);
       root.quaternion.copy(body.turn).multiply(_knifeTurn);
-      // On Classic the hand is at the gun in one frame: the knife goes without it.
-      if (shown.hand > 0 && (body.softView || body.doing.doing !== "going")) {
+      if (shown.hand > 0) {
         // A hand that is only on its way to it does not have it yet.
         chain.hand.updateWorldMatrix(true, false);
         chain.hand.matrixWorld.decompose(_v, _q, _size);
         root.position.lerp(_w.copy(shown.inHand).applyQuaternion(_q).add(_v), shown.hand);
-        root.quaternion.slerp(_r.copy(_q).multiply(shown.inHandTurn), shown.hand);
+        // On the side it set off on: it spins as it leaves, and past half a turn a slerp would take the other way round.
+        _r.copy(_q).multiply(shown.inHandTurn);
+        const apart = root.quaternion.premultiply(_back.copy(_r).invert());
+        if (apart.dot(this.apart) < 0) apart.set(-apart.x, -apart.y, -apart.z, -apart.w);
+        this.apart.copy(apart);
+        _v.set(apart.x, apart.y, apart.z);
+        const turned = _v.length();
+        apart.setFromAxisAngle(_v.divideScalar(Math.max(turned, 1e-9)), 2 * Math.atan2(turned, apart.w) * (1 - shown.hand)).premultiply(_r);
       }
+      if (shown.hand <= 0 || shown.hand >= 1) this.apart.identity();
       chain.hand.updateWorldMatrix(true, false);
       chain.hand.matrixWorld.decompose(_v, _q, _size);
       if (goes) {
@@ -617,6 +644,7 @@ export class KnifeHand {
       if (look.fan) model.fan(this.fan.opening);
     }
     this.trail = trail;
+    trail.spins = out.spins;
     if (body.strike) trail.step(body.strike, model, root.visible, body.nowMs);
   }
 }
@@ -630,7 +658,7 @@ function moveShoulder({ upper }: Pick<ArmChain, "upper">, by: THREE.Vector3): vo
 }
 
 const RESTING = {
-  toShare: 0, free: false, hand: 1, shown: true, shoulder: 0, elbowShare: 0, arm: 0, flat: 0, grown: 0, claps: false, opens: 0, softened: false,
+  toShare: 0, free: false, bends: false, spins: 0, hand: 1, shown: true, shoulder: 0, elbowShare: 0, arm: 0, flat: 0, grown: 0, claps: false, opens: 0, softened: false,
 } as const;
 
 function keep(from: Shown, to: Shown): void {

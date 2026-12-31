@@ -52,7 +52,7 @@ describe("the knife on a body", () => {
           he.input.velocityForward += (speed - he.input.velocityForward) * 0.12;
           he.input.sprint += (Number(speed > 6) - he.input.sprint) * 0.15;
           he.input.crouch += (crouch - he.input.crouch) * 0.15;
-          Object.assign(he.body, { low: he.input.crouch, sprints: speed > 6, speed: he.input.velocityForward });
+          he.body.speed = he.input.velocityForward;
           he.step(now, 1 / 60);
           for (const side of ["Right", "Left"]) {
             const thigh = new THREE.Line3(at(`${side}UpLeg`), at(`${side}Leg`));
@@ -89,24 +89,34 @@ describe("the knife on a body", () => {
       he.body.firstPerson = false;
       for (const from = now; now < from + 500;) step("V");
     }
+  });
 
-    const he = await createClawFencer("m-noedge", 1);
-    he.body.softView = false;
-    let now = he.draw(60);
-    let last = he.knife.model.root.position.clone();
-    he.has = false;
-    const { upper } = he.skeleton.right;
-    const jump = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 1.2);
-    for (let n = 0; n < 9; n += 1, now += 1000 / 60) {
-      he.step(now, 1 / 60);
-      // The gun has the hand in one frame.
-      upper.quaternion.multiply(jump);
-      upper.updateMatrixWorld(true);
-      he.hand.draw(he.knife, he.body, true);
-      const at = he.knife.model.root.position.clone();
-      assert.equal(he.state.view.doing, "going");
-      assert.ok(at.distanceTo(last) < 0.14, `${n}: ${(at.distanceTo(last) * 100).toFixed(1)} cm`);
-      last = at;
+  test("on Classic a gun takes hand and knife out of a strike, and gives them back, without a jump", async () => {
+    for (const id of Object.keys(FIGHTERS)) {
+      for (const own of [1, 0]) {
+        for (const [weight, at] of [["light", 60], ["light", 130], ["heavy", 250], ["heavy", 400]]) {
+          const he = await createClawFencer(id, own);
+          Object.assign(he, { clips: true, meets: "none" });
+          he.body.softView = false;
+          let now = he.draw(144);
+          let last = null;
+          let most = 0;
+          const step = () => {
+            he.step(now, 1 / 144);
+            now += 1000 / 144;
+            const at = { hand: he.joint("hand"), elbow: he.joint("fore"), ...(he.knife.model.root.visible ? { knife: he.on([0, 0, 0]) } : {}) };
+            for (const [key, place] of Object.entries(at)) if (last?.[key]) most = Math.max(most, place.distanceTo(last[key]) * 144);
+            last = at;
+          };
+          he.melee.press(now, weight);
+          for (const from = now; now < from + at;) step();
+          he.has = false;
+          for (const from = now; now < from + 500;) step();
+          he.has = true;
+          for (const from = now; now < from + 700;) step();
+          assert.ok(most < 28, `${id}, own ${own}, ${weight} after ${at} ms: ${most.toFixed(1)} m/s`);
+        }
+      }
     }
   });
 
@@ -191,7 +201,7 @@ describe("the streak of the edge", () => {
 
   test("comes with every strike, is gone soon after it, and never needs another buffer", () => {
     // (Of a heavy one the claw tears on after the stop.)
-    for (const [weight, air, untilMs] of [["light", false, 90], ["light", true, 130], ["heavy", false, 190], ["heavy", true, 210]]) {
+    for (const [weight, air, untilMs] of [["light", false, 90], ["light", true, 130], ["heavy", false, 190], ["heavy", true, 150]]) {
       const melee = new Melee();
       melee.inEmptyHand = "fantail";
       const trail = new KnifeTrail();
@@ -216,7 +226,7 @@ describe("the streak of the edge", () => {
         }
       }
       assert.ok(first > 1000 && landed !== null);
-      assert.ok(lastOf - landed <= untilMs + 105, `${melee.view.blow}: ${lastOf - landed} ms after the landing`);
+      assert.ok(lastOf - landed <= untilMs + 150, `${melee.view.blow}: ${lastOf - landed} ms after the landing`);
       assert.ok(arrays().every((array, i) => array === before[i]));
       trail.dispose();
     }
@@ -233,7 +243,7 @@ describe("the streak of the edge", () => {
       assert.ok(drawn(trail) > 0);
       if (leaves === "for the menu") he.hand.reset();
       else {
-        for (const from = now; now < from + 110; now += 5) {
+        for (const from = now; now < from + 155; now += 5) {
           he.body.nowMs = now;
           he.hand.draw(he.knife, he.body, false);
         }

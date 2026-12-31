@@ -724,8 +724,8 @@ pnpm test melee-looks
   bars, the first one next to the hand) and `skin_light_kill` (all of the light under the boards). Empties: `socket_ring` (the middle of the finger ring), `socket_edge_heel`,
   `socket_edge_end`, `socket_tip`.
 - The holds are written to `src/game/weapons/melee-looks/<knife>-holds.json`: `reverse` is solved
-  (skin at most 2 mm in the metal), `axleReverse` and `roll` are set by hand in `grips/knife.py` and
-  checked, the axle through a whole turn of the knife. `--views <folder>` draws them from six sides.
+  (skin at most 2 mm in the metal), `axleReverse`, `point` and `roll` are set by hand in `grips/knife.py` and
+  checked, the first two through a whole turn of the knife. `left` is `reverse` in a mirror, for the left hand. `--views <folder>` draws them from six sides.
 - The Fantail is a claw. Its four boards are built shut, each a hollow shell with the origin on
   its pin. `FAN` has the degrees at rest and wide open; the same numbers stand in `melee-looks/fantail.ts`. A bake
   first turns them through from shut to wide and refuses when a board meets another one, the claw or the light

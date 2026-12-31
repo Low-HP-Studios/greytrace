@@ -262,4 +262,52 @@ describe("a flinch", () => {
     assert.equal(one.flinch.on, false, "no flinch before a fall");
     assert.deepEqual(wounds, ["fist", "fist"], "each leaves its dent");
   });
+
+  test("the kick with a knife in his hand: the sound and the dent of a heavy fist, no cut, and the bars count it", async () => {
+    const one = await standTarget("dummy", MALE, { yaw: Math.PI });
+    const target = { id: "made", kind: "dummy", disabled: false };
+    const heard = [];
+    const wounds = [];
+    const damages = [];
+    const audio = new Proxy({}, { get: (_, name) => (...args) => { heard.push([name, ...args]); } });
+    const punches = new Punches({
+      castWorld: () => null, getTargets: () => [target], getHandle: () => one.handle, bringDown: () => {},
+      bullets: { handleOf: () => one.handle },
+      wound: (_hit, _way, blow) => wounds.push(blow),
+      game: { getAudio: () => audio, getStore: () => ({ hit: (_, damage) => { damages.push(damage); return { hpBefore: 100, hpAfter: 45, killed: false, kind: "dummy" }; } }) },
+    });
+    punches.melee.inEmptyHand = "fantail";
+    let counted = 0;
+    punches.count.struck = () => { counted += 1; };
+    const chest = one.root.position.clone().setY(1.27);
+    const eye = chest.clone().add(new THREE.Vector3(0, 0.25, 0.75));
+    const look = { eye, from: eye, way: chest.clone().sub(eye).normalize(), firstPerson: true };
+    const strike = (kicks) => {
+      heard.length = wounds.length = damages.length = 0;
+      const from = one.now;
+      punches.press(from, "heavy");
+      for (let ms = 0; ms < 1000; ms += 10) {
+        one.now += 10;
+        punches.step({ armed: false, free: true, inAir: false, kicks }, look, one.now);
+        if (punches.melee.landed) return { blow: punches.view.blow, after: one.now - punches.melee.startedAt };
+      }
+      return null;
+    };
+    const names = () => heard.map(([name]) => name);
+    const kick = strike(true);
+    assert.equal(kick.blow, "kick");
+    assert.ok(Math.abs(kick.after - 320) <= 10, `${kick.after}`);
+    assert.deepEqual(wounds, ["fist"]);
+    assert.ok(heard.some(([name, on, weight]) => name === "playPunch" && on === "body" && weight === "heavy"));
+    assert.ok(!names().some((name) => /Knife/.test(name)), names().join());
+    assert.equal(counted, 1);
+    assert.equal(one.flinch.on, true);
+    const dealt = [...damages];
+    one.now += 700;
+    assert.equal(strike(true).blow, "hook");
+    assert.deepEqual(wounds, ["stab"]);
+    assert.ok(names().includes("playKnife") && !names().includes("playPunch"));
+    assert.deepEqual(damages, dealt, "both do the same damage");
+    assert.equal(counted, 2);
+  });
 });

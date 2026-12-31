@@ -68,10 +68,79 @@ describe("the knife in the empty hand", () => {
   });
   test("a trick waits for the draw, ends by itself, and by whatever goes before it", () => {
     assert.deepEqual(run(new KnifeState(calm), () => EMPTY, 3000, { ask: [100] }), ["coming", "looking", "held"]);
-    assert.deepEqual(run(new KnifeState(calm), (now) => (now > 900 && now < 1000 ? { ...EMPTY, busy: true } : EMPTY), 1500, { ask: [600] }), ["coming", "held", "looking", "held"]);
+    assert.deepEqual(run(new KnifeState(calm), (now) => (now > 1100 && now < 1200 ? { ...EMPTY, busy: true } : EMPTY), 1700, { ask: [900] }), ["coming", "held", "looking", "held"]);
     // Asked for early in a climb, or with a gun, it is forgotten.
     assert.deepEqual(run(new KnifeState(calm), (now) => ({ ...EMPTY, busy: now > 500 && now < 1700 }), 2500, { ask: [700] }), ["coming", "held"]);
     assert.deepEqual(run(new KnifeState(calm), (now) => (now < 500 ? GUN : EMPTY), 2000, { ask: [200] }), ["coming", "held"]);
+  });
+  test("pressed in the draw it is a short trick, from rest a long look by turns, and pressed in that a short one at once", () => {
+    const state = new KnifeState(calm);
+    const seen = [];
+    let now = 0;
+    const go = (ms) => {
+      for (const until = now + ms; now < until; now += 1000 / 60) {
+        state.step(EMPTY, now);
+        if (state.began && state.view.doing === "looking") seen.push(state.view.trick);
+      }
+    };
+    go(100);
+    state.ask();
+    go(5000);
+    for (let i = 0; i < 4; i += 1) {
+      state.ask();
+      go(13000);
+    }
+    assert.deepEqual(seen, ["wheel", "turnOver", "chain", "bothHands", "turnOver"]);
+    state.ask();
+    go(700);
+    state.ask();
+    go(140);
+    state.ask();
+    go(3000);
+    assert.deepEqual(seen.slice(5), ["chain", "snap", "toss"]);
+  });
+  test("a long look ends when he sprints, jumps or slides, and goes on while he walks or crouches", () => {
+    for (const [stance, ends] of [[{ speed: 7, sprinting: true }, true], [{ speed: 4, inAir: true }, true], [{ speed: 8, sliding: true }, true], [{ speed: 4 }, false], [{ speed: 1, crouched: true }, false]]) {
+      const state = new KnifeState(calm);
+      const he = { sprinting: false, inAir: false, sliding: false, crouched: false, speed: 0 };
+      const seen = run(state, (now) => ({ ...EMPTY, stance: now < 3000 ? he : { ...he, ...stance } }), 3100, { ask: [1500] });
+      assert.deepEqual(seen, ends ? ["coming", "held", "looking", "held"] : ["coming", "held", "looking"], JSON.stringify(stance));
+    }
+  });
+  test("while he only stands the hand plays by itself: at uneven times, never the same twice, and it ends with the first step", () => {
+    let n = 0.3;
+    const state = new KnifeState(() => (n = (n * 9301 + 0.4929) % 1));
+    const still = { sprinting: false, inAir: false, sliding: false, crouched: true, speed: 0 };
+    const got = [];
+    for (let now = 0; now < 200000; now += 1000 / 60) {
+      state.step({ ...EMPTY, stance: still }, now);
+      if (state.began && state.view.doing === "looking") got.push([state.view.trick, now]);
+    }
+    assert.ok(got.length > 12 && got.length < 30, `${got.length}`);
+    const waits = got.slice(1).map(([, at], i) => at - got[i][1]);
+    assert.ok(Math.min(...waits) > 6000 && Math.max(...waits) < 16000 && Math.max(...waits) - Math.min(...waits) > 3000);
+    got.slice(1).forEach(([play], i) => assert.notEqual(play, got[i][0]));
+    assert.equal(new Set(got.map(([play]) => play)).size, 3);
+    // A step ends it in the same frame, and while he goes there is none.
+    const from = 200000;
+    let now = from;
+    while (state.view.doing !== "looking") state.step({ ...EMPTY, stance: still }, now += 1000 / 60);
+    state.step({ ...EMPTY, stance: { ...still, speed: 2 } }, now += 1000 / 60);
+    assert.equal(state.view.doing, "held");
+    for (const until = now + 40000; now < until;) {
+      state.step({ ...EMPTY, stance: { ...still, speed: 2 } }, now += 1000 / 60);
+      assert.equal(state.view.doing, "held");
+    }
+  });
+  test("two long draws by turns, the first one always the same, and the short one keeps its place", () => {
+    const state = new KnifeState(calm);
+    const ways = [];
+    run(state, (now) => {
+      if (state.began && state.view.doing === "coming") ways.push(state.view.short ? "short" : state.view.other ? "other" : "first");
+      const t = now % 15000;
+      return t < 4000 || (t > 4500 && t < 5000 && now > 20000) ? EMPTY : GUN;
+    }, 62000);
+    assert.deepEqual(ways, ["first", "other", "first", "short", "other", "short", "first"]);
   });
   test("while it cannot be drawn yet everything stands", () => {
     const state = new KnifeState(calm);

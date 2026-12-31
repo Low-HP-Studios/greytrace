@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { createEased, easeTowards, setEased, smoothstep } from "../../anim/ease";
 import type { PunchCue } from "../../anim/punch";
 import { type ArmChain, palmQuaternion, resetArmStretch, solveArmIK } from "./arm-ik";
-import type { FistWays, ShownHand } from "./fist-ways";
+import type { ShownHand } from "./fist-ways";
 import { HandTurn } from "./hand-turn";
 import { bringShoulder } from "./shoulder-reach";
 import type { StanceSkeleton } from "./weapon-stance";
@@ -61,6 +61,8 @@ const SHOW_SEEN = { up: 0.165, ahead: -0.06, lead: 0.14 };
 const SHOW_SHOULDER = { own: 0.19, seen: 0.1, down: 0.1 };
 /** When a gun takes the arms out of it the shoulder goes home in this time (seconds). */
 const SHOULDER_HOME = 0.12;
+/** A hand that is told exactly where to be takes its elbow round at most this fast: near the shoulder it would flip (radians a second). */
+const ELBOW_TURNS = 40;
 /** So much of a look up and down the others see in the fists. */
 const LOOK_SEEN = 0.45;
 /** No straighter than this share of the arm. */
@@ -98,6 +100,13 @@ export type GuardBody = {
   dt: number;
   scale: number;
 };
+/**
+ * Where something else wants the hands (left, right). `exact`: with the weight 1 a hand is there to the millimetre, from his
+ * eye in the frame of his view for himself and for the others, in metres of the world, and nothing of the guard is added:
+ * no step, no breath, no beat, no slide. Without it (the fists) that goes on under it.
+ */
+export type HandsShown = { readonly hands: readonly [ShownHand, ShownHand]; readonly exact?: boolean };
+
 /** Reused: whoever asks for the fists fills it in every frame. */
 export const createGuardBody = (): GuardBody => ({
   eye: new THREE.Vector3(), turn: new THREE.Quaternion(), yaw: 0, pitch: 0, own: 1, clips: false, step: new THREE.Vector3(),
@@ -118,6 +127,9 @@ type Kept = {
   readonly rest: THREE.Vector3;
   readonly lead: THREE.Vector3;
   moved: ArmChain | null;
+  /** Which way the elbow of an exact hand went in the last frame, in the frame of his view. */
+  readonly bent: THREE.Vector3;
+  bends: boolean;
 };
 const createTurns = () => [0, 1, 2, 3].map(() => new THREE.Quaternion());
 const createWays = () => [0, 1, 2, 3].map(() => new HandTurn());
@@ -125,7 +137,7 @@ const createKept = (): Kept => ({
   toFist: createWays(), toGun: createWays(),
   turns: createTurns(), gun: createTurns(), fist: createTurns(), written: false,
   twist: { last: Number.NaN, strained: 0, roll: 0, rate: new Float32Array(1) },
-  rest: new THREE.Vector3(), lead: new THREE.Vector3(), moved: null,
+  rest: new THREE.Vector3(), lead: new THREE.Vector3(), moved: null, bent: new THREE.Vector3(), bends: false,
 });
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -151,7 +163,7 @@ export class GuardHands {
   /** 0-1, left and right: shut. The one on the ground in a slide is open. */
   readonly closed: [number, number] = [1, 1];
   /** What they do besides standing there. Null: nothing ever. */
-  show: FistWays | null = null;
+  show: HandsShown | null = null;
   /** 1 to 0: this much of the way home is left for shoulders that a gun took out of a move. */
   private leadLeft = 0;
   private readonly kept: readonly [Kept, Kept] = [createKept(), createKept()];
@@ -195,6 +207,7 @@ export class GuardHands {
     this.skeleton = null;
     for (const one of this.kept) {
       one.twist.last = Number.NaN;
+      one.bends = false;
       one.lead.set(0, 0, 0);
     }
     this.leadLeft = 0;
@@ -245,6 +258,20 @@ export class GuardHands {
     this.fromGun = 1;
   }
 
+  /** On Classic, once the knife has the right arm: it comes to it out of the hold on the gun, and it is from there that a gun takes it over. */
+  keepRight({ right }: StanceSkeleton): void {
+    if (!right) return;
+    const kept = this.kept[1];
+    const stays = smoothstep(this.fromGun);
+    for (let n = 0; n < BONES; n += 1) {
+      const { quaternion } = boneOf(right, n);
+      if (stays > 0) kept.toFist[n].turn(quaternion, kept.gun[n], stays);
+      kept.toGun[n].begin();
+      kept.fist[n].copy(quaternion);
+    }
+    if (stays > 0) boneOf(right, 0).updateMatrixWorld(true);
+  }
+
   /** Both fists to their places, over the arms as they are (`wants` 0-1: by how much, and `wantsRight` where that hand has a knife). Their matrices have to be current, and are when this returns. */
   place(skeleton: StanceSkeleton, cue: Readonly<PunchCue>, body: Readonly<GuardBody>, wants = cue.fists, wantsRight = wants): void {
     const { left, right } = skeleton;
@@ -262,7 +289,10 @@ export class GuardHands {
     easeTowards(this.hangs, body.inAir ? clamp(-body.verticalSpeed * AIR.share, -AIR.most, AIR.most) : 0, AIR.seconds, dt);
     easeTowards(this.clears, body.clears, CLEARS_SECONDS, dt);
     if (!left || !right || wants <= 0) {
-      for (const one of this.kept) one.twist.last = Number.NaN;
+      for (const one of this.kept) {
+        one.twist.last = Number.NaN;
+        one.bends = false;
+      }
       return;
     }
     this.skeleton = skeleton;
@@ -271,16 +301,21 @@ export class GuardHands {
     // Flat out the others see the free arms themselves.
     const share = wants * (1 - clamp(this.runs.value, 0, 1) * (1 - own));
     this.fromFists = this.leadLeft = 1;
-    this.one(left, 0, cue, body, share);
-    if (wantsRight > 0) this.one(right, 1, cue, body, wantsRight * (share / wants) * (1 - smoothstep(this.slides.value)));
+    this.one(left, 0, cue, body, share, wants);
+    if (wantsRight > 0) this.one(right, 1, cue, body, wantsRight * (share / wants) * (1 - smoothstep(this.slides.value)), wantsRight);
     else {
       this.kept[1].twist.last = Number.NaN;
       this.kept[1].written = false;
     }
   }
 
-  private one(chain: ArmChain, i: 0 | 1, cue: Readonly<PunchCue>, body: Readonly<GuardBody>, share: number): void {
+  private one(chain: ArmChain, i: 0 | 1, cue: Readonly<PunchCue>, body: Readonly<GuardBody>, share: number, wants: number): void {
     const kept = this.kept[i];
+    const told = this.show && this.show.hands[i].weight > 1e-3 ? this.show.hands[i] : null;
+    const exact = told && this.show?.exact ? told : null;
+    const whole = exact?.weight ?? 0;
+    // Flat out, too, the others see it where it is told to be.
+    if (exact) share = lerp(share, wants, whole);
     if (share < 1e-3 && this.fromGun === 0) {
       kept.twist.last = Number.NaN;
       return;
@@ -288,7 +323,7 @@ export class GuardHands {
     for (let n = 0; n < BONES; n += 1) kept.turns[n].copy(boneOf(chain, n).quaternion);
     kept.written = true;
     const { step, scale } = body;
-    const shown = this.show && this.show.hands[i].weight > 1e-3 ? this.show.hands[i] : null;
+    const shown = exact ? null : told;
     const guards = 1 - (shown?.weight ?? 0);
     const own = clamp(this.seen.value, 0, 1);
     const dash = clamp(this.runs.value, 0, 1);
@@ -334,7 +369,8 @@ export class GuardHands {
     _wrist.multiplyScalar(scale).applyQuaternion(body.turn).add(body.eye);
     _seen.multiplyScalar(scale).applyQuaternion(_seenTurn).add(_middle);
     _wrist.lerpVectors(_seen, _wrist, own);
-    this.bring(chain, i, shown, body, own, share);
+    if (exact) _wrist.lerp(toWorld(exact.at, side, body.turn).add(body.eye), whole);
+    this.bring(chain, i, told, body, own, share);
     _wrist.sub(_joint).clampLength(0, (chain.foreOffset + chain.handOffset) * scale * MOST_REACH).add(_joint);
 
     _turn.copy(_seenTurn).slerp(body.turn, own);
@@ -349,6 +385,12 @@ export class GuardHands {
     _spot.applyQuaternion(_turn);
     _palm.applyQuaternion(_turn);
     _pole.applyQuaternion(_turn);
+    if (exact) {
+      _spot.lerp(toWorld(exact.knuckles, side, body.turn), whole);
+      _palm.lerp(toWorld(exact.palm, side, body.turn), whole);
+      _pole.normalize().lerp(toWorld(exact.elbow, side, body.turn), whole);
+      followElbow(kept, body);
+    } else kept.bends = false;
     if (!palmQuaternion(chain, _spot, _palm, _hand)) return;
     const { twist } = chain;
     chain.twist = kept.twist;
@@ -381,12 +423,36 @@ export class GuardHands {
   }
 }
 
+/** `_pole`, square to the arm from `_joint` to `_wrist`, and no further round it than an elbow gets in this frame. */
+function followElbow(kept: Kept, { turn, dt }: Readonly<GuardBody>): void {
+  _way.subVectors(_wrist, _joint).normalize();
+  _aside.copy(_pole).addScaledVector(_way, -_pole.dot(_way));
+  if (_aside.lengthSq() < 1e-6) return;
+  _pole.copy(_aside.normalize());
+  _aside.copy(kept.bent).applyQuaternion(turn);
+  _aside.addScaledVector(_way, -_aside.dot(_way));
+  if (kept.bends && _aside.lengthSq() > 1e-3) {
+    _aside.normalize();
+    const goes = Math.atan2(_told.crossVectors(_aside, _pole).dot(_way), _aside.dot(_pole));
+    const most = ELBOW_TURNS * dt;
+    if (Math.abs(goes) > most) _pole.copy(_aside).applyAxisAngle(_way, clamp(goes, -most, most));
+  }
+  kept.bent.copy(_pole).applyQuaternion(_parent.copy(turn).invert());
+  kept.bends = true;
+}
+
 /** From one way it points to another, by a share: `to` is told out to the hand's own side, up and ahead. */
 function turnTo(from: THREE.Vector3, to: THREE.Vector3, side: number, share: number): void {
   from.x += (side * to.x - from.x) * share;
   from.y += (to.y - from.y) * share;
   from.z += (-to.z - from.z) * share;
 }
+
+/** Out to the hand's own side, up and ahead of his view: the same way in the world. */
+function toWorld({ x, y, z }: THREE.Vector3, side: number, view: THREE.Quaternion): THREE.Vector3 {
+  return _told.set(side * x, y, -z).applyQuaternion(view);
+}
+const _told = new THREE.Vector3();
 
 function add(at: THREE.Vector3, [out, up, ahead]: Spot, side: number, share: number): void {
   at.x += side * out * share;

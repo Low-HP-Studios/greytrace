@@ -569,7 +569,7 @@ const scenes = {
       await pad.tap("l2");
       await wait(1000);
       const heavy = await strikes(cutter);
-      check("L2 is the heavy hook", whats(heavy) === "heavy hook" && heavy[0].struck === "target", say(heavy));
+      check("L2 is the kick", whats(heavy) === "heavy kick" && heavy[0].struck === "target", say(heavy));
       const flown = await inJump(cutter);
       check("the knife in a jump: the flying slash", whats(flown) === "flying", say(flown));
       await holdHelp(cutter);

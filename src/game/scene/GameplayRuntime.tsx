@@ -159,7 +159,7 @@ import { RibRoom } from "./runtime/rib-room";
 import { IK_DEBUG_ENABLED, setIkDebugContext, setIkDebugTransient } from "./runtime/ik-debug";
 import { beginIkCorrections } from "./runtime/ik-corrections";
 import { ClassicArms } from "./runtime/classic-arms";
-import { GripFingers } from "./runtime/grip-fingers";
+import { FLUNG_OPEN_SECONDS, GripFingers } from "./runtime/grip-fingers";
 import { GunLeavings, type LeavingsSituation } from "./runtime/gun-leavings";
 import { isShoulderedStance } from "../weapons/stances";
 import { SightWindow } from "./runtime/sight-glass";
@@ -389,9 +389,12 @@ const _punchPlace: GunPlace = { right: 0, up: 0, ahead: 0, yaw: 0, pitch: 0, rol
 const _punchBody = { eye: new THREE.Vector3(), yaw: 0, pitch: 0, own: 1, drawn: 1 };
 const _guardBody = createGuardBody();
 const _fistSituation: FistShowSituation = { bare: false, empty: false, busy: false, strike: { active: false } };
-const _punchSituation: PunchSituation = { armed: false, free: false, inAir: false, body: null };
+/** Faster than this (m/s) he does not kick: the leg he stands on would run on. */
+const KICKS_UNDER = 3.2;
+const _punchSituation: PunchSituation = { armed: false, free: false, inAir: false, kicks: false, body: null };
 const _knifeSituation: KnifeSituation = { model: "none", empty: false, busy: false, strike: { active: false, item: "fists", serial: 0 } };
 const _knifeBody = createKnifeBody();
+_knifeSituation.stance = _knifeBody.stance;
 const _torsoBend = new THREE.Quaternion();
 const _torsoPart = new THREE.Quaternion();
 /** Adds a turn to this frame's torso bend. */
@@ -832,9 +835,9 @@ export const GameplayRuntime = forwardRef<
         if (!knife) return undefined;
         const { root, sockets } = knife.model;
         const { doing, serial, ms, rare } = knifeState.view;
-        const { sleeve, out } = knifeHand;
+        const { sleeve, out, left: { hands: [left] } } = knifeHand;
         return {
-          doing, serial, ms, rare, blow: punches.view.blow, sleeve, hand: out.hand, lights: [...out.lights],
+          doing, serial, ms, rare, blow: punches.view.blow, sleeve, hand: out.hand, lights: [...out.lights], left: { at: left.at.toArray(), weight: left.weight },
           knife: shown(root), tip: sockets.tip.getWorldPosition(new THREE.Vector3()).toArray(),
         };
       }),
@@ -1342,6 +1345,7 @@ export const GameplayRuntime = forwardRef<
     fistWays.reset();
     knifeState.reset();
     knifeHand.reset();
+    _knifeBody.stance.reset();
     playerMotion.punch.reset();
     shotVisuals.clear(gameNow());
     lastActiveWeaponRef.current = "rifle";
@@ -2743,6 +2747,8 @@ export const GameplayRuntime = forwardRef<
       _punchSituation.free = !switchState.active && !over.active && !wall.touching &&
         !(motionPosing && (parkour.handShare > HAND_ELSEWHERE || parkour.rightShare > HAND_ELSEWHERE));
       _punchSituation.inAir = isReallyInAir(mover.view, mover.footing.away);
+      // On Classic nobody lifts the leg.
+      _punchSituation.kicks = motionPosing && grounded && !crouched && !slideState.active && planarSpeed < KICKS_UNDER;
       _punchSituation.body = mover.sim;
       _punchLook.firstPerson = firstPerson;
       _punchLook.from.copy(camera.position);
@@ -2766,6 +2772,15 @@ export const GameplayRuntime = forwardRef<
       // The tricks go on in a run, a jump and a slide.
       _knifeSituation.busy = !acceptsGameInput(getSession()) || over.active;
       _knifeSituation.strike = punches.view;
+      const { stance } = _knifeBody;
+      stance.crouched = crouched && !slideState.active;
+      stance.sliding = slideState.active;
+      stance.inAir = !grounded;
+      stance.sprinting = sprinting && grounded && !slideState.active;
+      stance.speed = planarSpeed;
+      stance.verticalSpeed = grounded ? 0 : controller.getVerticalVelocity();
+      stance.stride = playerMotion.stride;
+      stance.step(clampedDelta);
       knifeState.step(_knifeSituation, nowMs);
       if (knifeState.began && knifeState.view.cut) audio.stopKnifeCues();
       _fistSituation.bare = knifeModel === "none";
@@ -2792,15 +2807,14 @@ export const GameplayRuntime = forwardRef<
       _knifeBody.firstPerson = firstPerson;
       _knifeBody.softView = playerMotion.enabled;
       _knifeBody.own = playerMotion.enabled ? playerMotion.ownViewShare : firstPerson ? 1 : 0;
-      playerMotion.gunStep(_knifeBody.step);
-      _knifeBody.sprints = sprinting && !slideState.active;
       _knifeBody.speed = grounded && !slideState.active ? planarSpeed : 0;
       _knifeBody.verticalSpeed = grounded ? 0 : controller.getVerticalVelocity();
-      _knifeBody.low = Math.max(playerMotion.easing.crouch, playerMotion.slideDip);
       _knifeBody.tuck = motionPosing ? playerMotion.parkour.cue.tuck : 0;
       _knifeBody.atWall = motionPosing ? playerMotion.parkour.cue.gunUp : 0;
       _knifeBody.scale = characterModelScale;
     }
+    // With a knife in the right one the left hand goes by its motions.
+    guardHands.show = knifeShown ? knifeHand.left : fistWays;
 
     // ── Reload choreography: gun pose offset (here, before the arms are
     // solved), then the parts and left hand below ──
@@ -2897,6 +2911,7 @@ export const GameplayRuntime = forwardRef<
     }
     // The same for a head that leans or rolls while he plays with his fists.
     if (firstPerson && fistWays.trunk.view !== 0) camera.rotateZ(fistWays.trunk.view * ownShare);
+    if (firstPerson && playerMotion.punch.cue.view !== 0) camera.rotateZ(playerMotion.punch.cue.view * ownShare);
     if (firstPerson && punches.view.active) {
       // The picture nods, the aim stays: every shot and every look has gone by the camera already.
       const nod = THREE.MathUtils.degToRad(MELEE.viewPush) * viewNod(playerMotion.punch.beat, punches.view);
@@ -3201,7 +3216,7 @@ export const GameplayRuntime = forwardRef<
       const keepClipElbows = !madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance)
         ? displayedGun.stance === "heavy" ? 0.3 : 1
         : 0;
-      if (knife && motionPosing) knifeHand.leave(stanceSkeleton, _knifeBody);
+      if (knife) knifeHand.leave(stanceSkeleton, _knifeBody);
       guardHands.leave(stanceSkeleton, camera.quaternion, clampedDelta);
       applyStanceArmIK(
         stanceSkeleton,
@@ -3237,14 +3252,15 @@ export const GameplayRuntime = forwardRef<
       const [leftShut, rightShut] = guardHands.closed;
       const leftFist = Math.max(punchHand.closed[0], leftShut * guards * (motionPosing ? 1 - playerMotion.parkour.handShare : 1));
       const rightFist = Math.max(punchHand.closed[1], rightShut * fists * (motionPosing ? 1 - playerMotion.parkour.rightShare : 1));
-      gripFingersRef.current?.setFists(leftFist, rightFist, clampedDelta);
+      gripFingersRef.current?.setFists(leftFist, rightFist, clampedDelta, punches.view.active && holdsKnife ? FLUNG_OPEN_SECONDS : undefined);
       if (motionPosing && stanceSkeleton && !displayedGun) {
         const { parkour } = playerMotion;
         playerChar?.updateMatrixWorld(true);
         viewChangeRef.current.putAway(stanceSkeleton.chest, clampedDelta);
+        if (knifeShown) knifeHand.pose(knifeShown, _knifeBody, stanceSkeleton);
         guardHands.place(stanceSkeleton, playerMotion.punch.cue, _guardBody, guards, fists);
         parkour.placeFreeArms(stanceSkeleton, _gunHandTargets, characterModelScale, holdsKnife);
-        if (knifeShown) knifeHand.take(knifeShown, _knifeBody, stanceSkeleton, ribRoomRef.current);
+        if (knifeShown) knifeHand.reach(_knifeBody, ribRoomRef.current);
         parkour.keepHands(stanceSkeleton, null, firstPerson ? playerMotion.eyeSpot : null);
         viewChangeRef.current.keepElbows(stanceSkeleton, controller.getAimYaw(), clampedDelta);
         // A gun drawn now has the arms at once: `keepHands` takes them there.
@@ -3261,11 +3277,14 @@ export const GameplayRuntime = forwardRef<
           : classicArmsRef.current?.update(controller, presentation.phase === "playing", clampedDelta) ?? 0;
         if (guards > 0 && stanceSkeleton && !displayedGun) {
           playerChar?.updateMatrixWorld(true);
+          if (knifeShown) knifeHand.pose(knifeShown, _knifeBody, stanceSkeleton);
           guardHands.place(stanceSkeleton, playerMotion.punch.cue, _guardBody, guards, fists);
         }
         if (knifeShown && stanceSkeleton) {
           playerChar?.updateMatrixWorld(true);
-          knifeHand.take(knifeShown, _knifeBody, stanceSkeleton, ribRoomRef.current);
+          if (guards <= 0) knifeHand.pose(knifeShown, _knifeBody, stanceSkeleton);
+          knifeHand.reach(_knifeBody, ribRoomRef.current);
+          guardHands.keepRight(stanceSkeleton);
         }
         if (own > 0 || leftFist + rightFist > 0 || knifeShown) {
           gripFingersRef.current?.loose(0, 0, own, clampedDelta, knifeShown ? knifeHand.fingers : null);

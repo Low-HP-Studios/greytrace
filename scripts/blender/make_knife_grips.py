@@ -5,8 +5,11 @@
   reverse     blade down, the index finger in the ring: how it is carried
   axleReverse the index finger alone in the ring, the other fingers open: the knife turns about its own +X through `socket_ring`.
               From here the reverse grip closes on it
+  point       the index finger straight up out of an easy fist, and the knife turns about its own +X on it, over the other fingers
   roll        the knife across the backs of the open fingers
 
+`left` is the reverse grip in a mirror, for the hand that takes the knife over for a moment. Its turn is that of the palm: along the
+fingers, to the thumb, out of it.
 A hold with a fault (Held.faults) is refused and the exit code is 1. --views draws each from six sides: look at them.
 Output: src/game/weapons/melee-looks/<knife>-holds.json, with what it was made from (`made`, checked by tests/melee-looks.test.mjs).
 After a change to the knife, a hand or a body's height run it again.
@@ -84,6 +87,7 @@ def main():
         makers = {
             "reverse": lambda: kg.closed(hand, scale, triangles, ring),
             "axleReverse": lambda: kg.axle(hand, scale, triangles, solid, ring),
+            "point": lambda: kg.axle(hand, scale, triangles, solid, ring, kg.POINT, 0.9),
             "roll": lambda: kg.roll(hand, scale, triangles, solid),
         }
         out[name] = {}
@@ -96,6 +100,11 @@ def main():
             turns = hand.locals(held.bend)
             out[name][kind] = {"wrist": short(held.wrist), "turn": short(matrix_quat(held.turn)),
                                "fingers": [v for bone in hand.bones[1:] for v in short(matrix_quat(turns[bone]))]}
+            if kind == "reverse":
+                other = Hand(glb, "Left", GAME_HEIGHT / height)
+                wrist, turn = kg.mirrored(held)
+                joints = other.locals(held.bend)
+                out[name]["left"] = {"wrist": short(wrist), "turn": short(matrix_quat(turn)), "fingers": [v for bone in other.bones[1:] for v in short(matrix_quat(joints[bone]))]}
             deep = inside(held)
             if fan and deep > kg.MAX_DEEP_MM:
                 bad += 1

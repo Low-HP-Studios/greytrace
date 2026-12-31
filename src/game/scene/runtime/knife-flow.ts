@@ -20,6 +20,8 @@ class Kept<T extends THREE.Vector3 | THREE.Quaternion> {
   }
 }
 
+const PLACES = ["wrist", "inHand"] as const;
+const TURNS = ["quat", "inHandTurn"] as const;
 const _v = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 /** No faster than this a speed is taken over: metres and radians a second. */
@@ -52,12 +54,12 @@ export class KnifeFlow {
     if (begins > 0 && this.lasting) {
       this.pace = begins;
       this.seconds = 0;
-      for (const key of ["wrist", "inHand"] as const) {
+      for (const key of PLACES) {
         const kept = this[key];
         kept.off.copy(kept.last).addScaledVector(kept.speed, dt).sub(now[key]);
         kept.offSpeed.copy(kept.speed);
       }
-      for (const key of ["quat", "inHandTurn"] as const) {
+      for (const key of TURNS) {
         const kept = this[key];
         toTurn(_v.copy(kept.speed).multiplyScalar(dt), _q).multiply(kept.last);
         toWay(_q.multiply(_r.copy(now[key]).invert()), kept.off);
@@ -66,18 +68,18 @@ export class KnifeFlow {
     } else this.seconds += dt;
     if (this.pace > 0) {
       const { pace, seconds } = this;
-      for (const key of ["wrist", "inHand"] as const) now[key].add(leftOf(this[key].off, this[key].offSpeed, pace, seconds, _v));
-      for (const key of ["quat", "inHandTurn"] as const) now[key].premultiply(toTurn(leftOf(this[key].off, this[key].offSpeed, pace, seconds, _v), _q));
+      for (const key of PLACES) now[key].add(leftOf(this[key].off, this[key].offSpeed, pace, seconds, _v));
+      for (const key of TURNS) now[key].premultiply(toTurn(leftOf(this[key].off, this[key].offSpeed, pace, seconds, _v), _q));
       if (pace * seconds > 12) this.pace = 0;
     }
     if (dt > 0 && this.lasting) {
-      for (const key of ["wrist", "inHand"] as const) this[key].speed.subVectors(now[key], this[key].last).multiplyScalar(1 / dt).clampLength(0, MOST.at);
-      for (const key of ["quat", "inHandTurn"] as const) {
+      for (const key of PLACES) this[key].speed.subVectors(now[key], this[key].last).multiplyScalar(1 / dt).clampLength(0, MOST.at);
+      for (const key of TURNS) {
         toWay(_q.copy(now[key]).multiply(_r.copy(this[key].last).invert()), this[key].speed).multiplyScalar(1 / dt).clampLength(0, MOST.turn);
       }
     }
-    for (const key of ["wrist", "inHand"] as const) this[key].last.copy(now[key]);
-    for (const key of ["quat", "inHandTurn"] as const) this[key].last.copy(now[key]);
+    for (const key of PLACES) this[key].last.copy(now[key]);
+    for (const key of TURNS) this[key].last.copy(now[key]);
     this.lasting = true;
   }
 }

@@ -7,18 +7,21 @@ import { loadModule } from "../scripts/load-module.mjs";
 import { BODIES as FILES, loadBody } from "./real-body.mjs";
 import { createTrickPlayer, readKnifePoints, TRICK_BODIES, TRICK_LOOK } from "./trick-player.mjs";
 
-const { PRESS_WAITS_MS, RARE_TRICK, ROW, TRICK_ORDER, TRICK_TIMES, TrickRow, TRICKS } = await loadModule("/src/game/melee/knife-tricks.ts");
+const { LOOK_ORDER, PLAYS, PRESS_WAITS_MS, RARE_TRICK, ROW, TRICK_ORDER, TRICK_TIMES, TrickRow, TRICKS } = await loadModule("/src/game/melee/knife-tricks.ts");
 const { getKnifeSounds, knifeSoundUrls } = await loadModule("/src/game/audio/knife-sounds.ts");
-const { TRICK_MOVES } = await loadModule("/src/game/scene/runtime/trick-show.ts");
+const { TRICK_MOVES } = await loadModule("/src/game/scene/runtime/trick-moves.ts");
 const { HumanBody } = await loadModule("/src/game/anim/human-body.ts");
 const { HumanMotion } = await loadModule("/src/game/anim/human-motion.ts");
 const { Melee } = await loadModule("/src/game/melee/melee.ts");
 const { KnifeCount, KnifeState } = await loadModule("/src/game/melee/knife-state.ts");
 const { createKnifeBody, KnifeHand } = await loadModule("/src/game/scene/runtime/knife-hand.ts");
 const { createStanceSkeleton } = await loadModule("/src/game/scene/runtime/weapon-stance.ts");
-const { getMeleeHolds } = await loadModule("/src/game/weapons/melee-looks/holds.ts");
+const { getLeftHold, getMeleeHolds } = await loadModule("/src/game/weapons/melee-looks/holds.ts");
 
 const ALL = Object.keys(TRICKS);
+const SHORT = [...TRICK_ORDER, "sail"];
+const LONG = [...LOOK_ORDER, ...PLAYS];
+const DRAWS = ["draw", "otherDraw", "shortDraw"];
 const TIP = TRICK_LOOK.sockets.tip.at;
 /** Until it is drawn and stands. */
 function draw(he, rate) {
@@ -122,7 +125,8 @@ describe("the tricks of the karambit", () => {
     assert.ok(paces.every((pace, i) => i === 0 || pace >= paces[i - 1]));
     assert.equal(paces[0], 1);
     assert.equal(paces.at(-1), 1 + ROW.faster);
-    assert.deepEqual(bars.slice(0, 4), [1, 2, 3, 3]);
+    // (The first press is the long look, in which they come on one by one.)
+    assert.deepEqual(bars.slice(0, 4), [0, 2, 3, 3]);
     assert.equal(he.out.grown, 1);
     // Let go: in his stance with a clap.
     while (he.state.view.doing === "looking") he.step(now += 1000 / 60, 1 / 60);
@@ -188,54 +192,154 @@ describe("the tricks of the karambit", () => {
     assert.ok(now - from < TRICK_TIMES.shortMs + 20);
   });
 
-  test("neither knife nor hand covers the crosshair, whatever comes after whatever", async () => {
+  test("the hand never covers the crosshair, whatever comes after whatever, and a turning knife only goes past it", async () => {
     const points = await readKnifePoints(61);
     const fingers = [[0, 0.09, 0], [-0.02, 0.17, 0], [-0.03, 0.15, 0.03], [0, 0.1, 0.05], [0, 0.09, -0.04]];
     // How far from the middle, as a share of the way ahead: the lines of the crosshair reach out to 0.02.
     const off = (at) => Math.hypot(at.x, at.y) / -at.z;
+    const covers = (he) => points.some((at) => off(he.on(at)) < 0.02);
     for (const id of TRICK_BODIES) {
       const he = createTrickPlayer({ id });
       let now = draw(he, 60);
-      let least = [1];
-      for (const first of ALL) {
-        for (const then of ALL) {
+      for (const first of SHORT) {
+        for (const then of SHORT) {
           // (Never twice the same.)
           for (const late of first === then ? [] : [0, 1]) {
             he.trick(first);
             const from = now;
             let linked = false;
+            let row = 0;
             for (; now < from + 2600 && !(now > from + 700 && he.state.view.doing === "held" && he.state.view.ms > 200); now += 1000 / 60) {
               if (!linked && he.state.view.doing === "looking" && now > from + (late ? TRICKS[first].beats[0] + 40 : 60)) {
                 he.trick(then);
                 linked = true;
               }
               he.step(now, 1 / 60);
-              for (const at of points) if (off(he.on(at)) < least[0]) least = [off(he.on(at)), first, then, he.state.view.trick, he.state.view.ms, at];
+              row = covers(he) ? row + 1 : 0;
+              assert.ok(row <= 2, `the knife stays there in ${first} and ${then}, ${he.state.view.trick} at ${he.state.view.ms}`);
+              if (he.state.view.doing === "held") assert.equal(row, 0, `after ${first} and ${then}`);
               for (const at of fingers) assert.ok(off(he.inHand(at)) > 0.12, `the hand in ${first} and ${then}: ${off(he.inHand(at))}`);
             }
           }
         }
       }
-      assert.ok(least[0] > 0.02, `${id}: ${least}`);
+      // What it does by itself, the draws, and the long looks, which may hang there a little longer.
+      for (const [trick, most] of [...PLAYS.map((play) => [play, 30]), ...LOOK_ORDER.map((look) => [look, 130])]) {
+        he.trick(trick);
+        let row = 0;
+        for (const from = now; now < from + TRICKS[trick].ms + 500; now += 1000 / 120) {
+          he.step(now, 1 / 120);
+          row = covers(he) ? row + 1000 / 120 : 0;
+          assert.ok(row < most, `${trick} at ${he.state.view.ms}`);
+          // (A long look is his own wish, and right before his eyes.)
+          for (const at of PLAYS.includes(trick) ? fingers : []) assert.ok(off(he.inHand(at)) > 0.12, `the hand in ${trick} at ${he.state.view.ms}: ${off(he.inHand(at))}`);
+        }
+      }
     }
   });
 
-  test("the ring is on the finger while it turns on it, and off it only in the air", () => {
+  test("the ring is on the finger that hooks, points or grips, and off it only in the air and in the left hand", () => {
+    const ring = new THREE.Vector3(...TRICK_LOOK.sockets.ring.at);
     for (const id of TRICK_BODIES) {
       const he = createTrickPlayer({ id });
       let now = draw(he, 144);
-      const { axleReverse } = he.holds;
-      const ring = new THREE.Vector3(...TRICK_LOOK.sockets.ring.at);
-      const inRing = ring.clone().sub(axleReverse.wrist).applyQuaternion(axleReverse.turn.clone().invert());
-      const off = () => he.on(ring.toArray()).sub(he.hand.at).applyQuaternion(he.hand.turn.clone().invert()).distanceTo(inRing);
-      for (const [trick, from, to] of [["wheel", 120, 430], ["snap", 120, 460], ["back", 120, 430], ["toss", 431, 540], ["roll", 481, 580], ["sail", 905, 1640]]) {
+      const inRing = (grip) => ring.clone().sub(grip.wrist).applyQuaternion(grip.turn.clone().invert());
+      const axisIn = (grip) => new THREE.Vector3(1, 0, 0).applyQuaternion(grip.turn.clone().invert());
+      const [hook, point, fist] = [he.holds.axleReverse, he.holds.point, he.holds.reverse];
+      const line = new THREE.Line3();
+      const near = (at, a, b) => line.set(a, b).closestPointToPoint(at, true, new THREE.Vector3()).distanceTo(at);
+      let [hooks, points, pointsMost] = [0, 0, 0];
+      for (const trick of ALL) {
+        const { flies, left } = TRICK_MOVES[trick];
         he.trick(trick);
-        for (const start = now; now < start + to; now += 1000 / 144) {
+        for (const start = now; now < start + TRICKS[trick].ms + 1200; now += 1000 / 144) {
           he.step(now, 1 / 144);
-          const { ms, pace } = he.state.view;
-          if (he.state.view.doing === "looking" && ms * pace >= from && ms * pace <= to) assert.ok(off() < 0.002, `${trick} at ${ms}: ${off()}`);
+          const { doing, ms, pace } = he.state.view;
+          const at = ms * pace;
+          if (!he.out.bends) continue;
+          // (What is left of the air after it dies away within a tenth of a second.)
+          if (doing === "looking" && ((flies && at > flies.from && at < flies.to + 1) || (left?.takes && at > left.takes.from && at < left.takes.back + 1) || (trick === "roll" && at < 481))) continue;
+          const palm = he.hand.turn.clone().invert();
+          const seen = he.on(ring.toArray()).sub(he.hand.at).applyQuaternion(palm);
+          const [a, b, c] = [hook, point, fist].map(inRing);
+          const off = Math.min(near(seen, a, b), near(seen, a, c), near(seen, b, c));
+          // From one of its places to the other the ring goes along on a small arc about the knuckle.
+          assert.ok(off < 0.0125, `${trick} at ${at}: ${off}`);
+          const axis = new THREE.Vector3(1, 0, 0).applyQuaternion(he.knife.turn).applyQuaternion(palm);
+          for (const [grip, place] of [[hook, a], [point, b]]) {
+            if (seen.distanceTo(place) > 0.0005) continue;
+            // There it turns about the finger, and about nothing else.
+            assert.ok(axis.angleTo(axisIn(grip)) < 0.06, `${trick} at ${at}: leans by ${axis.angleTo(axisIn(grip))}`);
+            if (grip === hook) hooks += 1;
+            else points += 1;
+          }
+          pointsMost = Math.max(pointsMost, seen.distanceTo(a));
         }
-        for (const start = now; now < start + 1200; now += 1000 / 144) he.step(now, 1 / 144);
+      }
+      assert.ok(hooks > 900 && points > 500, `${id}: ${hooks} and ${points} frames`);
+    }
+  });
+
+  test("the left hand has the knife by its made hold, and it is there and gone without a jump", () => {
+    for (const id of TRICK_BODIES) {
+      const he = createTrickPlayer({ id });
+      let now = draw(he, 240);
+      const grip = getLeftHold(he.holds);
+      const { has, lets } = TRICK_MOVES.bothHands.left.takes;
+      he.trick("bothHands");
+      let frames = 0;
+      let last = null;
+      for (const start = now; now < start + TRICKS.bothHands.ms; now += 1000 / 240) {
+        he.step(now, 1 / 240);
+        const { ms, doing } = he.state.view;
+        if (doing !== "looking") continue;
+        if (last) assert.ok(he.knife.at.distanceTo(last) * 240 < 5, `${ms}: ${he.knife.at.distanceTo(last) * 240} m/s`);
+        last = he.knife.at.clone();
+        if (ms < has + 1 || ms > lets - 1) continue;
+        const { left } = he.out;
+        frames += 1;
+        assert.equal(left.weight, 1);
+        assert.ok(left.grips > 0.99);
+        const wrist = new THREE.Vector3(-left.at.x, left.at.y, -left.at.z);
+        assert.ok(he.on(grip.wrist.toArray()).distanceTo(wrist) < 1e-3, `${ms}: ${he.on(grip.wrist.toArray()).distanceTo(wrist)}`);
+      }
+      assert.ok(frames > 500);
+    }
+  });
+
+  test("what he does with it alone and to look at it is slow where it rests, and shows its flat side", () => {
+    const he = createTrickPlayer();
+    let now = draw(he, 120);
+    for (const [trick, from, to] of [["turnOver", 700, 1650], ["turnOver", 2250, 4300], ["chain", 4480, 4600], ["bothHands", 4400, 5500]]) {
+      he.trick(trick);
+      let last = null;
+      for (const start = now; now < start + TRICKS[trick].ms + 1000; now += 1000 / 120) {
+        he.step(now, 1 / 120);
+        const { ms, doing } = he.state.view;
+        if (doing !== "looking" || ms < from || ms > to) continue;
+        if (last) assert.ok(he.on(TIP).distanceTo(last) * 120 < 0.6, `${trick} at ${ms}: ${he.on(TIP).distanceTo(last) * 120} m/s`);
+        last = he.on(TIP);
+        assert.ok(Math.abs(new THREE.Vector3(1, 0, 0).applyQuaternion(he.knife.turn).z) > 0.6, `${trick} at ${ms}`);
+        // Whole in the picture, and no smaller than at arm's length.
+        for (const at of [TIP, [0, 0, 0]]) {
+          const { x, y, z } = he.on(at);
+          assert.ok(z < -0.2 && z > -0.45 && Math.abs(x / z) < 0.829 && Math.abs(y / z) < 0.466, `${trick} at ${ms}: ${[x, y, z]}`);
+        }
+      }
+    }
+  });
+
+  test("no turn of the hand is one the wrist cannot make, and it stays between the eye and the arm's length", () => {
+    for (const [motion, { way, left }] of Object.entries(TRICK_MOVES)) {
+      for (const keys of [way, left?.way ?? []]) {
+        keys.forEach(({ ms, at, turn: [along, palm] }, i) => {
+          const [a, p] = [new THREE.Vector3(...along), new THREE.Vector3(...palm)];
+          // The two of a pose are nearly square to each other, or the table says something else than what is seen.
+          assert.ok(Math.abs(a.normalize().dot(p.normalize())) < 0.42, `${motion} at ${ms}: ${a.dot(p)}`);
+          const far = Math.hypot(...at);
+          assert.ok(far > 0.2 && far < 0.56, `${motion} at ${ms}: ${far}`);
+          assert.ok(i === 0 || ms > keys[i - 1].ms, `${motion} at ${ms}`);
+        });
       }
     }
   });
@@ -264,32 +368,11 @@ describe("the tricks of the karambit", () => {
           he.step(now, 1 / rate);
           he.out.sounds.forEach(({ sound }) => heard.push(sound));
         }
-        assert.deepEqual(heard, [...TRICK_MOVES[trick].cues.map(([, { sound }]) => sound), "clap"], `${trick} at ${rate}`);
+        assert.deepEqual(heard, [...TRICK_MOVES[trick].cues.map(([, { sound }]) => sound), ...(SHORT.includes(trick) ? ["clap"] : [])], `${trick} at ${rate}`);
       }
     }
     for (const sound of getKnifeSounds("fantail")) {
       for (const url of knifeSoundUrls("fantail", sound)) assert.ok(existsSync(new URL(`../public${url}`, import.meta.url)), url);
-    }
-  });
-
-  test("while he stands the ring rocks now and then, and not while he walks", () => {
-    for (const speed of [0, 4]) {
-      const he = createTrickPlayer();
-      let now = draw(he, 30);
-      he.frame.speed = speed;
-      const starts = [];
-      let quiet = true;
-      for (const from = now; now < from + 60000; now += 1000 / 30) {
-        he.step(now, 1 / 30);
-        const rocks = he.out.toShare < 0.98;
-        if (rocks && quiet) starts.push(now - from);
-        quiet = !rocks;
-      }
-      if (speed) assert.equal(starts.length, 0);
-      else {
-        assert.ok(starts.length >= 4 && starts.length <= 7, `${starts}`);
-        starts.slice(1).forEach((at, i) => assert.ok(at - starts[i] > 8000 && at - starts[i] < 14800));
-      }
     }
   });
 });
@@ -331,7 +414,10 @@ async function createPlayer(id, own) {
       root.position.set(head.x, 1.685 - head.y - (own ? 0 : motion.bow), own ? head.z : 0);
       root.updateMatrixWorld(true);
       Object.assign(body, { row: melee.row, nowMs: now, dt });
-      if (state.view.doing !== "away") hand.take(knife, body, skeleton, null);
+      if (state.view.doing !== "away") {
+        hand.pose(knife, body, skeleton);
+        hand.reach(body, null);
+      }
       root.updateMatrixWorld(true);
       hand.draw(knife, body, state.view.doing !== "away");
     },

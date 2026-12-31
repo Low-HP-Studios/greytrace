@@ -1,8 +1,19 @@
 import * as THREE from "three";
 import type { KnifeCue } from "../../audio/knife-sounds";
 import type { MeleeStrike } from "../../melee/melee";
-import type { HandGrip } from "../../weapons/grips";
+import { GRIP_JOINTS, type HandGrip } from "../../weapons/grips";
+import type { KnifeStance } from "../../melee/knife-stance";
 import type { MeleeHold, MeleeLook, MeleeRest } from "../../weapons/melee-looks";
+import { createShownHand, type ShownHand } from "./fist-ways";
+
+/**
+ * The left hand beside the knife, told like the hands of the fists: out to its own side (so what is on his right is less
+ * than 0), up and ahead. With `weight` 1 the wrist is exactly there, from his eye in the frame of his aim, in both views and
+ * in metres of the world like the knife itself; at 0 the guard of the fists has the hand. `spread` 0-1: open, its fingers
+ * apart and easy; `shut` goes over it. `grips` 0-1: round the knife, which it has taken for a moment.
+ */
+export type OpenHand = ShownHand & { spread: number; grips: number };
+export const createOpenHand = (): OpenHand => ({ ...createShownHand(), spread: 0, grips: 0 });
 
 /**
  * What the makers of the knife's motions write and `knife-hand.ts` puts on the bones and the model: `claw-strikes.ts` for
@@ -26,6 +37,11 @@ export type KnifePose = {
   free: boolean;
   readonly wrist: THREE.Vector3;
   readonly palm: THREE.Quaternion;
+  /** The motion bends the fingers itself (`fingers`), whatever the holds say. */
+  bends: boolean;
+  readonly fingers: THREE.Quaternion[];
+  /** So fast it turns round the finger (radians a second), for the streak of its edge. */
+  spins: number;
   /** 0-1: the arm goes with it. At 0 the arm is as if the hand were empty, and the knife is where `at` says without a hand. */
   hand: number;
   /** Drawn at all. */
@@ -41,6 +57,11 @@ export type KnifePose = {
    */
   arm: number;
   readonly fore: THREE.Vector3;
+  /**
+   * The left hand. In a frame the carrying writes it first, then a strike or a trick may write over it or let it be. Whatever
+   * jumps in it is made soft (`KnifeLeft`): write where the hand belongs and nothing else.
+   */
+  readonly left: OpenHand;
   /** The bars and, last, the slot. Comes filled with what the hits and the last kill make of them. */
   readonly lights: number[];
   /** 0-1: the fingers are straight, for a knife that lies on their backs. */
@@ -58,8 +79,8 @@ export type KnifePose = {
 
 export const createKnifePose = (): KnifePose => ({
   at: new THREE.Vector3(), turn: new THREE.Quaternion(), hold: "reverse", toHold: "reverse", toShare: 0, hand: 1, shown: true,
-  free: false, wrist: new THREE.Vector3(), palm: new THREE.Quaternion(),
-  shoulder: 0, elbow: new THREE.Vector3(0.35, -0.9, 0), elbowShare: 0, arm: 0, fore: new THREE.Vector3(0.4, -0.7, 0.6), lights: [], flat: 0, grown: 0, claps: false, opens: 0, softened: false, sounds: [],
+  free: false, wrist: new THREE.Vector3(), palm: new THREE.Quaternion(), bends: false, fingers: Array.from({ length: GRIP_JOINTS }, () => new THREE.Quaternion()),
+  spins: 0, shoulder: 0, elbow: new THREE.Vector3(0.35, -0.9, 0), elbowShare: 0, arm: 0, fore: new THREE.Vector3(0.4, -0.7, 0.6), left: createOpenHand(), lights: [], flat: 0, grown: 0, claps: false, opens: 0, softened: false, sounds: [],
 });
 
 /** What they are told. The same object in every frame: read it, never write it, never keep it. */
@@ -75,6 +96,8 @@ export type KnifeFrame = {
   /** Down in the world, and how fast he goes (m/s): what hangs and what rests goes by them. */
   readonly down: THREE.Vector3;
   speed: number;
+  /** Crouched, sliding, in the air, in a sprint, just landed: how much, and for how long. */
+  stance: KnifeStance;
   /** Where the hit is to be (`MeleeView.aim`), and what is there: the tip or the edge goes up to it and no further. */
   readonly aim: THREE.Vector3;
   meets: MeleeStrike["kind"];

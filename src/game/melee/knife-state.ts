@@ -1,6 +1,7 @@
 import type { RandomSource } from "../../sim/contracts";
 import { gameRandom } from "../game-random";
-import { nextBeat, PRESS_WAITS_MS, ROW, TRICK_TIMES, TRICKS, type TrickId, TrickRow } from "./knife-tricks";
+import { isLongLook, isPlay, nextBeat, PLAY_WAITS, PRESS_WAITS_MS, ROW, TRICK_TIMES, TRICKS, type TrickId, TrickRow } from "./knife-tricks";
+import type { KnifeStance } from "./knife-stance";
 import type { MeleeView } from "./melee";
 
 /**
@@ -10,7 +11,8 @@ import type { MeleeView } from "./melee";
  *
  *  - a strike cuts everything at once, the draw too;
  *  - a gun that comes sends it away at once and waits for nothing;
- *  - a press of the key is a trick (knife-tricks.ts): none is lost, and one flows into the next.
+ *  - the first press of the key is a long look, every other one a trick (knife-tricks.ts): none is lost, and one flows into the next;
+ *  - while he only stands there the hand plays with it by itself, until he does anything.
  */
 export type KnifeDoing = "away" | "coming" | "held" | "striking" | "looking" | "going";
 
@@ -38,6 +40,8 @@ export type KnifeView = {
   readonly grown: number;
   /** It was drawn only a moment ago: the short way. */
   readonly short: boolean;
+  /** ... and the long one goes one way or the other, by turns. */
+  readonly other: boolean;
 };
 
 export type KnifeSituation = {
@@ -47,16 +51,21 @@ export type KnifeSituation = {
   empty: boolean;
   /** Something that goes before a trick: a climb, a menu. */
   busy: boolean;
+  /** How he goes, for what depends on it: a crouch, a sprint, a jump. */
+  stance?: Readonly<KnifeStance>;
   strike: Readonly<Pick<MeleeView, "active" | "item" | "serial">>;
 };
 
 /** Which one the next look is, whatever chance says: for trying it on the dev server (`__trick` in trick-show.ts). */
 export const nextLook: { rare: boolean | null; trick: TrickId | null } = { rare: null, trick: null };
 
+/** Slower than this he stands (m/s). */
+const STANDS = 0.3;
+
 export class KnifeState {
   private readonly now: { -readonly [K in keyof KnifeView]: KnifeView[K] } = {
     doing: "away", from: "away", fromMs: 0, cut: false, serial: 0, ms: 0, wholeMs: 0, rare: false, chance: 0,
-    trick: "wheel", pace: 1, inRow: 0, grown: 0, short: false,
+    trick: "wheel", pace: 1, inRow: 0, grown: 0, short: false, other: true,
   };
   readonly view: KnifeView = this.now;
   /** The last `step` began something. */
@@ -71,6 +80,9 @@ export class KnifeState {
   private askedAtMs = 0;
   private askedInto = 0;
   private drawnAtMs = Number.NEGATIVE_INFINITY;
+  /** The hand plays by itself so long after this. */
+  private stoodFromMs = 0;
+  private playsAfterMs = PLAY_WAITS.first;
 
   constructor(private readonly random: RandomSource = gameRandom) {}
 
@@ -86,6 +98,8 @@ export class KnifeState {
     this.asked = this.began = this.waits = false;
     this.strike = -1;
     this.presses = 0;
+    this.playsAfterMs = PLAY_WAITS.first;
+    this.now.other = true;
     this.drawnAtMs = Number.NEGATIVE_INFINITY;
     this.row.reset();
   }
@@ -94,7 +108,7 @@ export class KnifeState {
    * Once per live frame, after the strike of this frame is known. What follows by itself begins at its own moment and not
    * with the frame, so the beat of the finger is the beat of the knife at every frame rate.
    */
-  step({ model, empty, busy, strike }: Readonly<KnifeSituation>, nowMs: number): void {
+  step({ model, empty, busy, strike, stance }: Readonly<KnifeSituation>, nowMs: number): void {
     const { now, row } = this;
     this.began = false;
     const wasMs = now.ms;
@@ -123,6 +137,10 @@ export class KnifeState {
 
     const over = now.wholeMs > 0 && now.ms >= now.wholeMs;
     const ends = this.sinceMs + now.wholeMs;
+    const stands = stance !== undefined && !busy && stance.speed < STANDS && !stance.inAir && !stance.sliding;
+    if (!stands || now.doing !== "held") this.stoodFromMs = nowMs;
+    // He goes on, and the knife with him.
+    const goesOn = busy || (isPlay(now.trick) ? !stands : isLongLook(now.trick) && stance !== undefined && (stance.sprinting || stance.inAir || stance.sliding));
     const strikes = strike.active && strike.item !== "fists";
     if (!empty) {
       if (now.doing === "going") {
@@ -137,21 +155,26 @@ export class KnifeState {
       this.begin("striking", 0, nowMs);
     } else if (now.doing === "away" || now.doing === "going") {
       now.short = nowMs - this.drawnAtMs < TRICK_TIMES.againMs;
+      if (!now.short) now.other = !now.other;
       this.drawnAtMs = nowMs;
       this.begin("coming", now.short ? TRICK_TIMES.shortMs : TRICK_TIMES.comingMs, nowMs);
     } else if (now.doing === "striking") {
       if (!strikes) this.begin("held", 0, nowMs);
     } else if (now.doing === "coming") {
       if (over) this.begin("held", 0, nowMs, ends);
+      else if (this.asked && !busy && now.ms >= TRICK_TIMES.readyMs) this.play(nowMs, Math.max(this.sinceMs + TRICK_TIMES.readyMs, this.askedAtMs), true);
     } else if (now.doing === "looking") {
       const beat = nextBeat(TRICKS[now.trick], this.askedInto * now.pace) / now.pace;
-      if (busy) this.begin("held", 0, nowMs);
+      if (goesOn) this.begin("held", 0, nowMs);
       else if (this.asked && now.ms >= beat) this.play(nowMs, this.sinceMs + beat);
       else if (over) this.begin("held", 0, nowMs, ends);
     }
     if (now.doing === "held") {
-      if (this.asked && !busy) this.play(nowMs, this.began ? this.sinceMs : nowMs);
-      else if (now.ms > ROW.endsMs && !this.asked) this.breakRow();
+      if (this.asked && !busy) this.play(nowMs, this.began ? this.sinceMs : nowMs, this.began && now.from === "coming");
+      else if (now.ms > ROW.endsMs && !this.asked) {
+        this.breakRow();
+        if (nowMs - this.stoodFromMs > this.playsAfterMs) this.playAlone(nowMs);
+      }
     }
     now.inRow = row.presses;
     now.grown = row.grown;
@@ -162,16 +185,29 @@ export class KnifeState {
     this.asked = this.waits = false;
   }
 
-  private play(nowMs: number, atMs: number): void {
+  /** `short`: also as the first of a row. */
+  private play(nowMs: number, atMs: number, short = false): void {
     const { now, row } = this;
-    now.trick = nextLook.trick ?? row.next(this.random, nextLook.rare);
+    // What it did by itself is no part of a row.
+    const first = !short && (row.presses <= 1 || (now.doing === "looking" && isPlay(now.trick)));
+    now.trick = nextLook.trick ?? (first && nextLook.rare === null ? row.look() : row.next(this.random, nextLook.rare));
     nextLook.rare = nextLook.trick = null;
     now.rare = now.trick === "sail";
-    now.pace = now.rare ? 1 : 1 + ROW.faster * row.grown;
+    now.pace = now.rare || isLongLook(now.trick) ? 1 : 1 + ROW.faster * row.grown;
     this.begin("looking", TRICKS[now.trick].ms / now.pace, nowMs, atMs);
     this.asked = this.waits = false;
     this.askedInto = 0;
     now.cut = false;
+  }
+
+  private playAlone(nowMs: number): void {
+    const { now, row } = this;
+    this.playsAfterMs = PLAY_WAITS.least + PLAY_WAITS.more * this.random();
+    now.trick = nextLook.trick ?? row.play(this.random);
+    nextLook.trick = null;
+    now.rare = false;
+    now.pace = 1;
+    this.begin("looking", TRICKS[now.trick].ms, nowMs);
   }
 
   /** `atMs`: when it really began, a little before this frame. */
@@ -181,7 +217,7 @@ export class KnifeState {
     if (!this.began) {
       now.from = now.doing;
       now.fromMs = atMs - this.sinceMs;
-      now.cut = now.wholeMs > now.fromMs;
+      now.cut = now.wholeMs - now.fromMs > 0.01;
     }
     now.doing = doing;
     now.wholeMs = wholeMs;

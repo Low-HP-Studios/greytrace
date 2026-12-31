@@ -152,6 +152,22 @@ const FIGHTS = { yaw: -9 * DEG, front: 5 * DEG, chin: 5 * DEG, up: 9 * DEG, forw
 /** Flat out the shut fists come higher, as others see it. */
 const DASH_FISTS = { swing: 9 * DEG, bend: 12 * DEG };
 
+/** The right leg in a kick: the ankle from the middle of the hips (metres on the 1.80 m body), and how the foot is turned (radians). */
+export type KickFoot = {
+  right: number;
+  up: number;
+  ahead: number;
+  /** The heel up is more than 0; the sole straight ahead is -90 degrees. The toes the same, against the ground. */
+  pitch: number;
+  toes: number;
+  /** Foot and knee turned out to his right. */
+  out: number;
+  knee: number;
+  /** By `sole` 0-1 the sole is this far ahead of his eye instead, as far as the leg goes (metres). */
+  far: number;
+  sole: number;
+};
+
 /** What is laid over the pose. */
 export type PunchCue = {
   /** Added to hips and chest (radians); and the head goes this far ahead and down (metres). */
@@ -180,16 +196,25 @@ export type PunchCue = {
   over: number;
   knee: 0 | 1;
   both: boolean;
+  /**
+   * What only a strike with the knife writes (`writeKnife`), 0 is without it. `view`: his own picture tips round the aim by
+   * this much (radians, + to his left). `kick` 0-1: the right leg is where `foot` says, whatever it does otherwise. Both fade
+   * by themselves when another strike or none takes over; within a strike they have to be soft, and `foot` stays as it was last.
+   */
+  view: number;
+  kick: number;
+  readonly foot: KickFoot;
   /** What he does with his fists for himself: it has eased itself. Whoever has it puts it here. */
   show: Readonly<ShownTrunk> | null;
 };
 
 const createCue = (): PunchCue => ({
-  hipYaw: 0, chestYaw: 0, front: 0, ahead: 0, down: 0, forward: [0, 0], up: [0, 0], guard: 0, fists: 0, dash: 0, other: 1, reach: 0, pulled: 0, legs: 0, over: 0, knee: 0, both: false, show: null,
+  hipYaw: 0, chestYaw: 0, front: 0, ahead: 0, down: 0, forward: [0, 0], up: [0, 0], guard: 0, fists: 0, dash: 0, other: 1, reach: 0, pulled: 0, legs: 0, over: 0, knee: 0, both: false,
+  view: 0, kick: 0, foot: { right: 0.06, up: -0.2, ahead: 0.55, pitch: -70 * DEG, toes: -80 * DEG, out: 0, knee: 0, far: 0, sole: 0 }, show: null,
 });
 
 /** The numbers of a cue that may not jump when one punch overtakes another. */
-const EVEN = ["hipYaw", "chestYaw", "front", "ahead", "down", "reach", "pulled", "over"] as const;
+const EVEN = ["hipYaw", "chestYaw", "front", "ahead", "down", "reach", "pulled", "over", "view", "kick"] as const;
 
 /** What the body needs to know besides the punch. */
 export type PunchFrame = {
@@ -207,6 +232,9 @@ export type PunchFrame = {
   sliding: boolean;
 };
 
+/** Through the air the leg stays bent by this much (metres): before his own eyes the knee is in the picture then. */
+const KICK_BENT = 0.19;
+
 export class PunchMotion {
   readonly cue = createCue();
   readonly beat = new PunchBeat();
@@ -215,6 +243,8 @@ export class PunchMotion {
   private readonly legs = createEased();
   private readonly lean = createEased();
   private readonly dip = createEased();
+  /** 0-1: nobody is there to kick. */
+  private readonly nobody = createEased();
   private readonly gives = createEased();
   private readonly kept = new Float32Array(EVEN.length);
   private readonly keptShoulders = new Float32Array(4);
@@ -235,7 +265,7 @@ export class PunchMotion {
   /** Nothing of a punch is left in the body. */
   get idle(): boolean {
     const { cue } = this;
-    return !this.active && cue.guard < 1e-3 && cue.legs < 1e-3 && Math.abs(cue.chestYaw) + cue.reach + cue.pulled + cue.ahead + cue.down < 1e-4;
+    return !this.active && cue.guard < 1e-3 && cue.legs < 1e-3 && cue.kick < 1e-3 && Math.abs(cue.view) < 1e-4 && Math.abs(cue.chestYaw) + cue.reach + cue.pulled + cue.ahead + cue.down < 1e-4;
   }
 
   /** Before the body's pose. `view` is that of the frame before: it is read `dt` further on. */
@@ -312,7 +342,11 @@ export class PunchMotion {
     const up = flies && view.share === 1 && frame.inAir && beat.home < 0.2;
     easeTowards(this.legs, up ? 1 : 0, up ? LEGS_IN_SECONDS : frame.inAir ? LEGS_OUT_SECONDS : LEGS_DOWN_SECONDS, dt);
     cue.legs = clamp(this.legs.value, 0, 1);
-    if (view.item !== "fists" && view.active) writeKnife(cue, view, beat);
+    cue.view = cue.kick = 0;
+    if (view.item !== "fists" && view.active) {
+      easeTowards(this.nobody, view.meets === "none" ? 1 : 0, 0.04, dt);
+      writeKnife(cue, view, beat, frame.far - KICK_BENT * this.nobody.value);
+    }
   }
 }
 
@@ -371,7 +405,34 @@ function placeLeg(body: HumanBody, i: number, cue: PunchCue, foot: FootPose): vo
   foot.toePitch = lerp(foot.toePitch, pitch * 0.75, share);
 }
 
+function placeKick(body: HumanBody, cue: PunchCue, foot: FootPose, own: number): void {
+  const { foot: to } = cue;
+  const share = clamp(cue.kick, 0, 1);
+  const { side } = body.legs[1];
+  foot.x = lerp(foot.x, body.hips.x + side * to.right, share);
+  foot.y = lerp(foot.y, body.hips.y + to.up, share);
+  // (His eye is over his head's place before his own eyes, and over his feet from outside.)
+  const onHim = clamp(body.head.z * own + to.far - SOLE, body.hips.z + KICK_LEAST, body.hips.z + KICK_MOST);
+  foot.z = lerp(foot.z, lerp(body.hips.z + to.ahead, onHim, to.sole), share);
+  foot.yaw = lerp(foot.yaw, side * to.out, share);
+  foot.kneeYaw = lerp(foot.kneeYaw, side * to.knee * lerp(KNEE_NEAR, 1, farShare(to)), share);
+  foot.pitch = lerp(foot.pitch, to.pitch, share);
+  foot.toePitch = lerp(foot.toePitch, to.toes, share);
+}
+
 const _guard = angles(0, 0, 0, 0, 0);
+
+/** Of the way he leans back in a kick before his own eyes: his head stays, so his hips and the leg come ahead into the picture. */
+const OWN_KICK_LEANS = 0.8;
+/** To somebody near they stay behind, or the bent knee fills the picture; and there the knee turns in less. */
+const OWN_KICK_LEANS_NEAR = 0.25;
+const KNEE_NEAR = 0.1;
+/** 0-1: from near to far away (metres from his eye). */
+const farShare = ({ far }: KickFoot): number => clamp((far - 0.55) / 0.42, 0, 1);
+/** The sole is this far under and before the ankle (metres), and so far ahead of the hips the ankle may be. */
+const SOLE = 0.085;
+const KICK_LEAST = 0.34;
+const KICK_MOST = 0.71;
 
 /**
  * Lays the punch over `pose`. `firstPerson`: his eyes stay where they are, or the picture would rock.
@@ -387,7 +448,7 @@ export function applyPunch(body: HumanBody, pose: HumanPose, cue: PunchCue, firs
   // Bent on to what he strikes, which his own eyes do not go along with.
   const lean = Math.min(1, cue.ahead / MOST_AHEAD.punch);
   const bend = cue.down / MOST_DOWN;
-  const front = (cue.front + (8 * lean + 18 * bend) * DEG) * lerp(1, 0.25, own);
+  const front = (cue.front + (8 * lean + 18 * bend) * DEG) * lerp(1, lerp(0.25, lerp(OWN_KICK_LEANS_NEAR, OWN_KICK_LEANS, farShare(cue.foot)), cue.kick), own);
   hips.front += front * 0.5;
   chest.front += front;
   pose.head.z += cue.ahead * (1 - own);
@@ -446,6 +507,11 @@ export function applyPunch(body: HumanBody, pose: HumanPose, cue: PunchCue, firs
   if (cue.legs > 1e-3) {
     body.placeTrunk(pose);
     for (let i = 0; i < 2; i += 1) placeLeg(body, i, cue, pose.feet[i]);
+  }
+  body.rightKneeUp = cue.kick > 1e-3 ? Math.min(1, cue.kick) : 0;
+  if (cue.kick > 1e-3) {
+    body.placeTrunk(pose);
+    placeKick(body, cue, pose.feet[1], own);
   }
   return lower * (1 - own);
 }

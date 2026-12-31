@@ -1,153 +1,65 @@
 import * as THREE from "three";
 import { smoothstep } from "../../anim/ease";
-import type { KnifeCue } from "../../audio/knife-sounds";
 import { type KnifeView, nextLook } from "../../melee/knife-state";
-import { ROW, type TrickId } from "../../melee/knife-tricks";
-import type { HandGrip } from "../../weapons/grips";
+import { isLongLook, isPlay, ROW, TRICK_TIMES, type TrickId } from "../../melee/knife-tricks";
+import { GRIP_JOINTS, type HandGrip } from "../../weapons/grips";
 import { type MeleeHold, type Place, readLights } from "../../weapons/melee-looks";
-import { between, createSpot, FLAT, type HandKey, HandWay, heldBy, type Spot, turnAbout } from "./knife-moves";
-import { type KnifeFrame, type KnifePose, turnTo } from "./knife-pose";
+import { getLeftHold } from "../../weapons/melee-looks/holds";
+import { between, createSpot, FLAT, heldBy, type Spot, turnAbout } from "./knife-moves";
+import { type KnifeFrame, type KnifePose, type OpenHand } from "./knife-pose";
 import { handOnKnife } from "./melee-model";
+import { CUES, LIES, type Motion, type Moves, TRICK_MOVES } from "./trick-moves";
+import { createPosed, type Posed, PoseWay, NumberWay, toTurn, toWay } from "./trick-way";
+
+export { toTurn, toWay };
 
 /**
- * What he does with the knife for himself: drawn round the finger into the palm, put away, a rock of the ring now and then,
- * and the tricks of the inspect key (melee/knife-tricks.ts), which flow one into the other for as long as he presses.
+ * What he does with the knife for himself: drawn round the finger into the palm, put away, the long looks and the tricks of the
+ * inspect key, and what the hand plays by itself while he stands (melee/knife-tricks.ts). They flow one into the other.
  *
- * Every motion here is told by where the ring is and how the hand is turned, how far the knife has turned round the finger,
- * and how the fingers are. A motion that begins takes over place and speed of the one before it, and what is too much of
- * both dies away softly (`Fade`): so one may begin at any moment of another, and nothing ever stops in one frame. All of it
+ * Every motion is told in trick-moves.ts by where the hand is and how it is turned, how far the knife has turned round the
+ * finger, and how the fingers are. A motion that begins takes over place and speed of the one before it, and what is too much
+ * of both dies away softly (`Fade`): so one may begin at any moment of another, and nothing ever stops in one frame. All of it
  * goes by the time alone, so it is the same at every frame rate.
  *
- * The places are for his own eyes, in his stance. From outside, in a run or over the steps all of it goes along with how he
- * carries the knife there.
+ * The places are those before his own eyes, wherever he carries the knife meanwhile. It is from there that a motion sets off,
+ * and there that it ends.
  */
-const DEG = Math.PI / 180;
 const TURN = Math.PI * 2;
 const { clamp, lerp } = THREE.MathUtils;
 const RING: Readonly<THREE.Vector3> = new THREE.Vector3(0, -0.012, -0.058);
 /** About where it is in balance: round this place it turns in the air. */
 const BALANCE: Readonly<THREE.Vector3> = new THREE.Vector3(0, -0.018, 0.022);
-/** Round the finger, from the hold in which that was made to where the claw lies in the reverse hold. */
-const HOME = -189 * DEG;
-
 /** What is seen of a motion at a moment. */
 type Shown = {
-  readonly hand: Spot;
+  readonly hand: Posed;
   /** Round the finger, 0 as in his fist (radians). The edge leads when it grows. */
   spin: number;
-  /** 0-1: the fist is shut on the grip; and the fingers are straight, for a knife on their backs. */
+  /** 0-1: the fist is shut on the grip; the index finger straight; and all of them, for a knife on their backs. */
   closed: number;
+  points: number;
   flat: number;
   /** Off the finger: how far the ring is from it, and how else the knife is turned, both in the hand. */
   readonly off: THREE.Vector3;
   readonly tilt: THREE.Quaternion;
 };
-const createShown = (): Shown => ({ hand: createSpot(), spin: 0, closed: 1, flat: 0, off: new THREE.Vector3(), tilt: new THREE.Quaternion() });
+const createShown = (): Shown => ({ hand: createPosed(), spin: 0, closed: 1, points: 0, flat: 0, off: new THREE.Vector3(), tilt: new THREE.Quaternion() });
 
-type Motion = "held" | "draw" | "shortDraw" | TrickId;
-type Moves = {
-  /** The hand: where its ring finger is, and how it is turned. */
-  way: readonly HandKey[];
-  /** Round the finger at `ms`. */
-  spin: (ms: number) => number;
-  /** What is heard, and when (ms). One on a beat belongs to the trick that begins there. */
-  cues: readonly (readonly [ms: number, cue: KnifeCue])[];
-  /** Thrown: from, to (ms), and how far off the straight way it goes, right, up and back (metres). One that `hangs` stays up on its boards. */
-  flies?: { from: number; to: number; goes: Place; hangs?: boolean };
-};
-
-const CUES = {
-  tick: { sound: "tick" }, soft: { sound: "tick", level: 0.55 }, catch: { sound: "catch" }, tap: { sound: "catch", level: 0.5 },
-  clap: { sound: "clap" }, away: { sound: "away" },
-} as const satisfies Record<string, KnifeCue>;
-
-type Ways = readonly [along: Place, palm: Place];
-const key = (ms: number, at: Place, [along, palm]: Ways): HandKey => ({ ms, hold: "axleReverse", on: [RING.x, RING.y, RING.z], at, along, palm });
-/** The fingers up and the palm to him; ahead; the hand turned over; and flat, the backs of the fingers up. */
-const UP: Ways = [[-0.34, 0.8, -0.5], [-0.62, 0.22, 0.75]];
-const AHEAD: Ways = [[-0.4, 0.3, -0.86], [-0.8, 0.3, 0.5]];
-const OVER: Ways = [[-0.62, 0.3, -0.72], [-0.55, -0.62, 0.56]];
-const TIPPING: Ways = [[-0.55, 0.28, -0.78], [-0.75, -0.6, 0.1]];
-const LEVEL: Ways = [[-0.7, 0.2, -0.68], [0.05, -0.86, -0.5]];
 /** 0-1 from one moment to the other, evenly. */
 const even = (ms: number, from: number, to: number) => clamp((ms - from) / (to - from), 0, 1);
 
-/** On the backs of the fingers, off them, and on the finger again (ms). */
-const LIES = { from: 120, to: 330, caught: 480 };
-
-export const TRICK_MOVES: Record<Exclude<Motion, "held">, Moves> = {
-  draw: {
-    way: [key(0, [0.3, -0.42, -0.26], AHEAD), key(120, [0.17, -0.12, -0.37], UP), key(260, [0.13, -0.05, -0.36], UP)],
-    spin: (ms) => -2 * TURN * (1 - even(ms, 0, 260)) ** 1.25,
-    cues: [[90, CUES.tick], [195, CUES.tick]],
-  },
-  shortDraw: {
-    way: [key(0, [0.27, -0.34, -0.28], AHEAD), key(110, [0.14, -0.06, -0.35], AHEAD)],
-    spin: (ms) => -TURN * (1 - even(ms, 0, 110)) ** 1.25,
-    cues: [[60, CUES.tick]],
-  },
-  wheel: {
-    way: [
-      key(0, [0.135, -0.065, -0.4], UP), key(110, [0.148, -0.045, -0.4], UP), key(215, [0.135, -0.065, -0.4], UP),
-      key(325, [0.148, -0.045, -0.4], UP), key(430, [0.135, -0.065, -0.4], UP),
-    ],
-    spin: (ms) => 2 * TURN * even(ms, 0, 430),
-    cues: [[0, CUES.tick], [218, CUES.tick]],
-  },
-  snap: {
-    way: [
-      key(0, [0.14, -0.06, -0.35], AHEAD), key(120, [0.12, -0.06, -0.41], AHEAD), key(170, [0.125, -0.05, -0.39], AHEAD),
-      key(300, [0.12, -0.055, -0.4], AHEAD), key(460, [0.14, -0.06, -0.35], AHEAD),
-    ],
-    spin: (ms) => (TURN / 2) * (smoothstep(even(ms, 10, 120)) - smoothstep(even(ms, 300, 430))),
-    cues: [[0, CUES.soft], [115, CUES.catch], [425, CUES.catch]],
-  },
-  toss: {
-    way: [
-      key(0, [0.13, -0.08, -0.36], UP), key(50, [0.125, -0.11, -0.36], UP), key(110, [0.12, -0.06, -0.37], UP),
-      key(420, [0.125, -0.06, -0.38], UP), key(475, [0.135, -0.09, -0.38], UP), key(540, [0.14, -0.06, -0.39], UP),
-    ],
-    spin: (ms) => 2 * TURN * even(ms, 70, 430) + (TURN / 2) * even(ms, 430, 540),
-    cues: [[75, CUES.tick], [430, CUES.catch]],
-    flies: { from: 70, to: 430, goes: [0.07, 0.085, -0.01] },
-  },
-  back: {
-    way: [
-      key(0, [0.12, -0.04, -0.37], OVER), key(110, [0.11, -0.02, -0.37], OVER), key(215, [0.12, -0.04, -0.37], OVER),
-      key(325, [0.11, -0.02, -0.37], OVER), key(430, [0.12, -0.04, -0.37], OVER),
-    ],
-    spin: (ms) => -2 * TURN * even(ms, 0, 430),
-    cues: [[0, CUES.tick], [218, CUES.tick]],
-  },
-  roll: {
-    way: [
-      key(0, [0.15, -0.07, -0.36], AHEAD), key(60, [0.175, -0.08, -0.365], TIPPING), key(120, [0.165, -0.08, -0.37], LEVEL), key(225, [0.135, -0.055, -0.37], LEVEL),
-      key(330, [0.14, -0.055, -0.37], LEVEL), key(400, [0.165, -0.06, -0.38], TIPPING), key(470, [0.15, -0.065, -0.385], UP), key(580, [0.14, -0.065, -0.39], UP),
-    ],
-    spin: (ms) => (TURN / 2) * (even(ms, 0, LIES.from) + even(ms, LIES.to, LIES.caught) + even(ms, LIES.caught, 580)) + TURN * even(ms, LIES.from, LIES.to),
-    cues: [[0, CUES.soft], [LIES.from, CUES.tap], [LIES.to, CUES.tick], [LIES.caught, CUES.catch]],
-  },
-  sail: {
-    way: [
-      key(0, [0.13, -0.09, -0.38], UP), key(90, [0.13, -0.14, -0.38], UP), key(170, [0.13, -0.07, -0.4], UP), key(500, [0.135, -0.11, -0.4], UP),
-      key(890, [0.135, -0.075, -0.4], UP), key(960, [0.135, -0.11, -0.4], UP), key(1200, [0.14, -0.07, -0.4], UP), key(1640, [0.135, -0.065, -0.39], UP),
-    ],
-    spin: (ms) => 5 * TURN * even(ms, 130, 900) + 4 * TURN * (1 - (1 - even(ms, 900, 1640)) ** 1.7),
-    cues: [[130, CUES.tick], [900, CUES.catch], [1012, CUES.soft], [1141, CUES.soft], [1310, CUES.soft]],
-    flies: { from: 130, to: 900, goes: [0.075, 0.12, -0.05], hangs: true },
-  },
-};
 /** The rare one lights all of it as it is caught. */
 const FLASH_MS = 900;
 
+/** The bars come on one by one in a long look (ms). */
+const LOOK_LIGHTS = { from: 250, apart: 160 };
+/** What is left of a motion after it is over is gone by then (ms). */
+const HOME_MS = 700;
 /** From the end of a motion until the grip is in the palm again and the boards clap shut (ms). */
 const LANDS_MS = 95;
-/** Now and then while he stands: how far apart at least and at most, how long (ms), and how far it rocks round the finger. */
-const IDLE = { apart: 8000, more: 6000, takes: 600, rocks: 34 * DEG, opens: 0.35, stands: 0.3 };
 /** The bars of a row go out before it is forgotten (ms). */
 const BARS_FADE = { from: 450, to: ROW.endsMs };
-/** Off the finger over its tip, and from the palm to the backs of the fingers round theirs (metres). */
-const OVER_TIP = 0.05;
+/** From the palm to the backs of the fingers round theirs (metres). */
 const ROUND_TIPS = 0.075;
 /** ... and shorter where another trick begins on their backs. */
 const CUT_TIPS = 0.03;
@@ -158,24 +70,26 @@ const OFF_TIPS: Place = [0.075, 0.03, 0.02];
  * What is too much at first of place and speed is gone in about 5 / so many seconds: the hand, and on its way home; the
  * knife round the finger; the fingers; and a knife that is off the finger.
  */
-const PACE = { hand: 30, home: 36, spin: 38, fingers: 46, off: 40 };
+const PACE = { hand: 30, home: 36, spin: 38, fingers: 46, off: 40, arm: 26 };
 
 type Fade = {
   readonly at: THREE.Vector3; readonly atSpeed: THREE.Vector3;
   readonly turn: THREE.Vector3; readonly turnSpeed: THREE.Vector3;
   readonly off: THREE.Vector3; readonly offSpeed: THREE.Vector3;
   readonly tilt: THREE.Vector3; readonly tiltSpeed: THREE.Vector3;
-  spin: number; spinSpeed: number; closed: number; closedSpeed: number; flat: number; flatSpeed: number;
+  /** Of the way the forearm goes. */
+  readonly fore: THREE.Vector3;
+  spin: number; spinSpeed: number; closed: number; closedSpeed: number; points: number; pointsSpeed: number; flat: number; flatSpeed: number; arm: number;
   /** It lay on the backs of the fingers. */
   round: boolean;
 };
-/** A motion, how much faster than its own time it goes, what is left of the one before it, and when in it the ring rocks. */
-type Part = { motion: Motion; pace: number; fade: Fade | null; idleAt: number };
+/** A motion, how much faster than its own time it goes, and what is left of the one before it. */
+type Part = { motion: Motion; pace: number; fade: Fade | null };
 
 const zero = () => new THREE.Vector3();
 const createFade = (): Fade => ({
-  at: zero(), atSpeed: zero(), turn: zero(), turnSpeed: zero(), off: zero(), offSpeed: zero(), tilt: zero(), tiltSpeed: zero(),
-  spin: 0, spinSpeed: 0, closed: 0, closedSpeed: 0, flat: 0, flatSpeed: 0, round: false,
+  at: zero(), atSpeed: zero(), turn: zero(), turnSpeed: zero(), off: zero(), offSpeed: zero(), tilt: zero(), tiltSpeed: zero(), fore: zero(),
+  spin: 0, spinSpeed: 0, closed: 0, closedSpeed: 0, points: 0, pointsSpeed: 0, flat: 0, flatSpeed: 0, arm: 0, round: false,
 });
 
 const ORIGIN = createSpot();
@@ -187,27 +101,51 @@ const _base = createSpot();
 const _fist = createSpot();
 const _from = createSpot();
 const _to = createSpot();
-const _hand = createSpot();
+const _hand = createPosed();
+const _there = createPosed();
+const _left = createPosed();
+const _x = new THREE.Vector3();
+const _y = new THREE.Vector3();
+const _z = new THREE.Vector3();
+const _basis = new THREE.Matrix4();
 const _knife = createSpot();
 const _lights: number[] = [];
 
+/** From outside: nearer to him and lower, and back by a share of his look up or down about his neck (metres). */
+const SEEN = { shift: new THREE.Vector3(0.03, -0.05, 0.02), neck: new THREE.Vector3(0.1, -0.2, 0.05), tilts: 0.5 };
+const RIGHT = new THREE.Vector3(1, 0, 0);
+/** His steps in a hand that plays (metres, at a jog). */
+const STEPS = { side: 0.007, up: 0.006, at: 5 };
+
+type Track = { way: PoseWay; turns: NumberWay; left: PoseWay | null };
+const track = ({ way, turns, left }: Moves): Track => ({
+  way: new PoseWay(way), turns: new NumberWay(turns), left: left ? new PoseWay(left.way) : null,
+});
+
 export class TrickShow {
-  private readonly now: Part = { motion: "held", pace: 1, fade: null, idleAt: Number.NaN };
-  private readonly then: Part = { motion: "held", pace: 1, fade: null, idleAt: Number.NaN };
-  private readonly ways = new Map(Object.entries(TRICK_MOVES).map(([motion, { way }]) => [motion as Motion, new HandWay(way)]));
-  /** The knife as he carries it, and the hand on it. */
+  /** How far the arm is told from where he carries it. */
+  private restArm = 0;
+  private readonly now: Part = { motion: "held", pace: 1, fade: null };
+  private readonly then: Part = { motion: "held", pace: 1, fade: null };
+  private readonly tracks = new Map(Object.entries(TRICK_MOVES).map(([motion, moves]) => [motion as Motion, track(moves)]));
+  /** The knife as he carries it in this frame, the hand on it, and how fast that went. */
   private readonly rest = createSpot();
   private readonly restHand = createSpot();
+  private readonly restSpeed = new THREE.Vector3();
+  private readonly restWas = new THREE.Vector3();
+  private readonly seenTurn = new THREE.Quaternion();
+  private readonly seenAt = new THREE.Vector3();
+  private readonly fore = new THREE.Vector3(0.4, -0.7, 0.6);
   private readonly shown = createShown();
   /** The motion before and the new one: a moment before the change, and at it; at it, and a moment after. */
   private readonly was = [createShown(), createShown()] as const;
   private readonly next = [createShown(), createShown()] as const;
   private readonly fades = [createFade(), createFade()];
   private serial = -1;
+  /** What ended by itself had the grip in the palm before: no clap. */
+  private quiet = false;
   /** How far into this motion the last frame was: what lies between has just happened. */
   private lastMs = -1;
-  private stoodFromMs = 0;
-  private rocked = 0;
 
   /** Another run. */
   reset(): void {
@@ -220,70 +158,134 @@ export class TrickShow {
    */
   pose(view: KnifeView, frame: Readonly<KnifeFrame>, out: KnifePose): void {
     const { holds, look } = frame;
-    const { at, blade, spine } = frame.rest.reverse;
-    this.rest.at.fromArray(at);
-    turnTo(blade, spine, this.rest.turn);
-    handOnKnife(holds.reverse, this.rest.at, this.rest.turn, this.restHand.at, this.restHand.turn);
+    this.carried(frame, out);
     const { now } = this;
-    if (view.serial !== this.serial) this.begin(view, holds, out);
+    if (view.serial !== this.serial) {
+      this.quiet = !view.cut && view.from === "looking" && (isLongLook(view.trick) || isPlay(view.trick));
+      this.begin(view, holds, out);
+    }
     if (view.doing === "going") {
       if (this.lastMs < 0) out.sounds.push(CUES.away);
       this.lastMs = view.ms;
       leave(view.ms / view.wholeMs, frame.own, out);
       return;
     }
-    if (view.doing === "held") this.rock(view, frame);
     this.sound(now, view.ms, out);
-    this.at(now, view.ms, holds, this.shown);
-    this.write(holds, out);
+    // Home again, he carries it.
+    if (now.motion !== "held" || (now.fade && view.ms < HOME_MS)) {
+      this.at(now, view.ms, holds, this.shown);
+      this.write(holds, out);
+      if (now.motion !== "held") out.spins = this.spinSpeed(now, view.ms);
+      if (now.motion !== "held") this.leftHand(now.motion, view.ms * now.pace, out.left);
+    }
     if (view.doing === "coming") {
-      out.hand = between(view.ms, 0, view.short ? 45 : 90);
+      out.hand = between(view.ms, 0, view.short ? 45 : 70);
       // It comes out of the hand behind his hip, and does not wait for it in the air.
       out.shown = view.cut || out.hand > 0.8;
     }
 
-    // One more bar for each press in a row.
+    // One more bar for each press in a row, and all of them while he looks at it.
     const { lit, rest } = look.light;
+    const looks = view.doing === "looking";
     const stays = view.doing === "held" ? 1 - between(view.ms, BARS_FADE.from, BARS_FADE.to) : 1;
-    for (let i = 0; i < Math.min(view.inRow, look.light.bars.length); i += 1) out.lights[i] = Math.max(out.lights[i], lerp(rest, lit, stays));
+    const long = looks && isLongLook(view.trick);
+    for (let i = 0; i < Math.min(long ? look.light.bars.length : view.inRow, look.light.bars.length); i += 1) {
+      const comes = long ? between(view.ms, LOOK_LIGHTS.from + i * LOOK_LIGHTS.apart, LOOK_LIGHTS.from + (i + 1) * LOOK_LIGHTS.apart) : 1;
+      out.lights[i] = Math.max(out.lights[i], lerp(rest, lit, stays * comes));
+    }
     out.grown = view.grown * stays;
-    if (view.doing === "looking" && view.rare && view.ms >= FLASH_MS) {
+    if (looks && view.rare && view.ms >= FLASH_MS) {
       readLights(look.light, look.light.bars.length, view.ms - FLASH_MS, _lights);
       for (let i = 0; i < out.lights.length; i += 1) out.lights[i] = Math.max(out.lights[i], _lights[i]);
     }
     this.lastMs = view.ms;
   }
 
+  /** How he has it in this frame, and where the picture of a motion goes from outside and over his steps. */
+  private carried({ holds, own, down, stance, speed, dt }: Readonly<KnifeFrame>, out: KnifePose): void {
+    this.restArm = out.arm;
+    if (out.arm > 0) this.fore.normalize().lerp(_v.copy(out.fore).normalize(), out.arm);
+    this.rest.at.copy(out.at);
+    this.rest.turn.copy(out.turn);
+    if (out.free) {
+      this.restHand.at.copy(out.wrist);
+      this.restHand.turn.copy(out.palm);
+    } else handOnKnife(holds[out.hold], out.at, out.turn, this.restHand.at, this.restHand.turn);
+    if (dt > 0) {
+      this.restSpeed.subVectors(this.restHand.at, this.restWas).divideScalar(dt).clampLength(0, 2);
+      this.restWas.copy(this.restHand.at);
+    }
+    this.seenTurn.setFromAxisAngle(RIGHT, Math.atan2(-down.z, -down.y) * (1 - SEEN.tilts) * (1 - own));
+    const goes = Math.min(1, speed / STEPS.at) * (stance.inAir ? 0 : 1);
+    this.seenAt.copy(SEEN.shift).multiplyScalar(1 - own);
+    this.seenAt.x += Math.sin(stance.stride * TURN) * STEPS.side * goes;
+    this.seenAt.y -= Math.abs(Math.sin(stance.stride * TURN)) * STEPS.up * goes;
+  }
+
+  private toSeen(spot: Spot): void {
+    spot.at.add(this.seenAt).sub(SEEN.neck).applyQuaternion(this.seenTurn).add(SEEN.neck);
+    spot.turn.premultiply(this.seenTurn);
+  }
+
+  /** Round the finger (radians a second). */
+  private spinSpeed({ motion, pace }: Part, realMs: number): number {
+    const { turns } = this.tracks.get(motion as Exclude<Motion, "held">)!;
+    return ((turns.at(realMs * pace + MOMENT_MS) - turns.at(realMs * pace)) / MOMENT_MS) * 1000 * pace * TURN;
+  }
+
+  /** The left hand, where the motion has something for it. */
+  private leftHand(motion: Exclude<Motion, "held">, ms: number, out: OpenHand): void {
+    const { left } = TRICK_MOVES[motion];
+    const way = this.tracks.get(motion)!.left;
+    if (!left || !way || ms < left.from || ms > left.to) return;
+    way.at(ms, _left);
+    this.toSeen(_left);
+    out.weight = 1;
+    out.lead = left.lead ?? 0;
+    out.shut = _left.shut;
+    out.spread = 1 - _left.shut;
+    out.grips = _left.points;
+    if (out.grips > 0) out.shut *= 1 - out.grips;
+    // Its own side is on the left, and ahead is more than 0.
+    out.at.set(-_left.at.x, _left.at.y, -_left.at.z);
+    _v.set(0, 1, 0).applyQuaternion(_left.turn);
+    out.knuckles.set(-_v.x, _v.y, -_v.z);
+    _v.set(-1, 0, 0).applyQuaternion(_left.turn);
+    out.palm.set(-_v.x, _v.y, -_v.z);
+    _v.copy(_left.fore).applyQuaternion(this.seenTurn);
+    out.elbow.set(-_v.x, _v.y, -_v.z);
+  }
+
   /** Another motion, from where the one before it is and as fast as that. */
   private begin(view: KnifeView, holds: Record<MeleeHold, HandGrip>, out: KnifePose): void {
     const { now, then, was, next, fades } = this;
     const mine = this.serial >= 0 && (view.from === "held" || view.from === "looking" || view.from === "coming") && view.doing !== "going";
-    then.motion = view.doing === "looking" ? view.trick : view.doing === "coming" ? (view.short ? "shortDraw" : "draw") : "held";
+    then.motion = view.doing === "looking" ? view.trick : view.doing === "coming" ? (view.short ? "shortDraw" : view.other ? "otherDraw" : "draw") : "held";
     then.pace = view.doing === "looking" ? view.pace : 1;
     then.fade = null;
-    then.idleAt = Number.NaN;
     if (mine) {
       // What was due before it was over.
       this.sound(now, view.fromMs, out);
-      this.at(now, view.fromMs - MOMENT_MS, holds, was[0]);
+      this.at(now, view.fromMs - MOMENT_MS, holds, was[0], -MOMENT_MS);
       this.at(now, view.fromMs, holds, was[1]);
       this.at(then, 0, holds, next[0]);
-      this.at(then, MOMENT_MS, holds, next[1]);
+      this.at(then, MOMENT_MS, holds, next[1], MOMENT_MS);
       const fade = now.fade === fades[0] ? fades[1] : fades[0];
       measure(was, next, fade);
       fade.round = now.motion === "roll" && was[1].flat > 0.5;
+      // (Home it is carried on as it was.)
+      if (then.motion === "held") fade.fore.set(0, 0, 0);
       then.fade = fade;
     }
     Object.assign(now, then);
     out.softened = mine;
     this.serial = view.serial;
     this.lastMs = -1;
-    this.stoodFromMs = 0;
   }
 
   private sound({ motion, pace, fade }: Part, ms: number, out: KnifePose): void {
     if (motion === "held") {
-      if (!fade || this.lastMs >= LANDS_MS || ms < LANDS_MS) return;
+      if (!fade || this.quiet || this.lastMs >= LANDS_MS || ms < LANDS_MS) return;
       out.sounds.push(CUES.clap);
       out.claps = true;
       return;
@@ -291,10 +293,12 @@ export class TrickShow {
     for (const [at, cue] of TRICK_MOVES[motion].cues) if (this.lastMs * pace < at && ms * pace >= at) out.sounds.push(cue);
   }
 
-  /** How it is `ms` into a motion, with what is left of the one before. */
-  private at(part: Part, ms: number, holds: Record<MeleeHold, HandGrip>, out: Shown): void {
+  /** How it is `ms` into a motion, with what is left of the one before. `off`: so far from this frame (ms). */
+  private at(part: Part, ms: number, holds: Record<MeleeHold, HandGrip>, out: Shown, off = 0): void {
     const { fade, motion } = part;
     this.target(part, Math.max(0, ms), holds, out);
+    // How he carries it goes on, too.
+    if (motion === "held") out.hand.at.addScaledVector(this.restSpeed, off / 1000);
     if (!fade) return;
     const s = Math.max(0, ms) / 1000;
     const hand = motion === "held" ? PACE.home : PACE.hand;
@@ -302,6 +306,9 @@ export class TrickShow {
     out.hand.turn.premultiply(toTurn(leftOf(fade.turn, fade.turnSpeed, hand, s, _v), _q));
     out.spin += left(fade.spin, fade.spinSpeed, PACE.spin, s);
     out.closed = clamp(out.closed + left(fade.closed, fade.closedSpeed, PACE.fingers, s), 0, 1);
+    out.points = clamp(out.points + left(fade.points, fade.pointsSpeed, PACE.fingers, s), 0, 1);
+    out.hand.arm = clamp(out.hand.arm + left(fade.arm, 0, PACE.arm, s), 0, 1);
+    out.hand.fore.addScaledVector(fade.fore, left(1, 0, PACE.arm, s));
     out.flat = clamp(out.flat + left(fade.flat, fade.flatSpeed, PACE.fingers, s), 0, 1);
     leftOf(fade.off, fade.offSpeed, PACE.off, s, _v);
     if (fade.round) {
@@ -312,34 +319,35 @@ export class TrickShow {
     out.tilt.premultiply(toTurn(leftOf(fade.tilt, fade.tiltSpeed, PACE.off, s, _v), _q));
   }
 
-  private target({ motion, pace, idleAt }: Part, realMs: number, holds: Record<MeleeHold, HandGrip>, out: Shown): void {
+  private target({ motion, pace }: Part, realMs: number, holds: Record<MeleeHold, HandGrip>, out: Shown): void {
     out.off.set(0, 0, 0);
     out.tilt.identity();
-    out.spin = out.flat = out.closed = 0;
+    out.spin = out.flat = out.closed = out.points = 0;
     if (motion === "held") {
       out.hand.at.copy(this.restHand.at);
       out.hand.turn.copy(this.restHand.turn);
-      // The finger lifts, and the ring rocks round it once.
-      const t = Number.isNaN(idleAt) ? 0 : even(realMs, idleAt, idleAt + IDLE.takes);
-      out.closed = 1 - IDLE.opens * between(t, 0, 0.2) * (1 - between(t, 0.75, 1));
-      out.spin = IDLE.rocks * Math.sin(t * Math.PI) ** 2 * Math.sin(t * TURN);
+      out.hand.arm = this.restArm;
+      out.hand.fore.copy(this.fore);
+      out.closed = 1;
+      offFinger(holds, this.rest, out);
       return;
     }
     const ms = realMs * pace;
-    const { spin, flies } = TRICK_MOVES[motion];
-    const way = this.ways.get(motion)!;
-    way.fit(holds);
+    const { flies, left } = TRICK_MOVES[motion];
+    const { way, turns } = this.tracks.get(motion)!;
     way.at(ms, out.hand);
+    out.closed = out.hand.shut;
+    out.points = out.hand.points;
+    const spin = (at: number) => turns.at(at) * TURN;
     out.spin = spin(ms);
     if (flies && ms > flies.from && ms < flies.to) {
       inHand(way.at(flies.from, _hand), holds, spin(flies.from), _from);
-      inHand(way.at(flies.to, _hand), holds, spin(flies.to), _to);
+      inHand(way.at(flies.to, _there), holds, spin(flies.to), _to);
       const t = even(ms, flies.from, flies.to);
       throughAir(t, spin(flies.from), spin(ms), spin(flies.to), _knife);
       // Thrown, or up there on its boards.
       const up = 2 * t - 1;
       _knife.at.addScaledVector(_v.fromArray(flies.goes), 1 - (flies.hangs ? up ** 4 : up * up));
-      _knife.at.addScaledVector(_v.set(-1, 0, 0).applyQuaternion(out.hand.turn), OVER_TIP * Math.sin(Math.PI * t));
       offFinger(holds, _knife, out);
     } else if (motion === "roll" && ms < LIES.caught) {
       out.flat = between(ms, 20, LIES.from) * (1 - between(ms, LIES.to, LIES.caught - 30));
@@ -362,66 +370,136 @@ export class TrickShow {
         _knife.at.addScaledVector(_v, 4 * t * (1 - t));
       }
       offFinger(holds, _knife, out);
-    }
+    } else if (left?.takes && ms > left.takes.from && ms < left.takes.back) this.withLeft(motion, ms, holds, spin, out);
+    this.toSeen(out.hand);
+    out.hand.fore.applyQuaternion(this.seenTurn);
   }
 
-  /** `shown` goes along with how he carries the knife in this frame. */
+  /** The left hand has it: on its way there, in its fist, and thrown back. */
+  private withLeft(motion: Exclude<Motion, "held">, ms: number, holds: Record<MeleeHold, HandGrip>, spin: (ms: number) => number, out: Shown): void {
+    const { takes } = TRICK_MOVES[motion].left!;
+    const { way, left } = this.tracks.get(motion)!;
+    const grip = getLeftHold(holds);
+    if (!takes || !left || !grip) return;
+    const { from, has, lets, back } = takes;
+    inLeft(left.at(clamp(ms, has, lets), _left), grip, _knife);
+    if (ms < has) {
+      const t = smoothstep(even(ms, from, has));
+      inHand(out.hand, holds, spin(ms), _from);
+      inLeft(left.at(ms, _left), grip, _to);
+      _knife.turn.slerpQuaternions(_from.turn, _to.turn, t);
+      _knife.at.lerpVectors(_from.at, _to.at, t);
+    } else if (ms > lets) {
+      _from.at.copy(_knife.at);
+      _from.turn.copy(_knife.turn);
+      inHand(way.at(back, _there), holds, spin(back), _to);
+      const t = even(ms, lets, back);
+      throughAir(t, 0, takes.turns * TURN * t, takes.turns * TURN, _knife);
+      _knife.at.y += takes.up * 4 * t * (1 - t);
+    }
+    offFinger(holds, _knife, out);
+  }
+
   private write(holds: Record<MeleeHold, HandGrip>, out: KnifePose): void {
-    const { shown, rest } = this;
-    onFinger(holds, shown.closed, shown.spin, _base);
+    const { shown } = this;
+    onFinger(holds, shown.closed, shown.spin, _base, shown.points);
     _v.copy(RING).applyQuaternion(_base.turn).add(_base.at).add(shown.off);
     _knife.turn.copy(shown.tilt).multiply(_base.turn);
     _knife.at.copy(RING).applyQuaternion(_knife.turn).negate().add(_v);
-    _q.copy(out.turn).multiply(_r.copy(rest.turn).invert());
-    _w.copy(rest.at).applyQuaternion(_q).negate().add(out.at);
-    out.wrist.copy(shown.hand.at).applyQuaternion(_q).add(_w);
-    out.palm.copy(_q).multiply(shown.hand.turn);
+    out.wrist.copy(shown.hand.at);
+    out.palm.copy(shown.hand.turn);
     out.at.copy(_knife.at).applyQuaternion(out.palm).add(out.wrist);
     out.turn.copy(out.palm).multiply(_knife.turn);
-    out.free = true;
+    out.free = out.bends = true;
     out.hold = "axleReverse";
     out.toHold = "reverse";
     out.toShare = smoothstep(shown.closed);
     out.flat = shown.flat;
-  }
-
-  /** The ring rocks once now and then while he stands, never by the clock. */
-  private rock({ chance, ms }: KnifeView, { speed }: Readonly<KnifeFrame>): void {
-    const { now } = this;
-    if (speed > IDLE.stands) this.stoodFromMs = ms;
-    const apart = IDLE.apart + IDLE.more * ((chance * 7.31 + this.rocked * 0.618) % 1);
-    if (ms - this.stoodFromMs < apart) return;
-    now.idleAt = this.stoodFromMs + apart;
-    this.stoodFromMs = now.idleAt + IDLE.takes;
-    this.rocked += 1;
+    for (let i = 0; i < GRIP_JOINTS; i += 1) {
+      out.fingers[i].copy(holds.axleReverse.fingers[i]).slerp(holds.point.fingers[i], shown.points).slerp(holds.reverse.fingers[i], out.toShare);
+      if (shown.flat > 0) out.fingers[i].slerp(holds.roll.fingers[i], shown.flat);
+    }
+    // The forearm goes where the motion wants it, and the elbow that way too.
+    this.fore.copy(shown.hand.fore);
+    out.arm = shown.hand.arm;
+    out.fore.copy(shown.hand.fore);
+    // (Crossed before him it is carried with a whole arm and no word of the elbow.)
+    const wants = this.now.motion === "held" ? out.arm - this.restArm : out.arm;
+    if (wants > 0) {
+      out.elbow.copy(out.fore);
+      out.elbowShare = wants;
+    }
   }
 }
 
 /** Speeds are measured over this long. */
 const MOMENT_MS = 2;
 
-/** The knife in the hand's own frame: on the finger, or in the fist, turned so far round the finger. */
-export function onFinger(holds: Record<MeleeHold, HandGrip>, closed: number, spin: number, out: Spot): Spot {
-  heldBy(ORIGIN, holds.axleReverse, out);
-  turnAbout(out, _w.copy(RING), FLAT, HOME);
+type Bases = { readonly hook: THREE.Quaternion; readonly point: THREE.Quaternion; readonly hookRing: THREE.Vector3; readonly pointRing: THREE.Vector3; readonly bulge: THREE.Vector3 };
+const bases = new WeakMap<object, Bases>();
+
+/**
+ * Of a body: the knife on the finger that hooks and on the one that points, with the claw where it lies in the fist. As the
+ * finger straightens the ring goes along with it, by the shortest turn.
+ */
+function basesOf(holds: Record<MeleeHold, HandGrip>): Bases {
+  let made = bases.get(holds);
+  if (made) return made;
+  const [hook, point, fist] = [holds.axleReverse, holds.point, holds.reverse].map((grip) => heldBy(ORIGIN, grip, createSpot()));
+  const ringOf = ({ at, turn }: Spot) => RING.clone().applyQuaternion(turn).add(at);
+  const axisOf = ({ turn }: Spot) => FLAT.clone().applyQuaternion(turn);
+  // Round its finger to where another turn of the knife comes nearest.
+  const near = (spot: Spot, wanted: THREE.Quaternion) => {
+    _q.copy(spot.turn).invert().multiply(wanted);
+    return spot.turn.clone().multiply(_r.setFromAxisAngle(FLAT, 2 * Math.atan2(_q.x, _q.w)));
+  };
+  const hookTurn = near(hook, fist.turn);
+  const straightens = new THREE.Quaternion().setFromUnitVectors(axisOf(hook), axisOf(point));
+  const pointTurn = near(point, straightens.multiply(hookTurn));
+  const [hookRing, pointRing] = [ringOf(hook), ringOf(point)];
+  // On an arc about the knuckle, not straight.
+  const bulge = axisOf(hook).add(axisOf(point)).normalize().multiplyScalar(-0.13 * hookRing.distanceTo(pointRing));
+  made = { hook: hookTurn, point: pointTurn, hookRing, pointRing, bulge };
+  bases.set(holds, made);
+  return made;
+}
+
+/** The knife in the hand's own frame: on the finger that hooks or points, or in the fist, turned so far round the finger. */
+export function onFinger(holds: Record<MeleeHold, HandGrip>, closed: number, spin: number, out: Spot, points = 0): Spot {
+  const { hook, point, hookRing, pointRing, bulge } = basesOf(holds);
+  out.turn.copy(hook);
+  _w.copy(hookRing);
+  if (points > 0) {
+    out.turn.slerp(point, points);
+    _w.lerp(pointRing, points).addScaledVector(bulge, 4 * points * (1 - points));
+  }
   if (closed > 0) {
     heldBy(ORIGIN, holds.reverse, _fist);
     // (The ring stays on the finger.)
-    _w.copy(RING).applyQuaternion(out.turn).add(out.at);
-    _v.copy(RING).applyQuaternion(_fist.turn).add(_fist.at);
-    _w.lerp(_v, closed);
+    _w.lerp(_v.copy(RING).applyQuaternion(_fist.turn).add(_fist.at), closed);
     out.turn.slerp(_fist.turn, closed);
-    out.at.copy(RING).applyQuaternion(out.turn).negate().add(_w);
   }
+  out.at.copy(RING).applyQuaternion(out.turn).negate().add(_w);
   if (spin !== 0) turnAbout(out, _w.copy(RING), FLAT, spin);
   return out;
 }
 
-/** ... of a hand that is there, open. */
-function inHand(hand: Spot, holds: Record<MeleeHold, HandGrip>, spin: number, out: Spot): Spot {
-  onFinger(holds, 0, spin, out);
+/** ... of a hand that is there. */
+function inHand(hand: Posed, holds: Record<MeleeHold, HandGrip>, spin: number, out: Spot): Spot {
+  onFinger(holds, hand.shut, spin, out, hand.points);
   out.at.applyQuaternion(hand.turn).add(hand.at);
   out.turn.premultiply(hand.turn);
+  return out;
+}
+
+/** ... in the left fist: that hand is told like the right one, in a mirror of its bone. */
+function inLeft(hand: Spot, grip: HandGrip, out: Spot): Spot {
+  _x.set(0, 1, 0).applyQuaternion(hand.turn);
+  _z.set(-1, 0, 0).applyQuaternion(hand.turn);
+  _y.crossVectors(_z, _x);
+  _q.setFromRotationMatrix(_basis.makeBasis(_x, _y, _z));
+  out.turn.copy(_q).multiply(_r.copy(grip.turn).invert());
+  out.at.copy(grip.wrist).applyQuaternion(out.turn).negate().add(hand.at);
   return out;
 }
 
@@ -445,35 +523,25 @@ function throughAir(t: number, began: number, is: number, ends: number, out: Spo
 
 /** The knife is there: how far that is from the finger, and how else it is turned. */
 function offFinger(holds: Record<MeleeHold, HandGrip>, knife: Spot, out: Shown): void {
-  onFinger(holds, out.closed, out.spin, _base);
+  onFinger(holds, out.closed, out.spin, _base, out.points);
   _q.copy(out.hand.turn).invert();
   out.off.copy(RING).applyQuaternion(knife.turn).add(knife.at).sub(out.hand.at).applyQuaternion(_q);
   out.off.sub(_w.copy(RING).applyQuaternion(_base.turn).add(_base.at));
   out.tilt.copy(_q).multiply(knife.turn).multiply(_r.copy(_base.turn).invert());
 }
 
-/** Down and out of the picture with one turn, and as others see it behind his hip. The hand is the gun's already. */
+/** So often it turns on its way out. */
+const LEAVES_TURNS = 1.5;
+/** Out of the picture with a quick turn, first where it is and then down, and as others see it behind his hip. The hand is the gun's already. */
 function leave(t: number, own: number, out: KnifePose): void {
   const gone = t * (0.6 + 0.4 * t);
   out.hand = 0;
   // Past his thigh first, and then back.
-  out.at.x += lerp(0.2 * (1 - (1 - t) ** 2), 0.13 * gone, own);
-  out.at.y -= lerp(0.4, 0.42, own) * gone;
+  out.at.x += lerp(0.2 * (1 - (1 - t) ** 2), 0.09 * gone, own);
+  out.at.y -= lerp(0.4 * gone, 0.5 * t * t - 0.06 * t, own);
   out.at.z += lerp(0.42 * t * t, 0.14 * gone, own);
-  out.turn.multiply(_q.setFromAxisAngle(FLAT, TURN * gone));
-}
-
-/** A turn as an axis times its angle, the short way round, and back. */
-export function toWay(q: THREE.Quaternion, out: THREE.Vector3): THREE.Vector3 {
-  const half = Math.hypot(q.x, q.y, q.z);
-  const size = half < 1e-9 ? 2 : (2 * Math.atan2(half, Math.abs(q.w))) / half;
-  return out.set(q.x, q.y, q.z).multiplyScalar(q.w < 0 ? -size : size);
-}
-export function toTurn(way: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
-  const angle = way.length();
-  if (angle < 1e-9) return out.identity();
-  const s = Math.sin(angle / 2) / angle;
-  return out.set(way.x * s, way.y * s, way.z * s, Math.cos(angle / 2));
+  turnAbout(out, _w.copy(BALANCE), FLAT, LEAVES_TURNS * TURN * t * (1.3 - 0.3 * t));
+  out.spins = own > 0.5 ? LEAVES_TURNS * TURN / (TRICK_TIMES.goingMs / 1000) : 0;
 }
 
 /** What is left after `s` seconds of a value and its speed. */
@@ -483,7 +551,7 @@ export const leftOf = (value: THREE.Vector3, speed: THREE.Vector3, pace: number,
 
 const PER_SECOND = 1000 / MOMENT_MS;
 type Two = readonly [Shown, Shown];
-const speedOf = (was: Two, next: Two, key: "spin" | "closed" | "flat") => (was[1][key] - was[0][key] - next[1][key] + next[0][key]) * PER_SECOND;
+const speedOf = (was: Two, next: Two, key: "spin" | "closed" | "points" | "flat") => (was[1][key] - was[0][key] - next[1][key] + next[0][key]) * PER_SECOND;
 
 /** What the motion before has too much of place and speed for the next one. */
 function measure(was: Two, next: Two, out: Fade): void {
@@ -495,7 +563,9 @@ function measure(was: Two, next: Two, out: Fade): void {
   out.offSpeed.subVectors(at.off, before.off).sub(goesOn.off).add(begins.off).multiplyScalar(PER_SECOND);
   apart(before.hand.turn, at.hand.turn, begins.hand.turn, goesOn.hand.turn, out.turn, out.turnSpeed);
   apart(before.tilt, at.tilt, begins.tilt, goesOn.tilt, out.tilt, out.tiltSpeed);
-  for (const key of ["closed", "flat"] as const) {
+  out.arm = at.hand.arm - begins.hand.arm;
+  out.fore.subVectors(at.hand.fore, begins.hand.fore);
+  for (const key of ["closed", "points", "flat"] as const) {
     out[key] = at[key] - begins[key];
     out[`${key}Speed`] = speedOf(was, next, key);
   }
