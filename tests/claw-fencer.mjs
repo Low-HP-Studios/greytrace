@@ -16,6 +16,7 @@ const { solveArmIK } = await loadModule("/src/game/scene/runtime/arm-ik.ts");
 const { MovementSim } = await loadModule("/src/sim/movement/movement-sim.ts");
 const { LAB_WORLD } = await loadModule("/src/sim/movement/lab.ts");
 const { createStanceSkeleton } = await loadModule("/src/game/scene/runtime/weapon-stance.ts");
+const { normalizeBoneName } = await loadModule("/src/game/scene/CharacterModel.ts");
 const { getMeleeLook } = await loadModule("/src/game/weapons/melee-looks/index.ts");
 const { getMeleeHolds } = await loadModule("/src/game/weapons/melee-looks/holds.ts");
 
@@ -36,6 +37,8 @@ export async function createClawFencer(id, own) {
   root.updateMatrixWorld(true);
   const motion = new HumanMotion(new HumanBody(model, null));
   const skeleton = createStanceSkeleton(model);
+  const bones = new Map();
+  model.traverse((child) => { if (child.isBone) bones.set(normalizeBoneName(child.name), child); });
   const melee = new Melee();
   melee.inEmptyHand = "fantail";
   const trunk = new PunchMotion();
@@ -67,13 +70,13 @@ export async function createClawFencer(id, own) {
   const [gun, feet, hold, down] = [{}, new THREE.Vector3(), new THREE.Vector3(0.14, 1.36, -0.22), new THREE.Vector3(0.3, -1, 0)];
   const turn = new THREE.Quaternion();
   const he = {
-    melee, hand, guard, trunk, state, knife, body, input, skeleton, motion, opened, opening: 1, has: true, free: true, meets: "target", waits: undefined, sounds: [],
+    melee, hand, guard, trunk, state, knife, body, input, skeleton, motion, opened, opening: 1, has: true, free: true, kicks: false, meets: "target", waits: undefined, sounds: [],
     aim: new THREE.Vector3(0, EYE - 0.12, -0.95),
     step(now, dt) {
       const { shown } = melee;
       shown.aim.copy(he.aim);
       shown.meets = he.meets;
-      melee.step({ armed: !he.has, free: he.free, inAir: !input.grounded }, now, () => {
+      melee.step({ armed: !he.has, free: he.free, inAir: !input.grounded, kicks: he.kicks && input.grounded }, now, () => {
         if (he.meets !== "none") melee.strike.kind = he.meets;
         return he.meets !== "none";
       }, he.waits);
@@ -121,6 +124,11 @@ export async function createClawFencer(id, own) {
     on: (at) => new THREE.Vector3(...at).applyQuaternion(knife.model.root.quaternion).add(knife.model.root.position).sub(body.eye),
     tip: () => he.on(LOOK.sockets.tip.at),
     joint: (name, side = "right") => new THREE.Vector3().setFromMatrixPosition(skeleton[side][name].matrixWorld).sub(body.eye),
+    /** Any bone, from his eye. */
+    bone(name) {
+      const of = bones.get(name) ?? null;
+      return new THREE.Vector3().setFromMatrixPosition(of.matrixWorld).sub(body.eye);
+    },
     /** Between the forearm and the back of the hand (degrees). */
     bend() {
       const [elbow, wrist] = [he.joint("fore"), he.joint("hand")];
@@ -146,7 +154,7 @@ export async function createClawFencer(id, own) {
   };
   return he;
 }
-/** The blows with what brings them about. */
+/** The blows of the claw with what brings them about. (Wherever he does not kick, every heavy one is the hook.) */
 export const BLOWS = [
   ["slash", "light", 0], ["back", "light", 1], ["stab", "light", 2], ["hook", "heavy", 0], ["flying", "light", 0, true], ["talon", "heavy", 0, true],
 ];

@@ -21,6 +21,8 @@ const HOLD_SECONDS = 0.045;
 /** A whole hand shuts to a fist, and opens again, in no less than this (seconds). */
 const FIST_SHUTS_SECONDS = 0.035;
 const FIST_OPENS_SECONDS = 0.13;
+/** The left one beside a knife that strikes: it is flung open. */
+export const FLUNG_OPEN_SECONDS = 0.045;
 const { clamp } = THREE.MathUtils;
 const TRIGGER_SECONDS = 0.022;
 
@@ -73,9 +75,9 @@ export class GripFingers {
   }
 
   /** Before `apply` or `loose`: how far each hand is a fist (0-1). It gets there no faster than a hand can. */
-  setFists(left: number, right: number, dt: number): void {
+  setFists(left: number, right: number, dt: number, leftOpens = FIST_OPENS_SECONDS): void {
     const { fists } = this;
-    fists[0] = clamp(left, fists[0] - dt / FIST_OPENS_SECONDS, fists[0] + dt / FIST_SHUTS_SECONDS);
+    fists[0] = clamp(left, fists[0] - dt / leftOpens, fists[0] + dt / FIST_SHUTS_SECONDS);
     fists[1] = clamp(right, fists[1] - dt / FIST_OPENS_SECONDS, fists[1] + dt / FIST_SHUTS_SECONDS);
   }
 

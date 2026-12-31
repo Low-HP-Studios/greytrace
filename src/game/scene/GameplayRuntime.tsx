@@ -159,7 +159,7 @@ import { RibRoom } from "./runtime/rib-room";
 import { IK_DEBUG_ENABLED, setIkDebugContext, setIkDebugTransient } from "./runtime/ik-debug";
 import { beginIkCorrections } from "./runtime/ik-corrections";
 import { ClassicArms } from "./runtime/classic-arms";
-import { GripFingers } from "./runtime/grip-fingers";
+import { FLUNG_OPEN_SECONDS, GripFingers } from "./runtime/grip-fingers";
 import { GunLeavings, type LeavingsSituation } from "./runtime/gun-leavings";
 import { isShoulderedStance } from "../weapons/stances";
 import { SightWindow } from "./runtime/sight-glass";
@@ -389,7 +389,9 @@ const _punchPlace: GunPlace = { right: 0, up: 0, ahead: 0, yaw: 0, pitch: 0, rol
 const _punchBody = { eye: new THREE.Vector3(), yaw: 0, pitch: 0, own: 1, drawn: 1 };
 const _guardBody = createGuardBody();
 const _fistSituation: FistShowSituation = { bare: false, empty: false, busy: false, strike: { active: false } };
-const _punchSituation: PunchSituation = { armed: false, free: false, inAir: false, body: null };
+/** Faster than this (m/s) he does not kick: the leg he stands on would run on. */
+const KICKS_UNDER = 3.2;
+const _punchSituation: PunchSituation = { armed: false, free: false, inAir: false, kicks: false, body: null };
 const _knifeSituation: KnifeSituation = { model: "none", empty: false, busy: false, strike: { active: false, item: "fists", serial: 0 } };
 const _knifeBody = createKnifeBody();
 _knifeSituation.stance = _knifeBody.stance;
@@ -2745,6 +2747,8 @@ export const GameplayRuntime = forwardRef<
       _punchSituation.free = !switchState.active && !over.active && !wall.touching &&
         !(motionPosing && (parkour.handShare > HAND_ELSEWHERE || parkour.rightShare > HAND_ELSEWHERE));
       _punchSituation.inAir = isReallyInAir(mover.view, mover.footing.away);
+      // On Classic nobody lifts the leg.
+      _punchSituation.kicks = motionPosing && grounded && !crouched && !slideState.active && planarSpeed < KICKS_UNDER;
       _punchSituation.body = mover.sim;
       _punchLook.firstPerson = firstPerson;
       _punchLook.from.copy(camera.position);
@@ -3248,7 +3252,7 @@ export const GameplayRuntime = forwardRef<
       const [leftShut, rightShut] = guardHands.closed;
       const leftFist = Math.max(punchHand.closed[0], leftShut * guards * (motionPosing ? 1 - playerMotion.parkour.handShare : 1));
       const rightFist = Math.max(punchHand.closed[1], rightShut * fists * (motionPosing ? 1 - playerMotion.parkour.rightShare : 1));
-      gripFingersRef.current?.setFists(leftFist, rightFist, clampedDelta);
+      gripFingersRef.current?.setFists(leftFist, rightFist, clampedDelta, punches.view.active && holdsKnife ? FLUNG_OPEN_SECONDS : undefined);
       if (motionPosing && stanceSkeleton && !displayedGun) {
         const { parkour } = playerMotion;
         playerChar?.updateMatrixWorld(true);

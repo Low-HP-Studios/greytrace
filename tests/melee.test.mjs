@@ -146,6 +146,42 @@ describe("a hit with the hand", () => {
       });
     }
 
+    test("heavy ones: kick and hook in turn, only the hook for who does not stand well, and the kick again after a rest", () => {
+      const melee = new Melee();
+      knife(melee);
+      const strike = (ms, situation) => {
+        melee.press(ms, "heavy");
+        melee.step(situation, ms, () => true);
+        assert.ok(melee.started);
+        assert.equal(melee.view.hand, "right");
+        const { blow, row } = melee.view;
+        // Decided at the press: what he does after it changes nothing.
+        for (let now = ms; now < ms + MELEE.flyingHeavy.nextMs; now += 10) {
+          melee.step(EMPTY, now, () => true);
+          if (melee.view.active) assert.equal(melee.view.blow, blow);
+        }
+        return `${blow} ${row}`;
+      };
+      const stands = { ...EMPTY, kicks: true };
+      const next = MELEE.flyingHeavy.nextMs + 20;
+      const told = [];
+      let now = 1000;
+      for (const situation of [stands, stands, stands, EMPTY, stands, { ...AIR, kicks: false }, stands]) {
+        told.push(strike(now, situation));
+        now += next;
+      }
+      assert.deepEqual(told, ["kick heavy", "hook heavy", "kick heavy", "hook heavy", "kick heavy", "talon flyingHeavy", "hook heavy"]);
+      now += BLOWS_START_AGAIN_MS + MELEE.heavy.wholeMs;
+      assert.equal(strike(now, stands), "kick heavy");
+      assert.equal(strike(now + BLOWS_START_AGAIN_MS + next, stands), "kick heavy", "after a rest it is the kick again");
+      melee.inEmptyHand = "fists";
+      melee.reset();
+      melee.press(60_000, "heavy");
+      melee.step(stands, 60_000, () => true);
+      assert.equal(melee.view.item, "fists", "a fist never kicks");
+      assert.equal(melee.view.row, "heavy");
+    });
+
     test("beside a gun it is the left fist, and the fists start with the left one after it", () => {
       const melee = new Melee();
       knife(melee);

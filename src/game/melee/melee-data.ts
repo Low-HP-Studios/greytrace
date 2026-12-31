@@ -10,9 +10,10 @@ import type { MeleeLookId } from "../weapons/melee-looks";
 
 /** What he hits with. */
 export type MeleeItem = "fists" | MeleeLookId;
-/** What a knife does: the light ones take turns, the heavy one, and in the air the light and the heavy one. */
-export type MeleeBlow = "slash" | "back" | "stab" | "hook" | "flying" | "talon";
-export const HEAVY_BLOWS = { ground: "hook", air: "talon" } as const satisfies Record<string, MeleeBlow>;
+/** What a knife does: the light ones take turns, the heavy ones too, and in the air the light and the heavy one. */
+export type MeleeBlow = "slash" | "back" | "stab" | "kick" | "hook" | "flying" | "talon";
+/** `ground`: the second one also wherever he does not stand well enough for the first (`MeleeSituation.kicks`). */
+export const HEAVY_BLOWS = { ground: ["kick", "hook"], air: "talon" } as const satisfies { ground: readonly MeleeBlow[]; air: MeleeBlow };
 export const BLOWS_IN_TURN = ["slash", "back", "stab"] as const satisfies readonly MeleeBlow[];
 /** A knife that rested for this long after it could strike again begins with the first one. */
 export const BLOWS_START_AGAIN_MS = 700;
