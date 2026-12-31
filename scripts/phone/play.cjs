@@ -969,7 +969,7 @@ const scenes = {
 
   async melee(options, check, shoot) {
     for (const layout of options.touch.layout ? [options.touch.layout] : ["two", "three", "four"]) {
-      const game = await start({ ...options, touch: { ...options.touch, layout }, loadout: { primary: "forge", sidearm: "wren", melee: "rigger" } });
+      const game = await start({ ...options, touch: { ...options.touch, layout }, loadout: { primary: "forge", sidearm: "wren", melee: "fantail" } });
       const { page, glass, spot, press, tap, tapPage, state, until, width, height } = game;
       const say = (what, isGood, note) => check(`${layout}: ${what}`, isGood, note);
       /** True once it is so, false when it never is: the check then says it. */
@@ -1165,7 +1165,7 @@ const scenes = {
           // Begun just over the ground it is cut before it can land.
           return { made, inTime: made === null || (made.before.air && made.air && (made.kind !== "flying" || made.struck === "target")) };
         });
-        say("a flying stab", stab.made?.kind === "flying" && stab.made.blow === "flying" && stab.made.target === "t3" && stab.made.left < 100, `${stab.made?.kind} ${stab.made?.blow}, 100 to ${stab.made?.left}${stab.note}`);
+        say("a flying slash", stab.made?.kind === "flying" && stab.made.blow === "flying" && stab.made.target === "t3" && stab.made.left < 100, `${stab.made?.kind} ${stab.made?.blow}, 100 to ${stab.made?.left}${stab.note}`);
         await calm();
 
         // Fire does it, too, and goes on while it is held.
@@ -2235,7 +2235,7 @@ const scenes = {
         await tapPage("Numbers");
         await wait(200);
         await look("guns-numbers");
-        for (const choice of ["rigger", "fists"]) {
+        for (const choice of ["fantail", "fists"]) {
           await page.evaluate((id) => document.querySelector(`[data-option="${id}"]`).scrollIntoView({ block: "center" }), choice);
           await wait(200);
           await tapPage(choice);

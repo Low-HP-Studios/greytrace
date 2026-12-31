@@ -4,10 +4,9 @@ import type { HandGrip } from "../../weapons/grips";
 import type { MeleeHold, Place } from "../../weapons/melee-looks";
 
 /**
- * What the show of the knife (knife-show.ts) is made of: a way for the hand, told by the ways the palm and the fingers
- * look, and the ways the knife has in a hand that is not simply shut on it: round the finger, on the shackle's pin, from the
- * finger into the fist and back, and through the air. All of it is worked out from the time alone, so it is the same at every
- * frame rate and can be cut anywhere.
+ * What the tricks (trick-show.ts) and the strikes (claw-strikes.ts) are made of: a way for the hand, told by the ways the
+ * palm and the fingers look, and the knife in a hold of that hand. All of it is worked out from the time alone, so it is the
+ * same at every frame rate and can be cut anywhere.
  */
 
 const _x = new THREE.Vector3();
@@ -18,9 +17,8 @@ const _w = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _r = new THREE.Quaternion();
 const _basis = new THREE.Matrix4();
-/** Axes of the knife. */
+/** Across the knife: about this it spins. */
 export const FLAT: Readonly<THREE.Vector3> = new THREE.Vector3(1, 0, 0);
-export const SPINE: Readonly<THREE.Vector3> = new THREE.Vector3(0, 1, 0);
 
 /** A place with a turn: of the hand (its bone) or of the knife (its grip). */
 export type Spot = { readonly at: THREE.Vector3; readonly turn: THREE.Quaternion };
@@ -94,33 +92,6 @@ export class HandWay {
   }
 }
 
-/** Out of the ring sideways, along the fist, and into it (metres): the finger never goes through the shackle. */
-const OUT_OF_RING = 0.035;
-
-/**
- * The knife in a hand that changes its hold. `shut`: 0 the finger alone in the ring, 1 in the fist, on a way that leads
- * the finger out of the ring first. `spin` and `swing` (radians) are round the finger and round the shackle's pin.
- */
-export function knifeInHand(
-  hand: Spot, holds: Record<MeleeHold, HandGrip>, ring: Place, pin: number, shut: number, spin: number, swing: number, out: Spot,
-): Spot {
-  const { axle, fist } = holds;
-  const aside = between(shut, 0, 0.4) - between(shut, 0.55, 1);
-  const across = between(shut, 0.55, 1);
-  _v.set(
-    THREE.MathUtils.lerp(axle.wrist.x, fist.wrist.x, across) - OUT_OF_RING * aside,
-    THREE.MathUtils.lerp(axle.wrist.y, fist.wrist.y, between(shut, 0.3, 1)),
-    THREE.MathUtils.lerp(axle.wrist.z, fist.wrist.z, between(shut, 0.25, 0.75)),
-  );
-  // The hand in the knife's frame turned round: the knife in the hand's.
-  _q.copy(axle.turn).slerp(fist.turn, between(shut, 0.35, 1)).invert();
-  out.turn.copy(hand.turn).multiply(_q);
-  out.at.copy(_v).applyQuaternion(out.turn).negate().add(hand.at);
-  if (spin !== 0) turnAbout(out, _w.fromArray(ring), FLAT, spin);
-  if (swing !== 0) turnAbout(out, _w.set(ring[0], ring[1], pin), SPINE, swing);
-  return out;
-}
-
 /** Turns it about an axis of its own through a place on it. */
 export function turnAbout(spot: Spot, place: THREE.Vector3, axis: Readonly<THREE.Vector3>, angle: number): void {
   _x.copy(place).applyQuaternion(spot.turn).add(spot.at);
@@ -132,17 +103,5 @@ export function turnAbout(spot: Spot, place: THREE.Vector3, axis: Readonly<THREE
 export function heldBy(hand: Spot, grip: HandGrip, out: Spot): Spot {
   out.turn.copy(hand.turn).multiply(_q.copy(grip.turn).invert());
   out.at.copy(grip.wrist).applyQuaternion(out.turn).negate().add(hand.at);
-  return out;
-}
-
-const HALF_G = 4.9;
-/**
- * Through the air from one place to another in `seconds`, `t` 0-1, with whole turns `over` its flat axis on the way. It
- * rises in his picture and not in the world: looking straight down it would fly through the hand.
- */
-export function fly(from: Spot, to: Spot, t: number, seconds: number, over: number, out: Spot): Spot {
-  out.at.lerpVectors(from.at, to.at, t);
-  out.at.y += HALF_G * seconds * seconds * t * (1 - t);
-  out.turn.slerpQuaternions(from.turn, to.turn, t).multiply(_q.setFromAxisAngle(FLAT, Math.PI * 2 * over * t));
   return out;
 }

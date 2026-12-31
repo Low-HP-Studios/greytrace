@@ -5,8 +5,7 @@ Authoring space of the guns, millimetres, the origin in the middle of the grip: 
 (the edge looks down, -v, and is the inside of the curve). In the game that is +X, +Z and +Y.
 
 The boards are built shut. Each is a real one: two cheeks and a roof, hollow, and wide enough for the next one to lie in it, so at every angle
-from shut to wide nothing goes through anything (make_knife.py turns them through and looks). The grip has the measures of the Rigger's as far
-as the fingers go.
+from shut to wide nothing goes through anything (make_knife.py turns them through and looks).
 
 The owner chose it as it looks open, "A Fantail, spinning" (31 December 2026): repair, do not redesign.
 """
@@ -262,7 +261,7 @@ def collar(g):
 
 
 def colours():
-    """The roles of the Strake guns, the teal duller, as on the Rigger: a knife turns whole flat boards into the sun, and as smooth as the narrow
+    """The roles of the Strake guns, the teal duller: a knife turns whole flat boards into the sun, and as smooth as the narrow
     plates of the guns they flash bright turquoise."""
     out = strake.colours()
     for role in ("plank", "plank_low"):

@@ -985,9 +985,9 @@ export class AudioManager {
   }
 
   /** The small noises of a knife in the hand. */
-  playKnifeCue({ sound, level = 1, rate = 1, take = 0 }: Readonly<KnifeCue>) {
+  playKnifeCue({ sound, level = 1, rate = 1 }: Readonly<KnifeCue>) {
     if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
-    this.knifeSounds.hand(this.context, this.hitGain, sound, level, rate, take);
+    this.knifeSounds.hand(this.context, this.hitGain, sound, level, rate);
   }
 
   /** What the hand did with it was cut short. */

@@ -113,7 +113,7 @@ describe("a hit with the hand", () => {
   }
 
   describe("a knife in the empty hand", () => {
-    const knife = (melee) => { melee.inEmptyHand = "rigger"; };
+    const knife = (melee) => { melee.inEmptyHand = "fantail"; };
     for (const rate of RATES) {
       test(`the right hand, the numbers of the fist, and its strikes in turn, ${rate} frames a second`, () => {
         const told = [];
@@ -155,9 +155,9 @@ describe("a hit with the hand", () => {
         melee.step(situation, ms, () => true);
         return [melee.view.item, melee.view.hand];
       };
-      assert.deepEqual(at(5000, EMPTY), ["rigger", "right"]);
+      assert.deepEqual(at(5000, EMPTY), ["fantail", "right"]);
       assert.deepEqual(at(6000, GUN), ["fists", "left"]);
-      assert.deepEqual(at(7000, EMPTY), ["rigger", "right"]);
+      assert.deepEqual(at(7000, EMPTY), ["fantail", "right"]);
       melee.inEmptyHand = "fists";
       assert.deepEqual(at(7600, EMPTY), ["fists", "left"]);
       melee.reset();

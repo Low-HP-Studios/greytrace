@@ -1,0 +1,215 @@
+// The strikes of the karambit on both bodies: which one comes when, that the claw is there at the rules' own time, and that
+// nothing in his arms ever jumps, whatever takes over from whatever.
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { BLOWS, createClawFencer, FIGHTERS } from "./claw-fencer.mjs";
+import { loadModule } from "../scripts/load-module.mjs";
+
+const { MELEE } = await loadModule("/src/game/melee/melee-data.ts");
+const { Melee } = await loadModule("/src/game/melee/melee.ts");
+const { CLAW_BLOWS, viewTear } = await loadModule("/src/game/scene/runtime/claw-strikes.ts");
+/** On its way at 10 m/s two frame rates may be this far apart (metres). */
+const APART = 0.12;
+/** The place of the claw that meets him, on the knife. */
+const CLAW = [0, -0.0688, 0.1115];
+const DEG = 180 / Math.PI;
+
+async function ready(id, own, rate, before = 0, air = false, meets = "target") {
+  const he = await createClawFencer(id, own);
+  he.meets = meets;
+  let now = he.draw(rate);
+  if (air) he.input.grounded = false;
+  for (let i = 0; i < before; i += 1) now = he.strike("light", now, rate, MELEE.punch.nextMs);
+  return { he, now };
+}
+const all = Object.keys(FIGHTERS).flatMap((id) => [1, 0].flatMap((own) => BLOWS.map((blow) => [id, own, ...blow])));
+
+describe("the strikes of the karambit", () => {
+  test("three light ones in turn, one heavy, and two of their own in the air", async () => {
+    const { he, now } = await ready("m-noedge", 1, 200);
+    const seen = [];
+    let at = now;
+    for (const [weight, ms] of [["light", 400], ["light", 400], ["light", 400], ["light", 400], ["heavy", 900]]) {
+      at = he.strike(weight, at, 200, ms, () => { if (he.melee.view.active && seen.at(-1) !== he.melee.view.blow) seen.push(he.melee.view.blow); });
+    }
+    assert.deepEqual(seen, ["slash", "back", "stab", "slash", "hook"]);
+    he.input.grounded = false;
+    at = he.strike("light", at, 200, 620);
+    assert.equal(he.melee.view.blow, "flying");
+    // (One for each jump.)
+    he.input.grounded = true;
+    for (const to = at + 100; at < to; at += 5) he.step(at, 0.005);
+    he.input.grounded = false;
+    he.strike("heavy", at, 200, 100);
+    assert.equal(he.melee.view.blow, "talon");
+  });
+
+  test("one that waited out there for him goes on once it has struck him", () => {
+    const melee = new Melee();
+    melee.inEmptyHand = "fantail";
+    melee.press(1000, "heavy");
+    let landedAt = 0;
+    let phase = 0;
+    for (let now = 1000; now < 1900; now += 5) {
+      melee.step({ armed: false, free: true, inAir: true }, now, () => now >= 1380, () => now < 1380);
+      if (melee.view.landed && !landedAt) [landedAt, phase] = [now, melee.view.phase];
+    }
+    assert.ok(landedAt >= 1380 && landedAt < 1400, `struck at ${landedAt}`);
+    assert.ok(melee.view.phase > phase + 0.4, `${phase.toFixed(2)} to ${melee.view.phase.toFixed(2)}`);
+  });
+
+  test("the claw is there when the rules say so, for every pair of eyes, and a changed time takes it along", async () => {
+    for (const [id, own, blow, weight, before, air] of all) {
+      for (const landMs of [0, 40]) {
+        const row = MELEE[air ? (weight === "heavy" ? "flyingHeavy" : "flying") : weight === "heavy" ? "heavy" : "punch"];
+        const was = row.landMs;
+        const { he, now } = await ready(id, own, 200, before, air);
+        try {
+          row.landMs += landMs;
+          const what = `${id}, own ${own}, ${blow}`;
+          he.strike(weight, now, 200, row.landMs + 1);
+          assert.equal(he.melee.view.blow, blow);
+          const claw = he.on(CLAW);
+          const aim = he.aim.clone().sub(he.body.eye);
+          // (As he sees it, it is nearer than what it meets, but before the same place of the picture.)
+          if (own) assert.ok(claw.angleTo(aim) * DEG < 3.5, `${what}: ${(claw.angleTo(aim) * DEG).toFixed(1)} degrees beside it`);
+          else assert.ok(claw.distanceTo(aim.clampLength(0, 0.88)) < 0.07, `${what}: ${claw.distanceTo(aim).toFixed(3)} m from it`);
+        } finally {
+          row.landMs = was;
+        }
+      }
+    }
+  });
+
+  test("it stands in what it struck, longer in a heavy one, and goes on through the air", async () => {
+    for (const [id, own, blow, weight, before, air] of all) {
+      const ways = {};
+      for (const meets of ["target", "none"]) {
+        const { he, now } = await ready(id, own, 200, before, air, meets);
+        const { landMs } = MELEE[air ? (weight === "heavy" ? "flyingHeavy" : "flying") : weight === "heavy" ? "heavy" : "punch"];
+        let from = null;
+        he.strike(weight, now, 200, landMs + 60, (ms) => { if (ms >= landMs && !from) from = he.joint("hand"); });
+        ways[meets] = he.joint("hand").distanceTo(from);
+      }
+      assert.ok(ways.none > 0.1, `${id}, own ${own}, ${blow}: ${ways.none.toFixed(3)} m on through the air`);
+      assert.ok(ways.target < ways.none * (weight === "heavy" ? 0.45 : 0.85), `${id}, own ${own}, ${blow}: ${ways.target.toFixed(3)} m in him, ${ways.none.toFixed(3)} through the air`);
+    }
+  });
+
+  test("the elbow stays out of his picture, and no wrist breaks", async () => {
+    for (const [id, own, blow, weight, before, air] of all) {
+      for (const meets of ["target", "none"]) {
+        const { he, now } = await ready(id, own, 200, before, air, meets);
+        he.strike(weight, now, 200, 1100, (ms) => {
+          const what = `${id}, own ${own}, ${blow}, ${meets}, after ${Math.round(ms)} ms`;
+          const bend = he.bend();
+          assert.ok(bend < (own ? 46 : 60), `${what}: the wrist bent by ${bend.toFixed(0)} degrees`);
+          // Between two places the arm comes in or goes out: there it is on its way past the edge.
+          const { x, y, z } = he.joint("fore");
+          if (own && z < -0.1) assert.ok(Math.max(Math.abs(x / z) / 0.83, Math.abs(y / z) / 0.466) > 0.9, `${what}: the elbow is in the picture`);
+        });
+      }
+    }
+  });
+
+  test("the boards open for it, all the way for a heavy one, and clap shut once", async () => {
+    for (const [, , blow, weight, before, air] of all.filter(([id, own]) => id === "m-noedge" && own)) {
+      const { he, now } = await ready("m-noedge", 1, 200, before, air);
+      he.sounds.length = 0;
+      let most = 0;
+      he.strike(weight, now, 200, 1200, () => { most = Math.max(most, he.hand.out.opens); });
+      assert.ok(Math.abs(most - CLAW_BLOWS[blow].opens) < 0.03, `${blow}: open by ${most.toFixed(2)}`);
+      assert.equal(he.sounds.filter((sound) => sound === "clap").length, 1, blow);
+    }
+  });
+
+  test("only a heavy one that struck tears the view along, and gives it back", async () => {
+    for (const [weight, meets, tears] of [["heavy", "target", true], ["heavy", "none", false], ["light", "target", false]]) {
+      const { he, now } = await ready("m-noedge", 1, 200, 0, false, meets);
+      let most = 0;
+      let last = 0;
+      he.strike(weight, now, 200, 840, () => {
+        last = viewTear(he.melee.view, he.melee.row);
+        most = Math.max(most, last);
+      });
+      assert.equal(most > 0.9, tears, `${weight} at ${meets}: ${most.toFixed(2)}`);
+      assert.ok(last < 0.05);
+    }
+  });
+});
+
+/** What happens at what time (ms). */
+const JOINS = {
+  "light after light": [[0, "light"], [400, "light"], [800, "light"], [1200, "light"]],
+  "light into heavy and back": [[0, "light"], [400, "heavy"], [1300, "light"], [1700, "heavy"]],
+  "pressed early": [[0, "light"], [300, "light"], [700, "heavy"]],
+  "out of a trick": [[0, "trick"], [333, "light"], [900, "trick"], [1050, "heavy"]],
+  "into a trick": [[0, "light"], [395, "trick"]],
+  "a gun drawn at 60 ms": [[0, "light"], [60, "gun"]],
+  "a gun drawn at 180 ms": [[0, "light"], [180, "gun"]],
+  "a gun drawn at the ear": [[0, "heavy"], [90, "gun"]],
+  "a gun drawn out of him": [[0, "heavy"], [420, "gun"]],
+  "a landing": [[0, "jump"], [50, "light"], [220, "land"]],
+  "a landing with both knees up": [[0, "jump"], [50, "heavy"], [330, "land"]],
+  "a climb": [[0, "heavy"], [250, "busy"], [700, "free"], [900, "light"]],
+};
+const DOES = {
+  light: (he, now) => he.melee.press(now, "light"), heavy: (he, now) => he.melee.press(now, "heavy"), trick: (he) => he.state.ask(),
+  gun: (he) => { he.has = false; }, jump: (he) => { he.input.grounded = false; }, land: (he) => { he.input.grounded = true; },
+  busy: (he) => { he.free = false; }, free: (he) => { he.free = true; },
+};
+/** Plays it, and gives every joint in every frame. */
+async function play(id, own, meets, rate, does, ms, each) {
+  const { he, now: from } = await ready(id, own, rate, 0, false, meets);
+  const todo = [...does];
+  for (let now = from; now < from + ms; now += 1000 / rate) {
+    while (todo.length > 0 && now - from >= todo[0][0] - 1e-6) DOES[todo.shift()[1]](he, now);
+    he.step(now, 1 / rate);
+    each(he, now - from);
+  }
+}
+
+describe("one strike of the karambit into the next", () => {
+  for (const [name, does] of Object.entries(JOINS)) {
+    test(`${name}: neither hand, elbow nor claw jumps`, async () => {
+      for (const own of [1, 0]) {
+        for (const meets of ["target", "none"]) {
+          // In steps of 2 ms a jump cannot pass for speed.
+          let last = null;
+          await play("m-noedge", own, meets, 500, does, 2100, (he, ms) => {
+            const now = { hand: he.joint("hand"), elbow: he.joint("fore") };
+            if (he.has) {
+              now.claw = he.tip();
+              now.left = he.joint("hand", "left");
+            }
+            for (const key of Object.keys(now)) {
+              const way = last?.[key] && now[key].distanceTo(last[key]);
+              assert.ok(!(way > (own ? 0.034 : 0.056)), `own ${own}, ${meets}, ${key} after ${Math.round(ms)} ms: ${(way * 100).toFixed(1)} cm in 2 ms`);
+            }
+            last = now;
+          });
+        }
+      }
+    });
+  }
+
+  test("it is the same strike at 60 and at 200 frames a second", async () => {
+    for (const id of Object.keys(FIGHTERS)) {
+      for (const own of [1, 0]) {
+        const ways = {};
+        for (const rate of [60, 200]) {
+          ways[rate] = [];
+          // (Every 50 ms both have a frame.)
+          await play(id, own, "target", rate, [[0, "light"], [400, "light"], [800, "heavy"]], 1700, (he, ms) => {
+            if (Math.abs(ms / 50 - Math.round(ms / 50)) < 1e-4) ways[rate].push(he.joint("hand"));
+          });
+        }
+        assert.ok(ways[200].length > 30);
+        ways[60].slice(0, ways[200].length).forEach((at, i) => {
+          const off = at.distanceTo(ways[200][i]);
+          assert.ok(off < APART, `${id}, own ${own}, after ${i * 50} ms: ${(off * 100).toFixed(1)} cm apart`);
+        });
+      }
+    }
+  });
+});

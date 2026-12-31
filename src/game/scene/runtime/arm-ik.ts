@@ -422,6 +422,7 @@ export function solveArmIK(
   pole: THREE.Vector3,
   weight: number,
   keepElbow = 0,
+  swings = true,
 ): number {
   if (!(weight > 1e-4)) {
     releaseArm(chain);
@@ -443,10 +444,10 @@ export function solveArmIK(
 
   _target.lerpVectors(_wrist, wrist, w);
   // A far target: let the clavicle bring the shoulder forward first.
-  const assist = assistReach(chain, _target, upperLength + foreLength);
+  const assist = !swings ? 0 : assistReach(chain, _target, upperLength + foreLength);
   let safety = 0;
   // Safety net: still too far for the soft reach clamp, swing it further.
-  for (let pass = 0; pass < (armIkOptions.safetyNet ? 2 : 0); pass += 1) {
+  for (let pass = 0; pass < (armIkOptions.safetyNet && swings ? 2 : 0); pass += 1) {
     _shoulder.setFromMatrixPosition(upper.matrixWorld);
     const far = _shoulder.distanceTo(_target);
     const short = far - softReach(far, upperLength + foreLength);

@@ -443,7 +443,7 @@ const scenes = {
   },
 
   async melee(options, check) {
-    for (const hand of ["fists", "rigger"]) {
+    for (const hand of ["fists", "fantail"]) {
       const game = await start({ ...options, early, storage: withGun("forge", hand === "fists" ? {} : { melee: hand }) });
       const { pad, wait, page } = game;
       try {

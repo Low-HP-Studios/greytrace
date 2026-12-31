@@ -14,7 +14,6 @@ const { HumanBody } = await loadModule("/src/game/anim/human-body.ts");
 const { HumanMotion } = await loadModule("/src/game/anim/human-motion.ts");
 const { Melee } = await loadModule("/src/game/melee/melee.ts");
 const { KnifeCount, KnifeState } = await loadModule("/src/game/melee/knife-state.ts");
-const { KNIFE_TIMES } = await loadModule("/src/game/scene/runtime/knife-show.ts");
 const { createKnifeBody, KnifeHand } = await loadModule("/src/game/scene/runtime/knife-hand.ts");
 const { createStanceSkeleton } = await loadModule("/src/game/scene/runtime/weapon-stance.ts");
 const { getMeleeHolds } = await loadModule("/src/game/weapons/melee-looks/holds.ts");
@@ -308,7 +307,7 @@ async function createPlayer(id, own) {
   melee.inEmptyHand = "fantail";
   const hand = new KnifeHand();
   let n = 0;
-  const state = new KnifeState(KNIFE_TIMES, () => (n = (n + 0.618034) % 1));
+  const state = new KnifeState(() => (n = (n + 0.618034) % 1));
   const fan = [];
   const knife = { look: TRICK_LOOK, model: { root: new THREE.Group(), ring: new THREE.Group(), light() {}, fan: (opening) => { fan[0] = opening; } }, trail: { step() {}, clear() {} } };
   const body = Object.assign(createKnifeBody(), {
