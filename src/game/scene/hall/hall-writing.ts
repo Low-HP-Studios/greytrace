@@ -46,10 +46,16 @@ export const writing = {
   /** 16:9. */
   plan: (id: HallId) => rectOf((PLANS.find((it) => it.id === id) ?? PLANS[0]).spot),
   map: rectOf(MAP),
-  stencil: (text: Stencil) => rectOf((STENCILS.find((it) => it.text === text) ?? STENCILS[0]).spot),
   /** The number of one locker, 1 to 20. */
   locker: (index: number) => rectOf([LOCKERS[0] + ((index - 1) % 20) * 77, LOCKERS[1], 70, LOCKERS[3]]),
 };
+
+/** What can stand on any face as if sprayed through a stencil, the numbers 01 to 20 last (hall-shader.ts). */
+export const STENCIL_RECTS: readonly WritingRect[] = [...STENCILS.map(({ spot }) => rectOf(spot)), writing.locker(1)];
+/** From one number to the next, as a share of the picture. */
+export const NUMBER_STEP = 77 / WIDTH;
+export const stencilOf = (text: Stencil) => STENCILS.findIndex((it) => it.text === text);
+export const stencilNumber = (value: number) => STENCILS.length + ((value - 1) % 20);
 
 const grey = (value: number) => `rgb(${Math.round(value * 255)},0,0)`;
 

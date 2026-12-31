@@ -10,12 +10,12 @@ import { HALL_LAMP_COLOR } from "./hall-shader";
  * edge; and what the room gives back.
  */
 export const HALL_LIGHTING: Omit<SceneLighting, "exposure"> = {
-  background: "#20262a",
-  fog: "#5a646a",
+  background: "#222629",
+  fog: "#5e6467",
   fogNear: 45,
   fogFar: 520,
-  skyLight: "#e4edf2",
-  groundLight: "#8d989c",
+  skyLight: "#eceeee",
+  groundLight: "#96989a",
   hemisphereIntensity: 0.5,
   sunIntensity: 2.7,
   sunColor: HALL_LAMP_COLOR,
@@ -47,14 +47,14 @@ const fragmentShader = /* glsl */ `
       float line = abs(fract(at.x / 8.0) - 0.5) * 8.0;
       line = abs(4.0 - line);
       float width = 0.25 + 0.05 * length(at);
-      color = vec3(0.05, 0.057, 0.063) + uLamp * 5.5 * (0.1 / width) * (1.0 - smoothstep(width * 0.6, width * 1.4, abs(line - 0.0)));
+      color = vec3(0.052, 0.056, 0.059) + uLamp * 5.5 * (0.1 / width) * (1.0 - smoothstep(width * 0.6, width * 1.4, abs(line - 0.0)));
     } else if (dir.y < 0.0 && high < 0.0) {
-      color = vec3(0.15, 0.163, 0.17);
+      color = vec3(0.156, 0.16, 0.162);
     } else {
       float pale = 1.0 - smoothstep(2.4, 3.0, high);
-      vec3 side = mix(vec3(0.1, 0.112, 0.12), vec3(0.5, 0.53, 0.54), pale);
+      vec3 side = mix(vec3(0.106, 0.112, 0.116), vec3(0.51, 0.525, 0.525), pale);
       side += uAccent * 0.4 * (1.0 - smoothstep(0.05, 0.3, abs(high - 5.72)));
-      vec3 end = dir.z < 0.0 ? vec3(0.62, 0.65, 0.655) : mix(vec3(0.13, 0.14, 0.15), vec3(0.42, 0.4, 0.37), step(3.4, high) * step(high, 5.3));
+      vec3 end = dir.z < 0.0 ? vec3(0.63, 0.645, 0.645) : mix(vec3(0.135, 0.14, 0.144), vec3(0.42, 0.4, 0.37), step(3.4, high) * step(high, 5.3));
       color = mix(end, side, step(abs(way.y), 29.9));
     }
     gl_FragColor = vec4(color, 1.0);

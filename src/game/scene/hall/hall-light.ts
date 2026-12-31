@@ -96,17 +96,17 @@ export class HallLight {
     // A little of it goes up to the roof.
     this.lines.push(...lamps.map((it): Line => ({ ...it, way: [0, 1, 0], strength: 0.1, shadows: false })));
     // Behind the shooter: a strip over the switches, one over the benches, and the window, which stays lit.
-    const rear: Omit<Line, "at" | "strength" | "channel"> = { axis: 0, from: middle - 21, to: middle + 21, way: [0, -0.8, -0.6] };
+    const rear: Omit<Line, "at" | "strength" | "channel"> = { axis: 0, from: minX + 0.6, to: maxX - 0.6, way: [0, -0.8, -0.6] };
     this.lines.push(
       { ...rear, at: [0, 2.62, maxZ - 0.55], way: [0, -0.94, 0.34], strength: 0.5, channel: 0 },
-      { ...rear, at: [0, 4.3, maxZ - 0.1], strength: 0.6, channel: 1 },
+      { ...rear, at: [0, 4.3, maxZ - 0.1], from: middle - 21, to: middle + 21, strength: 0.5, channel: 1 },
       { ...rear, at: [0, 6.3, maxZ - 2.2], way: [0, -1, 0], strength: 1.3, channel: 0, shadows: true },
     );
     // Under the hood of the bullet trap, and up along the pale wall over it.
-    const trap: Omit<Line, "at" | "way"> = { axis: 0, from: minX, to: maxX, strength: 0.7, channel: 0 };
+    const trap: Omit<Line, "at" | "way"> = { axis: 0, from: minX, to: maxX, strength: 0.56, channel: 0 };
     this.lines.push(
       { ...trap, at: [0, 4.3, minZ + 0.75], way: [0, -0.94, -0.34] },
-      { ...trap, at: [0, 4.5, minZ + 0.75], way: [0, 0.94, -0.34], strength: 0.42 },
+      { ...trap, at: [0, 4.5, minZ + 0.75], way: [0, 0.94, -0.34], strength: 0.3 },
     );
     // Over the pale band of the side walls, and the colored line above the slats.
     for (const [x, side] of [[minX, 1], [maxX, -1]]) {

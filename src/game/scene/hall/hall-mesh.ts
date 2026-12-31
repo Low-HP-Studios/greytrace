@@ -6,14 +6,14 @@ import { type Box, HallLight, type LightAt, type Vec3 } from "./hall-light";
 /** What a face is made of, as the shader of the halls knows it (hall-shader.ts). */
 export const LOOK = {
   floor: 0, mat: 1, panel: 2, slats: 3, rear: 4, trap: 5, cover: 6, steel: 7, duct: 8, deck: 9, foam: 10, wood: 11,
-  lamp: 12, glow: 13, screen: 14, window: 15, locker: 16, rubber: 17, sign: 18, crate: 19,
+  lamp: 12, glow: 13, screen: 14, window: 15, locker: 16, rubber: 17, sign: 18, crate: 19, warning: 20,
 } as const;
 export type Look = keyof typeof LOOK;
 
 /** What a bullet finds there (greybox-geometry.ts). */
 const HIT_AS: Partial<Record<Look, number>> = {
   cover: GREYBOX_SURFACE.painted, steel: GREYBOX_SURFACE.painted, duct: GREYBOX_SURFACE.painted, locker: GREYBOX_SURFACE.painted,
-  screen: GREYBOX_SURFACE.painted, sign: GREYBOX_SURFACE.painted, crate: GREYBOX_SURFACE.painted, window: GREYBOX_SURFACE.painted,
+  screen: GREYBOX_SURFACE.painted, warning: GREYBOX_SURFACE.painted, sign: GREYBOX_SURFACE.painted, crate: GREYBOX_SURFACE.painted, window: GREYBOX_SURFACE.painted,
   mat: GREYBOX_SURFACE.rubber, trap: GREYBOX_SURFACE.rubber, foam: GREYBOX_SURFACE.rubber, rubber: GREYBOX_SURFACE.rubber,
   wood: GREYBOX_SURFACE.timber,
 };
@@ -37,6 +37,8 @@ export type BoxOptions = {
   fine?: number;
   /** Light at the corners, however large it is. */
   corners?: boolean;
+  /** Paint through a stencil: which one (hall-writing.ts), its middle on the face in metres, its width and height. */
+  stencil?: { on: readonly Face[]; which: number; at: readonly [number, number]; size: readonly [number, number] };
   /** Bullets go through (thin or high things). */
   thin?: boolean;
   /** A piece of the picture of all writing (hall-writing.ts), on the one face given: u0, v0, u1, v1. */
@@ -90,7 +92,7 @@ export class HallMesh {
       const { n, u, v } = FACES[name];
       const along = (d: Vec3) => Math.abs(d[0]) * size[0] + Math.abs(d[1]) * size[1] + Math.abs(d[2]) * size[2];
       const deep = along(n) / 2;
-      this.face(look, [middle[0] + n[0] * deep, middle[1] + n[1] * deep, middle[2] + n[2] * deep], n, u, v, along(u), along(v), options);
+      this.face(look, [middle[0] + n[0] * deep, middle[1] + n[1] * deep, middle[2] + n[2] * deep], n, u, v, along(u), along(v), options.stencil && !options.stencil.on.includes(name) ? { ...options, stencil: undefined } : options);
     }
     if (thin) return;
     this.hits.surface = HIT_AS[look] ?? GREYBOX_SURFACE.concrete;
@@ -151,7 +153,7 @@ export class HallMesh {
     this.writing.push(...writing);
   }
 
-  private face(look: Look, at: Vec3, n: Vec3, u: Vec3, v: Vec3, w: number, h: number, { fine, corners, part = null, writing, uv }: BoxOptions) {
+  private face(look: Look, at: Vec3, n: Vec3, u: Vec3, v: Vec3, w: number, h: number, { fine, corners, part = null, writing, stencil, uv }: BoxOptions) {
     if (w < 1e-4 || h < 1e-4) return;
     const hall = hallAt(at[0] + n[0] * 0.3);
     const inTexture = !corners && w * h >= SMALL_M2 && look !== "lamp" && look !== "glow";
@@ -172,7 +174,8 @@ export class HallMesh {
           const inner = place(a * (1 - Math.min(0.4, 0.04 / w)), b * (1 - Math.min(0.4, 0.04 / h)));
           light.at([inner[0] + n[0] * 0.02, inner[1] + n[1] * 0.02, inner[2] + n[2] * 0.02], n, part, this.out);
         }
-        const drawn = writing ? [writing[0] + (writing[2] - writing[0]) * s, writing[1] + (writing[3] - writing[1]) * t, 1] : [0, 0, 0];
+        const drawn = writing ? [writing[0] + (writing[2] - writing[0]) * s, writing[1] + (writing[3] - writing[1]) * t, 1]
+          : stencil ? [(a - stencil.at[0]) / stencil.size[0] + 0.5, (b - stencil.at[1]) / stencil.size[1] + 0.5, 2 + stencil.which] : [0, 0, 0];
         this.corner(look, p, n, metres(p), [a, b, w / 2, h / 2], inTexture ? [s, t, -1, 0] : this.out, drawn);
       }
     }

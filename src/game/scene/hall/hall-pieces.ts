@@ -6,7 +6,7 @@ import {
 } from "./halls";
 import { type Box, HallLight, type Vec3 } from "./hall-light";
 import { type BoxOptions, type Face, HallMesh, type Look } from "./hall-mesh";
-import { writing, type WritingRect } from "./hall-writing";
+import { type Stencil, stencilNumber, stencilOf, writing, type WritingRect } from "./hall-writing";
 
 /**
  * What the three halls are built of, piece by piece, as boxes and pipes with a
@@ -15,10 +15,11 @@ import { writing, type WritingRect } from "./hall-writing";
  * one sees is what one bumps into.
  */
 
-const STEEL = "#444a4e";
-const DARK_STEEL = "#2f3437";
-const BLACK = "#17191b";
-const PALE_STEEL = "#8d979b";
+const STEEL = "#474b4d";
+const DARK_STEEL = "#303335";
+const BLACK = "#18191a";
+const PALE_STEEL = "#8f9698";
+const PLY = "#8b8170";
 
 /** Height of the pale band, of the slats over it, and of the colored line. */
 const PALE_TOP = 2.6;
@@ -87,6 +88,9 @@ function sideWall(add: Add, hall: Hall, side: 1 | -1) {
     // Skirting, and the ledge with the light for the pale band under it.
     onSide(add, "steel", x, side, 0.03, 0, 0.13, a, b, { ...steel, color: DARK_STEEL });
     onSide(add, "steel", x, side, 0.07, PALE_TOP - 0.03, PALE_TOP + 0.07, a, b, steel);
+    // Where the carts would scrape along the wall: a rail of dark rubber in a steel channel.
+    onSide(add, "steel", x, side, 0.03, 0.62, 0.86, a, b, { ...steel, faces: [face, "y+", "y-"] });
+    onSide(add, "rubber", x, side, 0.055, 0.66, 0.82, a, b, { corners: true, thin: true, color: DARK_STEEL });
   }
   // A channel of steel with the colored line in it.
   onSide(add, "steel", x, side, 0.09, LINE_Y - 0.12, LINE_Y - 0.035, minZ, maxZ, steel);
@@ -115,7 +119,8 @@ function trap(add: Add, { minX, maxX, minZ }: Hall) {
   add("steel", [minX, 4.42, z], [maxX, 4.52, z + 0.9], { ...steel, faces: ["y+", "y-", "z+"] });
   add("steel", [minX, 4.2, z + 0.84], [maxX, 4.46, z + 0.9], { ...steel, faces: ["z+", "z-", "y-"] });
   add("lamp", [minX + 0.3, 4.4, z + 0.62], [maxX - 0.3, 4.419, z + 0.74], { faces: ["y-"], thin: true });
-  add("steel", [minX, 0, z], [maxX, 0.24, z + 0.12], { ...steel, faces: ["y+", "z+"], color: PALE_STEEL });
+  add("steel", [minX, 0, z], [maxX, 0.24, z + 0.12], { ...steel, faces: ["y+"], color: PALE_STEEL });
+  add("warning", [minX, 0, z + 0.115], [maxX, 0.24, z + 0.12], { ...steel, faces: ["z+"], thin: true });
   for (let x = minX + 2.2; x < maxX - 1; x += 5.03) {
     add("steel", [x - 0.05, 0.24, z], [x + 0.05, 4.42, z + 0.09], { ...steel, faces: ["x-", "x+", "z+"] });
     add("steel", [x - 0.03, 4.52, z], [x + 0.03, 4.62, z + 0.8], { ...steel, thin: true });
@@ -139,17 +144,43 @@ function rearWall(add: Add, hall: Hall) {
   for (const at of [middle - half, middle + half]) add("steel", [at - 0.08, 3.42, z - 0.1], [at + 0.08, 5.24, z], steel);
   add("steel", [minX, 0, z - 0.03], [maxX, 0.13, z], { ...steel, color: DARK_STEEL, faces: ["y+", "z-"], thin: true });
   // The canopy: a shelf of steel on brackets.
-  const from = middle - half;
-  add("steel", [from, 2.68, z - 0.7], [middle + half, 2.76, z], { ...steel, faces: ["y+", "y-", "z-", "x-", "x+"] });
-  add("lamp", [from + 0.2, 2.665, z - 0.6], [middle + half - 0.2, 2.679, z - 0.5], { faces: ["y-"], thin: true });
-  add("glow", [from, 2.7, z - 0.706], [middle + half, 2.735, z - 0.7], { faces: ["z-"], thin: true });
-  for (let i = 0; i <= 8; i += 1) {
-    const x = from + 0.3 + (i * (half * 2 - 0.6)) / 8;
-    add("steel", [x - 0.02, 2.56, z - 0.62], [x + 0.02, 2.68, z], { ...steel, thin: true });
-    add("steel", [x - 0.02, 2.2, z - 0.05], [x + 0.02, 2.56, z], { ...steel, thin: true });
+  const wide = (maxX - minX) / 2 - 0.6;
+  const from = middle - wide;
+  add("steel", [from, 2.68, z - 0.7], [middle + wide, 2.76, z], { ...steel, faces: ["y+", "y-", "z-", "x-", "x+"] });
+  add("lamp", [from + 0.2, 2.665, z - 0.6], [middle + wide - 0.2, 2.679, z - 0.5], { faces: ["y-"], thin: true });
+  add("glow", [from, 2.7, z - 0.706], [middle + wide, 2.735, z - 0.7], { faces: ["z-"], thin: true });
+  // Its brackets, one arm and a plate each. Halfway between the joints of the panels.
+  for (let x = middle - Math.floor((wide - 1.3) / 5) * 5 - 1.25; x < middle + wide; x += 2.5) {
+    if (x < from) continue;
+    add("steel", [x - 0.02, 2.625, z - 0.66], [x + 0.02, 2.68, z], { ...steel, thin: true });
+    add("steel", [x - 0.03, 2.4, z - 0.03], [x + 0.03, 2.625, z], { ...steel, thin: true });
   }
+  outlets(add, hall);
   screen(add, middle + 5.4, z, writing.plan(hall.id));
   screen(add, middle - 5.4, z, writing.map);
+}
+
+/** Cables come down the wall in pipes: to the screens, to sockets, and to a grey box at each end. */
+function outlets(add: Add, hall: Hall) {
+  const middle = middleOf(hall);
+  const z = hall.maxZ;
+  const steel = { corners: true, thin: true, faces: ["x-", "x+", "y+", "y-", "z-"] as Face[] };
+  const pipe = (x: number, y0: number, y1: number) => {
+    add("steel", [x - 0.014, y0, z - 0.034], [x + 0.014, y1, z - 0.006], { ...steel, color: "#6d7375" });
+    for (let y = y0 + 0.3; y < y1 - 0.05; y += 0.6) add("steel", [x - 0.03, y - 0.012, z - 0.038], [x + 0.03, y + 0.012, z], { ...steel, color: STEEL });
+  };
+  for (const side of [-1, 1]) {
+    pipe(middle + side * 5.4, 2.46, 2.68);
+    const socket = middle + side * 3.4;
+    pipe(socket, 0.5, 2.68);
+    add("steel", [socket - 0.06, 0.32, z - 0.055], [socket + 0.06, 0.5, z], { ...steel, color: PALE_STEEL });
+    add("steel", [socket - 0.035, 0.36, z - 0.06], [socket + 0.035, 0.46, z - 0.055], { ...steel, color: BLACK });
+    const box = middle + side * 18.2;
+    pipe(box - 0.12, 1.86, 2.68);
+    pipe(box + 0.12, 1.86, 2.68);
+    add("locker", [box - 0.3, 1.02, z - 0.15], [box + 0.3, 1.86, z], { ...steel, color: "#6d7375" });
+    add("warning", [box - 0.3, 0.96, z - 0.15], [box + 0.3, 1.02, z], { ...steel });
+  }
 }
 
 function screen(add: Add, x: number, z: number, shown: WritingRect) {
@@ -167,7 +198,7 @@ function roof(add: Add, mesh: HallMesh, hall: Hall) {
   for (let i = 0; i <= rows; i += 1) {
     const z = firstEdge - i * LAMPS.gapZ;
     // Boards that swallow sound hang across the hall and carry the lamps; one flange below each.
-    add("foam", [minX + 1.7, 6.26, z - 0.05], [maxX - 1.7, 6.9, z + 0.05], { color: "#30373c", corners: true, faces: ["z+", "z-", "x-", "x+"], thin: true });
+    add("foam", [minX + 1.7, 6.26, z - 0.05], [maxX - 1.7, 6.9, z + 0.05], { color: "#33383b", corners: true, faces: ["z+", "z-", "x-", "x+"], thin: true });
     add("steel", [minX + 1.7, 6.2, z - 0.09], [maxX - 1.7, 6.26, z + 0.09], { ...steel, faces: ["z+", "z-", "y-", "x-", "x+"] });
   }
   const far = firstEdge - rows * LAMPS.gapZ;
@@ -239,7 +270,7 @@ function doorway(add: Add, wall: number) {
 }
 
 /** A cover block: sheets a little back in a frame of steel, on a foot. Bullets and the player meet the plain block. */
-function cover(mesh: HallMesh, min: Vec3, max: Vec3) {
+function cover(mesh: HallMesh, min: Vec3, max: Vec3, number: number) {
   const part: Box = { min, max };
   const color = MAP_COLORS.hallCover;
   const [t, back] = [0.055, 0.014];
@@ -247,8 +278,12 @@ function cover(mesh: HallMesh, min: Vec3, max: Vec3) {
   const thin = { part, thin: true, corners: true };
   const sheet = { part, thin: true, fine: 9 };
   mesh.solid("cover", min, max);
-  mesh.box("cover", [min[0] + back, FOOT, min[2] + back], [max[0] - back, max[1] - back, max[2] - back], { ...sheet, color, faces: ["x-", "x+", "z-", "z+", "y+"] });
-  const frame = "#7b8e94";
+  mesh.box("cover", [min[0] + back, FOOT, min[2] + back], [max[0] - back, max[1] - back, max[2] - back], {
+    ...sheet, color, faces: ["x-", "x+", "z-", "z+", "y+"],
+    // Its number low at the left, as one faces it.
+    stencil: { on: ["z-", "z+"], which: stencilNumber(number), at: [-(max[0] - min[0]) / 2 + 0.52, (max[1] - FOOT) * -0.5 + 0.5], size: [0.44, 0.44] },
+  });
+  const frame = "#59646a";
   for (const x of [min[0], max[0] - t]) {
     for (const z of [min[2], max[2] - t]) mesh.box("cover", [x, FOOT, z], [x + t, max[1], z + t], { ...thin, color: frame, faces: ["x-", "x+", "z-", "z+", "y+"] });
   }
@@ -285,7 +320,7 @@ function furniture(add: Add, mesh: HallMesh, item: Furniture, index: number) {
   } else if (kind === "bench") {
     for (let i = 0; i < 3; i += 1) {
       const z = minZ + 0.02 + i * 0.16;
-      add("wood", [minX, height - 0.045, z], [maxX, height, z + 0.135], { ...thin, color: "#7d6a50", faces: ["x-", "x+", "y+", "z-", "z+"] });
+      add("wood", [minX, height - 0.045, z], [maxX, height, z + 0.135], { ...thin, color: PLY, faces: ["x-", "x+", "y+", "z-", "z+"] });
     }
     for (const x of [minX + 0.3, (minX + maxX) / 2, maxX - 0.3]) {
       add("steel", [x - 0.03, height - 0.1, minZ + 0.04], [x + 0.03, height - 0.045, maxZ], { ...thin, color: DARK_STEEL });
@@ -297,15 +332,16 @@ function furniture(add: Add, mesh: HallMesh, item: Furniture, index: number) {
     for (let x = minX + 0.2; x < maxX; x += 0.4) add("steel", [x - 0.012, 1.68, maxZ - 0.1], [x + 0.012, 1.74, maxZ - 0.03], { ...thin, color: PALE_STEEL });
   } else if (kind === "lockers") {
     add("steel", [minX, 0, minZ + 0.04], [maxX, 0.08, maxZ], { ...thin, color: BLACK, faces: ["x-", "x+", "z-"] });
-    add("locker", [minX, 0.08, minZ], [maxX, height, maxZ], { ...thin, color: index % 2 ? "#59656b" : "#4d585e", faces: seen });
+    const color = index % 2 ? "#5b6265" : "#4d5356";
+    add("locker", [minX, 0.08, minZ + 0.02], [maxX, height, maxZ], { ...thin, color, faces: ["x-", "x+", "y+"] });
     const doors = Math.round((maxX - minX) / 0.6);
     for (let i = 0; i < doors; i += 1) {
-      const x = maxX - (i + 0.5) * 0.6;
-      add("sign", [x - 0.075, height - 0.5, minZ - 0.004], [x + 0.075, height - 0.35, minZ - 0.001], {
-        ...thin, color: "#4d585e", faces: ["z-"], writing: writing.locker(((index * 5 + i) % 20) + 1),
+      const x = maxX - (i + 1) * 0.6;
+      add("locker", [x, 0.08, minZ], [x + 0.6, height, minZ + 0.02], {
+        ...thin, color, faces: ["z-"], stencil: { on: ["z-"], which: stencilNumber(((index * 5 + i) % 20) + 1), at: [0, 0.48], size: [0.15, 0.15] },
       });
     }
-    add("crate", [minX + 0.2, height, minZ + 0.06], [minX + 1.0, height + 0.32, maxZ - 0.05], { ...thin, color: "#2f3b3d" });
+    add("crate", [minX + 0.2, height, minZ + 0.06], [minX + 1.0, height + 0.32, maxZ - 0.05], { ...thin, color: "#363b3c" });
   } else if (kind === "shelf") {
     for (const x of [minX, (minX + maxX) / 2 - 0.02, maxX - 0.04]) {
       for (const z of [minZ, maxZ - 0.05]) add("steel", [x, 0, z], [x + 0.04, height, z + 0.04], { ...thin, color: STEEL });
@@ -318,23 +354,23 @@ function furniture(add: Add, mesh: HallMesh, item: Furniture, index: number) {
         if ((level * 3 + i + index) % 5 === 0) return;
         const look: Look = (level + i) % 3 === 2 ? "wood" : "crate";
         const high = Math.min(h, 0.56);
-        const color = look === "wood" ? "#8a7557" : ["#39474a", "#252b2f", "#5f6a6c"][(level * 2 + i) % 3];
+        const color = look === "wood" ? "#96897a" : ["#505657", "#2d3032", "#777a70"][(level * 2 + i) % 3];
         const x0 = minX + at + ((level * 7 + i * 3) % 4) * 0.02;
-        add(look, [x0, y + 0.04, minZ + 0.03 + (i % 2) * 0.04], [x0 + w, y + 0.04 + high, maxZ - 0.06], { ...thin, color });
-        if (look === "crate" && w > 0.6) {
-          add("sign", [x0 + 0.1, y + 0.1, minZ + 0.026 + (i % 2) * 0.04], [x0 + w - 0.12, y + 0.1 + (w - 0.22) * 0.24, minZ + 0.029 + (i % 2) * 0.04], {
-            ...thin, color, faces: ["z-"], writing: writing.stencil(i === 0 ? "TARGETS" : "PARTS"),
-          });
-        }
+        const text: Stencil = i === 0 ? "TARGETS" : "PARTS";
+        const wide = w * (text === "TARGETS" ? 0.6 : 0.46);
+        add(look, [x0, y + 0.04, minZ + 0.03 + (i % 2) * 0.04], [x0 + w, y + 0.04 + high, maxZ - 0.06], {
+          ...thin, color,
+          stencil: look === "crate" ? { on: ["z-"], which: stencilOf(text), at: [0, -0.05], size: [wide, wide * (text === "TARGETS" ? 0.237 : 0.321)] } : undefined,
+        });
       });
     });
   } else {
-    add("wood", [minX, height - 0.05, minZ], [maxX, height, maxZ], { ...thin, color: "#7d6a50" });
-    add("rubber", [minX + 0.5, height, minZ + 0.12], [maxX - 0.9, height + 0.008, maxZ - 0.12], { ...thin, color: "#23282b" });
+    add("wood", [minX, height - 0.05, minZ], [maxX, height, maxZ], { ...thin, color: PLY });
+    add("rubber", [minX + 0.5, height, minZ + 0.12], [maxX - 0.9, height + 0.008, maxZ - 0.12], { ...thin, color: "#25282a" });
     for (const x of [minX + 0.06, maxX - 0.14]) for (const z of [minZ + 0.06, maxZ - 0.14]) add("steel", [x, 0, z], [x + 0.08, height - 0.05, z + 0.08], { ...thin, color: DARK_STEEL });
     add("steel", [minX + 0.08, 0.22, minZ + 0.08], [maxX - 0.08, 0.25, maxZ - 0.08], { ...thin, color: STEEL });
-    add("crate", [minX + 0.3, 0.25, minZ + 0.14], [minX + 1.2, 0.6, maxZ - 0.14], { ...thin, color: "#39474a" });
-    add("crate", [maxX - 0.8, height, minZ + 0.2], [maxX - 0.2, height + 0.26, maxZ - 0.14], { ...thin, color: "#252b2f" });
+    add("crate", [minX + 0.3, 0.25, minZ + 0.14], [minX + 1.2, 0.6, maxZ - 0.14], { ...thin, color: "#4a4f50" });
+    add("crate", [maxX - 0.8, height, minZ + 0.2], [maxX - 0.2, height + 0.26, maxZ - 0.14], { ...thin, color: "#2d3032" });
   }
 }
 
@@ -383,7 +419,7 @@ export function buildHalls(fine = 1) {
     doorway(add, x);
   }
   hangingNumbers(add);
-  for (const { min, max } of boxes.slice(0, BOT_ARENA_VOLUMES.length)) cover(mesh, min, max);
+  boxes.slice(0, BOT_ARENA_VOLUMES.length).forEach(({ min, max }, index) => cover(mesh, min, max, index + 1));
   FURNITURE.forEach((item, index) => furniture(add, mesh, item, index));
   return mesh.build();
 }
