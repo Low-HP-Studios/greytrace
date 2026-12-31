@@ -9,7 +9,9 @@ const { WEAPON_IDS, getWeapon } = await loadModule("/src/game/weapons/catalog.ts
 const { MELEE } = await loadModule("/src/game/melee/melee-data.ts");
 const { isReallyInAir } = await loadModule("/src/game/scene/runtime/punches.ts");
 const { MELEE_SOUNDS, MeleeSounds, meleeSoundUrls } = await loadModule("/src/game/audio/melee-sounds.ts");
+const { FightVoice, VOICE_LEADS_S, VoiceRule, voiceOf, voiceUrls } = await loadModule("/src/game/audio/fight-voice.ts");
 const { MovementDriver } = await loadModule("/src/game/movement-driver.ts");
+const { createRandom } = await loadModule("/src/sim/random.ts");
 const { createMoveWorld } = await loadModule("/src/sim/movement/world.ts");
 const { getActionKeys } = await loadModule("/src/game/settings/bindings.ts");
 const { DEFAULT_CONTROL_BINDINGS, DEFAULT_SECOND_KEYS } = await loadModule("/src/game/types.ts");
@@ -275,6 +277,108 @@ describe("the sounds of a punch", () => {
       assert.ok(statSync(`public${url}`).size < 60_000, url);
     }
     assert.equal(readdirSync("public/assets/audio/melee").filter((name) => name.endsWith(".flac")).length, urls.length);
+  });
+
+  test("a heavy one has an arm and a hit of its own, and is lower and louder on a wall", () => {
+    const { context, sounds } = fakeContext();
+    const bank = filled();
+    bank.swing(context, {}, 0, "heavy");
+    for (const on of ["body", "head", "wall"]) bank.land(context, {}, on, "heavy");
+    bank.land(context, {}, "wall");
+    assert.deepEqual(sounds.map(({ buffer }) => buffer.slice(0, -1)), ["heavySwing", "heavy", "heavy", "wall", "wall"]);
+    assert.ok(sounds[3].playbackRate.value < sounds[4].playbackRate.value && sounds[3].gain.gain.value > sounds[4].gain.gain.value);
+  });
+
+  test("the sounds of his fingers and of the Fantail are there under the names of their cues", () => {
+    const takes = {
+      fists: { crack: 3, squeeze: 2, knock: 2, neck: 2 },
+      fantail: { slash: 3, stab: 2, cut: 3, pierce: 2, wall: 3, tick: 4, catch: 3, clap: 2, away: 1 },
+    };
+    for (const [folder, cues] of Object.entries(takes)) {
+      const names = Object.entries(cues).flatMap(([cue, n]) => (n === 1 ? [`${cue}.flac`] : Array.from({ length: n }, (_, i) => `${cue}-${i + 1}.flac`)));
+      assert.deepEqual(readdirSync(`public/assets/audio/melee/${folder}`).sort(), names.sort());
+    }
+  });
+
+  describe("his voice", () => {
+    /** A man with all his takes. */
+    const speaking = async (rule) => {
+      const voice = new FightVoice(rule);
+      voice.choose("male");
+      const { context, sounds } = fakeContext();
+      for (const sound of ["light", "heavy", "breath"]) voice.buffers.set(sound, [1, 2, 3].slice(0, sound === "breath" ? 2 : 3).map((n) => `${sound}${n}`));
+      return { voice, context, sounds };
+    };
+    const every = { speaks: () => true };
+
+    test("the files of both bodies are there, small ones, and each body has its own", () => {
+      assert.deepEqual([voiceOf("m-noedge"), voiceOf("f-swat")], ["male", "female"]);
+      for (const body of ["male", "female"]) {
+        const urls = voiceUrls(body);
+        assert.equal(readdirSync(`public/assets/audio/melee/voice/${body}`).length, urls.length);
+        for (const url of urls) assert.ok(statSync(`public${url}`).size < 20_000, url);
+      }
+    });
+
+    test("with every heavy punch, and with about every third light one, never with all or none of four", () => {
+      const rule = new VoiceRule(createRandom(7));
+      for (let i = 0; i < 20; i += 1) assert.ok(rule.speaks("heavy"));
+      const heard = Array.from({ length: 3000 }, () => rule.speaks("light"));
+      const share = heard.filter(Boolean).length / heard.length;
+      assert.ok(share > 0.3 && share < 0.37, `${share}`);
+      for (let i = 1; i < heard.length - 3; i += 1) {
+        assert.ok(!(heard[i] && heard[i - 1]));
+        assert.ok(heard.slice(i, i + 4).some(Boolean));
+      }
+    });
+
+    test("never the same take twice in a row", async () => {
+      const { voice, context, sounds } = await speaking(every);
+      for (let i = 0; i < 60; i += 1) voice.effort(context, {}, i % 7 === 0 ? "heavy" : "light", i, 0);
+      for (let i = 0; i < 20; i += 1) voice.breath(context, {});
+      for (const kind of ["light", "heavy", "breath"]) {
+        const played = sounds.map(({ buffer }) => buffer).filter((name) => name.startsWith(kind));
+        assert.ok(new Set(played).size === (kind === "breath" ? 2 : 3));
+        for (let i = 1; i < played.length; i += 1) assert.notEqual(played[i], played[i - 1]);
+      }
+    });
+
+    test("he begins just before the fist lands, waits with a fist that waits, and says it once", async () => {
+      const { voice, context, sounds } = await speaking(every);
+      voice.effort(context, {}, "heavy", 1, 0.32);
+      assert.ok(Math.abs(sounds[0].at - (10 + 0.32 - VOICE_LEADS_S.heavy)) < 1e-9);
+      context.currentTime = 10.1;
+      voice.stop(context);
+      assert.ok("until" in sounds[0]);
+      context.currentTime = 10.2;
+      voice.effort(context, {}, "heavy", 1, 0.16);
+      assert.deepEqual([sounds.length, sounds[1].buffer], [2, sounds[0].buffer]);
+      // It is out: neither a cut nor another wait changes it, not even when it is over.
+      context.currentTime = 10.35;
+      voice.stop(context);
+      voice.effort(context, {}, "heavy", 1, 0.1);
+      sounds[1].onended();
+      voice.effort(context, {}, "heavy", 1, 0.1);
+      assert.deepEqual([sounds.length, "until" in sounds[1]], [2, false]);
+    });
+
+    test("a punch that has none says none after a wait either, and without a voice all is silent", async () => {
+      const { voice, context, sounds } = await speaking({ speaks: () => false });
+      voice.effort(context, {}, "light", 1, 0.1);
+      voice.effort(context, {}, "light", 1, 0.1);
+      assert.equal(sounds.length, 0);
+      const none = await speaking(every);
+      none.voice.choose(null);
+      none.voice.effort(none.context, {}, "heavy", 1, 0.1);
+      none.voice.breath(none.context, {});
+      assert.equal(none.sounds.length, 0);
+    });
+
+    test("no fist waits after he has begun", () => {
+      // The earliest place at which one waits, and the quickest light and heavy punch.
+      assert.ok(MELEE.punch.landMs / 1000 * (1 - 0.38) > VOICE_LEADS_S.light);
+      assert.ok(0.32 * 0.5 > VOICE_LEADS_S.heavy);
+    });
   });
 
   test("never the same take twice in a row, and a head sounds a little brighter", () => {

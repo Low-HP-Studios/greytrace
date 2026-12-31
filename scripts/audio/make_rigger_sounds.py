@@ -40,18 +40,45 @@ import sys
 
 import numpy as np
 import soundfile as sf
-from scipy.signal import butter, sosfilt
+from scipy.signal import butter, sosfilt, sosfiltfilt
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from make_kill_sounds import SR, Take, loudness  # noqa: E402
-from make_melee_sounds import finish, moving_band  # noqa: E402
+from make_kill_sounds import PEAK_LIMIT, SR, Take, loudness, seconds, soft_limit  # noqa: E402
 
 # Seconds into draw.flac: the two ticks of the shackle, and the grip in the glove.
 DRAW_TICKS = (0.120, 0.262)
 DRAW_LANDS = 0.385
 # Where the tick of a turn is, as a share of the file.
 SPIN_TICK = 0.62
+
+
+def moving_band(x: np.ndarray, hz: np.ndarray, width: float) -> np.ndarray:
+    """A band filter whose middle moves with the sample. `width` is 1/Q: 1 and more is wide, so nothing whistles."""
+    out = np.zeros(len(x))
+    low = band = 0.0
+    g = np.tan(np.pi * hz / SR)
+    for i in range(len(x)):
+        high = (x[i] - low - (width + g[i]) * band) / (1 + g[i] * (g[i] + width))
+        band += g[i] * high
+        out[i] = band
+        low += g[i] * band
+        band += g[i] * high
+        low += g[i] * band
+    return out
+
+
+def finish(x: np.ndarray, target: float, tail: float) -> np.ndarray:
+    x = sosfiltfilt(butter(1, 9000, btype="lowpass", fs=SR, output="sos"), x)
+    x = sosfilt(butter(2, 45, btype="highpass", fs=SR, output="sos"), x)
+    first, last = seconds(0.0004), seconds(tail)
+    x[:first] *= 0.5 - 0.5 * np.cos(np.linspace(0, np.pi, first))
+    x[-last:] *= 0.5 + 0.5 * np.cos(np.linspace(0, np.pi, last))
+    y, gain = x, 1.0
+    for _ in range(12):  # the limit takes a little loudness away: give it back
+        y = soft_limit(x * gain, PEAK_LIMIT)
+        gain *= 10 ** ((target - loudness(y, 0.1)) / 20)
+    return y
 
 
 def band(take: Take, low: float, high: float) -> np.ndarray:

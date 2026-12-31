@@ -5,6 +5,7 @@ import {
   chooseKillSound, DEFAULT_KILL_SOUND, type KillSoundId, KillSoundBank, KillSpacing, KillVoice, playClassicKill, readKillSound,
   type SkinKillSoundId,
 } from './audio/kill-sounds';
+import { FightVoice, type PunchWeight, type VoiceBody } from './audio/fight-voice';
 import { type KnifeCue, KnifeSounds } from './audio/knife-sounds';
 import { MeleeSounds } from './audio/melee-sounds';
 import type { MeleeLookId } from './weapons/melee-looks';
@@ -182,6 +183,7 @@ export class AudioManager {
   private previewTurn = 0;
   private readonly meleeSounds = new MeleeSounds();
   private readonly knifeSounds = new KnifeSounds();
+  private readonly fightVoice = new FightVoice();
   private knife: MeleeLookId | null = null;
   private uiGain: GainNode | null = null;
   /** Noise burst of the drone break cue, made on first use. */
@@ -267,8 +269,15 @@ export class AudioManager {
       this.surfaceSteps?.preload(),
       this.prepareKillSound(),
       this.meleeSounds.load(context),
+      this.fightVoice.load(context),
       this.prepareKnife(),
     ]);
+  }
+
+  /** Whose voice is heard with a punch. Null: none. */
+  setVoice(body: VoiceBody | null) {
+    this.fightVoice.choose(body);
+    if (this.context) void this.fightVoice.load(this.context);
   }
 
   /** The knife he has chosen: only its sounds are loaded. Null: none. */
@@ -422,6 +431,7 @@ export class AudioManager {
     this.gunSounds?.stopAll();
     this.killSpacing.reset();
     this.meleeSounds.forget();
+    this.fightVoice.forget();
     this.knifeSounds.forget();
     // The short sounds are not kept anywhere: they end with the bus they play on.
     if (!this.context || !this.masterGain) return;
@@ -1160,9 +1170,21 @@ export class AudioManager {
   }
 
   /** The hand goes out for a punch: `intoS` seconds into its sound, before 0 it starts that much later. */
-  playSwing(intoS: number) {
+  playSwing(intoS: number, weight: PunchWeight = 'light') {
     if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
-    this.meleeSounds.swing(this.context, this.hitGain, intoS);
+    this.meleeSounds.swing(this.context, this.hitGain, intoS, weight);
+  }
+
+  /** ... and his voice with it, if he says something. `punch`: its number, `landsInS`: until it lands. */
+  playEffort(weight: PunchWeight, punch: number, landsInS: number) {
+    if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
+    this.fightVoice.effort(this.context, this.hitGain, weight, punch, landsInS);
+  }
+
+  /** A small breath, for boxing the air. */
+  playBreath() {
+    if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
+    this.fightVoice.breath(this.context, this.hitGain);
   }
 
   /** ... with a knife in it. */
@@ -1192,13 +1214,14 @@ export class AudioManager {
   stopSwing() {
     if (!this.context) return;
     this.meleeSounds.stopSwing(this.context);
+    this.fightVoice.stop(this.context);
     this.knifeSounds.stop(this.context, 'strike');
   }
 
   /** In the frame the fist lands, instead of `playHit`. */
-  playPunch(on: 'body' | 'head' | 'wall') {
+  playPunch(on: 'body' | 'head' | 'wall', weight: PunchWeight = 'light') {
     if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
-    this.meleeSounds.land(this.context, this.hitGain, on);
+    this.meleeSounds.land(this.context, this.hitGain, on, weight);
   }
 
   /** In the frame the target dies, for bots, dummies and drones alike. `skin`: the kill sound of the gun that fired, if it has one. */

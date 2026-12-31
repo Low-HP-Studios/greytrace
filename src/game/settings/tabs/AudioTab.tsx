@@ -85,6 +85,12 @@ export function AudioTab({
               ui: value,
             }))}
         />
+        <SwitchRow
+          label="Voice"
+          hint="A short breath or grunt when you punch. Its volume is Hit."
+          checked={settings.voice}
+          onChange={(voice) => setSettings((prev) => ({ ...prev, voice }))}
+        />
         {isPhone && "audioSession" in navigator
           ? (
             <SwitchRow

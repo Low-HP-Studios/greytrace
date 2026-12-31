@@ -24,7 +24,18 @@ Downloaded on 2026-12-12 from Poly Haven (1K JPG maps, `https://dl.polyhaven.org
 
 ## Punch sounds (`/public/assets/audio/melee/`)
 
-`swing-1..3.flac`, `body-1..3.flac` and `wall-1..3.flac` are original, worked out by `scripts/audio/make_melee_sounds.py` from falling sines and shaped noise. No recordings, no samples, not modelled on the sound of another game. Project-owned.
+`swing`, `heavySwing`, `body`, `heavy`, `wall`, `fists/`, `voice/` and `fantail/` are pieces of the recordings below, cut, filtered and laid over each other by `scripts/audio/make_melee_sounds.py`, which names the second of every piece. No tone and no noise is made by code. The recordings themselves are not in the repository.
+
+| Used for | Source | Author | License |
+|---|---|---|---|
+| Punches, the arm in the air, hands on the knife, fists and grips | Punch #4 to #13: [s2459](https://bigsoundbank.com/sound-s2459.html), [s2460](https://bigsoundbank.com/sound-s2460.html), [s2461](https://bigsoundbank.com/sound-s2461.html), [s2462](https://bigsoundbank.com/sound-s2462.html), [s2463](https://bigsoundbank.com/sound-s2463.html), [s2464](https://bigsoundbank.com/sound-s2464.html), [s2465](https://bigsoundbank.com/sound-s2465.html), [s2466](https://bigsoundbank.com/sound-s2466.html), [s2467](https://bigsoundbank.com/sound-s2467.html), [s2468](https://bigsoundbank.com/sound-s2468.html) | Joseph Sardin, BigSoundBank.com | CC0 1.0 |
+| The low weight under a punch | [Concrete footsteps, 465299](https://freesound.org/s/465299/) | SoftDistortionFX | CC0 1.0 |
+| A fist or the knife on a wall | [Concrete hit, 321477](https://freesound.org/s/321477/) | dslrguide | CC0 1.0 |
+| The knife in the air | [Small knife whoosh, 389690](https://freesound.org/s/389690/) | shamewap | CC0 1.0 |
+| The plates of the Fantail | [Toolbox metal drop, 556648](https://freesound.org/s/556648/) | Nox_Sound | CC0 1.0 |
+| Knuckles, neck | [Knuckles cracking, 217656](https://freesound.org/s/217656/) | reitanna | CC0 1.0 |
+| Voice of the man | [Male fight grunts, 511023](https://freesound.org/s/511023/) | ale_batec | CC0 1.0 |
+| Voice of the woman | [Female grunts, breaths, 218908](https://freesound.org/s/218908/) | martian | CC0 1.0 |
 
 ### Rigger, the Strake knife (`rigger/`)
 
