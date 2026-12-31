@@ -2667,8 +2667,8 @@ export const GameplayRuntime = forwardRef<
 
     // His fists, held up while nothing is in his hands.
     const ownShare = playerMotion.enabled ? playerMotion.ownViewShare : firstPerson ? 1 : 0;
-    // (On New at once: in the frame in which a gun is gone the cue does not know of it yet, and `keepHands` sets off for them.)
-    const fists = presentation.phase !== "playing" ? 0 : motionPosing && !displayedGun && !holdsKnife ? 1 : playerMotion.punch.cue.fists;
+    // (At once: in the frame in which a gun is gone the cue does not know of it yet, and the hands set off for them.)
+    const fists = presentation.phase !== "playing" ? 0 : !displayedGun && !holdsKnife ? 1 : playerMotion.punch.cue.fists;
     if (fists > 0) {
       _guardBody.eye.copy(playerMotion.eyeSpot);
       _guardBody.turn.copy(camera.quaternion);
@@ -3203,7 +3203,7 @@ export const GameplayRuntime = forwardRef<
           : classicArmsRef.current?.update(controller, presentation.phase === "playing", clampedDelta) ?? 0;
         if (fists > 0 && stanceSkeleton && !displayedGun) {
           playerChar?.updateMatrixWorld(true);
-          guardHands.place(stanceSkeleton, playerMotion.punch.cue, _guardBody);
+          guardHands.place(stanceSkeleton, playerMotion.punch.cue, _guardBody, fists);
         }
         if (knifeShown && stanceSkeleton) {
           playerChar?.updateMatrixWorld(true);
