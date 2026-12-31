@@ -40,7 +40,7 @@ export const TRICKS: Record<TrickId, Trick> = {
   /** The hand turned over, two turns the other way round. */
   back: { ms: 430, beats: [215, 430] },
   /** Once round on the backs of the fingers, flipped off and caught. */
-  roll: { ms: 580, beats: [290, 580] },
+  roll: { ms: 580, beats: [400, 580] },
   /** The rare one: thrown high it sails on its boards, and is caught into a long turn that runs out. */
   sail: { ms: 1640, beats: [900, 1270, 1640] },
 };
