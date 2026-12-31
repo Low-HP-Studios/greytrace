@@ -40,7 +40,7 @@ export const echoAt = (x: number): HallEchoId => (x < -BETWEEN ? "drones" : x > 
 export const ECHO = {
   /** How much of a shot goes into the room; of one that follows another within `sprayS` this share of it, or a long spray blurs. */
   shots: 0.4,
-  sprayShare: 0.6,
+  sprayShare: 0.5,
   sprayS: 0.25,
   steps: 0.5,
   /** Hits and kills: the further away it happens, the more of it is room. */
@@ -49,15 +49,21 @@ export const ECHO = {
   farMetres: 45,
   /** From one hall to the next (seconds). */
   changeS: 0.15,
-  /** The echo recorded with each gun is that of a forest: this share of it is left in a hall. */
+  /** The echo recorded with each gun is that of a forest: this share of it is left in a hall. A phone's short room needs more of it. */
   forest: 0.35,
+  forestShort: 0.6,
 } as const;
 
-/** A phone gets the first part of the room, in mono. */
-const SHORT = { lastsS: 0.6, falls: 0.7 } as const;
+/**
+ * A phone gets the first part of the room, in mono. A room costs Chrome a lot of memory, by its length:
+ * 17 MB for this one, 33 for twice as long, and 68 for the one of a PC.
+ */
+const SHORT = { lastsS: 0.3, falls: 0.6 } as const;
 /** The loudness the numbers above were found with. */
 const LEVEL = 0.1;
 const RATE = 48_000;
+/** After this long nothing is left of any room. */
+const RUNG_OUT_S = 2;
 /** ... and how much of a sound a wall throws back. */
 const WALL = 1.1;
 
@@ -108,9 +114,12 @@ export class HallEcho {
   /** What all three go into, and what comes out of the rooms. */
   private readonly input: GainNode;
   private output: GainNode;
+  private readonly buffers = new Map<HallEchoId, AudioBuffer>();
+  /** The room he is in and, until it has rung out, the one he left. */
   private readonly rooms = new Map<HallEchoId, { door: GainNode; room: ConvolverNode }>();
   private hall: HallEchoId | null = null;
   private lastShotS = -1;
+  private changedS = 0;
 
   constructor(private readonly context: BaseAudioContext, private readonly destination: AudioNode, private readonly short: boolean) {
     const gain = (value: number) => {
@@ -134,29 +143,43 @@ export class HallEcho {
     for (const bus of hits ?? []) bus.connect(this.hits);
   }
 
-  /** Works out the three rooms, about 10 ms each on a PC: while loading, one at a time. */
+  /** Works out what the three halls sound like, a few ms each: while loading, one at a time. */
   async build(): Promise<void> {
     for (const id of HALL_IDS) {
-      if (this.rooms.has(id)) continue;
-      this.make(id);
+      this.getBuffer(id);
       await new Promise((resolve) => setTimeout(resolve));
     }
   }
 
-  private make(id: HallEchoId) {
-    const { context } = this;
-    const data = makeEcho(id, context.sampleRate, this.short);
-    const buffer = context.createBuffer(data.length, data[0].length, context.sampleRate);
-    data.forEach((channel, index) => buffer.copyToChannel(channel, index));
-    const room = context.createConvolver();
+  private getBuffer(id: HallEchoId): AudioBuffer {
+    let buffer = this.buffers.get(id);
+    if (!buffer) {
+      const data = makeEcho(id, this.context.sampleRate, this.short);
+      buffer = this.context.createBuffer(data.length, data[0].length, this.context.sampleRate);
+      for (let i = 0; i < data.length; i += 1) buffer.copyToChannel(data[i], i);
+      this.buffers.set(id, buffer);
+    }
+    return buffer;
+  }
+
+  /** `open`: how far its door is at first. */
+  private open(id: HallEchoId, open: number) {
+    const room = this.context.createConvolver();
     room.normalize = false;
-    room.buffer = buffer;
-    const door = context.createGain();
-    door.gain.value = this.hall === id ? 1 : 0;
+    room.buffer = this.getBuffer(id);
+    const door = this.context.createGain();
+    door.gain.value = open;
     this.input.connect(door).connect(room).connect(this.output);
-    const entry = { door, room };
-    this.rooms.set(id, entry);
-    return entry;
+    this.rooms.set(id, { door, room });
+  }
+
+  private close(id: HallEchoId) {
+    const entry = this.rooms.get(id);
+    if (!entry) return;
+    this.input.disconnect(entry.door);
+    entry.door.disconnect();
+    entry.room.disconnect();
+    this.rooms.delete(id);
   }
 
   get isInside(): boolean {
@@ -166,9 +189,12 @@ export class HallEcho {
   /** Where he stands; null: outdoors. What still sounds in the old hall fades there by itself. */
   enter(hall: HallEchoId | null) {
     if (hall === this.hall) return;
+    const left = this.hall;
     this.hall = hall;
     const now = this.context.currentTime;
-    if (hall && !this.rooms.has(hall)) this.make(hall);
+    this.changedS = now;
+    for (const id of this.rooms.keys()) if (id !== hall && id !== left) this.close(id);
+    if (hall && !this.rooms.has(hall)) this.open(hall, 0);
     // Down to nothing at all, or a room that is left would be worked out for ever.
     for (const [id, { door: { gain } }] of this.rooms) {
       gain.cancelScheduledValues(now);
@@ -180,6 +206,9 @@ export class HallEcho {
   /** Before each shot. */
   shot() {
     const now = this.context.currentTime;
+    if (this.rooms.size > (this.hall ? 1 : 0) && now - this.changedS > RUNG_OUT_S) {
+      for (const id of this.rooms.keys()) if (id !== this.hall) this.close(id);
+    }
     const goesOn = this.lastShotS >= 0 && now - this.lastShotS < ECHO.sprayS;
     this.lastShotS = now;
     this.shots.gain.setTargetAtTime(ECHO.shots * (goesOn ? ECHO.sprayShare : 1), now, 0.003);
@@ -197,15 +226,7 @@ export class HallEcho {
     this.output = this.context.createGain();
     this.output.connect(this.destination);
     this.lastShotS = -1;
-    for (const [id, { door, room }] of this.rooms) {
-      room.disconnect();
-      door.disconnect();
-      // The same worked out room; a new node has nothing in it.
-      const fresh = this.context.createConvolver();
-      fresh.normalize = false;
-      fresh.buffer = room.buffer;
-      door.connect(fresh).connect(this.output);
-      this.rooms.set(id, { door, room: fresh });
-    }
+    for (const id of this.rooms.keys()) this.close(id);
+    if (this.hall) this.open(this.hall, 1);
   }
 }

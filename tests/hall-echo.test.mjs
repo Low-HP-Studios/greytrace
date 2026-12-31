@@ -22,7 +22,8 @@ describe("the rooms", () => {
         for (const data of makeEcho(id, 48_000, short)) {
           assert.ok(data.every((value) => Number.isFinite(value) && Math.abs(value) < 0.6));
           assert.ok(Math.abs(data.at(-1)) < 1e-4);
-          assert.ok(loud(data, 48_000, 0.06, 0.12) - loud(data, 48_000, 0.46, 0.52) > 15, id);
+          const end = data.length / 48_000;
+          assert.ok(loud(data, 48_000, 0.06, 0.12) - loud(data, 48_000, end - 0.06, end) > 15, id);
         }
       }
     }
@@ -39,7 +40,7 @@ describe("the rooms", () => {
   test("a phone gets a short one in mono", () => {
     const short = makeEcho("range", 48_000, true);
     assert.equal(short.length, 1);
-    assert.equal(short[0].length, 28_800);
+    assert.equal(short[0].length, 14_400);
     assert.equal(makeEcho("range", 48_000, false).length, 2);
   });
 
@@ -64,7 +65,7 @@ describe("the way through a room", () => {
     const made = {
       kind, to: new Set(),
       connect(next) { made.to.add(next); return next; },
-      disconnect() { made.to.clear(); },
+      disconnect(next) { if (next) made.to.delete(next); else made.to.clear(); },
     };
     const set = (value) => { made.gain.value = value; };
     if (kind === "gain") {
@@ -137,6 +138,25 @@ describe("the way through a room", () => {
     near(at(400), ECHO.hitFar);
   });
 
+  test("only the room he is in and the last one are kept", () => {
+    const gun = node("gain");
+    echo.listen({ gun });
+    const doors = () => [...[...gun.to][0].to].flatMap((input) => [...input.to]).length;
+    for (const id of ["range", "bots", "range", "drones", "range", null, "bots"]) {
+      echo.enter(id);
+      assert.ok(doors() <= 2, `${doors()} rooms`);
+      assert.equal(heard(gun).length, id ? 1 : 0);
+    }
+    // The one he left goes with the first shot after it has rung out, also outdoors.
+    context.currentTime += 3;
+    echo.shot();
+    assert.equal(doors(), 1);
+    echo.enter(null);
+    context.currentTime += 3;
+    echo.shot();
+    assert.equal(doors(), 0);
+  });
+
   test("on the way to the menu the rooms are emptied, and the next play has them again", () => {
     const gun = node("gain");
     echo.listen({ gun });
@@ -152,8 +172,8 @@ describe("the way through a room", () => {
     // Whatever still rang in the old ones leads nowhere.
     for (const room of before) assert.equal(room.to.size, 0);
     const after = rooms();
-    assert.equal(after.length, 3);
-    assert.ok(after.every((room) => !before.includes(room) && room.buffer));
+    assert.equal(after.length, 1);
+    assert.ok(!before.includes(after[0]) && after[0].buffer);
     near(total(gun), ECHO.shots);
   });
 });

@@ -288,7 +288,7 @@ export class AudioManager {
 
   private tellHall() {
     this.echo?.enter(this.hall);
-    if (this.gunSounds) this.gunSounds.tailLevel = this.hall ? ECHO.forest : 1;
+    if (this.gunSounds) this.gunSounds.tailLevel = this.hall ? (isPhone ? ECHO.forestShort : ECHO.forest) : 1;
   }
 
   /** The knife he has chosen: only its sounds are loaded. Null: none. */

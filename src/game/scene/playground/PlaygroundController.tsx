@@ -69,6 +69,8 @@ export function PlaygroundController({
     if (goesOnRef.current === `${phase} ${spawnSection}`) return;
     goesOnRef.current = null;
     resetPlaygroundSections(spawnSection);
+    // The room of its hall is opened behind the menu, not in the first frame of play.
+    sharedAudioManager.setHall(spawnSection);
     for (const id of PLAYGROUND_SECTION_IDS) insideRef.current[id] = id === spawnSection;
   }, [phase, spawnSection]);
 
