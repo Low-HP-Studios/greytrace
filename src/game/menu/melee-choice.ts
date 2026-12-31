@@ -25,12 +25,12 @@ const hits = (amount: number) => Math.ceil(TARGET_RULES.health / amount);
 
 /** Out of the rules of the fists, which are those of every knife. */
 export function getMeleeFacts() {
-  const { punch, flying } = MELEE;
+  const { punch, heavy, flying, flyingHeavy } = MELEE;
   return [
-    { name: "Damage", value: damage(punch) },
-    { name: "Reach", value: `${punch.reach} m` },
-    { name: "In a jump", value: damage(flying) },
-    { name: "Hits to kill", value: `${hits(punch.body)} body, ${hits(punch.head)} head` },
+    { name: "Quick", value: damage(punch) },
+    { name: "Heavy", value: damage(heavy) },
+    { name: "In a jump", value: `quick ${flying.body}, heavy ${flyingHeavy.body} body` },
+    { name: "Hits to kill", value: `quick ${hits(punch.body)}, heavy ${hits(heavy.body)} body` },
   ];
 }
 

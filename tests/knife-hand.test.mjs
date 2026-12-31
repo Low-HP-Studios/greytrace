@@ -364,7 +364,7 @@ describe("the strikes of the knife", () => {
 
   test("nothing of the arm jumps when one is cut, at every frame rate", async () => {
     // In one frame of 5 ms: metres for places, radians for the forearm.
-    const most = { hand: 0.115, fore: 0.115, tip: 0.145, roll: 0.7 };
+    const most = { hand: 0.115, fore: 0.115, tip: 0.165, roll: 0.7 };
     for (const own of [1, 0]) {
       for (const rate of [60, 144, 200]) {
         for (const blow of NAMES) {

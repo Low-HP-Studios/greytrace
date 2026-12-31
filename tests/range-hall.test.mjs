@@ -6,7 +6,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 const { DOORWAY, FURNITURE, HALL_BACK_Z, HALL_HEIGHT, HALLS, hallAt, hallStepAt, LAMPS, lampLines } = await loadModule("/src/game/scene/hall/halls.ts");
 const { HallLevels } = await loadModule("/src/game/scene/hall/hall-level.ts");
 const { buildHalls } = await loadModule("/src/game/scene/hall/hall-pieces.ts");
-const { BOT_ARENA_VOLUMES, DRONE_FIELD, ACTIVATOR_PLATES, PLAYGROUND_AREAS, RANGE_DUMMIES } = await loadModule("/src/game/scene/playground/layout.ts");
+const { BOT_ARENA_VOLUMES, DRONE_FIELD, ACTIVATOR_PLATES, PLAYGROUND_AREAS, PLAYGROUND_DRONES, RANGE_DUMMIES } = await loadModule("/src/game/scene/playground/layout.ts");
 const { PRACTICE_MAPS } = await loadModule("/src/game/scene/practice-maps.ts");
 const { MOVE } = await loadModule("/src/sim/movement/tuning.ts");
 
@@ -45,7 +45,8 @@ describe("the halls of the range", () => {
     for (const { center, size } of BOT_ARENA_VOLUMES) {
       assert.ok(center[0] - size[0] / 2 > bots.minX && center[0] + size[0] / 2 < bots.maxX && center[2] - size[2] / 2 > bots.minZ);
     }
-    assert.ok(DRONE_FIELD.flight.minX > drones.minX && DRONE_FIELD.flight.maxX < drones.maxX && DRONE_FIELD.flight.minZ > drones.minZ && DRONE_FIELD.flight.maxY + 0.3 < LAMPS.y);
+    assert.ok(DRONE_FIELD.flight.minX > drones.minX && DRONE_FIELD.flight.maxX < drones.maxX && DRONE_FIELD.flight.minZ > drones.minZ);
+    for (const { id, place: [, y] } of PLAYGROUND_DRONES) assert.ok(y + 0.6 < LAMPS.y, `${id} flies under the lamps`);
     const roofs = PRACTICE_MAPS.range.blockingVolumes.filter(({ center, size }) => center[1] - size[1] / 2 >= HALL_HEIGHT - 1e-6);
     assert.ok(roofs.length >= 1, "the camera meets a roof");
   });

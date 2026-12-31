@@ -74,6 +74,7 @@ export const FALL_PUSH = {
   far: { speed: 3.4, reach: 0.36 },
   breach: { speed: 4.2, reach: 0.6 },
   punch: { speed: 3, reach: 0.35 },
+  heavy: { speed: 4.2, reach: 0.4 },
   flying: { speed: 4.2, reach: 0.5 },
   knife: { speed: 1.8, reach: 0.3 },
 } as const;

@@ -82,7 +82,7 @@ export const getSizeLimits = (place: TouchPlace): readonly [number, number] =>
 
 /** What the pictures on the buttons do not say. */
 const BUTTON_HINT = "Hold the eye and slide to look around. Tap the gun in your hands to put it away.";
-const HAS_MELEE = "Tap the fist button to strike. It hits harder in a jump.";
+const HAS_MELEE = "Tap the fist button to strike. With empty hands, the aim button strikes harder.";
 /** A layout he saved before there was such a button stays as it is. */
 const LACKS_MELEE = "Your layout has no fist button. Add Melee under Edit buttons.";
 

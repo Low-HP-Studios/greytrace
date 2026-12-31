@@ -42,6 +42,7 @@ export const FEEL = {
   hit: { strong: 0, weak: 0.7, ms: 15 },
   /** A fist that lands. */
   punch: { strong: 0.3, weak: 0.3, ms: 40 },
+  heavyPunch: { strong: 0.7, weak: 0.5, ms: 90 },
   /** Above every gun's own "weak", so it comes through a spray. */
   kill: { strong: 0.25, weak: 1, ms: 45 },
   headKill: { strong: 0.45, weak: 1, ms: 70 },

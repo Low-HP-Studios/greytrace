@@ -217,7 +217,7 @@ Chrome on the owner's PC. No objects are made per frame. With the arms and all, 
 | `upper-body.ts` | Aim, peek and gun |
 | `free-arms.ts` | The arms and fingers of empty hands, as joint angles from the chest; `DASH_SEEN` is the swing before the player's own eyes |
 | `pose-blend.ts` | Carries the body from one motion to the next; `slower` stretches the way out of a low slide |
-| `punch.ts` | The beats of a punch (`PunchBeat`) and what trunk, guard and legs do in it, laid over the finished pose; the hand is `scene/runtime/punch-hand.ts` |
+| `punch.ts` | The beats of a punch (`PunchBeat`) and what trunk, guard and legs do in it, laid over the finished pose; the hand is `scene/runtime/punch-hand.ts`, the fists held up are `scene/runtime/guard-hands.ts` |
 | `knife.ts` | The same for a strike with the knife: its numbers for each of the four (`KNIFE_LOOK`), and `writeKnife` for what they do not say |
 | `relaxed-stand.ts` | At ease with empty hands (range dummies) |
 | `stance-easing.ts`, `ease.ts` | Easing of the keys; springs |

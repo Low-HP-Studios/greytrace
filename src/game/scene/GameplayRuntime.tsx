@@ -183,6 +183,7 @@ import {
   type SpineChain,
 } from "./runtime/spine-pose";
 import { MELEE } from "../melee/melee-data";
+import { FistShow, type FistShowSituation } from "../melee/fist-show";
 import { type KnifeSituation, KnifeState } from "../melee/knife-state";
 import { getMeleeLook } from "../weapons/melee-looks";
 import { getMeleeHolds } from "../weapons/melee-looks/holds";
@@ -190,8 +191,10 @@ import { collectBulletHittables } from "./runtime/ballistics";
 import { Gunfire } from "./runtime/gunfire";
 import { createKnifeBody, KnifeHand } from "./runtime/knife-hand";
 import { KNIFE_TIMES } from "./runtime/knife-show";
+import { FistWays } from "./runtime/fist-ways";
+import { createGuardBody, GuardHands } from "./runtime/guard-hands";
 import { gunAside, gunIsFree, PunchHand, viewNod } from "./runtime/punch-hand";
-import { isReallyInAir, type PunchLook, Punches } from "./runtime/punches";
+import { isReallyInAir, type PunchLook, type PunchSituation, Punches } from "./runtime/punches";
 import { footstepSurfaceAt } from "./beach/beach-layout";
 import { hallStepAt } from "./hall/halls";
 import { publishSpread } from "../hud/spread-readout";
@@ -383,8 +386,10 @@ const _cameraForward = new THREE.Vector3();
 const _gunHandTargets = createGunHandTargets();
 const _punchLook: PunchLook = { eye: new THREE.Vector3(), from: new THREE.Vector3(), way: new THREE.Vector3(), firstPerson: true };
 const _punchPlace: GunPlace = { right: 0, up: 0, ahead: 0, yaw: 0, pitch: 0, roll: 0 };
-const _punchBody = { eye: new THREE.Vector3(), yaw: 0, pitch: 0, own: 1 };
-const _punchSituation = { armed: false, free: false, inAir: false };
+const _punchBody = { eye: new THREE.Vector3(), yaw: 0, pitch: 0, own: 1, drawn: 1 };
+const _guardBody = createGuardBody();
+const _fistSituation: FistShowSituation = { bare: false, empty: false, busy: false, strike: { active: false } };
+const _punchSituation: PunchSituation = { armed: false, free: false, inAir: false, body: null };
 const _knifeSituation: KnifeSituation = { model: "none", empty: false, busy: false, tricks: false, strike: { active: false, item: "fists", serial: 0 } };
 const _knifeBody = createKnifeBody();
 const _torsoBend = new THREE.Quaternion();
@@ -654,6 +659,12 @@ export const GameplayRuntime = forwardRef<
   const [punches] = useState(() => kept.get("melee", () => new Punches(gunfire)));
   playerMotion.fists = punches.melee;
   const [punchHand] = useState(() => new PunchHand());
+  const [guardHands] = useState(() => new GuardHands());
+  // What they do with nobody near.
+  const [fistShow] = useState(() => kept.get("melee.show", () => new FistShow()));
+  const [fistWays] = useState(() => new FistWays());
+  guardHands.show = fistWays;
+  playerMotion.punch.cue.show = fistWays.trunk;
   // The knife he has chosen for his empty hand. Without one nothing of all this runs.
   const { knife, state: knifeModel } = useMeleeKnife(loadout.melee, sunCasts);
   const knifeHolds = knife ? getMeleeHolds(knife.look.id, characterId) : null;
@@ -804,12 +815,16 @@ export const GameplayRuntime = forwardRef<
         };
       }),
       registerProbeSource("player", "melee", () => {
-        const { active, serial, kind, hand, armed, phase, landed, strike, aim, meets, share } = punches.view;
+        const { active, serial, kind, weight, row, waits, hand, armed, phase, landed, strike, aim, meets, share } = punches.view;
         return active
-          ? { serial, kind, hand, armed, phase, landed, meets, share, aim: aim.toArray(), struck: strike.kind, target: strike.targetId, at: strike.point.toArray() }
+          ? { serial, kind, weight, row, waits, hand, armed, phase, landed, meets, share, aim: aim.toArray(), struck: strike.kind, target: strike.targetId, at: strike.point.toArray() }
           : { serial };
       }),
       registerProbeSource("player", "leavings", () => leavings.probe()),
+      registerProbeSource("player", "fistShow", () => {
+        const { move, mirrored, serial, ms } = fistShow.view;
+        return { move, mirrored, serial, ms, share: fistWays.share };
+      }),
       registerProbeSource("player", "knife", () => {
         if (!knife) return undefined;
         const { root, ring, sockets } = knife.model;
@@ -917,7 +932,7 @@ export const GameplayRuntime = forwardRef<
     return () => {
       for (const remove of removers) remove();
     };
-  }, [camera, characterModel, guns.slotA, guns.slotB, knife, knifeHand, knifeState, leavings, playerMotion, punches]);
+  }, [camera, characterModel, guns.slotA, guns.slotB, fistShow, fistWays, knife, knifeHand, knifeState, leavings, playerMotion, punches]);
 
   useEffect(() => {
     weaponEquippedCallbackRef.current = onWeaponEquippedChange;
@@ -1163,6 +1178,7 @@ export const GameplayRuntime = forwardRef<
       if (action === "inspect") {
         inspectRef.current.ask();
         knifeState.ask();
+        fistShow.ask(gameNow());
         return;
       }
       if (action === "reset") {
@@ -1170,7 +1186,7 @@ export const GameplayRuntime = forwardRef<
         targetStore.reset();
       }
     },
-    [knifeState, punches, switchGun, targetStore],
+    [fistShow, knifeState, punches, switchGun, targetStore],
   );
 
   /** In the menu nothing steps: the first picture of the HUD has to find the new guns and full magazines there. */
@@ -1212,6 +1228,14 @@ export const GameplayRuntime = forwardRef<
     } else {
       weaponRef.current.releaseTrigger();
     }
+  }, [punches]);
+
+  const handleAimPress = useCallback((down: boolean) => {
+    const nowMs = gameNow();
+    // With a gun in the hands, or on the way there, the button is its sight's.
+    if (down && weaponRef.current.getSwitchState(nowMs).toSlot !== null) return false;
+    punches.fire(down, nowMs, "heavy");
+    return down;
   }, [punches]);
 
   const handleTriggerCancel = useCallback(() => {
@@ -1283,6 +1307,7 @@ export const GameplayRuntime = forwardRef<
     onAction: handleAction,
     onTriggerChange: handleTriggerChange,
     onTriggerCancel: handleTriggerCancel,
+    onAimPress: handleAimPress,
     onUserGesture: handleUserGesture,
     getWeaponEquipped: handleGetWeaponEquipped,
     getActiveWeapon: handleGetActiveWeapon,
@@ -1308,6 +1333,9 @@ export const GameplayRuntime = forwardRef<
     leavings.clear();
     punches.reset();
     punchHand.reset();
+    guardHands.reset();
+    fistShow.reset();
+    fistWays.reset();
     knifeState.reset();
     knifeHand.reset();
     playerMotion.punch.reset();
@@ -1381,8 +1409,11 @@ export const GameplayRuntime = forwardRef<
     setJumpPadActivatedAt(jumpPads.map(() => Number.NEGATIVE_INFINITY));
   }, [
     leavings,
+    fistShow,
+    fistWays,
     gunfire,
     jumpPads,
+    guardHands,
     knifeHand,
     knifeState,
     lastReloadActiveRef,
@@ -1425,6 +1456,7 @@ export const GameplayRuntime = forwardRef<
     },
     readyGuns: (slot) => {
       gunfire.clear();
+      fistShow.reset();
       handleTriggerCancel();
       switchGun((weapon, nowMs) => {
         weapon.equipSlotWithWeapon("slotA", loadoutRef.current.primary, { infiniteReserveAmmo: true });
@@ -1439,11 +1471,12 @@ export const GameplayRuntime = forwardRef<
     },
     cancelTrigger: handleTriggerCancel,
     getSlotInHand: () => weaponRef.current.getSwitchState(gameNow()).toSlot,
-  }), [gunfire, handleTriggerCancel, resetForMenu, switchGun]);
+  }), [fistShow, gunfire, handleTriggerCancel, resetForMenu, switchGun]);
 
   usePlayerFrame((_, delta, live) => {
     const clampedDelta = live ? Math.min(delta, 1 / 20) : stillStep.hands;
     punchHand.undo();
+    guardHands.undo(playerMotion.posing);
     knifeHand.undo();
     playerMotion.finishPunch(clampedDelta);
     const nowMs = gameNow();
@@ -2462,7 +2495,9 @@ export const GameplayRuntime = forwardRef<
             THREE.MathUtils.lerp(AIM_YAW_TORSO_FRACTION, 1, ready),
         );
       }
-      const { chestYaw, front } = playerMotion.punch.cue;
+      const { cue } = playerMotion.punch;
+      const chestYaw = cue.chestYaw + fistWays.trunk.chestYaw;
+      const front = cue.front + fistWays.trunk.front;
       if (chestYaw !== 0) {
         turnTorso(Y_AXIS, chestYaw);
         turnTorso(X_AXIS, front * 0.5);
@@ -2663,6 +2698,27 @@ export const GameplayRuntime = forwardRef<
     );
     setMuzzleFlashSight(gunAimT > ADS_READY_T ? sightWindow.scopeRadius : 0, sightWindow.windowFoot);
 
+    // His fists, held up while nothing is in his hands.
+    const ownShare = playerMotion.enabled ? playerMotion.ownViewShare : firstPerson ? 1 : 0;
+    // (At once: in the frame in which a gun is gone the cue does not know of it yet, and the hands set off for them.)
+    const fists = presentation.phase !== "playing" ? 0 : !displayedGun && !holdsKnife ? 1 : playerMotion.punch.cue.fists;
+    if (fists > 0) {
+      _guardBody.eye.copy(playerMotion.eyeSpot);
+      _guardBody.turn.copy(camera.quaternion);
+      _guardBody.yaw = controller.getAimYaw();
+      _guardBody.pitch = controller.getPitch();
+      _guardBody.own = ownShare;
+      _guardBody.clips = !motionPosing;
+      playerMotion.gunStep(_guardBody.step);
+      _guardBody.dash = motionPosing ? playerMotion.dash : sprinting && grounded && !slideState.active ? 1 : 0;
+      _guardBody.sliding = slideState.active;
+      _guardBody.inAir = !grounded;
+      _guardBody.verticalSpeed = controller.getVerticalVelocity();
+      _guardBody.nowMs = nowMs;
+      _guardBody.dt = clampedDelta;
+      _guardBody.scale = characterModelScale;
+    }
+
     if (motionPosing && firstPerson && characterWeaponRef.current) {
       playerMotion.parkour.carryGun(
         characterWeaponRef.current, playerMotion.ownEye(camera, firstPerson), displayedGun?.rig.muzzle?.length() ?? 0.5, controller.getAdsLerp(),
@@ -2681,6 +2737,7 @@ export const GameplayRuntime = forwardRef<
       _punchSituation.free = !switchState.active && !over.active && !wall.touching &&
         !(motionPosing && (parkour.handShare > HAND_ELSEWHERE || parkour.rightShare > HAND_ELSEWHERE));
       _punchSituation.inAir = isReallyInAir(mover.view, mover.footing.away);
+      _punchSituation.body = mover.sim;
       _punchLook.firstPerson = firstPerson;
       _punchLook.from.copy(camera.position);
       camera.getWorldDirection(_punchLook.way);
@@ -2707,7 +2764,15 @@ export const GameplayRuntime = forwardRef<
       _knifeSituation.strike = punches.view;
       knifeState.step(_knifeSituation, nowMs);
       if (knifeState.began && knifeState.view.cut) audio.stopKnifeCues();
+      _fistSituation.bare = knifeModel === "none";
+      _fistSituation.empty = _knifeSituation.empty;
+      _fistSituation.busy = _knifeSituation.busy || over.active;
+      _fistSituation.strike = punches.view;
+      fistShow.step(_fistSituation, nowMs);
+      if (fistShow.cut) audio.stopFistCues();
+      for (const cue of fistShow.cues) audio.playFistCue(cue);
     }
+    fistWays.step(fistShow.view, punches.view.active || displayedGun !== null, clampedDelta);
     // Null: no knife is in the picture.
     const knifeShown = knife && knifeHolds && holdsKnife && stanceSkeleton && playerChar && !restPoseOnly &&
         presentation.phase === "playing" && knifeState.view.doing !== "away"
@@ -2826,6 +2891,8 @@ export const GameplayRuntime = forwardRef<
     if (firstPerson && reloadFrame.active && isReload(reloadFrame)) {
       camera.rotateZ((RELOAD_VIEW_TIP * reloadFrame.weight - RELOAD_VIEW_JOLT * reloadFrame.jolt) * (1 - controller.getAdsLerp()));
     }
+    // The same for a head that leans or rolls while he plays with his fists.
+    if (firstPerson && fistWays.trunk.view !== 0) camera.rotateZ(fistWays.trunk.view * ownShare);
     if (firstPerson && punches.view.active) {
       // The picture nods, the aim stays: every shot and every look has gone by the camera already.
       const nod = THREE.MathUtils.degToRad(MELEE.viewPush) * viewNod(playerMotion.punch.beat, punches.view);
@@ -3124,6 +3191,7 @@ export const GameplayRuntime = forwardRef<
         ? displayedGun.stance === "heavy" ? 0.3 : 1
         : 0;
       if (knife && motionPosing) knifeHand.leave(stanceSkeleton, _knifeBody);
+      guardHands.leave(stanceSkeleton, camera.quaternion, clampedDelta);
       applyStanceArmIK(
         stanceSkeleton,
         displayedGun.stance,
@@ -3143,6 +3211,7 @@ export const GameplayRuntime = forwardRef<
       if (drawn && !pulledIn) drawnGunRef.current.keep(displayedGun, ikWeaponGroup, playerChar.position);
       const gripFingers = gripFingersRef.current;
       gripFingers?.setFists(punchHand.closed[0], punchHand.closed[1], clampedDelta);
+      if (!motionPosing) guardHands.giveToGun(stanceSkeleton, clampedDelta);
       if (gripFingers && madeGrip) {
           gripFingers.apply(
             madeGrip, handOver === null ? stanceBlend.right : 1, handOver === null || !firstPerson ? stanceBlend.left : 1,
@@ -3154,14 +3223,15 @@ export const GameplayRuntime = forwardRef<
     } else {
       stanceBlend.right = 0;
       stanceBlend.left = 0;
-      const { guard } = playerMotion.punch.cue;
-      const leftFist = Math.max(punchHand.closed[0], motionPosing ? guard : 0);
-      const rightFist = Math.max(punchHand.closed[1], motionPosing ? guard : 0);
+      const [leftShut, rightShut] = guardHands.closed;
+      const leftFist = Math.max(punchHand.closed[0], leftShut * fists * (motionPosing ? 1 - playerMotion.parkour.handShare : 1));
+      const rightFist = Math.max(punchHand.closed[1], rightShut * fists * (motionPosing ? 1 - playerMotion.parkour.rightShare : 1));
       gripFingersRef.current?.setFists(leftFist, rightFist, clampedDelta);
       if (motionPosing && stanceSkeleton && !displayedGun) {
         const { parkour } = playerMotion;
         playerChar?.updateMatrixWorld(true);
         viewChangeRef.current.putAway(stanceSkeleton.chest, clampedDelta);
+        guardHands.place(stanceSkeleton, playerMotion.punch.cue, _guardBody, fists);
         parkour.placeFreeArms(stanceSkeleton, _gunHandTargets, characterModelScale, holdsKnife);
         if (knifeShown) knifeHand.take(knifeShown, _knifeBody, stanceSkeleton, ribRoomRef.current);
         parkour.keepHands(stanceSkeleton, null, firstPerson ? playerMotion.eyeSpot : null);
@@ -3178,6 +3248,10 @@ export const GameplayRuntime = forwardRef<
         const own = displayedGun || motionPosing
           ? 0
           : classicArmsRef.current?.update(controller, presentation.phase === "playing", clampedDelta) ?? 0;
+        if (fists > 0 && stanceSkeleton && !displayedGun) {
+          playerChar?.updateMatrixWorld(true);
+          guardHands.place(stanceSkeleton, playerMotion.punch.cue, _guardBody, fists);
+        }
         if (knifeShown && stanceSkeleton) {
           playerChar?.updateMatrixWorld(true);
           knifeHand.take(knifeShown, _knifeBody, stanceSkeleton, ribRoomRef.current);
@@ -3194,19 +3268,20 @@ export const GameplayRuntime = forwardRef<
       _punchBody.eye.copy(playerMotion.eyeSpot);
       _punchBody.yaw = controller.getAimYaw();
       _punchBody.pitch = controller.getPitch();
-      _punchBody.own = playerMotion.enabled ? playerMotion.ownViewShare : firstPerson ? 1 : 0;
+      _punchBody.own = ownShare;
+      _punchBody.drawn = viewModelScale.value;
       punchHand.place(stanceSkeleton, punches.view, punches.melee.row, _punchBody, clampedDelta);
     }
     if (firstPerson) {
-      // A fist is drawn where it really is, as a hand on an edge is, and a blade that strikes.
+      // A blade that strikes is drawn where it really is, as a hand on an edge is. A fist keeps the size it has before his chin.
       const { parkour } = playerMotion;
-      const { away } = punchHand;
       updateViewModelArms(
-        Math.max(motionPosing ? parkour.handShare : 0, away[0]),
-        Math.max(motionPosing ? parkour.rightShare : 0, away[1], knifeShown ? knifeHand.away : 0),
+        motionPosing ? parkour.handShare : 0,
+        Math.max(motionPosing ? parkour.rightShare : 0, knifeShown ? knifeHand.away : 0),
       );
       const fade = fpBodyRef.current?.armFade;
-      const sleeve = Math.max(punchHand.sleeve, knifeShown ? knifeHand.sleeve : 0);
+      // (Of his fists he sees hand and forearm. In a strike the other shoulder comes ahead too.)
+      const sleeve = Math.max(punchHand.sleeve, displayedGun ? 0 : fists * ownShare, knifeShown ? knifeHand.sleeve : 0);
       if (fade && sleeve > fade.value) fade.value = sleeve;
     }
     if (knife) {

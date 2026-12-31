@@ -63,8 +63,9 @@ export function MeleeUse({ look, keys }: { look: MeleeLook | null; keys: Control
   const hasFist = useFistButton();
   const byKeys = useHasKeys() && device !== "pad";
   const strikes = look ? "Slash, slash back, stab" : "Left, right, left";
+  const hard = look ? "A heavy stab: slower, hits much harder" : "A heavy punch: slower, hits much harder";
   const flies = look ? "In the air: a flying stab. It hits harder" : "In the air: a flying punch. It hits harder";
-  const looks = look?.carried === "reverse" ? "A trick. Keep pressing for more" : "Look at it";
+  const looks = look?.carried === "reverse" ? "A trick. Keep pressing for more" : look ? "Look at it" : "Box the air. Again and again: your rhythm";
   const rows: { id: string; caps: ReactNode; text: string }[] = [];
   if (byKeys) {
     if (keys.unarm) rows.push({ id: "unarm", caps: <Cap code={keys.unarm} />, text: look ? "Guns away, knife out" : "Guns away" });
@@ -73,8 +74,9 @@ export function MeleeUse({ look, keys }: { look: MeleeLook | null; keys: Control
       caps: <><Cap code="" print="Left mouse" />{keys.melee ? <Cap code={keys.melee} /> : null}</>,
       text: strikes,
     });
+    rows.push({ id: "aim", caps: <Cap code="" print="Right mouse" />, text: hard });
     if (keys.jump) rows.push({ id: "jump", caps: <Cap code={keys.jump} />, text: flies });
-    if (look && keys.inspect) rows.push({ id: "inspect", caps: <Cap code={keys.inspect} />, text: looks });
+    if (keys.inspect) rows.push({ id: "inspect", caps: <Cap code={keys.inspect} />, text: looks });
   } else if (device === "pad") {
     rows.push(
       { id: "unarm", caps: <ActionPrint action="unarm">{null}</ActionPrint>, text: look ? "Hold: guns away, knife out" : "Hold: guns away" },
@@ -83,13 +85,15 @@ export function MeleeUse({ look, keys }: { look: MeleeLook | null; keys: Control
         caps: <><ActionPrint action="fire">{null}</ActionPrint><ActionPrint action="melee">{null}</ActionPrint></>,
         text: strikes,
       },
+      { id: "aim", caps: <ActionPrint action="aim">{null}</ActionPrint>, text: hard },
       { id: "jump", caps: <ActionPrint action="jump">{null}</ActionPrint>, text: flies },
+      { id: "inspect", caps: <ActionPrint action="inspect">{null}</ActionPrint>, text: looks },
     );
-    if (look) rows.push({ id: "inspect", caps: <ActionPrint action="inspect">{null}</ActionPrint>, text: looks });
   } else {
     rows.push(
       { id: "unarm", caps: null, text: "Tap the gun in your hand to put it away" },
       { id: "fire", caps: null, text: `Fire${hasFist ? ", or the fist button" : ""}: ${strikes.toLowerCase()}` },
+      { id: "aim", caps: null, text: `Aim: ${hard.charAt(0).toLowerCase()}${hard.slice(1)}` },
       { id: "jump", caps: null, text: flies },
     );
   }

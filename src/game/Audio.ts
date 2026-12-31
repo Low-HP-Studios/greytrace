@@ -8,6 +8,7 @@ import {
 import { ECHO, HallEcho, type HallEchoId } from './audio/hall-echo';
 import { type KnifeCue, KnifeSounds } from './audio/knife-sounds';
 import { MeleeSounds } from './audio/melee-sounds';
+import type { FistCue } from './melee/fist-show';
 import type { MeleeLookId } from './weapons/melee-looks';
 import { MenuSounds } from './audio/menu-sounds';
 import { RangeHold } from './audio/range-hold';
@@ -1192,6 +1193,17 @@ export class AudioManager {
     if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
     this.setHitDistance(AT_ARMS_LENGTH);
     this.meleeSounds.swing(this.context, this.hitGain, intoS);
+  }
+
+  /** What his fists do with nobody near (`FIST_CUES` in audio/melee-sounds.ts). */
+  playFistCue(cue: FistCue) {
+    if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
+    this.meleeSounds.fists(this.context, this.hitGain, cue);
+  }
+
+  /** ... was cut short. */
+  stopFistCues() {
+    if (this.context) this.meleeSounds.stopFists(this.context);
   }
 
   /** ... with a knife in it. */

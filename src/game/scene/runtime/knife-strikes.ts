@@ -48,7 +48,7 @@ export type Blow = {
   /** It goes on past the hit in about this time (ms), and so much of that way is done once it struck something. */
   pastMs: number;
   struckPast: number;
-  /** The way home: from and to (ms after the landing), and how much of it is done by then. `KnifeHand` does what is left. */
+  /** The way home: from and to (ms after the landing, with `HOME_IN` for all of it), and how much of it is done by then. `KnifeHand` does what is left. */
   homeFrom: number;
   homeTo: number;
   homeShare: number;
@@ -139,6 +139,8 @@ export const BLOWS: Record<MeleeBlow, Blow> = {
   },
 };
 
+/** From the landing until the hand is back, as `homeFrom` and `homeTo` were made for it (ms): they go along with the rules' own times. */
+const HOME_IN: Record<MeleeKindOf, number> = { punch: 380, flying: 530 };
 /** At the air: so far ahead of his eye the blade goes, as he sees it, and from outside where that is (metres). */
 const OWN_AIR: Record<MeleeKindOf, number> = { punch: 0.8, flying: 0.86 };
 type MeleeKindOf = MeleeView["kind"];
@@ -262,7 +264,8 @@ export class KnifeStrikes {
     const open = clamp(view.phase * whole - Math.max(0, since) - row.landMs, 0, row.openMs + OPEN_FRAME_MS) * OPEN_PACE;
     const slowly = 1 - Math.exp(-open / blow.pastMs);
     const went = lerp(slowly, struck === "none" ? 1 : Math.max(slowly, blow.struckPast), since < 0 ? 0 : 1 - Math.exp(-Math.max(0, since - stop) / blow.pastMs));
-    const home = since < 0 ? 0 : smoothstep((since - stop * 0.5 - blow.homeFrom) / (blow.homeTo - blow.homeFrom)) * blow.homeShare;
+    const pace = Math.max(1, whole - row.landMs) / HOME_IN[view.kind];
+    const home = since < 0 ? 0 : smoothstep((since - stop * 0.5 - blow.homeFrom * pace) / ((blow.homeTo - blow.homeFrom) * pace)) * blow.homeShare;
 
     _homeAt.copy(out.at);
     _homeTurn.copy(out.turn);
@@ -414,7 +417,7 @@ export class KnifeTrail {
       this.stood.copy(_camera).invert();
     }
     if (strikes && nowMs !== last) {
-      beat.read(view, MELEE[view.kind]);
+      beat.read(view, MELEE[view.row]);
       if (view.share === 1 && beat.out > TRAIL_FROM && beat.since < TRAIL_UNTIL_MS[view.blow]) this.add(model, nowMs);
     }
     // The oldest ones are over; one of them stays as the end of what is still seen.

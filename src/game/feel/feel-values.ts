@@ -9,7 +9,7 @@ import { FEEL } from "./feel-data";
 
 /** Every object the values write into: a reset puts them back entry by entry. */
 export const FEEL_SOURCES: readonly object[] = [
-  FEEL, FEEL.shot, FEEL.dryFire, FEEL.hit, FEEL.punch, FEEL.kill, FEEL.headKill, FEEL.kills,
+  FEEL, FEEL.shot, FEEL.dryFire, FEEL.hit, FEEL.punch, FEEL.heavyPunch, FEEL.kill, FEEL.headKill, FEEL.kills,
   FEEL.reload.light, FEEL.reload.seated, FEEL.reload.shut,
   FEEL.landing, FEEL.slide, FEEL.slideWithoutPush, FEEL.wallKick, FEEL.ledgeThrow, FEEL.jumpPad, FEEL.count, FEEL.go,
   FEEL.trigger,
@@ -33,7 +33,7 @@ function one<T extends object>(place: string, source: T, field: Extract<keyof T,
   };
 }
 
-const { shot, trigger, punch, kill, headKill, landing } = FEEL;
+const { shot, trigger, punch, heavyPunch, kill, headKill, landing } = FEEL;
 const strength = { unit: "%", min: 0, max: 100, step: 5 } as const;
 const time = { unit: "ms", min: 15, max: 250, step: 5 } as const;
 
@@ -98,6 +98,8 @@ export const FEEL_GROUPS: readonly TunedGroup[] = [
       one("headKill", headKill, "ms", 1, { name: "Head kill, length", hint: "Longer than a kill.", ...time }),
       one("punch", punch, "strong", 100, { name: "Punch, heavy motor", hint: "As your fist lands. Goes with Movement in the settings.", ...strength }),
       one("punch", punch, "ms", 1, { name: "Punch, length", hint: "How long it shakes.", ...time }),
+      one("heavyPunch", heavyPunch, "strong", 100, { name: "Heavy punch, heavy motor", hint: "The hard one of the aim button.", ...strength }),
+      one("heavyPunch", heavyPunch, "ms", 1, { name: "Heavy punch, length", hint: "Longer than a quick one.", ...time }),
       one("landing", landing, "from", 1, {
         name: "Landing: felt from", hint: "A jump on flat ground comes down with 7.4.", unit: "m/s", min: 0, max: 15, step: 0.5,
       }),
