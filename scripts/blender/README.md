@@ -17,10 +17,10 @@ Tested with Blender 4.5 LTS and MPFB 2 (extensions.blender.org, build 20261010).
 | `skin_groups.py` | body only | Splits the body into `skin_head`, `skin_torso`, `skin_arms`, `skin_hands`, `skin_legs`, `skin_feet` by bone weights. The six materials share one texture set. |
 | `add_base_clothes.py` | body only | Step one of the base clothes, run by `build_fab_body.py`: cuts hem lines and turns the skin inside them into `cloth_base_top` and `cloth_base_bottom`. What it makes is only the form now; the clothes the game shows are `make_base_clothes.py`'s. |
 | `slim_arms.py` | body only | Gives a finished body slimmer arms, even from the shoulder to the wrist, and writes `<name>_slim.blend`. Exports nothing. Terminal only. See "Slim arms". |
-| `make_base_clothes.py` | body only | Makes the T-shirt and shorts of the two bodies (cut, hung in Blender's cloth simulation, laid into a light mesh with one normal picture) and exports the game's bodies with their far meshes. Terminal only. See "T-shirt and shorts". |
+| `make_base_clothes.py` | body only | Makes the T-shirt and shorts of the two bodies (cut, hung in Blender's cloth simulation, laid into a light mesh with one normal picture) and exports the game's bodies. Terminal only. See "T-shirt and shorts". |
 | `make_lod1.py` | 8 | Duplicates a piece as `<name>_LOD1` and decimates it to 30% of its LOD0 budget. |
 | `export_glb.py` | 9 | Checks a body or clothing piece against the specs (naming, bones, transforms, weights, triangles, textures, height) and exports `<name>.glb`, an optional `<name>_lod1.glb` (material names only: the game reuses LOD0's textured materials by name), and `<name>.report.json`. |
-| `export_body_lods.py` | 9 | Exports only the far meshes of a finished body (`<name>_lod1.glb` at 4,275 triangles, `<name>_lod2.glb` at 2,000) with `make_lod1.py` and `export_glb.py`, without saving the `.blend` or rebuilding the full GLB. The game shows them on targets and bots that are small on screen (`src/game/scene/runtime/character-mesh-lod.ts`). Terminal only. |
+| `export_body_lods.py` | 9 | Exports only the far meshes of a finished body (`<name>_lod1.glb` at 4,275 triangles, `<name>_lod2.glb` at 2,000) with `make_lod1.py` and `export_glb.py`, without saving the `.blend` or rebuilding the full GLB. The game has no use for them since dummies and bots are robots. Terminal only. |
 | `export_weapon_glb.py` | guns | Checks a gun (first- or third-person) or optic against the specs (naming, root at the origin, barrel along -Y, sockets, moving parts, triangles, textures, length) and exports `<name>.glb` plus `<name>.report.json`. |
 | `make_review_guns.py` | guns (art-direction review) | Generates the review guns and optics procedurally (round 1: Forge and Wren in three styles; round 2: Anvil, Viper and Kestrel in shape variants) and the optics, bakes one texture set each, runs the `export_weapon_glb.py` check and renders stills. See "Review guns". |
 | `make_finish_data.py` | guns (finishes) | Makes what the weapon finishes need from the generated guns and optics: an edge distance map per model and `zones.json`, in `public/assets/weapons/finishes/`. The GLBs are not changed. Run it again after a gun or optic is rebuilt (`--gun arc,wren` for some of them). |
@@ -728,6 +728,32 @@ pnpm test melee-looks
   checked, the axle through a whole turn of the knife. `--views <folder>` draws them from six sides.
 - The owner chose the Rigger's outline, boards, steps, bars and colors: repair, do not redesign. Its boards are
   large flat faces; as smooth as the narrow plates of the guns they flash bright turquoise in the sun.
+
+## The robot
+
+What dummies and bots are, whatever body the player has. `robot/plate.py` is its shape as numbers, `robot/kit.py` the
+tools (plates with bevels and sunk fields, turned parts, screws, hoses, how open a place is to the sky),
+`make_robot.py` writes the files:
+
+```bash
+blender --background --factory-startup --python scripts/blender/make_robot.py     # about 20 s
+node scripts/characters/robot-size.mjs                                             # about 2 min
+node scripts/characters/measure-hitboxes.mjs
+pnpm test robot
+pnpm test drawn-body
+```
+
+- Out: `public/assets/models/character/robot/gt_robot.glb` (37,000 triangles), `_lod1` (6,000) and `_lod2` (3,000), one
+  mesh each on the 52 bones of the male body, exactly as high as he is, no pictures. `_LOOK` beside the points says how
+  open a place is, how worn, which part (`MATERIALS` in `kit.py`, the same order as `ROBOT_PARTS` in
+  `src/game/scene/robot-look.ts`) and how dirty. Colors, wear, eye and flash are in that shader, not in the file.
+- Shots are tested against what is drawn, so its size is a rule of the game: head, trunk with arms, and legs within 5%
+  of the male body from the mean of 24 sides, all three meshes alike, no thin thing sticking out.
+  `robot-size.mjs` says it.
+- A part has the color of the zone its bone counts for: hips are trunk, the thigh is leg. The joint of the hip is a
+  drum about the axis of the leg, so the thigh never turns into it.
+- The fingers are as thick as the man's: bots hold the Forge with his made hold.
+- The owner chose the outline, the one eye and the line of coolant: repair, do not redesign.
 
 ## Grip poses
 

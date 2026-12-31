@@ -22,9 +22,9 @@ export type TargetPalette = {
  * may use these colours (see SECTION_LIGHT in scene/playground/layout.ts).
  */
 export const TARGET_PALETTES: Record<TargetColor, TargetPalette> = {
-  red: { label: "Red", top: "#8e1018", bottom: "#5c0a10", head: "#c8232c", flash: "#ff5a36" },
-  purple: { label: "Purple", top: "#5a1fa0", bottom: "#3a1468", head: "#7d3fd0", flash: "#b98aff" },
-  blue: { label: "Blue", top: "#123fa6", bottom: "#0c2a70", head: "#2a66dd", flash: "#6aaeff" },
+  red: { label: "Red", top: "#8e1018", bottom: "#52090f", head: "#c8232c", flash: "#ff5a36" },
+  purple: { label: "Purple", top: "#5a1fa0", bottom: "#33115e", head: "#8c52dc", flash: "#b98aff" },
+  blue: { label: "Blue", top: "#123fa6", bottom: "#0a2463", head: "#3a78ee", flash: "#6aaeff" },
 };
 
 const TARGET_COLORS = Object.keys(TARGET_PALETTES) as TargetColor[];

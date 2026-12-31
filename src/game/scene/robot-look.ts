@@ -45,7 +45,7 @@ const DUST = "#a4937a";
 /** Middle of the eye in the rest pose (metres), as in `head()` of robot/plate.py. */
 const EYE = new THREE.Vector2(0, 1.6945);
 /** Of the palette's own bright shade, at the moment of a hit. */
-const FLASH_GLOW = 0.42;
+const FLASH_GLOW = 0.24;
 
 /** Numbers of one robot, in the spare place at the end of its bone texture: all robots share the material. */
 export const ROBOT_NUMBER = {
@@ -161,7 +161,7 @@ robotBare = max(robotBare, vPartLook.z * robotNear * 0.45 * smoothstep(0.83, 0.9
 diffuseColor.rgb = mix(diffuseColor.rgb, robotMetal, robotBare);
 // On the dark parts it would pass for rust.
 float robotDirt = clamp(vRobot.z * (0.5 + robotBlot * 0.8), 0.0, 0.8) * step(vPartLook.w, 0.0) * (vPartLook.z > 0.9 ? 1.0 : 0.3);
-diffuseColor.rgb = mix(diffuseColor.rgb, robotDust, robotDirt * 0.36);
+diffuseColor.rgb = mix(diffuseColor.rgb, robotDust, robotDirt * 0.2);
 // Old paint is not one even tone.
 diffuseColor.rgb *= 0.93 + robotBlot * 0.14;
 diffuseColor.rgb *= 0.55 + 0.45 * vRobot.x;`],
