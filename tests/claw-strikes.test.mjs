@@ -177,7 +177,7 @@ describe("he can follow the hand", () => {
   /** What he does before it, and which look comes first. */
   const CUTS = {
     "from rest": [THREE_IN_A_ROW(0)],
-    "clicked early": [[[0, "light"], [450, "light"], [1000, "light"], [1500, "heavy"], [2300, "light"]]],
+    "clicked early": [[[0, "light"], [nextMs - 130, "light"], [nextMs * 2 - 160, "light"], [nextMs * 3 - 140, "heavy"], [nextMs * 3 + 800, "light"]]],
     "out of the first look": [[[0, "look"], ...THREE_IN_A_ROW(900)], 0],
     "out of the second look": [[[0, "look"], ...THREE_IN_A_ROW(900)], 1],
     "out of the third look": [[[0, "look"], ...THREE_IN_A_ROW(900)], 2],
@@ -242,7 +242,7 @@ describe("he can follow the hand", () => {
         const seen = [];
         // Straight ahead, at nobody.
         he.aim.y = he.body.eye.y;
-        he.strike("light", now, 60, MELEE.knife.wholeMs, (ms) => seen.push({ ms, hand: he.joint("hand"), tip: he.tip() }));
+        he.strike("light", now, 60, MELEE.knife.wholeMs, (ms) => seen.push({ ms, hand: he.joint("hand"), fist: he.joint("hand").lerp(he.on([0, 0, 0]), 0.6), left: he.joint("hand", "left"), tip: he.tip() }));
         assert.equal(he.melee.view.blow, blow);
         const what = `${id}, ${blow}`;
         const paces = seen.map(({ hand }, i) => (i ? hand.distanceTo(seen[i - 1].hand) * 100 : 0));
@@ -257,8 +257,16 @@ describe("he can follow the hand", () => {
         // The cut: at least five places of the picture, all apart.
         const cut = during(landMs * 0.66, landMs + 60).filter(({ pace }) => pace > 2.5);
         assert.ok(cut.length >= 5, `${what}: the cut has ${cut.length} places`);
+        // Seen, not only measured: outside the cut the fist never goes further than its own width in a frame, and the open hand little more (shares of the picture's width).
+        const goes = (key, i) => Math.hypot(...onPicture(seen[i][key]).map((at, n) => (at - onPicture(seen[i - 1][key])[n]) * (n ? 9 / 16 : 1)));
+        for (let i = 1; i < seen.length; i += 1) {
+          const { ms } = seen[i];
+          if (ms > landMs * 0.75 && ms < landMs + CLAW_BLOWS[blow].after[0].ms + 20) continue;
+          assert.ok(goes("fist", i) < 0.11, `${what}: the fist goes ${(goes("fist", i) * 100).toFixed(1)}% of the picture after ${Math.round(ms)} ms`);
+          if (ms < landMs * 0.75) assert.ok(goes("left", i) < 0.13, `${what}: the left hand goes ${(goes("left", i) * 100).toFixed(1)}% of the picture after ${Math.round(ms)} ms`);
+        }
         // It stands for 80 ms or more, and is in the picture there.
-        const stands = during(landMs + 30, landMs + 200).filter(({ pace }) => pace < 1.6);
+        const stands = during(landMs + 30, landMs + 220).filter(({ pace }) => pace < 1.6);
         assert.ok(stands.length >= 5, `${what}: it stands for ${stands.length} frames`);
         assert.ok(stands.every(({ tip }) => isIn(tip)), `${what}: it stands outside the picture`);
       }
@@ -311,13 +319,13 @@ describe("he can follow the hand", () => {
 
 /** What happens at what time (ms). */
 const JOINS = {
-  "light after light": [[0, "light"], [580, "light"], [1160, "light"], [1740, "light"]],
-  "light into heavy and back": [[0, "light"], [580, "heavy"], [1480, "light"], [2060, "heavy"]],
-  "pressed early": [[0, "light"], [370, "light"], [1000, "heavy"]],
+  "light after light": [[0, "light"], [nextMs, "light"], [nextMs * 2, "light"], [nextMs * 3, "light"]],
+  "light into heavy and back": [[0, "light"], [nextMs, "heavy"], [nextMs + 900, "light"], [nextMs * 2 + 900, "heavy"]],
+  "pressed early": [[0, "light"], [nextMs - 200, "light"], [nextMs * 2 - 160, "heavy"]],
   "heavy after heavy, and light ones": [[0, "heavy"], [900, "heavy"], [1800, "light"]],
   "a gun drawn just before the heavy one lands": [[0, "heavy"], [300, "gun"]],
   "out of a trick": [[0, "trick"], [333, "light"], [1100, "trick"], [1250, "heavy"]],
-  "into a trick": [[0, "light"], [585, "trick"]],
+  "into a trick": [[0, "light"], [nextMs + 5, "trick"]],
   "a gun drawn at 60 ms": [[0, "light"], [60, "gun"]],
   "a gun drawn at 180 ms": [[0, "light"], [180, "gun"]],
   "a gun drawn as it stands": [[0, "light"], [280, "gun"]],

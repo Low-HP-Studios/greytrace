@@ -22,6 +22,7 @@ const SEAMS = {
   "a heavy one in a crouch, then a light one": [[0, "crouches"], [500, "heavy"], [1410, "light"], [2000, "look"]],
   "strikes in a run": [[0, "runs"], [430, "light"], [1020, "light"], [1700, "heavy"]],
   "strikes in the middle of a spin": [[0, "runs"], [500, "look"], [640, "look"], [780, "look"], [1100, "light"], [1690, "heavy"], [2700, "look"]],
+  "strikes out of the fastest spin": [[0, "look"], [110, "look"], [220, "look"], [330, "look"], [440, "look"], [550, "look"], [660, "look"], [770, "look"], [880, "look"], [990, "look"], [1000, "light"], [1250, "look"], [1700, "look"], [1810, "look"], [1920, "look"], [2030, "look"], [2140, "look"], [2250, "look"], [2360, "look"], [2470, "look"], [2580, "look"], [2630, "heavy"]],
   "a spin cut by a gun, and one in a crouch": [[0, "look"], [150, "look"], [290, "look"], [600, "gun"], [1000, "knife"], [1500, "crouches"], [2000, "look"], [2300, "look"], [2600, "stands"]],
   "a spin out of a look, from a run into a slide and up": [[0, "look"], [600, "runs"], [900, "look"], [1100, "look"], [1300, "look"], [1420, "slides"], [1500, "look"], [2000, "stands"]],
   "a look cut by a strike": [[0, "look"], [700, "light"], [1290, "light"]],
