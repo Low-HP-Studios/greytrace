@@ -1,21 +1,20 @@
 {
   "name": "Strake",
-  "description": "Made from the gun's own shots and tones of our own (scripts/audio/make_collection_sounds.py).",
+  "description": "The gun's own shots with one click of a real bolt (scripts/audio/make_collection_sounds.py).",
   "sources": [
-    "Freesound 385812 by morganpurkis (CC0)",
-    "Freesound 541818 by Nox_Sound (CC0)",
-    "Freesound 683175 by Shark_Anthony (CC0)",
-    "Freesound 683186 by Shark_Anthony (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)"
+    ".357 Magnum, BigSoundBank s0438 by Joseph Sardin (CC0)",
+    "Smith & Wesson 642, .38 Special, near distance, Free Firearm Sound Library V_27P (CC0)",
+    "Smith & Wesson 642, .38 Special, mid distance, Free Firearm Sound Library V_22P (CC0)",
+    "AK-47, 7.62x39, near distance, Free Firearm Sound Library C_28P (CC0)"
   ],
   "extras": {
     "casings": [
-      "../lancer/casing_1.wav",
-      "../lancer/casing_2.wav",
-      "../lancer/casing_3.wav",
-      "../lancer/casing_4.wav",
-      "../lancer/casing_5.wav",
-      "../lancer/casing_6.wav"
+      "../anvil/../lancer/casing_1.wav",
+      "../anvil/../lancer/casing_2.wav",
+      "../anvil/../lancer/casing_3.wav",
+      "../anvil/../lancer/casing_4.wav",
+      "../anvil/../lancer/casing_5.wav",
+      "../anvil/../lancer/casing_6.wav"
     ],
     "hissShort": "../anvil/hiss_short.wav",
     "cylinder": [

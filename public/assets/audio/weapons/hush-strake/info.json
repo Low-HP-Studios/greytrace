@@ -1,12 +1,10 @@
 {
   "name": "Strake",
-  "description": "Made from the gun's own shots and tones of our own (scripts/audio/make_collection_sounds.py).",
+  "description": "The gun's own shots with one click of a real bolt (scripts/audio/make_collection_sounds.py).",
   "sources": [
-    "Freesound 385812 by morganpurkis (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)",
-    "Freesound 795318 by Guy_Personface (CC0)",
-    "Freesound 828790 by areniporgen (CC0)",
-    "Freesound 867604 by Biro2131 (CC0)"
+    "Carl Gustav M45, 9mm, near distance, Free Firearm Sound Library G_31P (CC0)",
+    "Carl Gustav M45, 9mm, mid distance, Free Firearm Sound Library G_20P (CC0)",
+    "AR-15, .223, near distance, Free Firearm Sound Library D_32P (CC0)"
   ],
   "extras": {
     "casings": [

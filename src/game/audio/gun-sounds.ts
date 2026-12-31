@@ -438,6 +438,7 @@ export class GunSoundPlayer {
   private readonly reloadVoices = new VoicePool(MAX_RELOAD_VOICES, true);
 
   private lastCasing: AudioBuffer | null = null;
+  private lastShot: AudioBuffer | null = null;
   private lastLink: AudioBuffer | null = null;
   private lastCylinder: AudioBuffer | null = null;
 
@@ -578,9 +579,9 @@ export class GunSoundPlayer {
     }
     this.runLastShotTime = time;
 
-    // Shot, with a little pitch variation.
-    const shot = set.shots[Math.floor(Math.random() * set.shots.length)];
-    this.play(this.shotVoices, shot, time, jitter(PITCH_JITTER), 1, true);
+    // Shot, with a little pitch variation: never the same recording twice in a row.
+    this.lastShot = pickNoRepeat(set.shots, this.lastShot);
+    this.play(this.shotVoices, this.lastShot, time, jitter(PITCH_JITTER), 1, true);
 
     // Tail: every shot on slow guns; otherwise each shot's tail is cut by the
     // next shot of the run, so only the last one rings out.

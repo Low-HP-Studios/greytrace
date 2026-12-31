@@ -1,11 +1,10 @@
 {
   "name": "Strake",
-  "description": "Made from the gun's own shots and tones of our own (scripts/audio/make_collection_sounds.py).",
+  "description": "The gun's own shots with one click of a real bolt (scripts/audio/make_collection_sounds.py).",
   "sources": [
-    "Freesound 385812 by morganpurkis (CC0)",
-    "Freesound 417689 by SuperPhat (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)",
-    "Freesound 740896 by areniporgen (CC0)"
+    "PPSh, 7.62x25 Tokarev, near distance, Free Firearm Sound Library P_30P (CC0)",
+    "PPSh, 7.62x25 Tokarev, mid distance, Free Firearm Sound Library P_16P (CC0)",
+    "Norinco SKS, 7.62x39, near distance, Free Firearm Sound Library U_14P (CC0)"
   ],
   "extras": {
     "casings": [

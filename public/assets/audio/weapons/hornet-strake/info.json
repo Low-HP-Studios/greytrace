@@ -1,11 +1,11 @@
 {
   "name": "Strake",
-  "description": "Made from the gun's own shots and tones of our own (scripts/audio/make_collection_sounds.py).",
+  "description": "The gun's own shots with one click of a real bolt (scripts/audio/make_collection_sounds.py).",
   "sources": [
-    "Freesound 385812 by morganpurkis (CC0)",
-    "Freesound 668348 by DeltaCode (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)",
-    "Freesound 828786 by areniporgen (CC0)"
+    "Bersa, .380, near distance, Free Firearm Sound Library F_47P (CC0)",
+    "Ruger Mark III, .22, near distance, Free Firearm Sound Library R_35P (CC0)",
+    "Bersa, .380, mid distance, Free Firearm Sound Library F_41P (CC0)",
+    "Ruger Mark III, .22, mid distance, Free Firearm Sound Library R_30P (CC0)"
   ],
   "extras": {
     "casings": [
