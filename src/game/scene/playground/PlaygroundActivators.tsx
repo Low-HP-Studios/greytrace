@@ -27,9 +27,9 @@ import {
 import { stepBotDifficulty, stepBotSpeed, togglePlaygroundSection } from "./sections";
 
 /**
- * The in-world section switches: a tilted plate on each pedestal (the
- * pedestals are map blocking volumes, layout.ts) with a lit target ring and
- * a label, plus each section's floor light strips. Shooting a toggle plate
+ * The in-world section switches: plates on a board at the wall behind the
+ * shooter (hall/hall-pieces.ts), each with a lit target ring and a label, plus
+ * each section's floor light strips. Shooting a toggle plate
  * turns its section on or off; the bot console's other two plates step the
  * bot speed and difficulty, and one plate in every area starts its challenge.
  * During a challenge no plate answers. Else a plate answers only a player standing in its own
@@ -51,8 +51,8 @@ const FLASH_S = 0.28;
 /** Pellets of one shotgun shot (or a fast spray) switch a plate once. */
 const PLATE_DEBOUNCE_MS = 350;
 /** A hit this close to a plate's centre counts for that plate. */
-const PLATE_PICK_RADIUS = 0.75;
-const STRIP_HEIGHT = 0.045;
+const PLATE_PICK_RADIUS = 0.62;
+const STRIP_HEIGHT = 0.012;
 /** The ring and the dot stand this far off a plate's face; the label lies between. */
 const RAISED = 0.008;
 
@@ -64,15 +64,14 @@ const RING = { y: 0.09, outer: 0.25, width: 0.045, dot: 0.09 } as const;
 const _matrix = new THREE.Matrix4();
 const _position = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
-const _euler = new THREE.Euler(0, 0, 0, "YXZ");
+const _euler = new THREE.Euler();
 const _scale = new THREE.Vector3(1, 1, 1);
 const _offset = new THREE.Matrix4();
 
 function plateMatrix(plate: ActivatorPlate, out: THREE.Matrix4) {
-  _position.set(plate.base[0], ACTIVATOR_PLATE.centerY, plate.base[1]);
-  // Yaw turns +Z toward the pad; the negative pitch tilts the face up.
-  _euler.set(-ACTIVATOR_PLATE.tilt, plate.faceYaw, 0, "YXZ");
-  _quat.setFromEuler(_euler);
+  _position.fromArray(plate.at);
+  // They look toward the targets.
+  _quat.setFromEuler(_euler.set(0, Math.PI, 0));
   return out.compose(_position, _quat, _scale);
 }
 
@@ -136,7 +135,7 @@ function buildGeometry() {
   }
   const option = merge(ACTIVATOR_PLATES.filter((plate) => plate.kind !== "toggle").flatMap(plateRing));
 
-  // The strips stand a little proud of the sand: a bullet that went through them
+  // The strips stand a little proud of the floor: a bullet that went through them
   // left its mark underneath, out of sight.
   const stripStops = merge(PLAYGROUND_SECTION_IDS.flatMap((id) =>
     PLAYGROUND_SECTIONS[id].strips.map((strip) => stripBox(strip.minX, strip.maxX, strip.minZ, strip.maxZ))

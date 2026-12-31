@@ -1,0 +1,127 @@
+/**
+ * The three halls of the range as plain numbers: each lies where its area always
+ * lay (playground/layout.ts), with a roof over it. What stands in them besides
+ * targets and cover, and what is solid of it. Nothing here knows three or React.
+ *
+ *      drones            targets            bots
+ *    x -78..-34        x -33.5..33.5      x 34..78
+ *   ____________                         ____________
+ *  |            |______________________ |            |     all shoot toward -Z
+ *  |            |                      ||            |
+ *  |=============[ ]==================[ ]============|     firing line, z 0
+ *  |____________[ ]____________________[ ]___________|     z 9: switches, benches, window
+ */
+
+export type HallId = "drones" | "range" | "bots";
+
+export type Hall = {
+  id: HallId;
+  /** Which number the light of this hall has in the shader (hall-shader.ts). */
+  index: 0 | 1 | 2;
+  minX: number;
+  maxX: number;
+  /** The face of the bullet trap. */
+  minZ: number;
+  /** The wall behind the shooter. */
+  maxZ: number;
+};
+
+export const HALL_HEIGHT = 7;
+/** Between two halls, and around all of them. */
+export const HALL_WALL = 0.5;
+export const HALL_BACK_Z = 9;
+
+export const HALLS: readonly Hall[] = [
+  { id: "drones", index: 0, minX: -78, maxX: -34, minZ: -40, maxZ: HALL_BACK_Z },
+  { id: "range", index: 1, minX: -33.5, maxX: 33.5, minZ: -76, maxZ: HALL_BACK_Z },
+  { id: "bots", index: 2, minX: 34, maxX: 78, minZ: -38, maxZ: HALL_BACK_Z },
+];
+
+export const getHall = (id: HallId): Hall => HALLS.find((hall) => hall.id === id) ?? HALLS[1];
+export const middleOf = ({ minX, maxX }: Hall) => (minX + maxX) / 2;
+
+/** The way from one hall to the next, behind the firing line. */
+export const DOORWAY = { minZ: 2, maxZ: 7, height: 3.4 } as const;
+/** The walls that have one: their middles. */
+export const DOORWAY_WALLS = [-33.75, 33.75] as const;
+
+// ── Lamps ─────────────────────────────────────────────────────
+
+/** Lines of light along the hall, this far apart, in tubes of 5 m from one baffle to the next. */
+export const LAMPS = {
+  gapX: 8,
+  gapZ: 5,
+  /** The middle of the first row, behind the shooter; the others follow toward the targets. */
+  firstZ: 5,
+  length: 4.7,
+  y: 6,
+  halfWidth: 0.09,
+} as const;
+
+/** The lines of a hall by x. */
+export function lampLines({ minX, maxX }: Hall): number[] {
+  const middle = (minX + maxX) / 2;
+  const reach = (maxX - minX) / 2 - 1;
+  const lines: number[] = [];
+  for (let i = -8; i < 8; i += 1) {
+    const x = (i + 0.5) * LAMPS.gapX;
+    if (Math.abs(x) <= reach) lines.push(middle + x);
+  }
+  return lines;
+}
+
+/** How many rows of tubes a hall has: they come on one after another. */
+export const lampRows = ({ minZ }: Hall) => Math.floor((LAMPS.firstZ - minZ - 2) / LAMPS.gapZ) + 1;
+
+// ── What stands behind the line ───────────────────────────────
+
+export type Footprint = { minX: number; maxX: number; minZ: number; maxZ: number; height: number };
+
+/** The board with the switches on the wall behind the shooter, and the cabinet under it. */
+export const SWITCHES = {
+  /** From one plate to the next. */
+  gap: 1.02,
+  y: 1.52,
+  z: HALL_BACK_Z - 0.12,
+  /** How far a plate leans back, so a shooter 9 m away sees it squarely. */
+  tilt: 0,
+  cabinet: { height: 0.78, depth: 0.42 },
+} as const;
+
+/** The plates of a hall side by side, by x. */
+export function switchPlace(hall: Hall, index: number, count: number): number {
+  return middleOf(hall) + (index - (count - 1) / 2) * SWITCHES.gap;
+}
+
+export type FurnitureKind = "cabinet" | "bench" | "lockers" | "shelf" | "table";
+/** Something against the back wall: solid as one block, drawn in detail by hall-pieces.ts. */
+export type Furniture = Footprint & { kind: FurnitureKind; hall: HallId };
+
+const DEPTH: Record<FurnitureKind, number> = { cabinet: 0.42, bench: 0.5, lockers: 0.5, shelf: 0.5, table: 0.75 };
+const HEIGHT: Record<FurnitureKind, number> = { cabinet: 0.78, bench: 0.46, lockers: 1.95, shelf: 2.1, table: 0.92 };
+
+function against(hall: Hall, kind: FurnitureKind, at: number, width: number): Furniture {
+  const x = middleOf(hall) + at;
+  return {
+    kind, hall: hall.id, minX: x - width / 2, maxX: x + width / 2, minZ: HALL_BACK_Z - DEPTH[kind], maxZ: HALL_BACK_Z, height: HEIGHT[kind],
+  };
+}
+
+export const FURNITURE: readonly Furniture[] = HALLS.flatMap((hall) => {
+  const plates = hall.id === "bots" ? 4 : 2;
+  const near = [
+    against(hall, "cabinet", 0, plates * SWITCHES.gap + 0.5),
+    against(hall, "bench", -9.6, 3.2),
+    against(hall, "bench", 9.6, 3.2),
+    against(hall, "lockers", -14.6, 3.6),
+    against(hall, "shelf", 14.4, 2.8),
+  ];
+  // The big hall is half as wide again.
+  if (hall.id !== "range") return near;
+  return [...near, against(hall, "table", -21.5, 3.4), against(hall, "bench", 21, 3.2), against(hall, "lockers", 26, 3), against(hall, "shelf", -27, 2.8)];
+});
+
+/** Which hall a place lies in: the walls between them stand at the same x everywhere. */
+export function hallAt(x: number): Hall {
+  return x < DOORWAY_WALLS[0] ? HALLS[0] : x > DOORWAY_WALLS[1] ? HALLS[2] : HALLS[1];
+}

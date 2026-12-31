@@ -1,11 +1,9 @@
 import type { GreyboxPropBox } from "../greybox-geometry";
 import { MAP_COLORS } from "../map-palette";
-import { type DistanceBoard, PLAYGROUND_SIGNS, RANGE_DISTANCE_BOARDS, SIGN_DEPTH, type SignBoard } from "./layout";
+import { SIGN_DEPTH, type SignBoard } from "./layout";
 
 /** Height of the bottom edge of a sign above the sand. */
 const SIGN_BOTTOM: Record<SignBoard["mount"], number> = { ground: 0, wall: 0.3, posts: 1.1 };
-/** A number board stands this far above the sand. */
-export const NUMBER_BOARD_BASE = 0.12;
 const POST_WIDTH = 0.1;
 /** The printed face lies this far off its board; bullet marks on a board are drawn over it. */
 export const SIGN_FACE_RAISE = 0.006;
@@ -17,7 +15,7 @@ export function signBottom(sign: SignBoard) {
 /** Where the posts stand, as a share of half the board's width. */
 const POST_SPREAD = 0.7;
 
-function backPlate(board: SignBoard | DistanceBoard, bottom: number): GreyboxPropBox {
+function backPlate(board: SignBoard, bottom: number): GreyboxPropBox {
   const [x, , z] = board.position;
   return {
     center: [x, bottom + board.height / 2, z],
@@ -43,10 +41,4 @@ function posts(sign: SignBoard): GreyboxPropBox[] {
 export const framesOf = (signs: readonly SignBoard[]): readonly GreyboxPropBox[] => [
   ...signs.filter((sign) => sign.mount !== "ground").map((sign) => backPlate(sign, signBottom(sign))),
   ...signs.filter((sign) => sign.mount === "posts").flatMap(posts),
-];
-
-/** Those of the range, and its distance boards. */
-export const SIGN_FRAMES: readonly GreyboxPropBox[] = [
-  ...framesOf(PLAYGROUND_SIGNS),
-  ...RANGE_DISTANCE_BOARDS.map((board) => backPlate(board, NUMBER_BOARD_BASE)),
 ];

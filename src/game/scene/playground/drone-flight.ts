@@ -7,7 +7,7 @@ import type { DronePathKind, DroneSize } from "./layout";
  *
  * - figure8: a lazy figure-eight (6-9 m wide) with a gentle height swing.
  * - wander: steers to random points in the field, new one every 1.5-3 s.
- * - dive: circles high (14-19 m), every 3-5 s dives to 3.5-5 m and climbs back.
+ * - dive: circles under the roof, every 3-5 s dives to head height and climbs back.
  * - dart: holds still 0.3-0.9 s, then dashes 6-14 m at up to 14 m/s (flicks).
  */
 
@@ -117,7 +117,7 @@ function pickPoint(
     const distance = rand(random, minDistance, maxDistance);
     sim.tx = sim.x + Math.cos(yaw) * distance;
     sim.tz = sim.z + Math.sin(yaw) * distance;
-    sim.ty = rand(random, box.minY + 1, box.maxY - 3);
+    sim.ty = rand(random, box.minY + 0.2, box.maxY - 0.2);
     if (sim.tx > box.minX + 2 && sim.tx < box.maxX - 2 && sim.tz > box.minZ + 2 && sim.tz < box.maxZ - 2) return;
   }
   sim.tx = clamp(sim.tx, box.minX + 2, box.maxX - 2);
@@ -136,11 +136,11 @@ export function respawnDroneSim(sim: DroneSim, box: FlightBox, random: RandomSou
     case "figure8": {
       sim.a = rand(random, 6, 9);
       sim.b = rand(random, 5, 8);
-      sim.h = rand(random, 1, 3);
+      sim.h = rand(random, 0.3, 0.8);
       sim.omega = rand(random, 4.5, 6.5) / sim.a;
       sim.cx = rand(random, box.minX + sim.a + 1, box.maxX - sim.a - 1);
       sim.cz = rand(random, box.minZ + sim.a + 1, box.maxZ - sim.a - 1);
-      sim.cy = rand(random, box.minY + 4, box.maxY - 4);
+      sim.cy = rand(random, box.minY + 0.9, box.maxY - 0.9);
       break;
     }
     case "dive": {
@@ -148,7 +148,7 @@ export function respawnDroneSim(sim: DroneSim, box: FlightBox, random: RandomSou
       sim.omega = rand(random, 6, 8) / sim.a;
       sim.cx = rand(random, box.minX + sim.a + 1, box.maxX - sim.a - 1);
       sim.cz = rand(random, box.minZ + sim.a + 1, box.maxZ - sim.a - 1);
-      sim.cy = rand(random, Math.min(14, box.maxY - 2), box.maxY - 1);
+      sim.cy = rand(random, box.maxY - 0.8, box.maxY - 0.1);
       sim.diveTimer = rand(random, 1.5, 4);
       break;
     }
@@ -156,7 +156,7 @@ export function respawnDroneSim(sim: DroneSim, box: FlightBox, random: RandomSou
     case "dart": {
       sim.x = rand(random, box.minX + 2, box.maxX - 2);
       sim.z = rand(random, box.minZ + 2, box.maxZ - 2);
-      sim.y = rand(random, box.minY + 2, box.maxY - 3);
+      sim.y = rand(random, box.minY + 0.2, box.maxY - 0.2);
       sim.timer = rand(random, 0.3, 0.8);
       sim.moving = false;
       pickPoint(sim, box, 6, 14, random);
@@ -214,7 +214,7 @@ export function stepDroneSim(sim: DroneSim, dt: number, box: FlightBox, random: 
         sim.diveTimer -= step;
         if (sim.diveTimer <= 0) {
           sim.diveT = 0;
-          sim.diveLow = rand(random, box.minY, box.minY + 1.5);
+          sim.diveLow = rand(random, box.minY, box.minY + 0.8);
         }
       }
       // Faster along the circle while diving.

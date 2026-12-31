@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type { TargetVisualHandle } from "../../src/game/target-logic";
-import { PracticeMapEnvironment } from "../../src/game/scene/MapEnvironment";
-import { RANGE_PRACTICE_MAP } from "../../src/game/scene/practice-maps";
+import { RangeHall } from "../../src/game/scene/hall/RangeHall";
 import { RangeLights } from "../../src/game/scene/RangeLights";
 import { CANVAS_GL } from "../../src/game/scene/scene-constants";
 import { SceneryClock } from "../../src/game/scene/scenery-time";
@@ -59,11 +58,11 @@ function Show() {
 export function KnifeStage() {
   const targets = useRef(new Map<string, TargetVisualHandle>());
   const [low] = useState(() => new URLSearchParams(location.search).has("low"));
-  const map = useMemo(() => <PracticeMapEnvironment practiceMap={RANGE_PRACTICE_MAP} shadows={!low} quality={low ? "low" : "high"} />, [low]);
+  const map = useMemo(() => <RangeHall startX={0} playing={false} shadows={!low} quality={low ? "low" : "high"} />, [low]);
   return (
     <Canvas shadows={low ? false : "percentage"} dpr={1} gl={{ ...CANVAS_GL, preserveDrawingBuffer: true }} camera={{ near: 0.05, far: 650 }}>
       <SceneryClock />
-      <RangeLights shadows={!low} shadowQuality="high" targetVisualRegistryRef={targets} />
+      <RangeLights indoors shadows={!low} shadowQuality="high" targetVisualRegistryRef={targets} />
       {map}
       <Show />
     </Canvas>

@@ -82,9 +82,10 @@ export const CHALLENGES: readonly Challenge[] = [
     what: "Four small drones that wander, dive and dash. One hit each.",
     task: "One hit breaks a drone.",
     target: "drone",
-    rules: 1,
+    // 2: they fly under the roof of their hall.
+    rules: 2,
     cast: ["drone3", "drone4", "drone5", "drone7"],
-    seeds: [48, 41, 179, 79, 110, 174, 46, 18, 32, 198, 69, 199],
+    seeds: [158, 146, 144, 121, 18, 64, 41, 131, 108, 58, 68, 96],
   },
 ];
 

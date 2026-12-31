@@ -1,4 +1,4 @@
-import { type MutableRefObject, useEffect, useRef } from "react";
+import { type MutableRefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { ShadowQuality } from "../types";
@@ -10,13 +10,12 @@ import {
   type ShadowCaster,
 } from "./runtime/shadow-casters";
 import {
+  keyLight,
+  setKeyDirection,
   SHADOW_FAR,
   SHADOW_NEAR,
-  SUN_DIRECTION,
   SUN_DISTANCE,
-  SUN_RIGHT,
   SUN_SHADOW_PROFILES,
-  SUN_UP,
   snapShadowFocus,
   sunShadowState,
 } from "./runtime/sun-shadow";
@@ -33,6 +32,8 @@ const _rootPos = new THREE.Vector3();
 type SunLightProps = {
   intensity: number;
   color: THREE.ColorRepresentation;
+  /** Toward the light. */
+  direction: THREE.Vector3;
   /** Real-time shadows on (the setting, and the live world showing). */
   shadows: boolean;
   quality: ShadowQuality;
@@ -48,12 +49,15 @@ type SunLightProps = {
 export function SunLight({
   intensity,
   color,
+  direction,
   shadows,
   quality,
   targetVisualRegistryRef,
 }: SunLightProps) {
   const lightRef = useRef<THREE.DirectionalLight>(null);
   const profile = SUN_SHADOW_PROFILES[quality];
+
+  useLayoutEffect(() => setKeyDirection(direction), [direction]);
 
   useEffect(() => {
     const light = lightRef.current;
@@ -97,7 +101,7 @@ export function SunLight({
     _focus.addScaledVector(_forward, profile.boxSize * 0.5 * FOCUS_AHEAD);
     snapShadowFocus(_focus, profile);
 
-    light.position.copy(_focus).addScaledVector(SUN_DIRECTION, SUN_DISTANCE);
+    light.position.copy(_focus).addScaledVector(keyLight.direction, SUN_DISTANCE);
     light.target.position.copy(_focus);
     light.updateMatrixWorld();
     light.target.updateMatrixWorld();
@@ -140,5 +144,5 @@ function flagCaster(caster: ShadowCaster) {
 /** Inside the shadow box (grown by `reach - half`) in the light's right/up axes. */
 function isInsideBox(position: THREE.Vector3, reach: number): boolean {
   _rel.copy(position).sub(_focus);
-  return Math.abs(_rel.dot(SUN_RIGHT)) < reach && Math.abs(_rel.dot(SUN_UP)) < reach;
+  return Math.abs(_rel.dot(keyLight.right)) < reach && Math.abs(_rel.dot(keyLight.up)) < reach;
 }
