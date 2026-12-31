@@ -314,17 +314,21 @@ function everyFace(world, tries, found) {
   }
 }
 
-/** In the corners where a wall of 3 m meets one of 4 m: off one, off the other, and over the lower one if that were possible. */
+/** In the corners where two walls meet: off one, off the other, and over the lower one if that were possible. */
 function corners(world, tries, found) {
   const inner = innerOf(world);
   const walls = world.boxes.filter(isWall);
   const places = [];
   for (const low of walls) {
     for (const high of walls) {
-      if (low === high || low.maxY >= high.maxY) continue;
+      if (low === high || low.maxY > high.maxY) continue;
       if (gapTo({ minX: low.minX - 0.1, maxX: low.maxX + 0.1, minZ: low.minZ - 0.1, maxZ: low.maxZ + 0.1 },
         Math.max(low.minX, Math.min(low.maxX, (high.minX + high.maxX) / 2)), Math.max(high.minZ, Math.min(high.maxZ, (low.minZ + low.maxZ) / 2))) > 0) continue;
-      for (const side of [-1, 1]) places.push({ faceX: side < 0 ? low.minX : low.maxX, faceZ: high.maxZ, side });
+      for (const side of [-1, 1]) {
+        const [faceX, faceZ] = [side < 0 ? low.minX : low.maxX, high.maxZ];
+        // A corner with room in it, not the outside of the map or the inside of a wall.
+        if (gapTo(inner, faceX + side, faceZ + 1) < 0 && isFree(world, faceX + side, faceZ + 1, 0, MOVE.stand, -1)) places.push({ faceX, faceZ, side });
+      }
     }
   }
   for (let run = 0; run < tries; run += 1) {

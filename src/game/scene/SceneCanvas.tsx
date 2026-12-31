@@ -33,7 +33,9 @@ import {
   type AimingState,
 } from "./GameplayRuntime";
 import type { CharacterModelOverride } from "./CharacterModel";
-import { PracticeMapEnvironment, StressBoxes } from "./MapEnvironment";
+import { RangeHall } from "./hall/RangeHall";
+import { StressBoxes } from "./MapEnvironment";
+import { Outdoors } from "./Outdoors";
 import {
   RANGE_PRACTICE_MAP,
   type PracticeMapDefinition,
@@ -66,7 +68,6 @@ import { PlaygroundBots } from "./playground/PlaygroundBots";
 import { PlaygroundController } from "./playground/PlaygroundController";
 import { PlayKeys } from "./playground/PlayKeys";
 import { PlaygroundDrones } from "./playground/PlaygroundDrones";
-import { PlaygroundStatic } from "./playground/PlaygroundStatic";
 import { PlaygroundActivators } from "./playground/PlaygroundActivators";
 import { spawnSectionFor } from "./playground/layout";
 import { getPlaygroundHud, subscribePlaygroundHud } from "./playground/playground-store";
@@ -88,7 +89,6 @@ import { clampPixelRatio, getBasePixelRatio, getStretchedPicture } from "../sett
 
 export type { HitMarkerKind, AimingState };
 
-const LOBBY_STAGE_COLOR = "#000000";
 const MENU_FRAME_RATE = 30;
 /** Behind the pause menu only the sea moves, and a setting that is being changed has to be seen. */
 const STANDING_FRAME_RATE = 30;
@@ -268,14 +268,12 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   // The menu draws its own backdrop over the scene, so no frames are drawn
   // under it (the canvas is hidden too, see App.css).
   const scenePaused = !booting && presentation.phase === "menu";
-  // Once a map has been played the beach stays built behind the menu, where no frames are drawn:
-  // the sea, palms and props would get new shaders in the first frame of every Play.
-  const [rangeSeen, setRangeSeen] = useState(false);
-  if (isPlaying && !rangeSeen) setRangeSeen(true);
-  const buildRange = useCallback(() => setRangeSeen(true), []);
-  const isLobbyStage = presentation.phase === "menu" && !rangeSeen;
   // A map is built when it is picked in the menu, not at the click on Play.
   const renderedPracticeMap = booting ? RANGE_PRACTICE_MAP : practiceMap;
+  // Sea, sky, palms and sand belong to the two maps outdoors: they come with the first of them that is picked.
+  const [outdoorMap, setOutdoorMap] = useState<PracticeMapDefinition | null>(null);
+  if (renderedPracticeMap.land && outdoorMap !== renderedPracticeMap) setOutdoorMap(renderedPracticeMap);
+  const indoors = renderedPracticeMap.world === "range";
   // The range is always built, its dummies and shaders are loaded behind the loading screen;
   // the movement map from the first time it is picked.
   const [movementBuilt, setMovementBuilt] = useState(false);
@@ -283,7 +281,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   // The salt works likewise, with the ways of its bots. The bots themselves are those of the range.
   const [salternBots, setSalternBots] = useState<SalternBots | null>(null);
   if (practiceMap.world === "saltern" && !salternBots) setSalternBots(createSalternBots());
-  const showSkyBackdrop = !isLobbyStage;
 
   const [dynamicScale, setDynamicScale] = useState(1);
   const handleDynamicScaleChange = useCallback((scale: number) => {
@@ -321,7 +318,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   const sunShadows = settings.shadows && worldTheme > 0.6;
   const sunProfile = SUN_SHADOW_PROFILES[settings.shadowQuality];
   const environmentQuality = getEnvironmentQuality(settings);
-  const stageFloorColor = isLobbyStage ? LOBBY_STAGE_COLOR : undefined;
 
   useEffect(() => {
     // On another map the range's targets only rest, with all sections off: taking them out would
@@ -386,24 +382,36 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         onScaleChange={handleDynamicScaleChange}
       />
       <RangeLights
+        indoors={indoors}
         shadows={sunShadows}
         shadowQuality={settings.shadowQuality}
         targetVisualRegistryRef={targetVisualRegistryRef}
       />
-      <PracticeMapEnvironment
-        practiceMap={renderedPracticeMap}
-        shadows={settings.shadows}
-        structureShadows={settings.shadows && sunProfile.fullScene}
-        quality={environmentQuality}
-        showSkyBackdrop={showSkyBackdrop}
-        surfaceBlend={rangeThemeBlend}
-        stageFloorColor={stageFloorColor}
-      />
+      {outdoorMap
+        ? (
+          <WorldGroup name="outdoors" shown={!indoors}>
+            <Outdoors
+              map={outdoorMap}
+              shadows={settings.shadows}
+              structureShadows={settings.shadows && sunProfile.fullScene}
+              quality={environmentQuality}
+              surfaceBlend={rangeThemeBlend}
+            />
+          </WorldGroup>
+        )
+        : null}
       <StressBoxes
         count={practiceMap.supportsStressMode ? stressCount : 0}
         shadows={settings.shadows}
       />
-      <WorldGroup name="range-world" shown={renderedPracticeMap.world === "range"}>
+      <WorldGroup name="range-world" shown={indoors}>
+        <RangeHall
+          quality={environmentQuality}
+          shadows={sunShadows}
+          startX={renderedPracticeMap.playerSpawn.position[0]}
+          playing={isPlaying}
+          runtimeRef={runtimeRef}
+        />
         <Targets
           store={targetStore}
           shadows={sunShadows}
@@ -416,7 +424,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
           active={playgroundSections.range}
           ground={getFallWorld(RANGE_PRACTICE_MAP)}
         />
-        <PlaygroundStatic shadows={settings.shadows && worldTheme > 0.6} />
         <PlaygroundActivators runtimeRef={runtimeRef} />
         <PlaygroundDrones
           kept={kept}
@@ -516,7 +523,8 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         blockingVolumes={renderedPracticeMap.blockingVolumes}
         targetVisualRegistryRef={targetVisualRegistryRef}
         // Contact shadow under the feet: the cheap shadow map loses them.
-        contact={sunShadows ? (sunProfile.fullScene ? 0.5 : 0.85) : 0}
+        contact={sunShadows ? (indoors ? 0.95 : sunProfile.fullScene ? 0.5 : 0.85) : 0}
+        polished={indoors}
       />
       <RunDirector kept={kept} runtimeRef={runtimeRef} store={targetStore} loadout={settings.loadout} />
       <CareerCounter runtimeRef={runtimeRef} enabled={isPlaying && gameplayInputEnabled} />
@@ -543,7 +551,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         inMenu={scenePaused}
         shadows={settings.shadows}
         look={settings.shadowQuality}
-        onStart={buildRange}
       />
       {settings.showR3fPerf ? <Perf position="top-left" minimal /> : null}
       <PictureSizeRedraw drawNowRef={drawNowRef} />

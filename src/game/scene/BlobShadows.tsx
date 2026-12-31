@@ -1,4 +1,4 @@
-import { type MutableRefObject, useEffect, useMemo, useRef } from "react";
+import { type MutableRefObject, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { TargetVisualHandle } from "../target-logic";
@@ -10,6 +10,7 @@ import {
   type ShadowCaster,
 } from "./runtime/shadow-casters";
 import { outsideShadowBox } from "./runtime/sun-shadow";
+import { createFloorFigures } from "./hall/floor-figures";
 
 /**
  * Soft blob shadows: one instanced quad, a dark radial falloff on the ground
@@ -120,7 +121,7 @@ function groundHeightBelow(
  * Writes one blob per visible character into the instanced mesh. The visit
  * callbacks are made once, so the per-frame Map/Set forEach allocates nothing.
  */
-function createBlobWriter(strength: THREE.InstancedBufferAttribute) {
+function createBlobWriter(strength: THREE.InstancedBufferAttribute, shown: THREE.InstancedBufferAttribute) {
   let mesh: THREE.InstancedMesh | null = null;
   let surfaces: readonly WalkableSurface[] | undefined;
   let volumes: readonly BlockingVolume[] | undefined;
@@ -170,9 +171,8 @@ function createBlobWriter(strength: THREE.InstancedBufferAttribute) {
     // Targets scale in with the world reveal; the blob follows.
     const grow = Math.min(1, Math.abs(root.scale.y));
     const outside = outsideShadowBox(_position.x, ground, _position.z);
-    const value = (outside + (1 - outside) * contact) *
-      (1 - THREE.MathUtils.smoothstep(height, 0, FADE_HEIGHT)) *
-      grow;
+    const there = (1 - THREE.MathUtils.smoothstep(height, 0, FADE_HEIGHT)) * grow;
+    const value = (outside + (1 - outside) * contact) * there;
     if (value <= 0.003) return;
     const size = radius * 2 * (1 + 0.35 * Math.min(height, FADE_HEIGHT)) * grow *
       (CONTACT_SIZE + (1 - CONTACT_SIZE) * outside);
@@ -181,6 +181,7 @@ function createBlobWriter(strength: THREE.InstancedBufferAttribute) {
     _matrix.compose(_position, _quat, _scale);
     mesh.setMatrixAt(writer.count, _matrix);
     strength.array[writer.count] = value;
+    shown.array[writer.count] = there;
     writer.count += 1;
   }
 
@@ -195,6 +196,8 @@ type BlobShadowsProps = {
   targetVisualRegistryRef?: MutableRefObject<Map<string, TargetVisualHandle>>;
   /** 0..1 strength of the contact blob under the feet inside the shadow box. */
   contact?: number;
+  /** They also show in the polished floor (hall/floor-figures.ts). */
+  polished?: boolean;
 };
 
 export function BlobShadows({
@@ -203,9 +206,10 @@ export function BlobShadows({
   blockingVolumes,
   targetVisualRegistryRef,
   contact = 0,
+  polished = false,
 }: BlobShadowsProps) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
-  const { geometry, strength } = useMemo(() => {
+  const { geometry, strength, shown } = useMemo(() => {
     const plane = new THREE.PlaneGeometry(1, 1);
     plane.rotateX(-Math.PI / 2);
     const strengthAttribute = new THREE.InstancedBufferAttribute(
@@ -214,7 +218,9 @@ export function BlobShadows({
     );
     strengthAttribute.setUsage(THREE.DynamicDrawUsage);
     plane.setAttribute("aStrength", strengthAttribute);
-    return { geometry: plane, strength: strengthAttribute };
+    const shownAttribute = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BLOBS), 1);
+    shownAttribute.setUsage(THREE.DynamicDrawUsage);
+    return { geometry: plane, strength: strengthAttribute, shown: shownAttribute };
   }, []);
   const material = useMemo(
     () =>
@@ -244,11 +250,22 @@ export function BlobShadows({
     material.uniforms.uOpacity.value = MAX_OPACITY * opacity;
   }, [material, opacity]);
 
-  useEffect(() => {
-    meshRef.current?.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const matrices = useMemo(() => {
+    const attribute = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BLOBS * 16), 16);
+    attribute.setUsage(THREE.DynamicDrawUsage);
+    return attribute;
   }, []);
+  // Both draw from the same places.
+  const figures = useMemo(() => createFloorFigures(matrices, shown), [matrices, shown]);
+  useEffect(() => () => {
+    figures.geometry.dispose();
+    (figures.material as THREE.Material).dispose();
+  }, [figures]);
+  useLayoutEffect(() => {
+    if (meshRef.current) meshRef.current.instanceMatrix = matrices;
+  }, [matrices]);
 
-  const writer = useMemo(() => createBlobWriter(strength), [strength]);
+  const writer = useMemo(() => createBlobWriter(strength, shown), [shown, strength]);
 
   useFrame(() => {
     const mesh = meshRef.current;
@@ -261,6 +278,8 @@ export function BlobShadows({
     const count = writer.count;
     mesh.count = count;
     mesh.visible = count > 0;
+    figures.count = count;
+    figures.visible = polished && count > 0;
     if (count > 0) {
       mesh.instanceMatrix.clearUpdateRanges();
       mesh.instanceMatrix.addUpdateRange(0, count * 16);
@@ -268,15 +287,21 @@ export function BlobShadows({
       strength.clearUpdateRanges();
       strength.addUpdateRange(0, count);
       strength.needsUpdate = true;
+      shown.clearUpdateRanges();
+      shown.addUpdateRange(0, count);
+      shown.needsUpdate = true;
     }
   });
 
   return (
-    <instancedMesh
-      ref={meshRef}
-      args={[geometry, material, MAX_BLOBS]}
-      frustumCulled={false}
-      renderOrder={1}
-    />
+    <>
+      <primitive object={figures} renderOrder={1} dispose={null} />
+      <instancedMesh
+        ref={meshRef}
+        args={[geometry, material, MAX_BLOBS]}
+        frustumCulled={false}
+        renderOrder={2}
+      />
+    </>
   );
 }

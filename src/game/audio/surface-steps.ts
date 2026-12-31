@@ -1,25 +1,27 @@
 import { loadAudioBuffer } from '../AssetLoader';
 
 /**
- * Footsteps for the beach surfaces: sand steps and shallow-water splashes
- * (synthesized by scripts/audio/make_beach_steps.py, project-owned). Four
+ * Footsteps for what the maps are made of: sand and shallow water outdoors,
+ * concrete and rubber mats in the halls of the range (synthesized by
+ * scripts/audio/make_beach_steps.py and make_hall_steps.py, project-owned). Four
  * variants each, picked at random without repeating the last one, levelled
  * to the same peak as the default footsteps.
  */
 
-export type StepSurface = 'sand' | 'water';
+export type StepSurface = 'sand' | 'water' | 'concrete' | 'rubber';
 
 const VARIANTS = 4;
-const URL_BASE = '/assets/audio/footsteps/beach/';
+const SURFACES: readonly StepSurface[] = ['sand', 'water', 'concrete', 'rubber'];
+const FOLDER: Record<StepSurface, string> = { sand: 'beach', water: 'beach', concrete: 'hall', rubber: 'hall' };
 /** Peak each step is levelled to (matches TARGET_FOOTSTEP_PEAK in Audio.ts). */
 const TARGET_PEAK = 0.12;
 /** Water splashes sit a little above the sand steps. */
-const SURFACE_GAIN: Record<StepSurface, number> = { sand: 1.05, water: 1.25 };
+const SURFACE_GAIN: Record<StepSurface, number> = { sand: 1.05, water: 1.25, concrete: 1.2, rubber: 1.05 };
 
 export class SurfaceStepPlayer {
-  private readonly buffers: Record<StepSurface, AudioBuffer[]> = { sand: [], water: [] };
-  private readonly gains: Record<StepSurface, number[]> = { sand: [], water: [] };
-  private readonly last: Record<StepSurface, number> = { sand: -1, water: -1 };
+  private readonly buffers: Record<StepSurface, AudioBuffer[]> = { sand: [], water: [], concrete: [], rubber: [] };
+  private readonly gains: Record<StepSurface, number[]> = { sand: [], water: [], concrete: [], rubber: [] };
+  private readonly last: Record<StepSurface, number> = { sand: -1, water: -1, concrete: -1, rubber: -1 };
   private loading: Promise<void> | null = null;
 
   constructor(
@@ -30,9 +32,9 @@ export class SurfaceStepPlayer {
   preload(): Promise<void> {
     if (!this.loading) {
       this.loading = Promise.all(
-        (['sand', 'water'] as const).flatMap((surface) =>
+        SURFACES.flatMap((surface) =>
           Array.from({ length: VARIANTS }, async (_, i) => {
-            const buffer = await loadAudioBuffer(this.context, `${URL_BASE}${surface}_${i + 1}.ogg`);
+            const buffer = await loadAudioBuffer(this.context, `/assets/audio/footsteps/${FOLDER[surface]}/${surface}_${i + 1}.ogg`);
             if (!buffer) return;
             this.buffers[surface].push(buffer);
             this.gains[surface].push(TARGET_PEAK / Math.max(peakOf(buffer), 0.001));

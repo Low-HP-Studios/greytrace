@@ -27,9 +27,9 @@ import {
 import { stepBotDifficulty, stepBotSpeed, togglePlaygroundSection } from "./sections";
 
 /**
- * The in-world section switches: a tilted plate on each pedestal (the
- * pedestals are map blocking volumes, layout.ts) with a lit target ring and
- * a label, plus each section's floor light strips. Shooting a toggle plate
+ * The in-world section switches: plates on a board at the wall behind the
+ * shooter (hall/hall-pieces.ts), each with a lit target ring and a label, plus
+ * each section's floor light strips. Shooting a toggle plate
  * turns its section on or off; the bot console's other two plates step the
  * bot speed and difficulty, and one plate in every area starts its challenge.
  * During a challenge no plate answers. Else a plate answers only a player standing in its own
@@ -51,28 +51,28 @@ const FLASH_S = 0.28;
 /** Pellets of one shotgun shot (or a fast spray) switch a plate once. */
 const PLATE_DEBOUNCE_MS = 350;
 /** A hit this close to a plate's centre counts for that plate. */
-const PLATE_PICK_RADIUS = 0.75;
-const STRIP_HEIGHT = 0.045;
+const PLATE_PICK_RADIUS = 0.62;
+const STRIP_HEIGHT = 0.012;
 /** The ring and the dot stand this far off a plate's face; the label lies between. */
 const RAISED = 0.008;
 
 const LABEL_W = 512;
-const LABEL_H = 128;
-const LABEL_SIZE = { width: 0.62, height: 0.155, y: -0.3 } as const;
-const RING = { y: 0.09, outer: 0.25, width: 0.045, dot: 0.09 } as const;
+const LABEL_H = 256;
+/** Its two lines can be read from the firing line. */
+const LABEL_SIZE = { width: 0.64, height: 0.32, y: -0.235 } as const;
+const RING = { y: 0.165, outer: 0.19, width: 0.036, dot: 0.068 } as const;
 
 const _matrix = new THREE.Matrix4();
 const _position = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
-const _euler = new THREE.Euler(0, 0, 0, "YXZ");
+const _euler = new THREE.Euler();
 const _scale = new THREE.Vector3(1, 1, 1);
 const _offset = new THREE.Matrix4();
 
 function plateMatrix(plate: ActivatorPlate, out: THREE.Matrix4) {
-  _position.set(plate.base[0], ACTIVATOR_PLATE.centerY, plate.base[1]);
-  // Yaw turns +Z toward the pad; the negative pitch tilts the face up.
-  _euler.set(-ACTIVATOR_PLATE.tilt, plate.faceYaw, 0, "YXZ");
-  _quat.setFromEuler(_euler);
+  _position.fromArray(plate.at);
+  // They look toward the targets.
+  _quat.setFromEuler(_euler.set(0, Math.PI, 0));
   return out.compose(_position, _quat, _scale);
 }
 
@@ -136,7 +136,7 @@ function buildGeometry() {
   }
   const option = merge(ACTIVATOR_PLATES.filter((plate) => plate.kind !== "toggle").flatMap(plateRing));
 
-  // The strips stand a little proud of the sand: a bullet that went through them
+  // The strips stand a little proud of the floor: a bullet that went through them
   // left its mark underneath, out of sight.
   const stripStops = merge(PLAYGROUND_SECTION_IDS.flatMap((id) =>
     PLAYGROUND_SECTIONS[id].strips.map((strip) => stripBox(strip.minX, strip.maxX, strip.minZ, strip.maxZ))
@@ -174,19 +174,16 @@ function drawLabels(ctx: CanvasRenderingContext2D, hud: PlaygroundHudState) {
     const y = index * LABEL_H;
     const { title, value, lit } = plateLabel(plate, hud);
     const accent = plate.kind === "toggle" ? SECTION_LIGHT : "#d9dde2";
-    ctx.fillStyle = "#15181b";
+    ctx.fillStyle = "#05070a";
     ctx.fillRect(0, y, LABEL_W, LABEL_H);
-    ctx.fillStyle = lit ? accent : "#3b4149";
-    ctx.fillRect(0, y, 14, LABEL_H);
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = "#ebe9e4";
-    ctx.font = "800 62px 'Big Shoulders Display', 'Archivo Variable', 'Arial Narrow', sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText(title, 38, y + LABEL_H / 2 + 3, 250);
-    ctx.textAlign = "right";
-    ctx.fillStyle = plate.kind !== "toggle" ? "#ebe9e4" : lit ? accent : "#8b939b";
-    ctx.font = "700 54px 'Archivo Variable', 'Segoe UI', Arial, sans-serif";
-    ctx.fillText(value.toUpperCase(), LABEL_W - 28, y + LABEL_H / 2 + 2, 200);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "#f2f1ed";
+    ctx.font = "800 132px 'Big Shoulders Display', 'Archivo Variable', 'Arial Narrow', sans-serif";
+    ctx.fillText(title, LABEL_W / 2, y + 118, LABEL_W - 36);
+    ctx.fillStyle = lit ? accent : plate.kind !== "toggle" ? "#c9cdd0" : "#8b939b";
+    ctx.font = "700 84px 'Archivo Variable', 'Segoe UI', Arial, sans-serif";
+    ctx.fillText(value.toUpperCase(), LABEL_W / 2, y + 214, LABEL_W - 60);
   });
 }
 
@@ -339,7 +336,7 @@ export function PlaygroundActivators({ runtimeRef }: { runtimeRef: RefObject<Gam
 
   return (
     <group name="playground-activators">
-      <mesh geometry={geometry.body} material={bodyMaterial} userData={bodyUserData} castShadow receiveShadow />
+      <mesh geometry={geometry.body} material={bodyMaterial} userData={bodyUserData} receiveShadow />
       {PLAYGROUND_SECTION_IDS.map((id) => (
         <mesh key={id} geometry={geometry.glow[id]} material={glows[id].material} />
       ))}

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { RANGE_BACKSTOP } from "./layout";
+import { BOT_ARENA_COVER } from "../playground/layout";
 
 /**
- * An easter egg: a hand-painted line on the sea side of the wall behind the
- * target range, where only a player who walks round the back finds it.
+ * An easter egg: a hand-painted line on the back of the middle cover in the bot
+ * hall, where only a player who walks round it finds it.
  *
  * The letters are strokes of our own, so it needs no font. Glyph units: the
  * baseline is y 0, capitals reach -100, small letters -58.
@@ -34,12 +34,14 @@ const SPACE = 34;
 const CANVAS_W = 1024;
 const CANVAS_H = 384;
 /** Wall metres the canvas covers. */
-const NOTE_WIDTH_M = 6.4;
+const NOTE_WIDTH_M = 1.7;
 const NOTE_HEIGHT_M = (NOTE_WIDTH_M * CANVAS_H) / CANVAS_W;
-const NOTE_CENTER_Y = 1.75;
+const NOTE_CENTER_Y = 1.45;
 /** Metres in front of the wall. */
 const NOTE_RAISE_M = 0.004;
-/** Off-white paint as it looks in the shade of the wall. */
+/** The high block right in the middle of the hall: its back is turned to the shooter. */
+const COVER = BOT_ARENA_COVER[2].volumes[0];
+/** Off-white paint as it looks in the shade of the cover. */
 const PAINT = "#ece6d8";
 
 /** The same small numbers on every load, so the paint always looks the same. */
@@ -133,9 +135,9 @@ export function WallNote() {
       ref={meshRef}
       name="wall-note"
       position={[
-        (RANGE_BACKSTOP.minX + RANGE_BACKSTOP.maxX) / 2,
+        COVER.center[0],
         NOTE_CENTER_Y,
-        RANGE_BACKSTOP.minZ - NOTE_RAISE_M,
+        COVER.center[2] - COVER.size[2] / 2 - NOTE_RAISE_M,
       ]}
       rotation={[0, Math.PI, 0]}
       // Drawn once wherever the player looks, so its shader is built while the

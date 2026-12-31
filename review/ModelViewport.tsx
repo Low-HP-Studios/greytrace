@@ -68,7 +68,7 @@ function Lighting({ mode, floorY }: { mode: LightingMode; floorY: number }) {
       <color attach="background" args={[GAME_LIGHTING.background]} />
       <fog attach="fog" args={[GAME_LIGHTING.fog, GAME_LIGHTING.fogNear, GAME_LIGHTING.fogFar]} />
       <DaySky />
-      <SkyEnvironment intensity={GAME_LIGHTING.environmentIntensity} />
+      <SkyEnvironment intensity={GAME_LIGHTING.environmentIntensity} indoors={false} />
       <hemisphereLight
         args={[GAME_LIGHTING.skyLight, GAME_LIGHTING.groundLight, GAME_LIGHTING.hemisphereIntensity]}
       />

@@ -18,7 +18,7 @@ import { buildGroundShade } from "./ground-shade";
 import { SIGN_FACE_RAISE } from "./playground/sign-frames";
 import type { PracticeMapDefinition } from "./practice-maps";
 import { createSandMaterial } from "./beach/beach-materials";
-import { type Land, RANGE_LAND } from "./beach/land";
+import type { Land } from "./beach/land";
 import { createBlockMaterial, createBlockShadowMaterial } from "./block-material";
 import { BeachTerrain } from "./beach/BeachTerrain";
 import { buildFloorGeometry } from "./beach/terrain-geometry";
@@ -54,18 +54,15 @@ export type MapEnvironmentProps = {
   /** Palms and props cast sun shadows (the full-scene shadow profile). */
   propShadows?: boolean;
   quality: EnvironmentQuality;
-  land?: Land;
-  showSkyBackdrop?: boolean;
+  land: Land;
   surfaceBlend?: number;
-  /** A plain floor colour (the black menu stage): no sky, sea or beach. */
-  stageFloorColor?: string;
 };
 
 /**
  * The land of a map and the beach around it: daylight sky, the endless sea, the
  * sand floor, shelf, dunes and islets, palms and props (scene/beach/). Materials
  * stay from one map to the next, only shapes and numbers change: a new material
- * would build its shader again. On the menu stage only a plain floor is drawn.
+ * would build its shader again.
  */
 export function MapEnvironment({
   blockingVolumes = NO_VOLUMES,
@@ -74,10 +71,8 @@ export function MapEnvironment({
   shadows,
   propShadows = false,
   quality,
-  land = RANGE_LAND,
-  showSkyBackdrop = true,
+  land,
   surfaceBlend = 1,
-  stageFloorColor,
 }: MapEnvironmentProps) {
   const shadowEnabled = shadows && clamp01(surfaceBlend) > 0.6;
 
@@ -99,36 +94,19 @@ export function MapEnvironment({
   const floorGeometry = useMemo(() => buildFloorGeometry(land), [land]);
   useEffect(() => () => floorGeometry.dispose(), [floorGeometry]);
 
-  const beach = !stageFloorColor;
-
   return (
     <group>
-      {beach && showSkyBackdrop ? <DaySky quality={quality} /> : null}
-      {beach
-        ? (
-          <>
-            <Sea quality={quality} land={land} />
-            <BeachTerrain land={land} material={sandMaterial} shadows={shadowEnabled} />
-            <PalmTrees land={land} quality={quality} castShadows={shadowEnabled && propShadows} />
-            <BeachProps land={land} quality={quality} castShadows={shadowEnabled && propShadows} />
-          </>
-        )
-        : null}
-
-      {beach
-        ? (
-          <mesh
-            geometry={floorGeometry}
-            material={sandMaterial}
-            receiveShadow={shadowEnabled}
-            userData={{ bulletHittable: true, bulletSurface: "sand" }}
-          />
-        )
-        : (
-          <mesh geometry={floorGeometry} userData={{ bulletHittable: true }}>
-            <meshBasicMaterial color={stageFloorColor} />
-          </mesh>
-        )}
+      <DaySky quality={quality} />
+      <Sea quality={quality} land={land} />
+      <BeachTerrain land={land} material={sandMaterial} shadows={shadowEnabled} />
+      <PalmTrees land={land} quality={quality} castShadows={shadowEnabled && propShadows} />
+      <BeachProps land={land} quality={quality} castShadows={shadowEnabled && propShadows} />
+      <mesh
+        geometry={floorGeometry}
+        material={sandMaterial}
+        receiveShadow={shadowEnabled}
+        userData={{ bulletHittable: true, bulletSurface: "sand" }}
+      />
     </group>
   );
 }
@@ -199,9 +177,7 @@ export function PracticeMapEnvironment({
   shadows,
   structureShadows = shadows,
   quality,
-  showSkyBackdrop = true,
   surfaceBlend = 1,
-  stageFloorColor,
 }: {
   practiceMap: PracticeMapDefinition;
   /** Blocks and ramps cast sun shadows and the floor receives them. */
@@ -209,10 +185,10 @@ export function PracticeMapEnvironment({
   /** Blocks and ramps also receive, and palms and props cast (off on the cheap shadow profile). */
   structureShadows?: boolean;
   quality: EnvironmentQuality;
-  showSkyBackdrop?: boolean;
   surfaceBlend?: number;
-  stageFloorColor?: string;
 }) {
+  // The range is under a roof (hall/RangeHall.tsx).
+  if (!practiceMap.land) return null;
   return (
     <>
       <MapEnvironment
@@ -223,9 +199,7 @@ export function PracticeMapEnvironment({
         propShadows={structureShadows}
         quality={quality}
         land={practiceMap.land}
-        showSkyBackdrop={showSkyBackdrop}
         surfaceBlend={surfaceBlend}
-        stageFloorColor={stageFloorColor}
       />
       <MapCollisionGeometry
         blockingVolumes={practiceMap.blockingVolumes}

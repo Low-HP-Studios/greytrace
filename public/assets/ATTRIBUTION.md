@@ -18,6 +18,10 @@ Downloaded on 2026-12-12 from Poly Haven (1K JPG maps, `https://dl.polyhaven.org
 
 `sand_1..4.ogg` and `water_1..4.ogg` are original, synthesized by `scripts/audio/make_beach_steps.py` (noise and tone synthesis, no recordings). Project-owned.
 
+## Hall footsteps (`/public/assets/audio/footsteps/hall/`)
+
+`concrete_1..4.ogg` and `rubber_1..4.ogg` are original, synthesized by `scripts/audio/make_hall_steps.py` (noise and tone synthesis, no recordings). Project-owned.
+
 ## Kill sounds (`/public/assets/audio/kills/`)
 
 `mallet`, `glass`, `steel`, `string`, `drop`, `pop` and `squash` (`<sound>_1..3.flac`, `<sound>_head_1..2.flac`) are original, worked out by `scripts/audio/make_kill_sounds.py` from sines, a plucked-string loop and noise. No recordings, no samples, not modelled on the sound of another game. "Classic" and the fallback are made in the browser (`src/game/audio/kill-sounds.ts`). Project-owned.
@@ -87,7 +91,7 @@ Self-hosted from npm through Fontsource and bundled by Vite (imported in `src/ma
 
 The older placeholders with no recorded source or licence (the gold-skin rifle and sniper FBX, the sights FBX, and the gunshot, sniper shell, reload, dry-fire and kill sounds) were removed on 2026-12-10. Reload cues and per-gun dry fire were added on 2026-12-11 (row above); dry fire for a gun whose set has not loaded still uses the synthesized fallback in `src/game/Audio.ts`. The kill sounds are our own since 2026-12-25 (section above).
 
-Still unrecorded: the footstep, slide and crouch sounds (`/public/assets/audio/footsteps/`, except `beach/` above), `hit.wav` and the UI sounds (`/public/assets/audio/ui/`). Record a source or replace them before release.
+Still unrecorded: the footstep, slide and crouch sounds (`/public/assets/audio/footsteps/`, except `beach/` and `hall/` above), `hit.wav` and the UI sounds (`/public/assets/audio/ui/`). Record a source or replace them before release.
 
 The FBX animation clips that used to be in `/public/assets/animations/` (a Fab pack whose licence forbids use with AI) were removed on 2026-12-22. The character clips that ship are our own procedural work (see Characters above). The FBX files remain in the git history before that date: do not restore them or process them with AI tools.
 

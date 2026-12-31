@@ -4,8 +4,9 @@ import { createDefaultTargets } from '../target-logic';
 import { SALTERN_BOUNDS, salternFloors, SALTERN_SPAWNS } from '../../sim/maps/saltern';
 import { MOVEMENT_MAP_OPEN, SALTERN_OPEN } from '../internal';
 import { getPlayerBounds, getShoreSurfaces } from './beach/beach-layout';
-import { type Land, MOVEMENT_LAND, RANGE_LAND, SALTERN_LAND } from './beach/land';
+import { type Land, MOVEMENT_LAND, SALTERN_LAND } from './beach/land';
 import type { GreyboxPropBox } from './greybox-geometry';
+import { HALLS } from './hall/halls';
 import { LAB_ARCH_BOXES, LAB_FRAMES, LAB_SPAWN, LAB_SURFACES, LAB_VOLUMES } from './lab/lab-layout';
 import {
   createPlaygroundTargets,
@@ -13,7 +14,6 @@ import {
   type PlaygroundAreaId,
   PLAYGROUND_BLOCKING_VOLUMES,
 } from './playground/layout';
-import { SIGN_FRAMES } from './playground/sign-frames';
 import { createSalternTargets } from './saltern/saltern-bots';
 import { SALTERN_FRAMES, SALTERN_VOLUMES } from './saltern/saltern-map';
 
@@ -35,8 +35,8 @@ export type PracticeMapDefinition = {
   label: string;
   description: string;
   supportsStressMode: boolean;
-  /** The flat ground; sea, dunes and palms are worked out from it. */
-  land: Land;
+  /** The flat ground; sea, dunes and palms are worked out from it. None: the range, which is under a roof (scene/hall/). */
+  land?: Land;
   worldBounds: WorldBounds;
   playerBounds?: WorldBounds;
   collisionRects: readonly CollisionRect[];
@@ -62,12 +62,17 @@ function areaSpawn(id: PlaygroundAreaId): PracticeMapDefinition['playerSpawn'] {
 // ── Practice Range ─────────────────────────────────────────
 
 /** The floor: with any walkable surface present, ground must be a surface too. */
-const floorOf = ({ minX, maxX, minZ, maxZ }: Land): WalkableSurface => ({ kind: 'slab', minX, maxX, minZ, maxZ, y: 0 });
+const floorOf = ({ minX, maxX, minZ, maxZ }: WorldBounds): WalkableSurface => ({ kind: 'slab', minX, maxX, minZ, maxZ, y: 0 });
 
 // The range has no invisible colliders: the two old 4 x 4 m blocks (one in
 // the bot arena at x 53..57, z 38..42, one at x -62..-58, z -42..-38) had no
 // mesh and only blocked the player. Everything solid is a blocking volume.
 const RANGE_COLLIDERS: readonly CollisionRect[] = [];
+
+/** From the outer wall of the first hall to that of the last; the walls themselves are blocks. */
+const RANGE_BOUNDS: WorldBounds = {
+  minX: HALLS[0].minX, maxX: HALLS[2].maxX, minZ: Math.min(...HALLS.map(({ minZ }) => minZ)), maxZ: HALLS[0].maxZ,
+};
 
 // ── Map definitions ────────────────────────────────────────
 
@@ -78,22 +83,16 @@ export const RANGE_PRACTICE_MAP: PracticeMapDefinition = {
   description:
     'Static dummies, with the bot range and the drone range beside them.',
   supportsStressMode: true,
-  land: RANGE_LAND,
-  worldBounds: RANGE_LAND,
-  // The player can also wade out onto the shelf on the three sea sides.
-  playerBounds: getPlayerBounds(RANGE_LAND),
+  worldBounds: RANGE_BOUNDS,
+  playerBounds: RANGE_BOUNDS,
   collisionRects: RANGE_COLLIDERS,
   occluderVolumes: [],
   playerSpawn: areaSpawn('range'),
   // Range dummies, then the playground's bots and drones (scene/playground).
   targets: [...createDefaultTargets(), ...createPlaygroundTargets()],
-  walkableSurfaces: [
-    floorOf(RANGE_LAND),
-    // The wadeable beach shelf outside the land's edge (beach/beach-layout.ts).
-    ...getShoreSurfaces(RANGE_LAND),
-  ],
+  walkableSurfaces: [floorOf(RANGE_BOUNDS)],
   blockingVolumes: PLAYGROUND_BLOCKING_VOLUMES,
-  frames: SIGN_FRAMES,
+  frames: [],
 };
 
 /** The stations and the course (scene/lab/) on a beach of their own. */
