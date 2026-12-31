@@ -115,9 +115,10 @@ export class GripFingers {
   /** Open on the way (or round what it carries), closing as it arrives. Null: on its hold. */
   private shapeAway(side: GripHand, hand: HandState, reload: ReloadFrame, rig: GunReloadRig): readonly THREE.Quaternion[] | null {
     if (!isHandAway(hand) || reload.release > 0.5) return null;
-    const { from, to, blend } = hand;
-    const at = to === from || blend > ARRIVING ? to : blend < LEAVING ? from : null;
+    const { from, to, blend, way } = hand;
+    const at = to === from || blend > (way?.until ?? ARRIVING) ? to : blend < LEAVING && !way ? from : null;
     if (at === GRIP) return null;
+    if (way && (at === null || isPouch(at))) return this.shaper.get(side, way.fingers);
     return this.shaper.get(side, at === null ? carriedFingers(side, reload, rig) : fingersAt(at, rig));
   }
 
