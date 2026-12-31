@@ -32,7 +32,7 @@ export type HelpTarget = {
   z: number;
   halfWidth: number;
   halfHeight: number;
-  /** Middle and radius of the head; radius 0: it has none (drones). */
+  /** Middle and radius of the head (of a drone: its ball); radius 0: it has none. */
   headX: number;
   headY: number;
   headZ: number;
@@ -107,8 +107,6 @@ export const AIM_HELP = {
   scopedFollow: 0,
   /** The scope counts from here on of its way up. */
   scopeUp: 0.35,
-  /** A target without a head (drones) is small and quick: slowing the hand there makes it lose him, so only `follow` helps. */
-  droneSlow: 0,
   /** Follows the target's way as it was about this long ago (s): a person needs time to see a turn. */
   lateS: 0.12,
   /** So long after a shot the pull down against the kick is not slowed (s). */
@@ -273,7 +271,7 @@ export class AimHelp {
     const rate = (this.handRate * zoom) / DEG;
     const passes = clamp01((rate - AIM_HELP.passFrom) / (AIM_HELP.passTo - AIM_HELP.passFrom));
     const way = Math.hypot(this.wayX, this.wayY);
-    const slow = leaves ? 0 : AIM_HELP.slow * all * close * (1 - passes) * (target.headRadius > 0 ? 1 : AIM_HELP.droneSlow) * (input.scoped ? AIM_HELP.scoped : 1);
+    const slow = leaves ? 0 : AIM_HELP.slow * all * close * (1 - passes) * (input.scoped ? AIM_HELP.scoped : 1);
     let ownX = -handX * slow;
     let ownY = input.kicking && handY < 0 ? 0 : -handY * slow;
 

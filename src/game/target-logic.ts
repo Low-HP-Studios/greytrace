@@ -57,7 +57,7 @@ export type TargetVisualHandle = {
   /** Culling bounds and far meshes (runtime/character-mesh-lod.ts); not on drones. */
   meshLod?: CharacterMeshLod | null;
   /**
-   * Own hit test (playground drones: a sphere). When set it replaces the
+   * Own hit test (drones: their drawn triangles). When set it replaces the
    * hitboxes and the mesh fallback. Writes `out` and returns true on a hit
    * nearer than maxDistance (the ray direction is unit length).
    */
@@ -75,6 +75,8 @@ export type TargetVisualHandle = {
   middle?: THREE.Vector3;
   /** Half the width and height of such a target from the side (metres), for the aim assist. */
   halfSize?: Readonly<{ width: number; height: number }>;
+  /** What counts as its head, as last drawn, for the aim assist. */
+  ball?: Readonly<{ middle: THREE.Vector3; radius: number }>;
   /** Written by the bullets: the first of their steps that found it alive; undefined while it is not. */
   aliveFrom?: number;
 };

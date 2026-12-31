@@ -421,6 +421,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
           kept={kept}
           store={targetStore}
           reveal={presentation.targetReveal}
+          color={settings.targetColor}
           visualRegistryRef={targetVisualRegistryRef}
           active={playgroundSections.drones}
         />

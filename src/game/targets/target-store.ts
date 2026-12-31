@@ -56,7 +56,7 @@ export class TargetStore {
   private blockers: readonly CollisionCircle[] = [];
   private sections: PlaygroundSections = { range: true, bots: true, drones: true };
   private cast: TargetCast | null = null;
-  /** What a dummy, bot or large drone has at most: `TARGET_HEALTH`, or what the tuning menu says. */
+  /** What a dummy, bot or drone has at most: `TARGET_HEALTH`, or what the tuning menu says. */
   private fullHealth = TARGET_HEALTH;
   /** Killed targets and the game time at which they are back. */
   private respawns: { id: string; atMs: number }[] = [];
@@ -141,7 +141,7 @@ export class TargetStore {
     this.update();
   }
 
-  /** Another full health for all but the small drones; hurt ones keep their share of it. */
+  /** Another full health for all; hurt ones keep their share of it. */
   setFullHealth(health: number) {
     if (health === this.fullHealth) return;
     const before = this.fullHealth;

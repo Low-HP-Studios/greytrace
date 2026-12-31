@@ -505,7 +505,7 @@ function describeFire(gun: GunRules): string {
 const TARGET_HEALTH_VALUE: TunedValue = {
   key: "targetHealth",
   name: "Health of the targets, for all guns",
-  hint: "Dummies, bots and large drones. Hurt ones keep their share of it.",
+  hint: "Dummies, bots and drones. Hurt ones keep their share of it.",
   unit: "", min: 25, max: 400, step: 5,
   code: { at: "src/game/target-health.ts: DEFAULT_HEALTH", text: () => String(TARGET_RULES.health) },
   get: () => TARGET_RULES.health,
