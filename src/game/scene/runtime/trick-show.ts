@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { smoothstep } from "../../anim/ease";
 import { type KnifeView, nextLook } from "../../melee/knife-state";
-import { isLongLook, ROW, type TrickId } from "../../melee/knife-tricks";
+import { isLongLook, isPlay, ROW, TRICK_TIMES, type TrickId } from "../../melee/knife-tricks";
 import { GRIP_JOINTS, type HandGrip } from "../../weapons/grips";
 import { type MeleeHold, type Place, readLights } from "../../weapons/melee-looks";
 import { getLeftHold } from "../../weapons/melee-looks/holds";
@@ -138,6 +138,8 @@ export class TrickShow {
   private readonly next = [createShown(), createShown()] as const;
   private readonly fades = [createFade(), createFade()];
   private serial = -1;
+  /** What ended by itself had the grip in the palm before: no clap. */
+  private quiet = false;
   /** How far into this motion the last frame was: what lies between has just happened. */
   private lastMs = -1;
 
@@ -154,7 +156,10 @@ export class TrickShow {
     const { holds, look } = frame;
     this.carried(frame, out);
     const { now } = this;
-    if (view.serial !== this.serial) this.begin(view, holds, out);
+    if (view.serial !== this.serial) {
+      this.quiet = !view.cut && view.from === "looking" && (isLongLook(view.trick) || isPlay(view.trick));
+      this.begin(view, holds, out);
+    }
     if (view.doing === "going") {
       if (this.lastMs < 0) out.sounds.push(CUES.away);
       this.lastMs = view.ms;
@@ -272,7 +277,7 @@ export class TrickShow {
 
   private sound({ motion, pace, fade }: Part, ms: number, out: KnifePose): void {
     if (motion === "held") {
-      if (!fade || this.lastMs >= LANDS_MS || ms < LANDS_MS) return;
+      if (!fade || this.quiet || this.lastMs >= LANDS_MS || ms < LANDS_MS) return;
       out.sounds.push(CUES.clap);
       out.claps = true;
       return;
@@ -414,7 +419,6 @@ export class TrickShow {
       out.elbowShare = out.arm;
     }
   }
-
 }
 
 /** Speeds are measured over this long. */
@@ -515,15 +519,18 @@ function offFinger(holds: Record<MeleeHold, HandGrip>, knife: Spot, out: Shown):
   out.tilt.copy(_q).multiply(knife.turn).multiply(_r.copy(_base.turn).invert());
 }
 
-/** Down and out of the picture with one turn, and as others see it behind his hip. The hand is the gun's already. */
+/** So often it turns on its way out. */
+const LEAVES_TURNS = 1.5;
+/** Out of the picture with a quick turn, first where it is and then down, and as others see it behind his hip. The hand is the gun's already. */
 function leave(t: number, own: number, out: KnifePose): void {
   const gone = t * (0.6 + 0.4 * t);
   out.hand = 0;
   // Past his thigh first, and then back.
-  out.at.x += lerp(0.2 * (1 - (1 - t) ** 2), 0.13 * gone, own);
-  out.at.y -= lerp(0.4, 0.42, own) * gone;
+  out.at.x += lerp(0.2 * (1 - (1 - t) ** 2), 0.09 * gone, own);
+  out.at.y -= lerp(0.4 * gone, 0.5 * t * t - 0.06 * t, own);
   out.at.z += lerp(0.42 * t * t, 0.14 * gone, own);
-  out.turn.multiply(_q.setFromAxisAngle(FLAT, TURN * gone));
+  turnAbout(out, _w.copy(BALANCE), FLAT, LEAVES_TURNS * TURN * t * (1.3 - 0.3 * t));
+  out.spins = own > 0.5 ? LEAVES_TURNS * TURN / (TRICK_TIMES.goingMs / 1000) : 0;
 }
 
 /** What is left after `s` seconds of a value and its speed. */

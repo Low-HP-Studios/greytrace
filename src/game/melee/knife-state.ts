@@ -217,7 +217,7 @@ export class KnifeState {
     if (!this.began) {
       now.from = now.doing;
       now.fromMs = atMs - this.sinceMs;
-      now.cut = now.wholeMs > now.fromMs;
+      now.cut = now.wholeMs - now.fromMs > 0.01;
     }
     now.doing = doing;
     now.wholeMs = wholeMs;
