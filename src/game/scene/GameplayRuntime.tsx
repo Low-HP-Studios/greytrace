@@ -1450,7 +1450,7 @@ export const GameplayRuntime = forwardRef<
   usePlayerFrame((_, delta, live) => {
     const clampedDelta = live ? Math.min(delta, 1 / 20) : stillStep.hands;
     punchHand.undo();
-    guardHands.undo();
+    guardHands.undo(playerMotion.posing);
     knifeHand.undo();
     playerMotion.finishPunch(clampedDelta);
     const nowMs = gameNow();
@@ -2667,7 +2667,8 @@ export const GameplayRuntime = forwardRef<
 
     // His fists, held up while nothing is in his hands.
     const ownShare = playerMotion.enabled ? playerMotion.ownViewShare : firstPerson ? 1 : 0;
-    const { fists } = playerMotion.punch.cue;
+    // (On New at once: in the frame in which a gun is gone the cue does not know of it yet, and `keepHands` sets off for them.)
+    const fists = presentation.phase !== "playing" ? 0 : motionPosing && !displayedGun && !holdsKnife ? 1 : playerMotion.punch.cue.fists;
     if (fists > 0) {
       _guardBody.eye.copy(playerMotion.eyeSpot);
       _guardBody.turn.copy(camera.quaternion);
@@ -3179,16 +3180,15 @@ export const GameplayRuntime = forwardRef<
     } else {
       stanceBlend.right = 0;
       stanceBlend.left = 0;
-      const holdsUp = presentation.phase === "playing" ? fists : 0;
       const [leftShut, rightShut] = guardHands.closed;
-      const leftFist = Math.max(punchHand.closed[0], leftShut * holdsUp * (motionPosing ? 1 - playerMotion.parkour.handShare : 1));
-      const rightFist = Math.max(punchHand.closed[1], rightShut * holdsUp * (motionPosing ? 1 - playerMotion.parkour.rightShare : 1));
+      const leftFist = Math.max(punchHand.closed[0], leftShut * fists * (motionPosing ? 1 - playerMotion.parkour.handShare : 1));
+      const rightFist = Math.max(punchHand.closed[1], rightShut * fists * (motionPosing ? 1 - playerMotion.parkour.rightShare : 1));
       gripFingersRef.current?.setFists(leftFist, rightFist, clampedDelta);
       if (motionPosing && stanceSkeleton && !displayedGun) {
         const { parkour } = playerMotion;
         playerChar?.updateMatrixWorld(true);
         viewChangeRef.current.putAway(stanceSkeleton.chest, clampedDelta);
-        guardHands.place(stanceSkeleton, playerMotion.punch.cue, _guardBody);
+        guardHands.place(stanceSkeleton, playerMotion.punch.cue, _guardBody, fists);
         parkour.placeFreeArms(stanceSkeleton, _gunHandTargets, characterModelScale, holdsKnife);
         if (knifeShown) knifeHand.take(knifeShown, _knifeBody, stanceSkeleton, ribRoomRef.current);
         parkour.keepHands(stanceSkeleton, null, firstPerson ? playerMotion.eyeSpot : null);
@@ -3205,7 +3205,7 @@ export const GameplayRuntime = forwardRef<
         const own = displayedGun || motionPosing
           ? 0
           : classicArmsRef.current?.update(controller, presentation.phase === "playing", clampedDelta) ?? 0;
-        if (holdsUp > 0 && stanceSkeleton && !displayedGun) {
+        if (fists > 0 && stanceSkeleton && !displayedGun) {
           playerChar?.updateMatrixWorld(true);
           guardHands.place(stanceSkeleton, playerMotion.punch.cue, _guardBody);
         }

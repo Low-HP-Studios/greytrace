@@ -123,10 +123,11 @@ export class GuardHands {
 
   /**
    * Before the clips or the motion write the arms: as they left them. A clip writes only what changes in it, so on Classic
-   * the fists would be taken for its own arms.
+   * the fists would be taken for its own arms. `written`: the motion has them already in this frame, and all of them.
    */
-  undo(): void {
+  undo(written = false): void {
     const { skeleton } = this;
+    if (written) for (const kept of this.kept) kept.written = false;
     if (!skeleton) return;
     for (let i = 0; i < 2; i += 1) {
       const kept = this.kept[i];
