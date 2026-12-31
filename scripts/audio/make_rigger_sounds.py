@@ -52,6 +52,8 @@ DRAW_TICKS = (0.120, 0.262)
 DRAW_LANDS = 0.385
 # Where the tick of a turn is, as a share of the file.
 SPIN_TICK = 0.62
+# Another number makes other takes (make_fantail_sounds.py).
+SEED = 8000
 
 
 def band(take: Take, low: float, high: float) -> np.ndarray:
@@ -247,7 +249,7 @@ SOUNDS = {
 
 def make(name: str, step: int) -> np.ndarray:
     build, lengths, target, tail = SOUNDS[name]
-    seed = 8000 + 100 * list(SOUNDS).index(name)
+    seed = SEED + 100 * list(SOUNDS).index(name)
     # The three bars are steps of one sound: only their color differs.
     take = Take(seed + (0 if name == "bar" else step), lengths[step - 1], seed)
     build(take, step)

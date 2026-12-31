@@ -384,7 +384,7 @@ const _punchLook: PunchLook = { eye: new THREE.Vector3(), from: new THREE.Vector
 const _punchPlace: GunPlace = { right: 0, up: 0, ahead: 0, yaw: 0, pitch: 0, roll: 0 };
 const _punchBody = { eye: new THREE.Vector3(), yaw: 0, pitch: 0, own: 1 };
 const _punchSituation = { armed: false, free: false, inAir: false };
-const _knifeSituation: KnifeSituation = { model: "none", empty: false, busy: false, strike: { active: false, item: "fists", serial: 0 } };
+const _knifeSituation: KnifeSituation = { model: "none", empty: false, busy: false, tricks: false, strike: { active: false, item: "fists", serial: 0 } };
 const _knifeBody = createKnifeBody();
 const _torsoBend = new THREE.Quaternion();
 const _torsoPart = new THREE.Quaternion();
@@ -2697,7 +2697,10 @@ export const GameplayRuntime = forwardRef<
       }
       _knifeSituation.model = holdsKnife ? "there" : knifeModel === "loading" ? "loading" : "none";
       _knifeSituation.empty = stanceGun === null && !switchState.active;
-      _knifeSituation.busy = !acceptsGameInput(getSession()) || sprinting || !grounded || slideState.active || movementAction.kind !== "none";
+      // The tricks of a karambit go on in a run, a jump and a slide.
+      _knifeSituation.tricks = knife?.look.carried === "reverse";
+      _knifeSituation.busy = !acceptsGameInput(getSession()) || over.active ||
+        (!_knifeSituation.tricks && (sprinting || !grounded || slideState.active || movementAction.kind !== "none"));
       _knifeSituation.strike = punches.view;
       knifeState.step(_knifeSituation, nowMs);
       if (knifeState.began && knifeState.view.cut) audio.stopKnifeCues();

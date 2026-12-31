@@ -164,8 +164,9 @@ class Held:
         return self.hand.pose(self.wrist, self.turn, self.bend)
 
 
-def closed(kind, hand, scale, triangles, ring):
-    """The fist, or the reverse grip with the finger in the ring. ring: RING of the knife's file, millimetres."""
+def closed(kind, hand, scale, triangles, ring, start=0.0):
+    """The fist, or the reverse grip with the finger in the ring. ring: RING of the knife's file, millimetres. start: how much further up the
+    grip the hand begins to look for its place, metres."""
     turn = TO_HOLD[kind]
     whole = triangles @ turn.T
     if kind == "fist":
@@ -178,7 +179,9 @@ def closed(kind, hand, scale, triangles, ring):
         inner = {"y": centre[1], "z": centre[2], "hole": ring["hole"] / 2 / MM, "half": ring["thick"] / 2 / MM,
                  "play": max(0.0, ring["hole"] / 2 / MM - FINGER * scale)}
         spec = reverse_spec(centre[1], pitch, ring["outer"] / 2 / MM)
-    mid = spec["place"][1][1]
+    where, (x, y, z) = spec["place"]
+    spec["place"] = where, (x, y + start, z)
+    mid = y
     box = (-0.075, mid - 0.085, -0.075), (0.075, mid + 0.085, 0.075)
     grip = KnifeGrip(hand, spec, Fine(whole, *box), Fine(bare, *box) if inner else None, scale, inner)
     grip.solve()
