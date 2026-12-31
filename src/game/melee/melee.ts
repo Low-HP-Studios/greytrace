@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import type { TargetHitZone } from "../target-logic";
 import {
-  BLOWS_IN_TURN, BLOWS_START_AGAIN_MS, EARLY_PRESS_MS, LANDS_AFTER_GROUND_MS, LANDS_AFTER_GROUND_SHARE, LET_GO_MS, MELEE, type MeleeBlow,
-  HEAVY_BLOWS, type MeleeItem, type MeleeKind, type MeleeRow, type MeleeRowId, type MeleeWeight, rowIdOf, WAITS_AT,
+  BLOWS_IN_TURN, BLOWS_START_AGAIN_MS, EARLY_PRESS_MS, getMeleeRow, HEAVY_BLOWS, KNIFE_EARLY_PRESS_MS, LANDS_AFTER_GROUND_MS,
+  LANDS_AFTER_GROUND_SHARE, LET_GO_MS, MELEE, type MeleeBlow, type MeleeItem, type MeleeKind, type MeleeRow, type MeleeRowId, type MeleeWeight, rowIdOf, WAITS_AT,
 } from "./melee-data";
 
 /**
@@ -28,8 +28,6 @@ export type MeleeSituation = {
   free: boolean;
   /** Really in the air, by a jump or a fall: a hit that starts now is a flying one. */
   inAir: boolean;
-  /** He stands well enough to kick with a knife in his hand. */
-  kicks?: boolean;
 };
 
 /** What the last landing met. Written once, as the fist lands. */
@@ -87,6 +85,8 @@ export type MeleeView = {
   readonly meets: MeleeStrike["kind"];
   /** 1, and down to 0 in `LET_GO_MS` once the punch is cut short: this much of it is left to be seen. */
   readonly share: number;
+  /** The next one is asked for already, by a press that waits or a held button: the hand need not go home first. */
+  readonly follows: boolean;
 };
 
 type Writable<T> = { -readonly [K in keyof T]: T[K] };
@@ -131,6 +131,7 @@ export class Melee {
     aim: new THREE.Vector3(),
     meets: "none",
     share: 0,
+    follows: false,
   };
   readonly view: MeleeView = this.now;
   /** For whoever looks up what the fist meets. */
@@ -163,8 +164,6 @@ export class Melee {
   private busyAtMs = Number.NEGATIVE_INFINITY;
   /** One flying hit for each time in the air. */
   private flown = false;
-  /** The last heavy one with a knife on the ground was the kick. */
-  private kicked = false;
   private groundedAtMs: number | null = null;
 
   /** A punch is under way, not only its hand on the way back from one that was cut. */
@@ -173,8 +172,8 @@ export class Melee {
   }
 
   /** The numbers of the punch under way, or of the last one. */
-  get row(): MeleeRow {
-    return MELEE[this.now.row];
+  get row(): Readonly<MeleeRow> {
+    return getMeleeRow(this.now.row);
   }
 
   /** When the punch under way began: at its press, or later by as long as it has waited. All its times count from here. */
@@ -204,7 +203,7 @@ export class Melee {
   }
 
   /** Once per frame. `started` and `landed` then say what happened in it. */
-  step({ armed, free, inAir, kicks = false }: Readonly<MeleeSituation>, nowMs: number, look: MeleeLook, waits?: MeleeWaits): void {
+  step({ armed, free, inAir }: Readonly<MeleeSituation>, nowMs: number, look: MeleeLook, waits?: MeleeWaits): void {
     this.started = this.landed = this.shifted = false;
     if (armed) {
       this.held.light = this.held.heavy = false;
@@ -224,10 +223,11 @@ export class Melee {
     const isHeld = this.held.light || this.held.heavy;
     const wanted = this.pressedAtMs !== null || (isHeld && !(inAir && this.flown));
     // The last one has landed long before the next one is due.
-    if (free && wanted && nowMs >= this.nextAtMs && !this.isBeforeLanding()) this.start(armed, inAir, kicks, nowMs);
+    if (free && wanted && nowMs >= this.nextAtMs && !this.isBeforeLanding()) this.start(armed, inAir, nowMs);
     this.goOn(nowMs, look, waits);
     // Looked at after the start, so every press gets one frame's chance, however long that frame took.
-    if (this.pressedAtMs !== null && nowMs - this.pressedAtMs >= EARLY_PRESS_MS) this.pressedAtMs = null;
+    const earlyMs = this.now.active && this.now.row === "knife" ? KNIFE_EARLY_PRESS_MS : EARLY_PRESS_MS;
+    if (this.pressedAtMs !== null && nowMs - this.pressedAtMs >= earlyMs) this.pressedAtMs = null;
     this.show(nowMs);
   }
 
@@ -240,11 +240,11 @@ export class Melee {
 
   /** As before the first punch. */
   reset(): void {
-    this.held.light = this.held.heavy = this.started = this.landed = this.shifted = this.flown = this.kicked = false;
+    this.held.light = this.held.heavy = this.started = this.landed = this.shifted = this.flown = false;
     this.waitedMs = 0;
     this.pressedAtMs = this.cutAtMs = this.groundedAtMs = null;
     this.nextAtMs = this.busyAtMs = Number.NEGATIVE_INFINITY;
-    this.now.active = this.now.landed = this.now.waits = false;
+    this.now.active = this.now.landed = this.now.waits = this.now.follows = false;
     this.now.phase = this.now.share = 0;
     this.now.hand = "left";
     this.now.item = "fists";
@@ -266,7 +266,7 @@ export class Melee {
     return this.held.heavy ? "heavy" : "light";
   }
 
-  private start(armed: boolean, inAir: boolean, kicks: boolean, nowMs: number): void {
+  private start(armed: boolean, inAir: boolean, nowMs: number): void {
     const { now } = this;
     const from = Math.max(this.nextAtMs, this.pressedAtMs ?? this.nextAtMs);
     const waited = this.nextAtMs === Number.NEGATIVE_INFINITY ? Number.POSITIVE_INFINITY : nowMs - this.nextAtMs;
@@ -276,15 +276,12 @@ export class Melee {
     else now.hand = waited > FORGETS_HAND_MS || now.armed || now.hand === "right" ? "left" : "right";
     now.kind = inAir ? "flying" : "punch";
     now.weight = isHeavy ? "heavy" : "light";
-    now.row = rowIdOf(now.kind, now.weight);
     const item = armed ? "fists" : this.inEmptyHand;
+    now.row = rowIdOf(now.kind, now.weight, item);
     if (item !== "fists") {
       now.hand = "right";
       const last = now.item === item && waited <= BLOWS_START_AGAIN_MS ? BLOWS_IN_TURN.indexOf(now.blow as typeof BLOWS_IN_TURN[number]) : -1;
-      if (waited > BLOWS_START_AGAIN_MS) this.kicked = false;
-      const heavy = HEAVY_BLOWS.ground[kicks && !this.kicked ? 0 : 1];
-      if (isHeavy && !inAir) this.kicked = heavy === "kick";
-      now.blow = inAir ? (isHeavy ? HEAVY_BLOWS.air : "flying") : isHeavy ? heavy : BLOWS_IN_TURN[(last + 1) % BLOWS_IN_TURN.length];
+      now.blow = inAir ? (isHeavy ? HEAVY_BLOWS.air : "flying") : isHeavy ? HEAVY_BLOWS.ground : BLOWS_IN_TURN[(last + 1) % BLOWS_IN_TURN.length];
     }
     now.item = item;
     this.flown = inAir;
@@ -363,8 +360,9 @@ export class Melee {
     if (now.waits) goneMs = this.isOnItsWay ? landMs : landMs * WAITS_AT[now.row];
     now.landsAt = landMs / wholeMs;
     now.share = this.cutAtMs === null ? 1 : Math.max(0, 1 - (nowMs - this.cutAtMs) / LET_GO_MS);
+    now.follows = this.punching && (this.pressedAtMs !== null || this.held.light || this.held.heavy);
     if (now.share === 0 || (goneMs >= wholeMs && !this.isBeforeLanding())) {
-      now.active = false;
+      now.active = now.follows = false;
       now.share = now.phase = 0;
       return;
     }

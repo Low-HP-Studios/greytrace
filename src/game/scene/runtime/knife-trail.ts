@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { PunchBeat } from "../../anim/punch";
 import type { MeleeView } from "../../melee/melee";
-import { MELEE, type MeleeBlow } from "../../melee/melee-data";
+import { getMeleeRow, type MeleeBlow } from "../../melee/melee-data";
 import type { MeleeModel } from "./melee-model";
 import { VIEW_MODEL_DEPTH_VERTEX, viewModelDepth, viewModelKnife } from "./view-model";
 
@@ -10,7 +10,7 @@ const { clamp, lerp } = THREE.MathUtils;
 /** Gone after this time (ms), and drawn from this share of the way out until this long after the landing. */
 const TRAIL_MS = 150;
 const TRAIL_FROM = 0.12;
-const TRAIL_UNTIL_MS: Record<MeleeBlow, number> = { slash: 90, back: 90, stab: 90, kick: 0, flying: 130, hook: 190, talon: 150 };
+const TRAIL_UNTIL_MS: Record<MeleeBlow, number> = { slash: 90, back: 90, stab: 90, flying: 130, hook: 190, talon: 150 };
 /** It stands: no new place of it (metres). */
 const TRAIL_STANDS = 0.012;
 /** The veil behind the streak hangs on this much of the edge, from its end on, and less and less toward its old end. */
@@ -144,8 +144,8 @@ export class KnifeTrail {
       this.stood.copy(_camera).invert();
     }
     if (strikes && nowMs !== last) {
-      beat.read(view, MELEE[view.row]);
-      if (view.share === 1 && view.blow !== "kick" && beat.out > TRAIL_FROM && beat.since < TRAIL_UNTIL_MS[view.blow]) this.add(model, nowMs);
+      beat.read(view, getMeleeRow(view.row));
+      if (view.share === 1 && beat.out > TRAIL_FROM && beat.since < TRAIL_UNTIL_MS[view.blow]) this.add(model, nowMs);
     }
     // The oldest ones are over; one of them stays as the end of what is still seen.
     let over = 0;

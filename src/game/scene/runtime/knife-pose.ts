@@ -104,6 +104,8 @@ export type KnifeFrame = {
   /** The joint of the right shoulder, and how far a wrist can be from it with the arm straight. */
   readonly shoulder: THREE.Vector3;
   arm: number;
+  /** Both hands as they were shown in the frame before; null while the right one had no knife. */
+  last: { readonly wrist: THREE.Vector3; readonly quat: THREE.Quaternion; readonly left: Readonly<OpenHand> } | null;
 };
 
 const _x = new THREE.Vector3();

@@ -3,7 +3,7 @@ import { smoothstep } from "../../anim/ease";
 import { PunchBeat, rollOf, wayOf } from "../../anim/punch";
 import type { GunPlace, RunKind } from "../../anim/run-carry";
 import type { MeleeView } from "../../melee/melee";
-import type { MeleeRow, MeleeRowId } from "../../melee/melee-data";
+import type { FistRowId, MeleeRow } from "../../melee/melee-data";
 import { type ArmChain, palmQuaternion, resetArmStretch, solveArmIK } from "./arm-ik";
 import { HandTurn } from "./hand-turn";
 import { bringShoulder } from "./shoulder-reach";
@@ -119,8 +119,8 @@ const OVERHAND_BESIDE_GUN: Paths = {
     knuckles: [-0.15, -0.1, 0.97], firm: 0.5, palm: [-30, 72], elbow: [0.7, -0.6, 0.85, -0.5],
   },
 };
-const BARE: Record<MeleeRowId, Paths> = { punch: STRAIGHT, heavy: HOOK, flying: OVERHAND, flyingHeavy: SLAM };
-const pathsOf = ({ row, kind, armed }: MeleeView): Paths => (!armed ? BARE[row] : kind === "flying" ? OVERHAND_BESIDE_GUN : BESIDE_GUN);
+const BARE: Record<FistRowId, Paths> = { punch: STRAIGHT, heavy: HOOK, flying: OVERHAND, flyingHeavy: SLAM };
+const pathsOf = ({ row, kind, armed }: MeleeView): Paths => (!armed ? BARE[row as FistRowId] : kind === "flying" ? OVERHAND_BESIDE_GUN : BESIDE_GUN);
 
 /** What it struck pushes it back this far, and it shakes there (metres, ms). */
 const PUSHED_BACK = 0.016;
@@ -452,6 +452,6 @@ export function viewNod(beat: PunchBeat, view: MeleeView): number {
   if (beat.since < 0 || view.strike.kind === "none") return 0;
   const at = beat.since / PUSH_VIEW_MS;
   // There and back: 1 after `PUSH_VIEW_MS`.
-  return at * Math.exp(1 - at) * view.share * (view.row === "punch" ? 0.7 : 1);
+  return at * Math.exp(1 - at) * view.share * (view.row === "punch" || view.row === "knife" ? 0.7 : 1);
 }
 

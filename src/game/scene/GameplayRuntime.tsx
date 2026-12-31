@@ -389,9 +389,7 @@ const _punchPlace: GunPlace = { right: 0, up: 0, ahead: 0, yaw: 0, pitch: 0, rol
 const _punchBody = { eye: new THREE.Vector3(), yaw: 0, pitch: 0, own: 1, drawn: 1 };
 const _guardBody = createGuardBody();
 const _fistSituation: FistShowSituation = { bare: false, empty: false, busy: false, strike: { active: false } };
-/** Faster than this (m/s) he does not kick: the leg he stands on would run on. */
-const KICKS_UNDER = 3.2;
-const _punchSituation: PunchSituation = { armed: false, free: false, inAir: false, kicks: false, body: null };
+const _punchSituation: PunchSituation = { armed: false, free: false, inAir: false, body: null };
 const _knifeSituation: KnifeSituation = { model: "none", empty: false, busy: false, strike: { active: false, item: "fists", serial: 0 } };
 const _knifeBody = createKnifeBody();
 _knifeSituation.stance = _knifeBody.stance;
@@ -2747,8 +2745,6 @@ export const GameplayRuntime = forwardRef<
       _punchSituation.free = !switchState.active && !over.active && !wall.touching &&
         !(motionPosing && (parkour.handShare > HAND_ELSEWHERE || parkour.rightShare > HAND_ELSEWHERE));
       _punchSituation.inAir = isReallyInAir(mover.view, mover.footing.away);
-      // On Classic nobody lifts the leg.
-      _punchSituation.kicks = motionPosing && grounded && !crouched && !slideState.active && planarSpeed < KICKS_UNDER;
       _punchSituation.body = mover.sim;
       _punchLook.firstPerson = firstPerson;
       _punchLook.from.copy(camera.position);

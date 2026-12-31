@@ -166,6 +166,7 @@ export class KnifeHand {
   crosses = 0;
 
   private readonly frame: KnifeFrame;
+  private readonly lastHands: NonNullable<KnifeFrame["last"]>;
   private readonly shown: Shown = createShown();
   /** What was shown when the motion changed, and how much of the way from there is done. */
   private readonly was: Shown = createShown();
@@ -224,8 +225,9 @@ export class KnifeHand {
     this.fingers = { fingers: this.shown.fingers, share: 0, left: 0, spread: 0, grips: 0, leftFingers: null };
     this.frame = {
       look: null as unknown as MeleeLook, rest: null as unknown as KnifeFrame["rest"], holds: null as unknown as KnifeFrame["holds"], down: new THREE.Vector3(0, -1, 0), speed: 0, dt: 0, own: 1, stance: null as unknown as KnifeStance, aim: new THREE.Vector3(), meets: "none",
-      shoulder: new THREE.Vector3(), arm: 0.5,
+      shoulder: new THREE.Vector3(), arm: 0.5, last: null,
     };
+    this.lastHands = { wrist: this.shown.wrist, quat: this.shown.quat, left: this.left.hands[0] };
   }
 
   /** Before anything of a new frame reads the arm: as long again as it is. */
@@ -330,6 +332,7 @@ export class KnifeHand {
     frame.stance = body.stance;
     frame.aim.subVectors(strike.aim, body.eye).applyQuaternion(_back);
     frame.meets = strike.meets;
+    frame.last = this.shown.hand >= 1 ? this.lastHands : null;
     right.hand.updateWorldMatrix(true, false);
     right.hand.matrixWorld.decompose(_w, _q, _size);
     frame.shoulder.setFromMatrixPosition(right.upper.matrixWorld).sub(body.eye).applyQuaternion(_back);
