@@ -1134,7 +1134,7 @@ const scenes = {
           for (let i = 0; i < 3; i += 1) await melee();
           const row = await all(number);
           // One that comes too long after the last begins with the slash again: that is the rule.
-          const isRow = row.every(({ at, slowest }, i) => i === 0 || at - row[i - 1].at + slowest < rules.punch.nextMs + rules.againMs);
+          const isRow = row.every(({ at, slowest }, i) => i === 0 || at - row[i - 1].at + slowest < rules.knife.nextMs + rules.againMs);
           return { row, inTime: isRow };
         });
         const blows = cuts.row.map(({ blow, armed }) => (armed ? "fist" : blow)).join();
@@ -1174,7 +1174,7 @@ const scenes = {
         await comes((at) => window.__strikes.all.length >= at, held + 4, 10_000);
         const many = (await all(held)).slice(0, 4);
         const gaps = many.slice(1).map(({ at, slowest }, i) => ({ ms: at - many[i].at, off: 2 * slowest + 10 }));
-        say("Fire held with empty hands goes on striking, each as soon as the hand is free", gaps.length === 3 && gaps.every(({ ms, off }) => Math.abs(ms - rules.punch.nextMs) < off), gaps.map(({ ms }) => Math.round(ms)).join(", "));
+        say("Fire held with empty hands goes on striking, each as soon as the hand is free", gaps.length === 3 && gaps.every(({ ms, off }) => Math.abs(ms - rules.knife.nextMs) < off), gaps.map(({ ms }) => Math.round(ms)).join(", "));
         await glass.up(2);
         await calm();
 

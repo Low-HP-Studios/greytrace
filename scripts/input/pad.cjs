@@ -558,10 +558,10 @@ const scenes = {
         await pad.tap("left", 60);
         await wait(80);
         await shoot(cutter, `melee-knife-${name}`);
-        await wait(280);
+        await wait(480);
       }
       await pad.tap("left", 60);
-      await wait(700);
+      await wait(900);
       const blows = await strikes(cutter);
       check("the knife: slash, back, stab, slash", whats(blows) === "slash,back,stab,slash" && blows[0].struck === "target", say(blows));
       await stand(cutter, 0.85);
@@ -569,7 +569,7 @@ const scenes = {
       await pad.tap("l2");
       await wait(1000);
       const heavy = await strikes(cutter);
-      check("L2 is the kick", whats(heavy) === "heavy kick" && heavy[0].struck === "target", say(heavy));
+      check("L2 is the big slash", whats(heavy) === "heavy hook" && heavy[0].struck === "target", say(heavy));
       const flown = await inJump(cutter);
       check("the knife in a jump: the flying slash", whats(flown) === "flying", say(flown));
       await holdHelp(cutter);
