@@ -225,7 +225,9 @@ def belly():
             levels = [(y0, slat(w, dd, 0.012, back=back)), (y0 + 0.030, slat(w + 0.0015, dd + 0.0015, 0.012, back=back)), (y1, slat(w - 0.006, dd - 0.007, 0.012, back=back))]
             if kit.LEVEL == 2:
                 levels = [levels[0], levels[2]]
-            plate = Block("Spine1", [(y, [(px, pz + z) for px, pz in o]) for y, o in levels], "body", soft=half("Spine1", **share), owner="Spine1")
+            # The middle one before him comes off when he is badly hurt: the game leaves these two materials out.
+            loose = i == 1 and not back
+            plate = Block("Spine1", [(y, [(px, pz + z) for px, pz in o]) for y, o in levels], "plate" if loose else "body", soft=half("Spine1", **share), owner="Spine1")
             face = 8 if back else 2
             sides = (6, 10) if back else (0, 4)
             if kit.LEVEL == 0:
@@ -235,11 +237,26 @@ def belly():
                     turn = kit.RIG.rest["Spine1"]
                     owner = max(share, key=share.get)
                     world = kit.RIG.place("Spine1", at)
-                    screw(owner, kit.RIG.to_bone(owner, world), kit.RIG.rest[owner][:3, :3].T @ (turn[:3, :3] @ normal), 0.0040)
+                    screw(owner, kit.RIG.to_bone(owner, world), kit.RIG.rest[owner][:3, :3].T @ (turn[:3, :3] @ normal), 0.0040, "bolt" if loose else "metal")
             plate.done(0.0022)
+    behind_the_plate()
     # Hoses down the open sides.
     cable([(CHEST, (0.138, 0.012, 0.004)), ("Spine1", (0.1405, 0.060, 0.006)), ("Hips", (0.138, 0.070, 0.012))], 0.0070, "hose", pair=True, steps=5)
     cable([(CHEST, (0.136, 0.012, -0.022)), ("Spine1", (0.1380, 0.060, -0.018)), ("Hips", (0.136, 0.070, -0.010))], 0.0080, pair=True, steps=8, ribs=True)
+
+
+def behind_the_plate():
+    """What the loose belly plate covers: two brackets it was screwed to, and the hoses of the coolant."""
+    if kit.LEVEL == 2:
+        return
+    kit.BEHIND[0] = True
+    for x in (-0.071, 0.071):
+        box("Spine1", (x, 0.044, 0.0855), (0.0085, 0.0215, 0.0040), "metal", bevel=0.0010)
+        screw("Spine1", (x, 0.044, 0.0893), (0, 0, 1), 0.0046, "joint")
+    for x, mat, r in ((-0.040, "hose", 0.0052), (-0.024, "cable", 0.0042), (0.006, "hose", 0.0052), (0.034, "cable", 0.0042), (0.046, "cable", 0.0042)):
+        cable([("Spine1", (x, 0.010, 0.0835)), ("Spine1", (x + 0.004, 0.044, 0.0865)), ("Spine1", (x - 0.003, 0.080, 0.0835))], r, mat, steps=2)
+    box("Spine1", (0.004, 0.044, 0.0865), (0.055, 0.0050, 0.0052), "liner", bevel=0.0010)
+    kit.BEHIND[0] = False
 
 
 def hips():
@@ -309,6 +326,11 @@ def arm():
         pad = [pad[i] for i in (0, 2, 5)]
     lean = [(0, 0), (0, 0), (0.10, 0), (-0.05, 0), (-0.22, 0), (-0.22, 0)] if kit.LEVEL < 2 else [(0, 0), (0.1, 0), (-0.22, 0)]
     cap = Block(up, [(y, rect(w, d, 0.018, x), lean[i]) for i, (y, w, d, x) in enumerate(pad)], "body", pair=True)
+    # A small light above the field, seen from before him and from the side. Before the fields: they move the corners it is measured from.
+    at, normal = cap.spot((2, 6), 0.5, 0.52) if kit.LEVEL < 2 else cap.spot((1, 6), 0.5, 0.2)
+    profile = [(0.0098, -0.002), (0.0098, 0.0014), (0.0086, 0.0024), (0.0074, 0.0024), (0.0068, 0.0012), (0.0040, 0.0024), (0.0, 0.0028)] if kit.LEVEL == 0 else [(0.0100, -0.002), (0.0092, 0.0022), (0.0072, 0.0022), (0.0, 0.0024)]
+    names = {0: "metal", 1: "metal", 2: "metal", 3: "liner", 4: "beacon", 5: "beacon"} if kit.LEVEL == 0 else {0: "liner", 1: "liner", 2: "beacon"}
+    turned(up, at, normal, profile, "metal", seg=at_level(18, 14, 14), pair=True, mats=names, closed=False)
     cap.recess([(3, 6)], 0.011, 0.0028)
     cap.recess([(3, 0)], 0.012, 0.0024)
     cap.recess([(3, 4)], 0.012, 0.0024)

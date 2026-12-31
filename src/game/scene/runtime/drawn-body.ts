@@ -1,5 +1,7 @@
 import * as THREE from "three";
-import { HITBOX_PART_ZONE, type HitboxHit, type HitboxPart, type HitboxRig } from "../../hitboxes";
+import { createHitboxHit, HITBOX_PART_ZONE, type HitboxHit, type HitboxPart, type HitboxRig } from "../../hitboxes";
+import { isPlateGone, LOOSE_FROM } from "../robot-look";
+import type { RestPlace } from "../robot-wounds";
 import { settleSkeleton } from "./target-anim-lod";
 
 /**
@@ -45,6 +47,8 @@ type Shape = {
   ballBone: Uint16Array;
   balls: Float32Array;
   parts: HitboxPart[];
+  /** The clusters from here on are what a robot loses when it is badly hurt: no shot meets them then. */
+  looseFrom: number;
 };
 
 /** Clones of a body share its geometry, so this is worked out once per mesh. */
@@ -76,11 +80,17 @@ function createShape(mesh: THREE.SkinnedMesh, geometry: THREE.BufferGeometry, ri
   const total = Math.floor((index?.count ?? count) / 3);
   const cornerOf = (triangle: number, k: number) => index ? index.getX(triangle * 3 + k) : triangle * 3 + k;
   const byPart = new Map<HitboxPart, number[]>();
+  const look = geometry.getAttribute("_look");
+  const loose: number[] = [];
   const middles = new Float32Array(total * 3);
   for (let t = 0; t < total; t += 1) {
     const [a, b, c] = [cornerOf(t, 0), cornerOf(t, 1), cornerOf(t, 2)];
     for (let axis = 0; axis < 3; axis += 1) {
       middles[t * 3 + axis] = (points[a * 3 + axis] + points[b * 3 + axis] + points[c * 3 + axis]) / 3;
+    }
+    if (look && Math.round(look.getZ(a) * 15) >= LOOSE_FROM) {
+      loose.push(t);
+      continue;
     }
     const part = partOf[b] === partOf[c] ? partOf[b] : partOf[a];
     const list = byPart.get(part);
@@ -148,9 +158,11 @@ function createShape(mesh: THREE.SkinnedMesh, geometry: THREE.BufferGeometry, ri
     split(part, rest);
   };
   for (const [part, triangles] of byPart) split(part, triangles);
+  const looseFrom = parts.length;
+  if (loose.length > 0) split(partOf[cornerOf(loose[0], 0)], loose);
 
   return {
-    points, joints, weights, corners, parts,
+    points, joints, weights, corners, parts, looseFrom,
     clusters: parts.length,
     triangleStart: Uint32Array.from(triangleStart),
     pointStart: Uint32Array.from(pointStart),
@@ -185,6 +197,13 @@ const _points = new Float32Array(CLUSTER_TRIANGLES * 9);
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
 const _c = new THREE.Vector3();
+
+/** What the last ray met: the three points of the triangle and where in it, for the place on the resting body. */
+const _met = { shape: null as Shape | null, mesh: null as THREE.SkinnedMesh | null, a: 0, b: 0, c: 0, u: 0, v: 0 };
+const _here = new THREE.Ray();
+const _hereHit = createHitboxHit();
+/** A hit is looked for again from this far before its place to as far behind it (metres). */
+const BEFORE = 0.05;
 
 /** Copies the bones; false when they were the same already. The skeleton's own list is longer than its bones. */
 function takeBones(from: Float32Array, to: Float32Array): boolean {
@@ -304,7 +323,8 @@ export class DrawnBody {
         piece.shape = shape;
         placeBalls(shape, bones, balls);
       }
-      for (let cluster = 0; cluster < shape.clusters; cluster += 1) {
+      const clusters = shape.looseFrom < shape.clusters && isPlateGone(mesh.skeleton) ? shape.looseFrom : shape.clusters;
+      for (let cluster = 0; cluster < clusters; cluster += 1) {
         const at = cluster * FLOATS_PER_BALL;
         const cx = balls[at] - ox;
         const cy = balls[at + 1] - oy;
@@ -352,6 +372,14 @@ export class DrawnBody {
           _a.set(ax, ay, az);
           _b.set(ux, uy, uz);
           _c.set(vx, vy, vz);
+          const first = shape.pointStart[cluster];
+          _met.shape = shape;
+          _met.mesh = mesh;
+          _met.a = shape.pointOf[first + corners[i]];
+          _met.b = shape.pointOf[first + corners[i + 1]];
+          _met.c = shape.pointOf[first + corners[i + 2]];
+          _met.u = u;
+          _met.v = v;
         }
       }
     }
@@ -362,6 +390,27 @@ export class DrawnBody {
     out.point.copy(direction).multiplyScalar(nearest).add(origin);
     out.normal.crossVectors(_b, _c).normalize();
     if (out.normal.dot(direction) > 0) out.normal.negate();
+    return true;
+  }
+
+  /** Where on the resting body `point` of the drawn one is, which something came to along `way` (length 1). False: nowhere. */
+  locate(point: THREE.Vector3, way: THREE.Vector3, out: RestPlace): boolean {
+    _here.direction.copy(way);
+    _here.origin.copy(point).addScaledVector(way, -BEFORE);
+    if (!this.raycast(_here, BEFORE * 2, _hereHit)) return false;
+    const { shape, mesh, a, b, c, u, v } = _met;
+    const { points, joints, weights } = shape!;
+    _a.fromArray(points, a * 3);
+    _b.fromArray(points, b * 3).sub(_a);
+    _c.fromArray(points, c * 3).sub(_a);
+    out.point.copy(_a).addScaledVector(_b, u).addScaledVector(_c, v);
+    out.normal.crossVectors(_b, _c).normalize();
+    let bone = a * 4;
+    for (let k = bone + 1; k < a * 4 + 4; k += 1) if (weights[k] > weights[bone]) bone = k;
+    // The bone turns the resting body into the drawn one, so its rows turn the world's down back.
+    const m = joints[bone] * 16;
+    const bones = mesh!.skeleton.boneMatrices as Float32Array;
+    out.down.set(-bones[m + 1], -bones[m + 5], -bones[m + 9]).normalize();
     return true;
   }
 }

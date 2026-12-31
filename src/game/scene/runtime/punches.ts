@@ -203,6 +203,7 @@ export class Punches {
       this.swings = false;
       const damage = damageOf(view.kind, strike.zone);
       const result = this.gunfire.game.getStore().hit(strike.targetId, damage, nowMs);
+      if (result) this.gunfire.wound(hit.target, _way, knife ? view.blow === "slash" || view.blow === "back" ? view.blow : "stab" : "fist", damage, nowMs);
       // The slash back comes from the other side, as a left fist does.
       const from = knife && view.blow === "back" ? "left" : view.hand;
       if (!result?.killed) flinchTarget(this.gunfire.getHandle(strike.targetId), strike, _way, from, view.kind === "flying" ? FLINCH.flying : 1, nowMs);

@@ -18,7 +18,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 # In the order of PARTS in src/game/scene/robot-look.ts.
-MATERIALS = ["head", "body", "leg", "joint", "metal", "face", "lamp", "cool", "cable", "liner", "hose"]
+MATERIALS = ["head", "body", "leg", "joint", "metal", "face", "lamp", "cool", "cable", "liner", "hose", "beacon", "plate", "bolt"]
 SHARP = math.radians(26)
 
 LEVEL = 0
@@ -54,6 +54,8 @@ class Rig:
 
 RIG = None
 SOLIDS = []
+# Set for what lies behind the plate that comes off: it is shaded as if that plate were gone.
+BEHIND = [False]
 
 
 def begin(rig, level):
@@ -69,7 +71,7 @@ def other_side(name):
 def add(points, faces, weights, wear=None, normals=None):
     """points [n, 3] in the body's frame, faces (corners, material), weights: a dict of bones for each point, wear: a number for each
     corner of each face."""
-    SOLIDS.append({"points": np.asarray(points, float), "faces": faces, "weights": weights, "wear": wear, "normals": normals})
+    SOLIDS.append({"points": np.asarray(points, float), "faces": faces, "weights": weights, "wear": wear, "normals": normals, "behind": BEHIND[0]})
     return SOLIDS[-1]
 
 
@@ -397,18 +399,19 @@ def gather():
                     continue
                 if area @ flat < 0:
                     t = (t[0], t[2], t[1])
-                corners.append([(points[face[i]], normals[i], role, wear[i], weights[face[i]]) for i in t])
+                corners.append([(points[face[i]], normals[i], role, wear[i], weights[face[i]], solid["behind"]) for i in t])
     ids, index, out = {}, [], []
     for triangle in corners:
-        for point, normal, role, wear, weights in triangle:
-            key = (*np.round(point * 2e4).astype(int), *np.round(np.asarray(normal) * 60).astype(int), role, round(wear * 10), *sorted(weights))
+        for point, normal, role, wear, weights, behind in triangle:
+            key = (*np.round(point * 2e4).astype(int), *np.round(np.asarray(normal) * 60).astype(int), role, round(wear * 10), behind, *sorted(weights))
             if key not in ids:
                 ids[key] = len(out)
-                out.append((point, normal, role, wear, weights))
+                out.append((point, normal, role, wear, weights, behind))
             index.append(ids[key])
     return {
         "points": np.array([o[0] for o in out]), "normals": np.array([o[1] for o in out]),
         "roles": np.array([o[2] for o in out]), "wear": np.array([o[3] for o in out]), "weights": [o[4] for o in out],
+        "behind": np.array([o[5] for o in out]),
         "index": np.array(index).reshape(-1, 3),
     }
 
@@ -416,7 +419,10 @@ def gather():
 def shade(mesh, solid=None, rays=40, far=0.16):
     """How much of the light from all sides reaches each point, by rays against `solid` (the near mesh, for all of them)."""
     of = solid or mesh
-    tree = BVHTree.FromPolygons([Vector(p) for p in of["points"]], of["index"].tolist())
+    points = [Vector(p) for p in of["points"]]
+    whole = BVHTree.FromPolygons(points, of["index"].tolist())
+    comes_off = np.isin(of["roles"], [MATERIALS.index("plate"), MATERIALS.index("bolt")])
+    open_ = BVHTree.FromPolygons(points, of["index"][~comes_off[of["index"][:, 0]]].tolist())
     golden = math.pi * (3 - math.sqrt(5))
     ways = []
     for i in range(rays):
@@ -428,6 +434,7 @@ def shade(mesh, solid=None, rays=40, far=0.16):
         u, v, a = frame_of(n)
         start = Vector(p + a * 0.0012)
         light = 0.0
+        tree = open_ if mesh["behind"][i] else whole
         for x, y, h in ways:
             hit = tree.ray_cast(start, Vector(u * x + v * y + a * h), far)
             light += 1.0 if hit[0] is None else (hit[3] / far) ** 0.7 * 0.8
