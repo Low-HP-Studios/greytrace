@@ -615,7 +615,7 @@ It is only a look: gun numbers, times, holds, sockets, the origins of parts and 
 node <repo>/scripts/weapons/make-pictures.cjs --views <folder> --gun arc      # 2 s: beside the normal gun from six sides; needs no look yet
 <blender> scripts/blender/check_collection.py -- --gun arc                    # 13 s: places, limits, free boxes, holds of both bodies
 <blender> scripts/blender/make_collection_guns.py -- --gun arc                # 20 s: the full bake, once the shape is finished; then the check again
-python scripts/audio/make_collection_sounds.py --gun arc --listen <folder>    # 3 s: needs numpy, scipy, soundfile
+python scripts/audio/make_collection_sounds.py <sound-sources> --gun arc --listen <folder>    # 3 s: needs numpy, scipy, soundfile
 # now write src/game/weapons/collections/arc-strake.ts, last of all
 node scripts/weapons/make-marks.mjs --gun arc
 node <repo>/scripts/weapons/make-pictures.cjs --gun arc                       # 2 s

@@ -1,21 +1,12 @@
 {
   "name": "Strake",
-  "description": "Made from the gun's own shots and tones of our own (scripts/audio/make_collection_sounds.py).",
+  "description": "The gun's own shots with one click of a real bolt (scripts/audio/make_collection_sounds.py).",
   "sources": [
-    "Freesound 385812 by morganpurkis (CC0)",
-    "Freesound 668348 by DeltaCode (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)",
-    "Freesound 828786 by areniporgen (CC0)"
+    "Bersa, .380, near distance, Free Firearm Sound Library F_47P (CC0)",
+    "close single shots in .22, 7.5 mm and 9 mm, Freesound 377786 by johanwestling (CC0)",
+    "Bersa, .380, mid distance, Free Firearm Sound Library F_41P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "../hornet/casing_1.wav",
-      "../hornet/casing_2.wav",
-      "../hornet/casing_3.wav",
-      "../hornet/casing_4.wav",
-      "../hornet/casing_5.wav",
-      "../hornet/casing_6.wav"
-    ],
     "hissShort": "../hornet/hiss_short.wav",
     "hissLong": "../hornet/hiss_long.wav",
     "sources": [

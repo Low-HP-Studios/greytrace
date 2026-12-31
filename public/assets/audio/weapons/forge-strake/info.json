@@ -1,23 +1,12 @@
 {
   "name": "Strake",
-  "description": "Made from the gun's own shots and tones of our own (scripts/audio/make_collection_sounds.py).",
+  "description": "The gun's own shots with one click of a real bolt (scripts/audio/make_collection_sounds.py).",
   "sources": [
-    "Freesound 541164 by Resaural (CC0)",
-    "Freesound 556533 by Uberproduktion (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)",
-    "Freesound 855653 by serøutōnin--deprivəd (CC0)",
-    "Freesound 855842 by serøutōnin--deprivəd (CC0)",
-    "Freesound 881733 by serøutōnin--deprivəd (CC0)"
+    "AK-47, 7.62x39, near distance, Free Firearm Sound Library C_28P (CC0)",
+    "AK-47, 7.62x39, mid distance, Free Firearm Sound Library C_31P (CC0)",
+    "Carl Gustav M45, 9mm, near distance, Free Firearm Sound Library G_31P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "../forge/casing_1.wav",
-      "../forge/casing_2.wav",
-      "../forge/casing_3.wav",
-      "../forge/casing_4.wav",
-      "../forge/casing_5.wav",
-      "../forge/casing_6.wav"
-    ],
     "hissShort": "../forge/hiss_short.wav",
     "hissLong": "../forge/hiss_long.wav",
     "sources": [

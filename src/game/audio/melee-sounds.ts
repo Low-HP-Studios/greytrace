@@ -1,32 +1,32 @@
 import { loadAudioBuffer } from '../AssetLoader';
 import type { FistCue } from '../melee/fist-show';
+import type { PunchWeight } from './fight-voice';
+import { loadTakes, type TakesFile } from './takes';
 
 /**
  * The sounds of a punch: the arm in the air, and the fist on a body or on something
- * hard. The files are made by scripts/audio/make_melee_sounds.py, which also sets their
- * loudness: they play at level 1 into the bus of the hits. A missing file is silence.
+ * hard. They are cut from recordings by scripts/audio/make_melee_sounds.py, which also sets their loudness and
+ * puts them into one file: they play at level 1 into the bus of the hits. Without the file it is silent.
  */
 
-export const MELEE_SOUNDS = ['swing', 'body', 'wall'] as const;
+export const MELEE_SOUNDS = ['swing', 'heavySwing', 'body', 'heavy', 'wall'] as const;
 type MeleeSound = (typeof MELEE_SOUNDS)[number];
-const TAKES = 3;
-export const meleeSoundUrls = (sound: MeleeSound) =>
-  Array.from({ length: TAKES }, (_, index) => `/assets/audio/melee/${sound}-${index + 1}.flac`);
+export const PUNCHES_URL = '/assets/audio/melee/punches.flac';
+export const PUNCHES: TakesFile<MeleeSound> = { slotS: 0.36, takes: { swing: 3, heavySwing: 2, body: 3, heavy: 3, wall: 3 } };
 
 /**
  * What is heard of fists that nobody is near (`melee/fist-show.ts` says when). `takes`: how many recordings there are, as
  * /assets/audio/melee/fists/<cue>-1.flac and on; with 0 no file is asked for and it is silent, but for `borrows`.
- * The air is the swing of a punch, quieter. Cracks, breaths and the knock wait for their recordings: put the files there and
- * the number here, and nothing else has to change. A take starts with its sound, for it is played in the frame it is seen.
+ * The air is the swing of a punch, quieter, and the breath is his voice (`fight-voice.ts`). A take starts with its sound, for it is played in the frame it is seen.
  */
 export const FIST_CUES: Record<FistCue, { takes: number; level: number; borrows?: MeleeSound }> = {
   air: { takes: 0, level: 0.4, borrows: 'swing' },
   /** The fingers as the guns go away: twice, and the short one if he has just done it. */
-  crack: { takes: 0, level: 1 },
-  squeeze: { takes: 0, level: 1 },
+  crack: { takes: 3, level: 1 },
+  squeeze: { takes: 2, level: 1 },
   /** Knuckles on knuckles, and the neck. */
-  knock: { takes: 0, level: 1 },
-  neck: { takes: 0, level: 1 },
+  knock: { takes: 2, level: 1 },
+  neck: { takes: 2, level: 1 },
   /** Out through the nose: a head that ducks, and the end of a round. */
   breath: { takes: 0, level: 1 },
 };
@@ -39,9 +39,11 @@ export const SWING_LANDS_MS = 120;
 /** A swing that is cut short fades in this, or it would click (seconds). */
 const CUT_S = 0.02;
 /** No two are quite the same. */
-const RATE = { from: 0.97, more: 0.06 };
-/** On a head it is a touch brighter and louder. */
-const HEAD = { rate: 1.06, gain: 1.12 };
+const RATE = { from: 0.985, more: 0.03 };
+/** On a head it is a touch brighter and louder, and a heavy fist on a wall lower and louder. */
+const HEAD = { rate: 1.04, gain: 1.12 };
+const HEAVY_WALL = { rate: 0.96, gain: 1.25 };
+const PLAIN = { rate: 1, gain: 1 };
 
 type Takes = { buffers: AudioBuffer[]; last: number };
 type Playing = { source: AudioBufferSourceNode; gain: GainNode; level: number };
@@ -53,27 +55,29 @@ export class MeleeSounds {
   /** The last thing his fists did for themselves. */
   private showing: Playing | null = null;
 
-  /** Loads what is there; asked again it loads what was missing. */
+  /** Asked again it tries once more for a file that was missing. */
   load(context: BaseAudioContext): Promise<void> {
-    const files = [
-      ...MELEE_SOUNDS.map((sound) => [sound, meleeSoundUrls(sound)] as const),
-      ...CUES.map((cue) => [cue, fistCueUrls(cue)] as const),
-    ];
-    this.loading ??= Promise.all(files.map(async ([sound, urls]) => {
-      const buffers = await Promise.all(urls.map((url) => loadAudioBuffer(context, url)));
-      const loaded = buffers.filter((buffer): buffer is AudioBuffer => buffer !== null);
-      if (loaded.length > 0) this.takes.set(sound, { buffers: loaded, last: 0 });
-      return loaded.length === buffers.length;
-    })).then((complete) => {
+    this.loading ??= Promise.all([
+      loadTakes(context, PUNCHES_URL, PUNCHES).then((loaded) => {
+        loaded?.forEach((buffers, sound) => this.takes.set(sound, { buffers, last: 0 }));
+        return loaded !== null;
+      }),
+      ...CUES.map(async (cue) => {
+        const buffers = await Promise.all(fistCueUrls(cue).map((url) => loadAudioBuffer(context, url)));
+        const loaded = buffers.filter((buffer): buffer is AudioBuffer => buffer !== null);
+        if (loaded.length > 0) this.takes.set(cue, { buffers: loaded, last: 0 });
+        return loaded.length === buffers.length;
+      }),
+    ]).then((complete) => {
       if (!complete.every(Boolean)) this.loading = null;
     });
     return this.loading;
   }
 
   /** `intoS`: how much of it has gone by already; below 0 it starts that much later. */
-  swing(context: BaseAudioContext, destination: AudioNode, intoS: number): void {
+  swing(context: BaseAudioContext, destination: AudioNode, intoS: number, weight: PunchWeight = 'light'): void {
     this.stopSwing(context);
-    const buffer = this.pick('swing');
+    const buffer = this.pick(weight === 'heavy' ? 'heavySwing' : 'swing');
     if (!buffer) return;
     const { source, gain } = this.play(context, destination, buffer, 1, 1, intoS);
     source.onended = () => {
@@ -104,9 +108,11 @@ export class MeleeSounds {
     this.showing = null;
   }
 
-  land(context: BaseAudioContext, destination: AudioNode, on: 'body' | 'head' | 'wall'): void {
-    const buffer = this.pick(on === 'wall' ? 'wall' : 'body');
-    if (buffer) this.play(context, destination, buffer, on === 'head' ? HEAD.gain : 1, on === 'head' ? HEAD.rate : 1, 0);
+  land(context: BaseAudioContext, destination: AudioNode, on: 'body' | 'head' | 'wall', weight: PunchWeight = 'light'): void {
+    const isHeavy = weight === 'heavy';
+    const buffer = this.pick(on === 'wall' ? 'wall' : isHeavy ? 'heavy' : 'body');
+    const { gain, rate } = on === 'head' ? HEAD : on === 'wall' && isHeavy ? HEAVY_WALL : PLAIN;
+    if (buffer) this.play(context, destination, buffer, gain, rate, 0);
   }
 
   /** The bus it played on is gone. */

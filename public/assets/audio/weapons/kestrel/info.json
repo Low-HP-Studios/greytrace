@@ -1,25 +1,15 @@
 {
   "name": "Thunderclap",
-  "description": "Heavy and cinematic: the biggest boom, stacked low end and a long rolling tail.",
+  "description": "A .50 caliber rifle with the crack of a Springfield 1917 in front and the push of a 12 gauge under it: the longest and heaviest.",
   "sources": [
-    "Freesound 388054 by morganpurkis (CC0)",
-    "Freesound 391847 by morganpurkis (CC0)",
-    "Freesound 431838 by moosegravy (CC0)",
-    "Freesound 541164 by Resaural (CC0)",
-    "Freesound 675641 by craigsmith (CC0)",
-    "Freesound 732089 by GammaGool (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)",
-    "Freesound 855653 by serøutōnin--deprivəd (CC0)",
-    "Freesound 881733 by serøutōnin--deprivəd (CC0)",
-    "Freesound 882374 by serøutōnin--deprivəd (CC0)"
+    "Springfield 1917, .30-06, near distance, Free Firearm Sound Library B_24P (CC0)",
+    "Springfield 1917, .30-06, mid distance, Free Firearm Sound Library B_16P (CC0)",
+    ".50 caliber rifle, Freesound 668071 by ajhartman42295 (CC0)",
+    "Mossberg Model 190, 12 gauge, mid distance, Free Firearm Sound Library N_26P (CC0)",
+    "Arisaka, .30-06, near distance, Free Firearm Sound Library E_25P (CC0)",
+    "Arisaka, .30-06, mid distance, Free Firearm Sound Library E_18P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "casing_1.wav",
-      "casing_2.wav",
-      "casing_3.wav",
-      "casing_4.wav"
-    ],
     "hissShort": "hiss_short.wav",
     "bolt": "bolt.wav",
     "sources": [

@@ -1,31 +1,25 @@
 {
   "name": "Strake",
-  "description": "Made from the gun's own shots and tones of our own (scripts/audio/make_collection_sounds.py).",
+  "description": "The gun's own shots with one click of a real bolt (scripts/audio/make_collection_sounds.py).",
   "sources": [
-    "Freesound 159710 by AnthonyChan0 (CC0)",
-    "Freesound 388054 by morganpurkis (CC0)",
-    "Freesound 486060 by craigsmith (CC0)",
-    "Freesound 541164 by Resaural (CC0)",
-    "Freesound 660299 by hyperix6 (CC0)",
-    "Freesound 702672 by areniporgen (CC0)",
-    "Freesound 732089 by GammaGool (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)"
+    "Benelli Nova, 12 gauge, near distance, Free Firearm Sound Library O_21P (CC0)",
+    "Benelli Nova, 12 gauge, mid distance, Free Firearm Sound Library O_17P (CC0)",
+    "Charles Daly, 12 gauge, mid distance, Free Firearm Sound Library H_16P (CC0)",
+    "Remington 870, Freesound 702672 by areniporgen (CC0)",
+    "Mossberg Model 190, 12 gauge, mid distance, Free Firearm Sound Library N_26P (CC0)",
+    "Winchester Model 12, 12 gauge, near distance, Free Firearm Sound Library K_22P (CC0)",
+    "Winchester Model 12, 12 gauge, mid distance, Free Firearm Sound Library K_17P (CC0)",
+    "AK-47, 7.62x39, near distance, Free Firearm Sound Library C_28P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "../breach/casing_1.wav",
-      "../breach/casing_2.wav",
-      "../breach/casing_3.wav",
-      "../breach/casing_4.wav"
-    ],
     "hissShort": "../breach/hiss_short.wav",
     "pump": "../breach/pump.wav",
     "sources": [
+      "Freesound 159710 by anthonychan0 (CC0)",
       "Freesound 205126 by Danwardvs (CC0)",
       "Freesound 398077 by SukritSen (CC0)",
       "Freesound 581083 by magnuswaker (CC0)",
       "Freesound 620929 by Metrolynn (CC0)",
-      "Freesound 755495 by TotallyPhilip (CC0)",
       "Freesound 862443 by bassimat (CC0)"
     ]
   }

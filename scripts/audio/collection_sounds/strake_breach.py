@@ -1,6 +1,6 @@
-"""The Breach's shots in Strake: see make_collection_sounds.py. The lowest and longest ring of all, with the hardest push."""
+"""The Breach's shots in Strake: a big plate that falls shut under the blast. See make_collection_sounds.py."""
 
 SPEC = dict(
-    modes=[(118, 60, 0.7), (187, 46, 0.7), (316, 30, 0.6), (540, 20, 0.4), (905, 12, 0.25)],
-    body=(1.0, 26), sub=(96, 42, 34), push=0.9, ticks=(26, 41), action=(96, 150), plates=False, gap=110, shots=5,
+    click=dict(name="C_28P", t=0.612, mic=1, start=80, ms=20, at=74, level=0.32, ratio=0.94),
+    plates=False, gap=110, shots=5,
 )

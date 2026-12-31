@@ -1,22 +1,12 @@
 {
   "name": "Piston",
-  "description": "Crisp and mechanical: a muted pop under a loud, steely bolt clack.",
+  "description": "A SIG Sauer P226 with a silencer, the push of a silenced .45 under it and a heavier bolt behind it.",
   "sources": [
-    "Freesound 385812 by morganpurkis (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)",
-    "Freesound 795318 by Guy_Personface (CC0)",
-    "Freesound 828790 by areniporgen (CC0)",
-    "Freesound 867604 by Biro2131 (CC0)"
+    "SIG Sauer P226 with a silencer, Freesound 828790 by areniporgen (CC0)",
+    "Springfield 1911 Operator with a silencer, .45, Freesound 827945 by areniporgen (CC0)",
+    "Carl Gustav M45, 9mm, near distance, Free Firearm Sound Library G_31P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "casing_1.wav",
-      "casing_2.wav",
-      "casing_3.wav",
-      "casing_4.wav",
-      "casing_5.wav",
-      "casing_6.wav"
-    ],
     "hissShort": "hiss_short.wav",
     "hissLong": "hiss_long.wav",
     "sources": [

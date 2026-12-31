@@ -291,6 +291,8 @@ export type GameSettings = {
   killSound: KillSoundId;
   /** A gun in a skin with a kill sound of its own plays that one (weapons/collections/). */
   skinKillSounds: boolean;
+  /** The body he plays is heard when he punches (audio/fight-voice.ts). */
+  voice: boolean;
   /** Up and down, in degrees; the settings show it from side to side (settings/view-size.ts). */
   fov: number;
   pictureShape: PictureShape;

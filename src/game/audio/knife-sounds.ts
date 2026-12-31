@@ -3,7 +3,7 @@ import type { MeleeLookId } from '../weapons/melee-looks';
 
 /**
  * The sounds of a knife: its strikes, what it meets, and its own small noises. The files are made by
- * scripts/audio/make_rigger_sounds.py and make_fantail_sounds.py and play at level 1 into the bus of the hits, as those of the fist do. They are
+ * scripts/audio/make_rigger_sounds.py and make_melee_sounds.py and play at level 1 into the bus of the hits, as those of the fist do. They are
  * loaded only for a knife that is chosen. A missing file is silence.
  */
 const STRIKES = { slash: 3, stab: 2, cut: 3, pierce: 2, wall: 3 } as const;

@@ -16,6 +16,7 @@ import { recordHit, recordLanding, recordShot } from "./behaviour-probe";
 import { type Bullet, type BulletHost, BulletPool, type BulletShot } from "./bullets";
 import { shotVisuals } from "./shot-visuals";
 import { strikeTarget } from "./target-fall";
+import { bulletSurfaceOf } from "./shot-fx/bullet-surface";
 import { toViewModelPoint } from "./view-model";
 
 /**
@@ -192,6 +193,12 @@ export class Gunfire implements BulletHost {
     shotLedger.stop(bullet, bullet.passId === "" ? null : this.getTarget(bullet.passId));
     if (!bullet.hasWorld) return;
     shotVisuals.hitWorld(bullet.weaponId, bullet.world, bullet.way, nowMs);
+    const surface = bulletSurfaceOf(bullet.world);
+    // From the eye: a wall between it and the muzzle has the distance from the muzzle, which is near too.
+    if (surface === "concrete" || surface === "metal") {
+      this.game.getAudio().setHitDistance(bullet.world.distance);
+      this.game.getAudio().playWall(surface, bullet.world.distance);
+    }
     notifyBulletHit(bullet.world);
   }
 

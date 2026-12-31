@@ -88,6 +88,8 @@ export const SETTINGS_VERSIONS = {
   sightVersion: 1,
   /** 1: the first settings of a controller, and of play by touch. */
   padVersion: 1,
+  /** 1: the default is Real. Before that it was Mallet, saved by everybody who had not picked anything. */
+  killVersion: 1,
   touchVersion: 1,
 } as const;
 
@@ -256,6 +258,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   missRing: true,
   killSound: DEFAULT_KILL_SOUND,
   skinKillSounds: true,
+  voice: true,
   fov: DEFAULT_FOV,
   pictureShape: "screen",
   weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
@@ -559,8 +562,9 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         ? settings.characterMotion
         : defaults.settings.characterMotion,
       missRing: readBoolean(settings.missRing, defaults.settings.missRing),
-      killSound: readKillSound(settings.killSound),
+      killSound: readKillSound(value.killVersion === undefined && settings.killSound === "mallet" ? undefined : settings.killSound),
       skinKillSounds: readBoolean(settings.skinKillSounds, defaults.settings.skinKillSounds),
+      voice: readBoolean(settings.voice, defaults.settings.voice),
       sensitivity: {
         look: readClampedNumber(
           migratePercent(sensitivity.look),

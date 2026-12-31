@@ -1,22 +1,12 @@
 {
   "name": "Bellfounder",
-  "description": "Crisp and mechanical: bright crack, a steel-frame ring and a hammer clack.",
+  "description": "A .357 Magnum with a .38 revolver close by over it: one round, heavy shot.",
   "sources": [
-    "Freesound 385812 by morganpurkis (CC0)",
-    "Freesound 541818 by Nox_Sound (CC0)",
-    "Freesound 683175 by Shark_Anthony (CC0)",
-    "Freesound 683186 by Shark_Anthony (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)"
+    ".357 Magnum, BigSoundBank s0438 by Joseph Sardin (CC0)",
+    "Smith & Wesson 642, .38 Special, near distance, Free Firearm Sound Library V_27P (CC0)",
+    "Smith & Wesson 642, .38 Special, mid distance, Free Firearm Sound Library V_22P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "../lancer/casing_1.wav",
-      "../lancer/casing_2.wav",
-      "../lancer/casing_3.wav",
-      "../lancer/casing_4.wav",
-      "../lancer/casing_5.wav",
-      "../lancer/casing_6.wav"
-    ],
     "hissShort": "hiss_short.wav",
     "cylinder": [
       "cyl_1.wav",

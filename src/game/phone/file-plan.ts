@@ -1,4 +1,5 @@
 import { CHARACTER_REGISTRY, ROBOT } from "../characters";
+import { CASE_SHEETS, caseSheetsOf } from "../audio/case-sounds";
 import { killSoundUrls, type KillSoundId } from "../audio/kill-sounds";
 import { markUrl, listOutlines } from "../hud/gun-marks";
 import { getFinishTileUrls, getPictureUrls, getRackPictureUrls } from "../hud/rack/gun-pictures";
@@ -41,6 +42,7 @@ export function planFiles(files: FileList, { loadout, characterId, suit, killSou
       const model = `${ASSETS}weapons/gt_wpn_${gun}.glb`;
       add(model, `${ASSETS}weapons/finishes/gt_fin_wpn_${gun}.webp`);
       addFolder(`${GUN_SOUNDS}${gun}/`);
+      add(...caseSheetsOf(gun).map((kind) => CASE_SHEETS[kind].url));
       return;
     }
     for (const { id } of getFinishChoices(gun)) {

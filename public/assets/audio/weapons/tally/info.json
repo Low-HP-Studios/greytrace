@@ -1,22 +1,13 @@
 {
   "name": "Longacre",
-  "description": "Heavy and cinematic: a warm, weighty rifle with a long rolling valley tail.",
+  "description": "A Mosin-Nagant in 7.62 x 54, full rifle power, with the bolt of an SKS behind it.",
   "sources": [
-    "Freesound 385785 by Rijam (CC0)",
-    "Freesound 541164 by Resaural (CC0)",
-    "Freesound 696023 by areniporgen (CC0)",
-    "Freesound 734096 by modusmogulus (CC0)",
-    "Freesound 883067 by serøutōnin--deprivəd (CC0)"
+    "Mosin Nagant, 7.62x54, near distance, Free Firearm Sound Library M_21P (CC0)",
+    "Mosin Nagant, 7.62x54, mid distance, Free Firearm Sound Library M_26P (CC0)",
+    "Izhmash Saiga MK-106, Freesound 696023 by areniporgen (CC0)",
+    "Norinco SKS, 7.62x39, near distance, Free Firearm Sound Library U_14P (CC0)"
   ],
   "extras": {
-    "casings": [
-      "casing_1.wav",
-      "casing_2.wav",
-      "casing_3.wav",
-      "casing_4.wav",
-      "casing_5.wav",
-      "casing_6.wav"
-    ],
     "hissShort": "hiss_short.wav",
     "sources": [
       "Freesound 210102 by GrayJoy (CC0)",

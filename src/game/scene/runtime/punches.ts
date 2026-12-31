@@ -174,8 +174,10 @@ export class Punches {
     if (melee.punching && !view.landed && !view.waits && !this.swings && (melee.started || this.waited)) {
       this.swings = true;
       const intoS = (nowMs - melee.startedAt - (melee.row.landMs - SWING_LANDS_MS)) / 1000;
-      if (view.item === "fists") this.audio.playSwing(intoS);
-      else this.audio.playKnifeSwing(view.blow === "slash" || view.blow === "back" ? "slash" : "stab", intoS);
+      if (view.item === "fists") {
+        this.audio.playSwing(intoS, view.weight);
+        this.audio.playEffort(view.weight, view.serial, SWING_LANDS_MS / 1000 - intoS);
+      } else this.audio.playKnifeSwing(view.blow === "slash" || view.blow === "back" ? "slash" : "stab", intoS);
     }
     this.waited = view.waits;
     if (this.swings && !melee.punching) this.stopSwing();
@@ -305,7 +307,7 @@ export class Punches {
         this.audio.playKnife("wall");
         shotVisuals.knifeWorld(hit.wall, _way, nowMs);
       } else {
-        this.audio.playPunch("wall");
+        this.audio.playPunch("wall", view.weight);
         shotVisuals.punchWorld(hit.wall, _way, nowMs);
       }
       feel.punch(view.weight);
@@ -333,7 +335,7 @@ export class Punches {
       if (knife) {
         this.audio.playKnife(strike.drone ? "wall" : view.blow === "slash" || view.blow === "back" ? "cut" : "pierce");
         if (result) this.count.struck(result.killed, nowMs);
-      } else this.audio.playPunch(strike.drone ? "wall" : head ? "head" : "body");
+      } else this.audio.playPunch(strike.drone ? "wall" : head ? "head" : "body", view.weight);
       showHit(result?.killed ? "kill" : head ? "head" : "body", damage, strike.targetId);
       feel.punch(view.weight);
       if (result?.killed) {
