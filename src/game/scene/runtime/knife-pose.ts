@@ -3,6 +3,7 @@ import type { KnifeCue } from "../../audio/knife-sounds";
 import type { MeleeStrike } from "../../melee/melee";
 import { GRIP_JOINTS, type HandGrip } from "../../weapons/grips";
 import type { KnifeStance } from "../../melee/knife-stance";
+import type { Moving } from "./knife-carry";
 import type { MeleeHold, MeleeLook, MeleeRest } from "../../weapons/melee-looks";
 import { createShownHand, type ShownHand } from "./fist-ways";
 
@@ -98,12 +99,16 @@ export type KnifeFrame = {
   speed: number;
   /** Crouched, sliding, in the air, in a sprint, just landed: how much, and for how long. */
   stance: KnifeStance;
+  /** What that does to his hands, whatever else they do: steps, a jump, a landing, the shaking of a slide. */
+  readonly moving: Moving;
   /** Where the hit is to be (`MeleeView.aim`), and what is there: the tip or the edge goes up to it and no further. */
   readonly aim: THREE.Vector3;
   meets: MeleeStrike["kind"];
   /** The joint of the right shoulder, and how far a wrist can be from it with the arm straight. */
   readonly shoulder: THREE.Vector3;
   arm: number;
+  /** Both hands as they were shown in the frame before; null while the right one had no knife. */
+  last: { readonly wrist: THREE.Vector3; readonly quat: THREE.Quaternion; readonly left: Readonly<OpenHand> } | null;
 };
 
 const _x = new THREE.Vector3();

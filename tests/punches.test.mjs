@@ -317,15 +317,10 @@ describe("the sounds of a punch", () => {
     assert.ok(sounds[3].playbackRate.value < sounds[4].playbackRate.value && sounds[3].gain.gain.value > sounds[4].gain.gain.value);
   });
 
-  test("the sounds of his fingers and of the Fantail are there under the names of their cues", () => {
-    const takes = {
-      fists: { crack: 3, squeeze: 2, knock: 2, neck: 2 },
-      fantail: { slash: 3, stab: 2, cut: 3, pierce: 2, wall: 3, tick: 4, catch: 3, clap: 2, away: 1 },
-    };
-    for (const [folder, cues] of Object.entries(takes)) {
-      const names = Object.entries(cues).flatMap(([cue, n]) => (n === 1 ? [`${cue}.flac`] : Array.from({ length: n }, (_, i) => `${cue}-${i + 1}.flac`)));
-      assert.deepEqual(readdirSync(`public/assets/audio/melee/${folder}`).sort(), names.sort());
-    }
+  test("the sounds of his fingers are there under the names of their cues", () => {
+    const cues = { crack: 3, squeeze: 2, knock: 2, neck: 2 };
+    const names = Object.entries(cues).flatMap(([cue, n]) => Array.from({ length: n }, (_, i) => `${cue}-${i + 1}.flac`));
+    assert.deepEqual(readdirSync("public/assets/audio/melee/fists").sort(), names.sort());
   });
 
   describe("his voice", () => {

@@ -5,15 +5,14 @@ import type { MeleeLookId } from "../weapons/melee-looks";
  * tunes them in the Melee tab (tuning/melee-values.ts). They are read at each use,
  * so never keep a copy of one.
  *
- * What is in the hand is only a look: a knife hits by the rows of the fist and has none of its own.
+ * A knife hits as hard and as far as the fist. Only its light strikes on the ground have times of their own (`knife`).
  */
 
 /** What he hits with. */
 export type MeleeItem = "fists" | MeleeLookId;
-/** What a knife does: the light ones take turns, the heavy ones too, and in the air the light and the heavy one. */
-export type MeleeBlow = "slash" | "back" | "stab" | "kick" | "hook" | "flying" | "talon";
-/** `ground`: the second one also wherever he does not stand well enough for the first (`MeleeSituation.kicks`). */
-export const HEAVY_BLOWS = { ground: ["kick", "hook"], air: "talon" } as const satisfies { ground: readonly MeleeBlow[]; air: MeleeBlow };
+/** What a knife does: three light ones in turn, a heavy one, and in the air a light and a heavy one. */
+export type MeleeBlow = "slash" | "back" | "stab" | "hook" | "flying" | "talon";
+export const HEAVY_BLOWS = { ground: "hook", air: "talon" } as const satisfies Record<"ground" | "air", MeleeBlow>;
 export const BLOWS_IN_TURN = ["slash", "back", "stab"] as const satisfies readonly MeleeBlow[];
 /** A knife that rested for this long after it could strike again begins with the first one. */
 export const BLOWS_START_AGAIN_MS = 700;
@@ -21,10 +20,13 @@ export const BLOWS_START_AGAIN_MS = 700;
 export type MeleeKind = "punch" | "flying";
 /** The quick one of the fire button and the melee key, or the slow, hard one of the aim button with empty hands. */
 export type MeleeWeight = "light" | "heavy";
-/** Its row in `MELEE`. */
-export type MeleeRowId = "punch" | "heavy" | "flying" | "flyingHeavy";
-export const rowIdOf = (kind: MeleeKind, weight: MeleeWeight): MeleeRowId =>
-  weight === "light" ? kind : kind === "flying" ? "flyingHeavy" : "heavy";
+/** Its row in `MELEE`: one for each thing a fist does, and the light one of a knife on the ground. */
+export type FistRowId = "punch" | "heavy" | "flying" | "flyingHeavy";
+export type MeleeRowId = FistRowId | "knife";
+export const rowIdOf = (kind: MeleeKind, weight: MeleeWeight, item: MeleeItem): MeleeRowId => {
+  if (weight === "heavy") return kind === "flying" ? "flyingHeavy" : "heavy";
+  return kind === "punch" && item !== "fists" ? "knife" : kind;
+};
 
 export type MeleeRow = {
   /** By what is hit. */
@@ -44,6 +46,7 @@ export type MeleeRow = {
   /** The gun in the other hand can fire again this long after the press: the left hand is nearly back. (Beside a gun none is heavy.) */
   fireMs: number;
 };
+export type MeleeTimes = Pick<MeleeRow, "landMs" | "openMs" | "wholeMs" | "nextMs">;
 
 export const MELEE = {
   /** Half the width of a fist, and what is forgiven around it: both sides of the aim, never further ahead (metres). */
@@ -63,13 +66,32 @@ export const MELEE = {
   flying: { head: 60, body: 38, leg: 25, reach: 1.2, landMs: 150, openMs: 60, wholeMs: 580, nextMs: 600, fireMs: 430 },
   /** The only one that can kill at once: on the head. */
   flyingHeavy: { head: 100, body: 75, leg: 50, reach: 1.2, landMs: 260, openMs: 60, wholeMs: 1000, nextMs: 1100, fireMs: 1000 },
-} satisfies Record<"fist" | "forgives" | "below" | "waitMs" | "stepIn" | "heavyStepIn" | "viewPush", number> & Record<MeleeRowId, MeleeRow>;
+  /**
+   * A light strike of a knife on the ground, in place of `punch`: slower, so that he sees the hand go back, across and home.
+   * Only the times: all else is the fist's row, also once that is tuned (`getMeleeRow`).
+   */
+  knife: { landMs: 230, openMs: 30, wholeMs: 640, nextMs: 620 },
+} satisfies Record<"fist" | "forgives" | "below" | "waitMs" | "stepIn" | "heavyStepIn" | "viewPush", number> & Record<FistRowId, MeleeRow> & { knife: MeleeTimes };
+
+const KNIFE_ROW: Readonly<MeleeRow> = {
+  get head() { return MELEE.punch.head; },
+  get body() { return MELEE.punch.body; },
+  get leg() { return MELEE.punch.leg; },
+  get reach() { return MELEE.punch.reach; },
+  get fireMs() { return MELEE.punch.fireMs; },
+  get landMs() { return MELEE.knife.landMs; },
+  get openMs() { return MELEE.knife.openMs; },
+  get wholeMs() { return MELEE.knife.wholeMs; },
+  get nextMs() { return MELEE.knife.nextMs; },
+};
+/** The numbers of a hit, live: the same object every time. */
+export const getMeleeRow = (id: MeleeRowId): Readonly<MeleeRow> => (id === "knife" ? KNIFE_ROW : MELEE[id]);
 
 /**
  * At this share of the way to its landing it is drawn back and has not set off: there it waits. Whoever draws it goes by
  * the same number, so that nothing is on its way while it waits.
  */
-export const WAITS_AT: Record<MeleeRowId, number> = { punch: 0.38, heavy: 0.5, flying: 0.45, flyingHeavy: 0.5 };
+export const WAITS_AT: Record<MeleeRowId, number> = { punch: 0.38, knife: 0.7, heavy: 0.5, flying: 0.45, flyingHeavy: 0.5 };
 /** Whom he steps toward: nobody further than this from his aim (degrees). A fist waits for somebody up to the other one from it. */
 export const STEP_AIM_DEG = 15;
 export const WAIT_AIM_DEG = 25;
@@ -78,6 +100,8 @@ export const STEP_ENDS_AT = 0.65;
 
 /** A press this long before the hand is free still counts, like an early click of the trigger. */
 export const EARLY_PRESS_MS = 150;
+/** ... and this long in a light one of a knife, which takes longer: clicked again and again it goes on without a gap. */
+export const KNIFE_EARLY_PRESS_MS = 220;
 /** A hit that is cut short takes its hand back in this time. */
 export const LET_GO_MS = 120;
 /** A flying hit still lands this long after his feet are down again, or this share of its way to the landing if that is longer. */

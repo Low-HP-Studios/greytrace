@@ -11,6 +11,8 @@ import type { PoseKey, Turned } from "./trick-way";
  * flat side, and every move is quick and is followed by a rest in which hand and knife only drift.
  */
 export type Motion = "held" | "draw" | "otherDraw" | "shortDraw" | TrickId;
+/** All but the two that have no times of their own. */
+export type Told = Exclude<Motion, "held" | "spin">;
 export type Moves = {
   way: readonly PoseKey[];
   /** Whole turns round the finger: 0 as it lies in the fist, and the edge leads when it grows. */
@@ -29,6 +31,8 @@ export type Moves = {
 export const CUES = {
   tick: { sound: "tick" }, soft: { sound: "tick", level: 0.55 }, catch: { sound: "catch" }, tap: { sound: "catch", level: 0.5 },
   clap: { sound: "clap" }, away: { sound: "away" },
+  /** Out of its sheath, and into the palm at the end of a long draw. */
+  draw: { sound: "draw" }, drawShort: { sound: "drawShort" }, seat: { sound: "seat" },
 } as const satisfies Record<string, KnifeCue>;
 
 /** On the backs of the fingers, off them, and on the finger again (ms). */
@@ -73,7 +77,7 @@ const HANGS: Turned = [[-0.62, -0.72, -0.3], [0.1, 0.25, -0.96]];
 const FROM_ABOVE: Place = [0.62, 0.62, 0.45];
 const FROM_RIGHT: Place = [0.93, -0.2, 0.3];
 
-export const TRICK_MOVES: Record<Exclude<Motion, "held">, Moves> = {
+export const TRICK_MOVES: Record<Told, Moves> = {
   draw: {
     way: [
       { ms: 0, at: seen(1.02, 0.98, 0.33), turn: FLAT, ...FIST, fore: FROM_RIGHT },
@@ -86,7 +90,7 @@ export const TRICK_MOVES: Record<Exclude<Motion, "held">, Moves> = {
       rest(860),
     ],
     turns: [[0, -4], [110, -3.8], [430, -1.4], [530, -1], [740, 0], [860, 0]],
-    cues: [[130, CUES.tick], [240, CUES.tick], [350, CUES.tick], [560, CUES.tick]],
+    cues: [[0, CUES.draw], [130, CUES.tick], [240, CUES.tick], [350, CUES.tick], [560, CUES.tick], [740, CUES.seat]],
     left: { from: 0, to: 560, way: [{ ms: 0, at: seen(0.2, 1.4, 0.3), turn: [[0.5, 0.6, -0.6], [0.4, -0.7, -0.5]], shut: 0.3 }, { ms: 560, at: seen(0.2, 1.4, 0.3), turn: [[0.5, 0.6, -0.6], [0.4, -0.7, -0.5]], shut: 0.3 }] },
   },
   otherDraw: {
@@ -102,13 +106,13 @@ export const TRICK_MOVES: Record<Exclude<Motion, "held">, Moves> = {
       rest(860),
     ],
     turns: [[0, -4], [100, -3.8], [320, -2.2], [420, -1.78], [490, -1.72], [740, 0], [860, 0]],
-    cues: [[120, CUES.tick], [230, CUES.tick], [360, CUES.soft], [610, CUES.tick]],
+    cues: [[0, CUES.draw], [120, CUES.tick], [230, CUES.tick], [360, CUES.soft], [610, CUES.tick], [740, CUES.seat]],
     left: { from: 0, to: 620, way: [{ ms: 0, at: seen(0.2, 1.4, 0.3), turn: [[0.5, 0.6, -0.6], [0.4, -0.7, -0.5]], shut: 0.3 }, { ms: 620, at: seen(0.2, 1.4, 0.3), turn: [[0.5, 0.6, -0.6], [0.4, -0.7, -0.5]], shut: 0.3 }] },
   },
   shortDraw: {
     way: [{ ms: 0, at: seen(0.95, 1.05, 0.33), turn: FLAT, ...LOOSE }, { ms: 110, at: seen(0.7, 0.76, 0.35), turn: OVER, ...HOOK }],
     turns: [[0, -1], [110, -0.15]],
-    cues: [[60, CUES.tick]],
+    cues: [[0, CUES.drawShort]],
   },
   wheel: {
     way: [
@@ -301,6 +305,15 @@ export const TRICK_MOVES: Record<Exclude<Motion, "held">, Moves> = {
     },
   },
 };
+
+/**
+ * Round the finger for as long as he presses: the hand in a calm one and in a crazy one (`ms` 0 to 1000). It goes round a
+ * small circle with the knife, which grows, and trembles at the top (metres, and turns of that for one of the knife).
+ */
+export const SPIN_WAY: readonly PoseKey[] = [
+  { ms: 0, at: seen(0.7, 0.75, 0.36), turn: PALM, ...HOOK }, { ms: 1000, at: seen(0.69, 0.7, 0.355), turn: PALM, ...HOOK },
+];
+export const SPIN_LIVES = { circle: 0.003, more: 0.007, trembles: 0.0022, often: 3, dip: 0.022, dips: 170 };
 
 // In a long look every turn is heard as it goes by, and the grip as the fist shuts on it.
 for (const look of ["chain", "bothHands"] as const) {

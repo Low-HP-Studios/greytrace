@@ -259,6 +259,11 @@ test("a save from before the new run plays the old one; one from the choice betw
   assert.deepEqual(book.changesFor({ changed: { "run.way": 1 }, all: { ...all, "run.way": 1, "run.b.chest": 19 } }), {});
 });
 
+test("under a save from before the knife had its own times it strikes as slowly as it does now", () => {
+  const older = Object.fromEntries(Object.entries({ ...book.everyNumber({}), "melee.punch.landMs": 120 }).filter(([key]) => !key.startsWith("melee.knife.")));
+  assert.deepEqual(book.changesFor({ changed: { "melee.punch.landMs": 120 }, all: older }), { "melee.punch.landMs": 120 });
+});
+
 test("a save from before his numbers gives the game from before", () => {
   const viper = Object.fromEntries(Object.entries(firstHis).filter(([key]) => key.startsWith("viper.") && key !== "viper.ring"));
   const tuner = createTuner(book, null);

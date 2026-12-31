@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { FALL_PUSH } from "../../../sim/ragdoll/ragdoll-data";
 import { shotLedger } from "../../career/shot-ledger";
 import { isRunOn, isTriggerClosed } from "../../challenges/run-store";
+import type { KnifeHit, KnifeSwing } from "../../audio/knife-sounds";
 import { SWING_LANDS_MS } from "../../audio/melee-sounds";
 import { feel } from "../../feel/feel";
 import { showHit } from "../../hud/hit-events";
@@ -9,7 +10,7 @@ import { endFlinches } from "../../melee/flinch";
 import { FLINCH } from "../../melee/flinch-data";
 import { Melee, type MeleeSituation, type MeleeView } from "../../melee/melee";
 import { KnifeCount } from "../../melee/knife-state";
-import { MELEE, type MeleeRowId, type MeleeWeight, STEP_AIM_DEG, STEP_ENDS_AT, WAITS_AT } from "../../melee/melee-data";
+import { getMeleeRow, MELEE, type MeleeBlow, type MeleeRowId, type MeleeWeight, STEP_AIM_DEG, STEP_ENDS_AT, WAITS_AT } from "../../melee/melee-data";
 import type { TargetHitZone } from "../../target-logic";
 import { getMeleeLook } from "../../weapons/melee-looks";
 import { notifyBulletHit } from "./ballistics";
@@ -18,6 +19,7 @@ import { FistAhead } from "./fist-ahead";
 import type { Gunfire } from "./gunfire";
 import { belowOf, CLOSES_IN_FROM, MeleeApproach, WAIT_SPREAD } from "./melee-approach";
 import { MeleeHit, type MeleeHitHost } from "./melee-hit";
+import { bulletSurfaceOf } from "./shot-fx/bullet-surface";
 import { shotVisuals } from "./shot-visuals";
 import { strikeTarget } from "./target-fall";
 import { flinchTarget } from "./target-flinch";
@@ -36,6 +38,12 @@ import { flinchTarget } from "./target-flinch";
  *
  * `view` is for whoever draws the hand. Read it, never write it.
  */
+
+/** What is heard of a knife in the air, and of the blade in somebody. */
+const KNIFE_SOUNDS: Record<MeleeBlow, { swing: KnifeSwing; hit: Extract<KnifeHit, "cut" | "rip" | "pierce"> }> = {
+  slash: { swing: "slash", hit: "cut" }, back: { swing: "slash", hit: "cut" }, stab: { swing: "stab", hit: "rip" },
+  hook: { swing: "heavy", hit: "pierce" }, flying: { swing: "stab", hit: "pierce" }, talon: { swing: "heavy", hit: "pierce" },
+};
 
 /** Whose feet the step is for: `MovementSim`. */
 export type PunchBody = {
@@ -174,10 +182,10 @@ export class Punches {
     if (melee.punching && !view.landed && !view.waits && !this.swings && (melee.started || this.waited)) {
       this.swings = true;
       const intoS = (nowMs - melee.startedAt - (melee.row.landMs - SWING_LANDS_MS)) / 1000;
-      if (hitsBare(view)) {
+      if (view.item === "fists") {
         this.audio.playSwing(intoS, view.weight);
         this.audio.playEffort(view.weight, view.serial, SWING_LANDS_MS / 1000 - intoS);
-      } else this.audio.playKnifeSwing(view.blow === "slash" || view.blow === "back" ? "slash" : "stab", intoS);
+      } else this.audio.playKnifeSwing(KNIFE_SOUNDS[view.blow].swing, intoS);
     }
     this.waited = view.waits;
     if (this.swings && !melee.punching) this.stopSwing();
@@ -299,13 +307,12 @@ export class Punches {
   private land(): void {
     const { melee, hit, nowMs } = this;
     const { strike, view } = melee;
-    // A kick is no cut, but the bars of the knife in his hand count it.
-    const knife = hitsBare(view) ? null : view.item;
+    const knife = view.item === "fists" ? null : view.item;
     if (strike.kind === "wall") {
       this.swings = false;
       recordEvent("punch", { kind: view.kind, weight: view.weight, on: "wall", point: strike.point.toArray() });
       if (knife) {
-        this.audio.playKnife("wall");
+        this.audio.playKnife(bulletSurfaceOf(hit.wall) === "metal" ? "wallMetal" : "wall");
         shotVisuals.knifeWorld(hit.wall, _way, nowMs);
       } else {
         this.audio.playPunch("wall", view.weight);
@@ -333,8 +340,8 @@ export class Punches {
       shotVisuals.punchTarget(hit.target, strike.drone, nowMs);
       if (result?.killed) this.gunfire.bringDown(hit.target, null, nowMs);
       // A drone is hard.
-      if (view.item !== "fists" && result) this.count.struck(result.killed, nowMs);
-      if (knife) this.audio.playKnife(strike.drone ? "wall" : view.blow === "slash" || view.blow === "back" ? "cut" : "pierce");
+      if (knife && result) this.count.struck(result.killed, nowMs);
+      if (knife) this.audio.playKnife(strike.drone ? "wallMetal" : KNIFE_SOUNDS[view.blow].hit);
       else this.audio.playPunch(strike.drone ? "wall" : head ? "head" : "body", view.weight);
       showHit(result?.killed ? "kill" : head ? "head" : "body", damage, strike.targetId);
       feel.punch(view.weight);
@@ -368,15 +375,12 @@ export class Punches {
   }
 }
 
-/** With a fist, or with the foot. */
-const hitsBare = ({ item, blow }: MeleeView): boolean => item === "fists" || blow === "kick";
-
 /** How much more than from a light fist a target gives way. */
 const flinchOf = ({ kind, weight }: MeleeView) =>
   (kind === "flying" ? FLINCH.flying : 1) * (weight === "heavy" ? FLINCH.heavy : 1);
 
 function damageOf(row: MeleeRowId, zone: TargetHitZone): number {
-  const { head, body, leg } = MELEE[row];
+  const { head, body, leg } = getMeleeRow(row);
   return zone === "head" ? head : zone === "leg" ? leg : body;
 }
 

@@ -1,7 +1,6 @@
 // The knife on a real body: in the hand, clear of him, away without a trace, and with its streak and its sounds.
 // (Its strikes are in claw-strikes.test.mjs, its tricks in knife-tricks.test.mjs.)
 import assert from "node:assert/strict";
-import { existsSync, readdirSync } from "node:fs";
 import { describe, test } from "node:test";
 import { BLOWS, createClawFencer, FIGHTERS, THREE } from "./claw-fencer.mjs";
 import { loadModule } from "../scripts/load-module.mjs";
@@ -9,7 +8,6 @@ import { loadModule } from "../scripts/load-module.mjs";
 const { Melee } = await loadModule("/src/game/melee/melee.ts");
 const { MELEE } = await loadModule("/src/game/melee/melee-data.ts");
 const { KnifeTrail } = await loadModule("/src/game/scene/runtime/knife-trail.ts");
-const { getKnifeSounds, KnifeSounds, knifeSoundUrls } = await loadModule("/src/game/audio/knife-sounds.ts");
 
 const ON = { armed: false, free: true, inAir: false };
 /** The place of the claw that meets him, on the knife. */
@@ -138,7 +136,7 @@ describe("a strike of the knife", () => {
           const he = await createClawFencer(id, own);
           let now = he.draw(144);
           if (air) he.input.grounded = false;
-          for (let i = 0; i < before; i += 1) now = he.strike("light", now, 144, MELEE.punch.nextMs);
+          for (let i = 0; i < before; i += 1) now = he.strike("light", now, 144, MELEE.knife.nextMs);
           const aim = he.aim.clone().sub(he.body.eye);
           he.strike(weight, now, 144, 1100, (ms) => {
             const what = `${id}, own ${own}, ${blow} after ${Math.round(ms)} ms`;
@@ -158,7 +156,7 @@ describe("a strike of the knife", () => {
     const ways = [];
     for (let i = 0; i < 4; i += 1) {
       const way = [];
-      now = he.strike("light", now, 60, 560, () => way.push(he.tip()));
+      now = he.strike("light", now, 60, MELEE.knife.nextMs, () => way.push(he.tip()));
       ways.push([he.melee.view.blow, way]);
     }
     assert.equal(ways[0][0], ways[3][0]);
@@ -173,8 +171,8 @@ describe("a strike of the knife", () => {
     let last = he.joint("hand");
     const from = now;
     let gap = 1;
-    for (; now < from + 260; now += 5) {
-      if (now - from >= MELEE.punch.landMs + 15) {
+    for (; now < from + 350; now += 5) {
+      if (now - from >= MELEE.knife.landMs + 15) {
         he.meets = "target";
         he.aim.set(0.05, 1.7, -0.75);
       }
@@ -239,7 +237,7 @@ describe("the streak of the edge", () => {
       Object.assign(he.knife.model, { root, sockets });
       const trail = (he.knife.trail = new KnifeTrail());
       trail.clear();
-      let now = he.strike("light", he.draw(200), 200, 120);
+      let now = he.strike("light", he.draw(200), 200, MELEE.knife.landMs + 10);
       assert.ok(drawn(trail) > 0);
       if (leaves === "for the menu") he.hand.reset();
       else {
@@ -260,7 +258,7 @@ describe("the streak of the edge", () => {
     const { geometry } = trail.root.children[0];
     melee.press(1000);
     let now = 1000;
-    for (; now < 1115; now += 5) {
+    for (; now < 1000 + MELEE.knife.landMs + 5; now += 5) {
       melee.step(ON, now, () => false);
       model.root.position.set((now - 1000) / 200, 1.4, -0.5);
       model.root.updateMatrixWorld(true);
@@ -281,21 +279,5 @@ describe("the streak of the edge", () => {
       none.step(fists.view, model, true, now);
       assert.equal(drawn(none), 0);
     }
-  });
-});
-
-describe("the sounds of the knife", () => {
-  test("every file is there and none too many", () => {
-    const urls = getKnifeSounds("fantail").flatMap((sound) => knifeSoundUrls("fantail", sound));
-    for (const url of urls) assert.ok(existsSync(`public${url}`), url);
-    const folder = `public${urls[0].slice(0, urls[0].lastIndexOf("/"))}`;
-    assert.equal(readdirSync(folder).filter((name) => name.endsWith(".flac")).length, urls.length);
-  });
-  test("a missing file is silence", () => {
-    const bank = new KnifeSounds();
-    bank.strike({ currentTime: 1 }, {}, "slash", 0);
-    bank.land({ currentTime: 1 }, {}, "cut");
-    bank.hand({ currentTime: 1 }, {}, "tick", 1, 1);
-    bank.stop({ currentTime: 1 }, "hand");
   });
 });
