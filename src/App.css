@@ -615,7 +615,7 @@ code {
   position: absolute;
 }
 
-/* The two shapes of the guns, as large as they are in play. */
+/* The two shapes of the guns, as large as they are in play, on the gray of a floor: on black nobody sees the dark edge. */
 .gun-crosshair-previews {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -637,7 +637,7 @@ code {
   position: relative;
   height: 104px;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  background: #1b1e22;
+  background: #596067;
 }
 
 .gun-crosshair-previews.is-off {

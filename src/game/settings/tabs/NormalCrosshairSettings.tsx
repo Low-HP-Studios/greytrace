@@ -42,7 +42,7 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
             <div>
               <div className="field-label">Primary color</div>
               <div className="field-hint">
-                Applies to center, inner, and outer lines
+                For the center, the lines and the special crosshairs
               </div>
             </div>
             <div className="color-chip-row">
@@ -77,6 +77,23 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
             </div>
           </div>
     
+          <SwitchRow
+            label="Special crosshairs"
+            hint="The shotgun and the snipers get a shape of their own, as wide as their hip shots really land"
+            checked={special}
+            onChange={(checked) => change({ special: checked })}
+          />
+          <div className={`gun-crosshair-previews${special ? "" : " is-off"}`}>
+            {GUN_PREVIEWS.map(({ shape, label, ring }) => (
+              <figure key={shape}>
+                <div className="gun-crosshair-stage" style={{ "--ch-spread": ring } as CSSProperties}>
+                  <GunCrosshair shape={shape} crosshair={settings.crosshair} />
+                </div>
+                <figcaption>{label}</figcaption>
+              </figure>
+            ))}
+          </div>
+
           <SwitchRow
             label="Center dot"
             hint="Enable center mark"
@@ -328,28 +345,6 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
     
         </MenuSection>
     
-        <MenuSection
-          title="Guns"
-          blurb="These show where the hip shots of the gun really land."
-        >
-          <SwitchRow
-            label="Special crosshairs"
-            hint="The shotgun and the snipers get a shape of their own"
-            checked={special}
-            onChange={(checked) => change({ special: checked })}
-          />
-          <div className={`gun-crosshair-previews${special ? "" : " is-off"}`}>
-            {GUN_PREVIEWS.map(({ shape, label, ring }) => (
-              <figure key={shape}>
-                <div className="gun-crosshair-stage" style={{ "--ch-spread": ring } as CSSProperties}>
-                  <GunCrosshair shape={shape} crosshair={settings.crosshair} />
-                </div>
-                <figcaption>{label}</figcaption>
-              </figure>
-            ))}
-          </div>
-        </MenuSection>
-
         <MenuSection
           title="Spread"
           blurb="With lines, every hip shot lands inside them. How far they stand apart depends only on the gun, and they close as you aim."
