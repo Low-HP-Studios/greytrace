@@ -70,6 +70,7 @@ const _heel = new THREE.Vector3();
 const _end = new THREE.Vector3();
 const _next = new THREE.Vector3();
 const _front = new THREE.Vector3();
+const _tail = new THREE.Vector3();
 const _way = new THREE.Vector3();
 const _side = new THREE.Vector3();
 const _camera = new THREE.Matrix4();
@@ -202,6 +203,7 @@ export class KnifeTrail {
       return;
     }
     _front.fromArray(this.places, (count - 1) * 6);
+    _tail.fromArray(this.places);
     for (let piece = 0; piece <= PIECES; piece += 1) {
       const along = (piece / PIECES) * (count - 1);
       const i = Math.min(Math.floor(along), count - 2);
@@ -217,7 +219,7 @@ export class KnifeTrail {
       if (this.camera) {
         const far = _next.subVectors(this.camera.position, _end).length();
         _side.crossVectors(_way, _next);
-        if (_side.lengthSq() > 1e-14) _side.setLength(this.wide * Math.max(Math.min(1, far / STREAK_CLOSE), far / STREAK_NEAR) * left * lerp(POINT, 1, Math.min(1, _front.distanceTo(_end) / POINTED)));
+        if (_side.lengthSq() > 1e-14) _side.setLength(this.wide * Math.max(Math.min(1, far / STREAK_CLOSE), far / STREAK_NEAR) * left * lerp(POINT, 1, Math.min(1, _front.distanceTo(_end) / POINTED)) * Math.min(1, _tail.distanceTo(_end) / POINTED));
       }
       const to = piece * ACROSS;
       for (let across = 0; across < ACROSS; across += 1) {
