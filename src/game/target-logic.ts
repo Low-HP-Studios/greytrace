@@ -2,19 +2,11 @@ import { useEffect, useLayoutEffect, useState, type MutableRefObject } from "rea
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { loadGlbAsset } from "./AssetLoader";
-import {
-  TARGET_CHARACTER_ANIMATION_URL,
-  TARGET_CHARACTER_MODEL_URL,
-} from "./boot-assets";
-import { getFarModelUrls } from "./characters";
-import { isPhone } from "./phone/phone-profile";
+import { ROBOT } from "./characters";
 import { TARGET_HEALTH, type TargetColor, type TargetState } from "./types";
-import {
-  type CharacterModelOverride,
-  normalizeBoneName,
-} from "./scene/CharacterModel";
+import { normalizeBoneName } from "./scene/CharacterModel";
 import { type GtClipName, loadCharacterClipSet } from "./scene/character-clip-set";
-import { createJoinedTargetLook, createTargetLook, type TargetLook } from "./scene/target-look";
+import { createTargetLook, type TargetLook } from "./scene/target-look";
 import type { TargetFlinch } from "./scene/runtime/target-flinch";
 import { RANGE_DUMMIES } from "./scene/playground/layout";
 import { PRACTICE_TARGET_HEIGHT } from "./scene/scene-constants";
@@ -197,7 +189,7 @@ export { TARGET_COLLISION_RADIUS };
 const _ray = new THREE.Ray();
 const _bodyHit = createHitboxHit();
 const _bounds = new THREE.Sphere();
-/** Loose cloth, and on Classic hips that are a frame ahead of the picture (metres). */
+/** Plates beside the bones, and on Classic hips that are a frame ahead of the picture (metres). */
 const BOUNDS_MARGIN = 0.3;
 const _fallbackRaycaster = new THREE.Raycaster();
 const _fallbackPointLocal = new THREE.Vector3();
@@ -352,7 +344,6 @@ function prepareTargetClip(
 export function useTargetCharacterAsset(
   enabled: boolean,
   color: TargetColor,
-  characterOverride?: CharacterModelOverride,
   /** Must be a stable array (a module constant). */
   extraClipNames: readonly GtClipName[] = NO_EXTRA_CLIPS,
 ): TargetCharacterAsset {
@@ -365,11 +356,6 @@ export function useTargetCharacterAsset(
     ready: false,
   });
 
-  const modelUrl = characterOverride?.modelUrl ?? TARGET_CHARACTER_MODEL_URL;
-  const animationUrl = characterOverride
-    ? characterOverride.animationUrl
-    : TARGET_CHARACTER_ANIMATION_URL;
-
   useEffect(() => {
     if (!enabled) {
       return;
@@ -380,16 +366,14 @@ export function useTargetCharacterAsset(
 
     (async () => {
       try {
-        // A body animates only from its own clip set, and stays in its rest
-        // pose without one.
         const [source, farModels, clipSet] = await Promise.all([
-          loadGlbAsset(modelUrl),
-          Promise.all(getFarModelUrls(modelUrl).map((url) => loadGlbAsset(url))),
-          animationUrl ? loadCharacterClipSet(animationUrl) : null,
+          loadGlbAsset(ROBOT.modelUrl),
+          Promise.all(ROBOT.farModelUrls.map((url) => loadGlbAsset(url))),
+          loadCharacterClipSet(ROBOT.animationUrl),
         ]);
         if (disposed) return;
         if (!source) {
-          console.warn("[Targets] Character model failed to load:", modelUrl);
+          console.warn("[Targets] Character model failed to load:", ROBOT.modelUrl);
           setAsset({ model: null, look: null, idleClip: null, deathClip: null, debugClips: null, ready: true });
           return;
         }
@@ -400,10 +384,8 @@ export function useTargetCharacterAsset(
         const preparedModel = SkeletonUtils.clone(source) as THREE.Group;
         prepareTargetCharacterModel(preparedModel);
 
-        // The clone shares its materials with the cached GLB (and so with the
-        // player body), so targets get their own. Far meshes only swap geometry,
-        // so they wear the same suit.
-        look = isPhone ? createJoinedTargetLook(preparedModel) : createTargetLook(preparedModel);
+        // Far meshes only swap geometry, so they have the same material.
+        look = createTargetLook(preparedModel);
 
         const modelBoneNames = new Set<string>();
         preparedModel.traverse((child) => {
@@ -451,7 +433,7 @@ export function useTargetCharacterAsset(
       disposed = true;
       look?.dispose();
     };
-  }, [enabled, modelUrl, animationUrl, extraClipNames]);
+  }, [enabled, extraClipNames]);
 
   // The materials are changed in place: a new colour needs no reload.
   const look = asset.look;

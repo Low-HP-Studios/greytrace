@@ -8,7 +8,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 const { phoneFile } = await loadModule("/src/game/phone/phone-files.ts");
 const { PRIMARY_WEAPON_IDS, SIDEARM_WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
 const { getFinishChoices, getGunLook } = await loadModule("/src/game/weapons/collections/index.ts");
-const { CHARACTER_REGISTRY } = await loadModule("/src/game/characters.ts");
+const { CHARACTER_REGISTRY, ROBOT } = await loadModule("/src/game/characters.ts");
 
 const ASSETS = new URL("../public/assets/", import.meta.url);
 const SET = JSON.parse(readFileSync(new URL("../src/game/phone/phone-set.json", import.meta.url), "utf8"));
@@ -91,7 +91,7 @@ test("whatever a phone loads that holds pictures is on the list", () => {
   for (const name of [
     ...list("models/character/hair/", /\.glb$/),
     ...list("models/character/outfits/", /\.glb$/),
-    ...CHARACTER_REGISTRY.flatMap(({ farModelUrls }) => farModelUrls.map((url) => url.replace("/assets/", ""))),
+    ...[ROBOT.modelUrl, ...ROBOT.farModelUrls].map((url) => url.replace("/assets/", "")),
   ]) {
     assert.equal(open(name).model.images?.length ?? 0, 0, `${name} holds pictures: add it to MODELS in make-phone-set.py`);
   }

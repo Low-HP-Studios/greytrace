@@ -5,7 +5,7 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { createRandom, hashSeed } from "../../../sim/random";
 import { loadGlbAsset } from "../../AssetLoader";
-import { DEFAULT_CHARACTER_ID, getCharacterById } from "../../characters";
+import { ROBOT } from "../../characters";
 import { gameNow } from "../../game-clock";
 import { gameRandom } from "../../game-random";
 import { HPBar } from "../../Targets";
@@ -19,11 +19,11 @@ import {
 import { type CastPlay, type TargetStore, useTargetCast, useTargets } from "../../targets/target-store";
 import type { CharacterMotion, TargetColor, TargetState } from "../../types";
 import { type GunGrip, getBodyGrips } from "../../weapons/grips";
-import { type CharacterModelOverride, normalizeBoneName } from "../CharacterModel";
+import { normalizeBoneName } from "../CharacterModel";
 import { type GtClipName, isLocomotionGtClip } from "../character-clip-set";
 import { HITBOX_DEBUG_ENABLED } from "../hitbox-debug";
 import { ClipCrossfade } from "../runtime/clip-crossfade";
-import { useTargetHitFlash } from "../target-look";
+import { useTargetSignals } from "../target-look";
 import { useSkeletonRelease } from "../use-character-readiness";
 import {
   findProbeBone,
@@ -277,7 +277,7 @@ const BotActor = memo(function BotActor({
     [asset.model],
   );
   useSkeletonRelease(character);
-  useTargetHitFlash(character, asset.look, target.hitUntil);
+  useTargetSignals(character, target);
   const handBone = useMemo(() => {
     let found: THREE.Bone | null = null;
     character?.traverse((child) => {
@@ -636,7 +636,6 @@ export function PlaygroundBots({
   reveal,
   color,
   loadCharacterAsset = true,
-  characterOverride,
   visualRegistryRef,
   motion,
   active,
@@ -648,10 +647,9 @@ export function PlaygroundBots({
   store: TargetStore;
   shadows: boolean;
   reveal: number;
-  /** Clothing colour (settings). */
+  /** Colour of the robots (settings). */
   color: TargetColor;
   loadCharacterAsset?: boolean;
-  characterOverride?: CharacterModelOverride;
   visualRegistryRef?: TargetVisualRegistryRef;
   /** The setting "Character motion". */
   motion: CharacterMotion;
@@ -662,7 +660,7 @@ export function PlaygroundBots({
 }) {
   const targets = useTargets(store);
   const cast = useTargetCast(store);
-  const asset = useTargetCharacterAsset(loadCharacterAsset, color, characterOverride, BOT_CLIPS);
+  const asset = useTargetCharacterAsset(loadCharacterAsset, color, BOT_CLIPS);
   const guns = useBotGuns(MOST_BOTS, shadows);
   const botCount = useMemo(() => targets.filter(({ kind }) => kind === "bot").length, [targets]);
   useLayoutEffect(() => {
@@ -673,10 +671,8 @@ export function PlaygroundBots({
     const feet = runtimeRef.current?.getPlayerPosition();
     if (feet) arena.meet(feet, camera.position.y, delta);
   });
-  // The bots wear the player's body, so they hold the gun the way it does.
-  const attachFrame = characterOverride?.weaponAttach ?? getCharacterById(DEFAULT_CHARACTER_ID).weaponAttach;
-  const handAttach = useMemo(() => (attachFrame ? createWeaponHandAttach(attachFrame) : null), [attachFrame]);
-  const grip = motion === "new" ? getBodyGrips(characterOverride?.id ?? DEFAULT_CHARACTER_ID)?.guns.forge ?? null : null;
+  const handAttach = useMemo(() => createWeaponHandAttach(ROBOT.weaponAttach), []);
+  const grip = motion === "new" ? getBodyGrips(ROBOT.gripsOf)?.guns.forge ?? null : null;
   const gunAttach = useMemo(
     (): HandAttachPose =>
       grip
@@ -684,10 +680,8 @@ export function PlaygroundBots({
           position: grip.right.wrist.clone().negate().applyQuaternion(_boneQuat.copy(grip.right.turn).invert()),
           quaternion: grip.right.turn.clone().invert().multiply(_gunQuat.copy(GUN_TO_WEAPON_GROUP).invert()),
         }
-        : handAttach
         // Bots play the rifle clips, so place the Forge from the clip grip.
-        ? clipHandAttach(handAttach, "rifle")
-        : { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() },
+        : clipHandAttach(handAttach, "rifle"),
     [grip, handAttach],
   );
   let gunIndex = 0;
