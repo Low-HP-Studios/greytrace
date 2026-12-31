@@ -739,7 +739,7 @@ tools (plates with bevels and sunk fields, turned parts, screws, hoses, how open
 blender --background --factory-startup --python scripts/blender/make_robot.py     # about 20 s
 node scripts/characters/robot-size.mjs                                             # about 2 min
 node scripts/characters/measure-hitboxes.mjs
-pnpm test robot
+pnpm test robot                                                                    # also its wounds
 pnpm test drawn-body
 ```
 
@@ -750,6 +750,10 @@ pnpm test drawn-body
 - Shots are tested against what is drawn, so its size is a rule of the game: head, trunk with arms, and legs within 5%
   of the male body from the mean of 24 sides, all three meshes alike, no thin thing sticking out.
   `robot-size.mjs` says it.
+- The middle belly plate is of the materials `plate` and `bolt`, the last two: the game leaves them out on a robot that is
+  badly hurt. `behind_the_plate()` is what one sees then, shaded as if the plate were gone (`BEHIND` in `kit.py`; not on
+  `_lod2`). `beacon` is the small light on each shoulder. The near mesh has 37,854 of its 38,000 triangles, `_lod1` 6,060
+  of 6,200.
 - A part has the color of the zone its bone counts for: hips are trunk, the thigh is leg. The joint of the hip is a
   drum about the axis of the leg, so the thigh never turns into it.
 - The fingers are as thick as the man's: bots hold the Forge with his made hold.

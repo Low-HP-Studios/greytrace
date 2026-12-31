@@ -232,10 +232,12 @@ describe("a flinch", () => {
     const one = await standTarget("dummy", MALE, { yaw: Math.PI });
     const target = { id: "made", kind: "dummy", disabled: false };
     let killed = false;
+    const wounds = [];
     const audio = new Proxy({}, { get: () => () => {} });
     const punches = new Punches({
       castWorld: () => null, getTargets: () => [target], getHandle: () => one.handle,
       bullets: { handleOf: () => one.handle },
+      wound: (hit, _way, blow) => wounds.push(blow),
       game: { getAudio: () => audio, getStore: () => ({ hit: () => ({ hpBefore: 100, hpAfter: 70, killed, kind: "dummy" }) }) },
     });
     const chest = one.root.position.clone().setY(1.27);
@@ -259,5 +261,6 @@ describe("a flinch", () => {
     killed = true;
     assert.equal(land(), "target");
     assert.equal(one.flinch.on, false, "no flinch before a fall");
+    assert.deepEqual(wounds, ["fist", "fist"], "each leaves its dent");
   });
 });

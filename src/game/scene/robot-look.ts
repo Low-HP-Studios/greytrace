@@ -332,7 +332,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, robotDust, robotDirt * 0.2);
 diffuseColor.rgb *= 0.93 + robotBlot * 0.14;
 diffuseColor.rgb *= 0.55 + 0.45 * vRobot.x;
 ${DENTS_LOOP}
-// The paint is scorched round it, then comes the primer, then the metal.
+// The paint is scorched round it, then comes a light rim of primer, then the metal.
 diffuseColor.rgb *= 1.0 - dentSoot * 0.6;
 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.7 + 0.05, dentPrimer);
 diffuseColor.rgb = mix(diffuseColor.rgb, robotFresh * (0.75 + 0.5 * robotGrain), dentBare);
