@@ -33,7 +33,7 @@ function* all() {
 const pose = () => ({ ...NO_POSE });
 /** Where a hand is at `t`. */
 function handAt(moves, t) {
-  const out = { from: GRIP, to: GRIP, blend: 0, bend: null, turnBy: null };
+  const out = { from: GRIP, to: GRIP, blend: 0, bend: null, turnBy: null, way: null };
   evalHand(moves, t, out);
   return out;
 }
