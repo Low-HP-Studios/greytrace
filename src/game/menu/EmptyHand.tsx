@@ -21,7 +21,7 @@ const getTileStyle = ({ id }: { id: string }): CSSProperties => {
     backgroundImage: `url("${look?.picture ?? FISTS_PICTURE}")`,
     backgroundPosition: "center",
     backgroundRepeat: "no-repeat",
-    backgroundSize: look ? "92% auto" : "cover",
+    backgroundSize: look ? "contain" : "cover",
   };
 };
 
