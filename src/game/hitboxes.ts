@@ -1099,6 +1099,12 @@ export class HitboxRig {
     return null;
   }
 
+  /** A bone of this part, for what hangs on it. */
+  getBone(part: HitboxPart): THREE.Object3D | null {
+    for (const [bone, its] of this.partByBone) if (its === part) return bone;
+    return null;
+  }
+
   /** World-space centre of a part (its shapes' mean, for tests and tools); false if the part is missing. */
   getPartCenter(part: HitboxPart, out: THREE.Vector3): boolean {
     this.update();

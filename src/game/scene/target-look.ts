@@ -29,8 +29,8 @@ const SHOE_COLOR = "#1c1c20";
 const FABRIC_ROUGHNESS = 0.88;
 /** The skin's own relief (veins, toes) is softened under fabric. */
 const COVERED_SKIN_RELIEF = 0.35;
-/** Peak glow of the hit flash (in the palette's own bright shade). */
-const FLASH_GLOW = 0.7;
+/** Peak glow of the hit flash (in the palette's own bright shade): weak, so that the spray shows where it was hit. */
+const FLASH_GLOW = 0.22;
 
 export type TargetLook = {
   /** Each material's twin that glows; a hit target wears these for the flash. */

@@ -110,6 +110,13 @@ export class Gunfire implements BulletHost {
     return null;
   }
 
+  /** What a kill shows on top of the hit; `weaponId` null: by hand. A drone breaks apart by itself. */
+  bringDown(hit: TargetRaycastHit, weaponId: Bullet["weaponId"] | null, nowMs: number): void {
+    const target = this.getTarget(hit.id);
+    if (!target || target.kind === "drone") return;
+    shotVisuals.bringDown(weaponId, this.getHandle(hit.id), hit, this.game.getStore().returnsAfter(target), nowMs);
+  }
+
   onTarget(bullet: Bullet, hit: TargetRaycastHit, metres: number, nowMs: number): void {
     const { weaponId } = bullet;
     const audio = this.game.getAudio();
@@ -136,6 +143,7 @@ export class Gunfire implements BulletHost {
       });
     }
     shotVisuals.hitTarget(weaponId, hit, result?.kind === "drone", nowMs);
+    if (killed) this.bringDown(hit, weaponId, nowMs);
     const head = hit.zone === "head";
     audio.playHit(head ? "head" : "body");
     showHit(killed ? "kill" : head ? "head" : "body", damage, hit.id);

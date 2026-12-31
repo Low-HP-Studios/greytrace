@@ -112,9 +112,14 @@ export class TargetStore {
     const hpAfter = Math.max(0, target.hp - damage);
     const killed = hpAfter <= 0;
     this.change(id, { hp: hpAfter, disabled: killed, hitUntil: nowMs + TARGET_FLASH_MS });
-    const respawnMs = this.cast ? this.cast.respawnMs : target.respawnMs ?? RESPAWN_DELAY_MS;
+    const respawnMs = this.returnsAfter(target);
     if (killed && respawnMs !== null) this.respawns.push({ id, atMs: nowMs + respawnMs });
     return { hpBefore: target.hp, hpAfter, killed, kind: target.kind };
+  }
+
+  /** How long this target stays down, or null: until somebody brings it back. */
+  returnsAfter(target: TargetState): number | null {
+    return this.cast ? this.cast.respawnMs : target.respawnMs ?? RESPAWN_DELAY_MS;
   }
 
   /** Once per frame of the range: brings back the targets whose time has come. */
