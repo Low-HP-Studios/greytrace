@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { createEased, easeTowards, setEased, smoothstep } from "../../anim/ease";
 import type { PunchCue } from "../../anim/punch";
-import { type ArmChain, palmQuaternion, solveArmIK } from "./arm-ik";
+import { type ArmChain, palmQuaternion, resetArmStretch, solveArmIK } from "./arm-ik";
+import type { FistWays, ShownHand } from "./fist-ways";
+import { bringShoulder } from "./shoulder-reach";
 import type { StanceSkeleton } from "./weapon-stance";
 
 /**
@@ -12,6 +14,9 @@ import type { StanceSkeleton } from "./weapon-stance";
  *
  * Flat out they pump with the free arms of the body motion or of the clip: as others see it these have them, before his own
  * eyes their beat goes on at the lower edge of the picture. In a slide the right hand is on the ground.
+ *
+ * With nobody near they do something of their own (`show`, `fist-ways.ts`): it takes the place of the guard by its share,
+ * and all the rest of this stays as it is.
  *
  * In a frame: `undo` first of all, `place` once body or clip have the arms. It keeps to the time it is given.
  */
@@ -42,6 +47,16 @@ const KNUCKLES: Spot = [-0.24, 0.58, 0.78];
 const PALM = 56 * DEG;
 const ELBOW: Spot = [0.42, -0.9, -0.1];
 const ELBOW_SEEN: Spot = [0.2, -0.96, 0.2];
+/** The same as numbers, for the moves that start and end there. */
+export const FIST_GUARD = { own: OWN, knuckles: KNUCKLES, palm: [-Math.cos(PALM), -Math.sin(PALM), 0] as Spot, elbow: ELBOW };
+/**
+ * A move of the fists is told from his eye. As others see it: from between his shoulders so much higher and nearer, further
+ * ahead by its lead, for they see a whole arm. The shoulder comes ahead for it as in a punch, and down before his own eyes (metres).
+ */
+const SHOW_SEEN = { up: 0.165, ahead: -0.06, lead: 0.14 };
+const SHOW_SHOULDER = { own: 0.19, seen: 0.1, down: 0.1 };
+/** When a gun takes the arms out of it the shoulder goes home in this time (seconds). */
+const SHOULDER_HOME = 0.12;
 /** So much of a look up and down the others see in the fists. */
 const LOOK_SEEN = 0.45;
 /** No straighter than this share of the arm. */
@@ -90,11 +105,16 @@ type Kept = {
   readonly fist: THREE.Quaternion[];
   written: boolean;
   readonly twist: ArmChain["twist"];
+  /** Where the shoulder belongs, and how far ahead of it it was last (in the frame of his aim). */
+  readonly rest: THREE.Vector3;
+  readonly lead: THREE.Vector3;
+  moved: ArmChain | null;
 };
 const createTurns = () => [0, 1, 2, 3].map(() => new THREE.Quaternion());
 const createKept = (): Kept => ({
   turns: createTurns(), gun: createTurns(), fist: createTurns(), written: false,
   twist: { last: Number.NaN, strained: 0, roll: 0, rate: new Float32Array(1) },
+  rest: new THREE.Vector3(), lead: new THREE.Vector3(), moved: null,
 });
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -111,11 +131,18 @@ const _palm = new THREE.Vector3();
 const _hand = new THREE.Quaternion();
 const _turn = new THREE.Quaternion();
 const _pole = new THREE.Vector3();
+const _aside = new THREE.Vector3();
+const _size = new THREE.Vector3();
+const _parent = new THREE.Quaternion();
 const RIGHT = new THREE.Vector3(1, 0, 0);
 
 export class GuardHands {
   /** 0-1, left and right: shut. The one on the ground in a slide is open. */
   readonly closed: [number, number] = [1, 1];
+  /** What they do besides standing there. Null: nothing ever. */
+  show: FistWays | null = null;
+  /** 1 to 0: this much of the way home is left for shoulders that a gun took out of a move. */
+  private leadLeft = 0;
   private readonly kept: readonly [Kept, Kept] = [createKept(), createKept()];
   private skeleton: StanceSkeleton | null = null;
   /** 1 to 0: this much of the hold on the gun is still on the arms. */
@@ -135,6 +162,12 @@ export class GuardHands {
   undo(written = false): void {
     const { skeleton } = this;
     if (written) for (const kept of this.kept) kept.written = false;
+    for (const kept of this.kept) {
+      if (!kept.moved) continue;
+      kept.moved.upper.position.copy(kept.rest);
+      resetArmStretch(kept.moved);
+      kept.moved = null;
+    }
     if (!skeleton) return;
     for (let i = 0; i < 2; i += 1) {
       const kept = this.kept[i];
@@ -148,9 +181,34 @@ export class GuardHands {
   reset(): void {
     this.undo();
     this.skeleton = null;
-    for (const one of this.kept) one.twist.last = Number.NaN;
+    for (const one of this.kept) {
+      one.twist.last = Number.NaN;
+      one.lead.set(0, 0, 0);
+    }
+    this.leadLeft = 0;
     for (const one of [this.slides, this.runs, this.air, this.hangs]) setEased(one, 0);
     this.fromGun = this.fromFists = 0;
+  }
+
+  /**
+   * In place of `place` while a gun has the hands, before the arms go to it. A move it cut had the shoulders ahead: without
+   * this they are home in one frame, and the elbows jump. `turn`: of his view.
+   */
+  leave(skeleton: StanceSkeleton, turn: THREE.Quaternion, dt: number): void {
+    if (this.leadLeft <= 0) return;
+    this.leadLeft = Math.max(0, this.leadLeft - dt / SHOULDER_HOME);
+    const share = smoothstep(this.leadLeft);
+    for (let i = 0; i < 2; i += 1) {
+      const chain = i === 0 ? skeleton.left : skeleton.right;
+      const kept = this.kept[i];
+      if (!chain?.upper.parent || share <= 0) continue;
+      kept.rest.copy(chain.upper.position);
+      kept.moved = chain;
+      chain.upper.parent.matrixWorld.decompose(_joint, _parent, _size);
+      _way.copy(kept.lead).multiplyScalar(share / _size.x).applyQuaternion(turn).applyQuaternion(_parent.invert());
+      chain.upper.position.add(_way);
+      chain.upper.updateMatrixWorld(true);
+    }
   }
 
   /** On Classic, once a gun has the arms: they come to it out of the fists, and it is from there that they go up again. */
@@ -183,7 +241,9 @@ export class GuardHands {
     const own = clamp(this.seen.value, 0, 1);
     easeTowards(this.slides, body.sliding ? 1 : 0, body.sliding ? SLIDE_SECONDS : RISES_SECONDS, dt);
     easeTowards(this.runs, body.dash, RUN_SECONDS, dt);
-    this.closed[1] = 1 - smoothstep(this.slides.value);
+    const { show } = this;
+    this.closed[0] = show ? show.hands[0].shut : 1;
+    this.closed[1] = (1 - smoothstep(this.slides.value)) * (show ? show.hands[1].shut : 1);
     this.fromGun = Math.max(0, this.fromGun - dt / HAND_OVER_SECONDS);
     easeTowards(this.air, body.inAir ? 1 : 0, AIR.seconds, dt);
     easeTowards(this.hangs, body.inAir ? clamp(-body.verticalSpeed * AIR.share, -AIR.most, AIR.most) : 0, AIR.seconds, dt);
@@ -196,7 +256,7 @@ export class GuardHands {
     _seenTurn.setFromAxisAngle(UP, body.yaw).multiply(_pitch.setFromAxisAngle(RIGHT, body.pitch * LOOK_SEEN));
     // Flat out the others see the free arms themselves.
     const share = wants * (1 - clamp(this.runs.value, 0, 1) * (1 - own));
-    this.fromFists = 1;
+    this.fromFists = this.leadLeft = 1;
     this.one(left, 0, cue, body, share);
     this.one(right, 1, cue, body, share * (1 - smoothstep(this.slides.value)));
   }
@@ -210,6 +270,8 @@ export class GuardHands {
     for (let n = 0; n < BONES; n += 1) kept.turns[n].copy(boneOf(chain, n).quaternion);
     kept.written = true;
     const { step, scale } = body;
+    const shown = this.show && this.show.hands[i].weight > 1e-3 ? this.show.hands[i] : null;
+    const guards = 1 - (shown?.weight ?? 0);
     const own = clamp(this.seen.value, 0, 1);
     const dash = clamp(this.runs.value, 0, 1);
     const side = i === 0 ? -1 : 1;
@@ -232,10 +294,18 @@ export class GuardHands {
     // ... and as the others do, from between his shoulders.
     const place = SEEN[i];
     _seen.set(side * (place[0] + apart), place[1] + AIR.up * this.air.value, -place[2]);
+    if (shown) {
+      const { at, lead } = shown;
+      _spot.set(side * at.x, at.y, -at.z);
+      _wrist.lerp(_spot, 1 - guards);
+      _spot.y += SHOW_SEEN.up;
+      _spot.z -= SHOW_SEEN.ahead + SHOW_SEEN.lead * lead;
+      _seen.lerp(_spot, 1 - guards);
+    }
     for (const at of PLACES) {
       at.x += step.x * STEPS;
-      at.y += step.y * STEPS + this.hangs.value + breath;
-      at.z -= step.z * STEPS + JOG_BEAT * beat * (1 - dash);
+      at.y += step.y * STEPS + this.hangs.value + breath * guards;
+      at.z -= step.z * STEPS + JOG_BEAT * beat * (1 - dash) * guards;
       if (i === cue.other) {
         add(at, COVERS, side, cue.pulled * (1 - cue.legs));
         add(at, SIGHTS, side, cue.reach);
@@ -245,12 +315,21 @@ export class GuardHands {
     _wrist.multiplyScalar(scale).applyQuaternion(body.turn).add(body.eye);
     _seen.multiplyScalar(scale).applyQuaternion(_seenTurn).add(_middle);
     _wrist.lerpVectors(_seen, _wrist, own);
+    this.bring(chain, i, shown, body, own, share);
     _wrist.sub(_joint).clampLength(0, (chain.foreOffset + chain.handOffset) * scale * MOST_REACH).add(_joint);
 
     _turn.copy(_seenTurn).slerp(body.turn, own);
-    _spot.set(side * KNUCKLES[0], KNUCKLES[1], -KNUCKLES[2]).normalize().applyQuaternion(_turn);
-    _palm.set(-side * Math.cos(PALM), -Math.sin(PALM), 0).applyQuaternion(_turn);
-    _pole.set(side * lerp(ELBOW_SEEN[0], ELBOW[0], own), lerp(ELBOW_SEEN[1], ELBOW[1], own), -lerp(ELBOW_SEEN[2], ELBOW[2], own)).applyQuaternion(_turn);
+    _spot.set(side * KNUCKLES[0], KNUCKLES[1], -KNUCKLES[2]).normalize();
+    _palm.set(-side * Math.cos(PALM), -Math.sin(PALM), 0);
+    _pole.set(side * lerp(ELBOW_SEEN[0], ELBOW[0], own), lerp(ELBOW_SEEN[1], ELBOW[1], own), -lerp(ELBOW_SEEN[2], ELBOW[2], own));
+    if (shown) {
+      turnTo(_spot, shown.knuckles, side, 1 - guards);
+      turnTo(_palm, shown.palm, side, 1 - guards);
+      turnTo(_pole, shown.elbow, side, 1 - guards);
+    }
+    _spot.applyQuaternion(_turn);
+    _palm.applyQuaternion(_turn);
+    _pole.applyQuaternion(_turn);
     if (!palmQuaternion(chain, _spot, _palm, _hand)) return;
     const { twist } = chain;
     chain.twist = kept.twist;
@@ -264,6 +343,29 @@ export class GuardHands {
     }
     if (stays > 0) boneOf(chain, 0).updateMatrixWorld(true);
   }
+
+  /** The shoulder ahead for what the arm is too short for: moves `_joint` along. */
+  private bring(chain: ArmChain, i: 0 | 1, shown: ShownHand | null, body: Readonly<GuardBody>, own: number, share: number): void {
+    const kept = this.kept[i];
+    const lead = shown ? shown.lead * shown.weight * share : 0;
+    kept.lead.set(0, 0, 0);
+    if (lead < 1e-3) return;
+    kept.rest.copy(chain.upper.position);
+    kept.moved = chain;
+    _aside.set(Math.cos(body.yaw), 0, -Math.sin(body.yaw));
+    const most = lerp(SHOW_SHOULDER.seen, SHOW_SHOULDER.own, own) * lead * body.scale;
+    bringShoulder(chain, _aside, i === 0 ? 1 : -1, _wrist, most, SHOW_SHOULDER.down * own * lead * body.scale, own);
+    _way.setFromMatrixPosition(chain.upper.matrixWorld);
+    kept.lead.subVectors(_way, _joint).applyQuaternion(_parent.copy(body.turn).invert());
+    _joint.copy(_way);
+  }
+}
+
+/** From one way it points to another, by a share: `to` is told out to the hand's own side, up and ahead. */
+function turnTo(from: THREE.Vector3, to: THREE.Vector3, side: number, share: number): void {
+  from.x += (side * to.x - from.x) * share;
+  from.y += (to.y - from.y) * share;
+  from.z += (-to.z - from.z) * share;
 }
 
 function add(at: THREE.Vector3, [out, up, ahead]: Spot, side: number, share: number): void {

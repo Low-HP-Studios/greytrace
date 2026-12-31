@@ -5,6 +5,7 @@ import { createEased, easeTowards, setEased, smoothstep } from "./ease";
 import type { HumanBody } from "./human-body";
 import { KNIFE_LOOK, writeKnife } from "./knife";
 import type { ArmPose, FootPose, HumanPose } from "./human-pose";
+import type { ShownTrunk } from "../scene/runtime/fist-ways";
 
 /**
  * What the body does in a punch: the trunk turns into it, the shoulder goes with the fist, and in the air the whole body unwinds over the top of it while
@@ -175,10 +176,12 @@ export type PunchCue = {
   legs: number;
   over: number;
   knee: 0 | 1;
+  /** What he does with his fists for himself: it has eased itself. Whoever has it puts it here. */
+  show: Readonly<ShownTrunk> | null;
 };
 
 const createCue = (): PunchCue => ({
-  hipYaw: 0, chestYaw: 0, front: 0, ahead: 0, down: 0, forward: [0, 0], up: [0, 0], guard: 0, fists: 0, dash: 0, other: 1, reach: 0, pulled: 0, legs: 0, over: 0, knee: 0,
+  hipYaw: 0, chestYaw: 0, front: 0, ahead: 0, down: 0, forward: [0, 0], up: [0, 0], guard: 0, fists: 0, dash: 0, other: 1, reach: 0, pulled: 0, legs: 0, over: 0, knee: 0, show: null,
 });
 
 /** The numbers of a cue that may not jump when one punch overtakes another. */
@@ -390,6 +393,25 @@ export function applyPunch(body: HumanBody, pose: HumanPose, cue: PunchCue, firs
       gun.shoulderForward[i] += FIGHTS.forward * guard;
       gun.shoulderUp[i] += FIGHTS.up * guard;
     }
+  }
+  if (cue.show) {
+    const { show } = cue;
+    // His eyes stay where they are: of what takes the head along he sees a share.
+    const seen = lerp(1, 0.3, own);
+    hips.yaw += show.hipYaw;
+    chest.yaw += show.chestYaw;
+    hips.front += show.front * 0.4 * seen;
+    chest.front += show.front * seen;
+    hips.side += show.side * 0.4 * seen;
+    chest.side += show.side * seen;
+    pose.head.x += show.aside * (1 - own);
+    pose.hipHeight -= show.down * (1 - own);
+    pose.headTurn.yaw += show.headYaw;
+    pose.headTurn.side += show.headSide;
+    pose.headTurn.front += show.headFront;
+    gun.shoulderForward[0] += show.leftAhead;
+    gun.shoulderForward[1] += show.rightAhead;
+    for (let i = 0; i < 2; i += 1) gun.shoulderUp[i] += show.shrug;
   }
   const pumps = cue.fists * cue.dash;
   if (pumps > 0) {
