@@ -143,7 +143,7 @@ const scenes = {
         await walk(name);
         if (name !== "guns") continue;
         for (let i = 0; i < 4 && await page.evaluate(() => !document.activeElement.closest(".gt-pages-right")); i += 1) await tap("right");
-        for (const [hand, title] of [["fists", "Fists"], ["rigger", "Rigger"]]) {
+        for (const [hand, title] of [["fists", "Fists"], ["fantail", "Fantail"]]) {
           const there = await goTo(`[data-option="${hand}"]`, "down", "right");
           await tap("south");
           await wait(1500);

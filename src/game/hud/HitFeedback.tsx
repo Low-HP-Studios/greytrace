@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { CrosshairSettings } from "../types";
-import { Crosshair } from "./Crosshair";
+import { Crosshair, GunCrosshairs } from "./Crosshair";
 import { subscribeHits, type Hit } from "./hit-events";
 import type { HitMarkerKind } from "../scene/runtime/types";
 
@@ -189,6 +189,7 @@ export function HitFeedbackAhead({ crosshair }: { crosshair: CrosshairSettings }
       {/* The glow round its lines: 60 ms of the graphics card's time. */}
       <div className="crosshair-ahead">
         <Crosshair crosshair={crosshair} />
+        {crosshair.special ? <GunCrosshairs crosshair={crosshair} /> : null}
       </div>
     </div>
   );

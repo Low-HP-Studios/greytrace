@@ -16,6 +16,7 @@ import {
   PRACTICE_MAP_IDS,
   SIGHT_SIZE_RANGE,
   type ControlBindings,
+  type CrosshairSettings,
   type FpsCap,
   type MapId,
   type WindowMode,
@@ -41,6 +42,7 @@ import {
   type GraphicsPresetValues,
 } from "./graphics-presets";
 import { CROSSHAIR_COLOR_HEX } from "./crosshair-colors";
+import { findReadyCrosshair, GREEN_LINES } from "./ready-crosshairs";
 import { SIGHT_COLOR_HEX } from "./sight-colors";
 import { readTargetColor } from "./target-colors";
 import { DEFAULT_FOV, FOV_LIMITS, readPictureShape } from "./view-size";
@@ -82,8 +84,11 @@ export const SETTINGS_VERSIONS = {
   keybindsVersion: 5,
   /** 1: the ADS multipliers count on top of the zoom (weapons/ads.ts). */
   aimVersion: 1,
-  /** 1: the dynamic crosshair shows the gun's real spread, and is on. */
-  crosshairVersion: 1,
+  /**
+   * 1: the dynamic crosshair shows the gun's real spread, and is on.
+   * 2: the default is a round dot. The old one becomes it once; one the player made stays.
+   */
+  crosshairVersion: 2,
   /** 1: one colour and one size for the marks in all sights, instead of a red dot and a sniper dot over the picture. */
   sightVersion: 1,
   /** 1: the first settings of a controller, and of play by touch. */
@@ -235,7 +240,7 @@ function migrateAdsMultiplier(
   return Math.round(value * (halfTan(hip) / halfTan(old.fov)) * 100) / 100;
 }
 
-function cloneDefaultCrosshairSettings() {
+function cloneDefaultCrosshairSettings(): CrosshairSettings {
   return {
     ...DEFAULT_CROSSHAIR_SETTINGS,
     centerDot: { ...DEFAULT_CROSSHAIR_SETTINGS.centerDot },
@@ -473,6 +478,45 @@ function readColor<T extends string>(value: unknown, colors: Record<T, string>, 
   return typeof value === "string" && value in colors ? value as T : fallback;
 }
 
+function readCrosshair(value: unknown, savedVersion: unknown): CrosshairSettings {
+  const version = typeof savedVersion === "number" ? savedVersion : 0;
+  // What an older save does not name is as it was then.
+  const defaults = version < 2 ? GREEN_LINES : DEFAULT_CROSSHAIR_SETTINGS;
+  const saved = isRecord(value) ? value : {};
+  const part = (key: string) => {
+    const of = saved[key];
+    return isRecord(of) ? of : {};
+  };
+  const lines = (key: "innerLines" | "outerLines", widestGap: number) => ({
+    enabled: readBoolean(part(key).enabled, defaults[key].enabled),
+    length: readClampedNumber(part(key).length, 1, 28, defaults[key].length),
+    thickness: readClampedNumber(part(key).thickness, 1, 10, defaults[key].thickness),
+    gap: readClampedNumber(part(key).gap, 0, widestGap, defaults[key].gap),
+  });
+  const center = part("centerDot");
+  const outline = part("outline");
+  const crosshair: CrosshairSettings = {
+    color: readColor(saved.color, CROSSHAIR_COLOR_HEX, defaults.color),
+    centerDot: {
+      enabled: readBoolean(center.enabled, defaults.centerDot.enabled),
+      shape: center.shape === "round" || center.shape === "bars" ? center.shape : defaults.centerDot.shape,
+      size: readClampedNumber(center.size, 1, 18, defaults.centerDot.size),
+      thickness: readClampedNumber(center.thickness, 1, 12, defaults.centerDot.thickness),
+    },
+    innerLines: lines("innerLines", 28),
+    outerLines: lines("outerLines", 36),
+    outline: {
+      enabled: readBoolean(outline.enabled, defaults.outline.enabled),
+      thickness: readClampedNumber(outline.thickness, 0, 4, defaults.outline.thickness),
+      opacity: readClampedNumber(outline.opacity, 0, 1, defaults.outline.opacity),
+    },
+    // Off was the default before version 1, of a made-up animation: everyone starts with the real spread once.
+    dynamic: { enabled: version < 1 || readBoolean(part("dynamic").enabled, defaults.dynamic.enabled) },
+    special: readBoolean(saved.special, defaults.special),
+  };
+  return version < 2 && findReadyCrosshair(crosshair) === "green" ? cloneDefaultCrosshairSettings() : crosshair;
+}
+
 /** The sniper dot's old default: its size was in pixels. */
 const OLD_SNIPER_DOT_SIZE = 6;
 
@@ -528,12 +572,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
   const weaponAlignment = isRecord(settings.weaponAlignment)
     ? settings.weaponAlignment
     : {};
-  const crosshair = isRecord(settings.crosshair) ? settings.crosshair : {};
-  const centerDot = isRecord(crosshair.centerDot) ? crosshair.centerDot : {};
-  const innerLines = isRecord(crosshair.innerLines) ? crosshair.innerLines : {};
-  const outerLines = isRecord(crosshair.outerLines) ? crosshair.outerLines : {};
-  const crosshairOutline = isRecord(crosshair.outline) ? crosshair.outline : {};
-  const crosshairDynamic = isRecord(crosshair.dynamic) ? crosshair.dynamic : {};
   const movement = isRecord(settings.movement) ? settings.movement : {};
   const loadout = isRecord(settings.loadout) ? settings.loadout : {};
   const audioVolumes = isRecord(value.audioVolumes) ? value.audioVolumes : {};
@@ -640,107 +678,7 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
           defaults.settings.weaponAlignment.rotZ,
         ),
       },
-      crosshair: {
-        color: readColor(
-          crosshair.color,
-          CROSSHAIR_COLOR_HEX,
-          defaults.settings.crosshair.color,
-        ),
-        centerDot: {
-          enabled: readBoolean(
-            centerDot.enabled,
-            defaults.settings.crosshair.centerDot.enabled,
-          ),
-          size: readClampedNumber(
-            centerDot.size,
-            1,
-            18,
-            defaults.settings.crosshair.centerDot.size,
-          ),
-          thickness: readClampedNumber(
-            centerDot.thickness,
-            1,
-            12,
-            defaults.settings.crosshair.centerDot.thickness,
-          ),
-        },
-        innerLines: {
-          enabled: readBoolean(
-            innerLines.enabled,
-            defaults.settings.crosshair.innerLines.enabled,
-          ),
-          length: readClampedNumber(
-            innerLines.length,
-            1,
-            28,
-            defaults.settings.crosshair.innerLines.length,
-          ),
-          thickness: readClampedNumber(
-            innerLines.thickness,
-            1,
-            10,
-            defaults.settings.crosshair.innerLines.thickness,
-          ),
-          gap: readClampedNumber(
-            innerLines.gap,
-            0,
-            28,
-            defaults.settings.crosshair.innerLines.gap,
-          ),
-        },
-        outerLines: {
-          enabled: readBoolean(
-            outerLines.enabled,
-            defaults.settings.crosshair.outerLines.enabled,
-          ),
-          length: readClampedNumber(
-            outerLines.length,
-            1,
-            28,
-            defaults.settings.crosshair.outerLines.length,
-          ),
-          thickness: readClampedNumber(
-            outerLines.thickness,
-            1,
-            10,
-            defaults.settings.crosshair.outerLines.thickness,
-          ),
-          gap: readClampedNumber(
-            outerLines.gap,
-            0,
-            36,
-            defaults.settings.crosshair.outerLines.gap,
-          ),
-        },
-        outline: {
-          enabled: readBoolean(
-            crosshairOutline.enabled,
-            defaults.settings.crosshair.outline.enabled,
-          ),
-          thickness: readClampedNumber(
-            crosshairOutline.thickness,
-            0,
-            4,
-            defaults.settings.crosshair.outline.thickness,
-          ),
-          opacity: readClampedNumber(
-            crosshairOutline.opacity,
-            0,
-            1,
-            defaults.settings.crosshair.outline.opacity,
-          ),
-        },
-        // Off was the old default, of a made-up animation: everyone starts with
-        // the real spread once.
-        dynamic: {
-          enabled: value.crosshairVersion === SETTINGS_VERSIONS.crosshairVersion
-            ? readBoolean(
-              crosshairDynamic.enabled,
-              defaults.settings.crosshair.dynamic.enabled,
-            )
-            : defaults.settings.crosshair.dynamic.enabled,
-        },
-      },
+      crosshair: readCrosshair(settings.crosshair, value.crosshairVersion),
       sight: readSight(settings, value.sightVersion),
       movement: {
         rifleWalkSpeedScale: readClampedNumber(

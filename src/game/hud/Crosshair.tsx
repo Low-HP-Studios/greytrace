@@ -1,8 +1,9 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { CROSSHAIR_COLOR_HEX } from "../settings/crosshair-colors";
-import type { CrosshairSettings } from "../types";
+import { type CrosshairSettings, DEFAULT_CROSSHAIR_SETTINGS } from "../types";
+import type { GunCrosshairShape } from "./gun-crosshairs";
 
-/** The crosshair at the hip, in play and in the settings preview. */
+/** The crosshairs at the hip, in play and in the settings preview: the player's own, and those of some guns. */
 
 function getCrosshairStyle(crosshair: CrosshairSettings) {
   // Set on the HUD element around the crosshair (hud/spread-readout.ts); the
@@ -45,8 +46,11 @@ function CrosshairLines() {
   );
 }
 
+type Parts = Pick<CrosshairSettings, "centerDot" | "innerLines" | "outerLines">;
+const hasBars = ({ centerDot }: Parts) => centerDot.enabled && centerDot.shape === "bars";
+
 type CrosshairShapeProps = {
-  parts: Pick<CrosshairSettings, "centerDot" | "innerLines" | "outerLines">;
+  parts: Parts;
   style: CSSProperties;
   className: string;
 };
@@ -57,7 +61,7 @@ function CrosshairShape({ parts, style, className }: CrosshairShapeProps) {
       className={`crosshair ${className}`.trim()}
       style={style}
     >
-      {parts.centerDot.enabled
+      {hasBars(parts)
         ? (
           <div className="crosshair-center" aria-hidden="true">
             <span className="crosshair-center-line horizontal" />
@@ -88,12 +92,102 @@ type CrosshairProps = {
   className?: string;
 };
 
-export function Crosshair({ crosshair, className = "" }: CrosshairProps) {
+/** A light core with the dark edge outside it. */
+function getInk({ color, outline }: CrosshairSettings) {
+  return {
+    core: CROSSHAIR_COLOR_HEX[color],
+    dark: `rgba(0, 0, 0, ${outline.opacity})`,
+    edge: outline.enabled ? outline.thickness : 0,
+  };
+}
+
+/** The core lies over the inner half of its stroke. */
+function getFilled(crosshair: CrosshairSettings) {
+  const { core, dark, edge } = getInk(crosshair);
+  return { fill: core, stroke: dark, strokeWidth: 2 * edge, paintOrder: "stroke" } as const;
+}
+
+/** Fills its parent: a small box would be moved to whole pixels, and the middle of the picture is often between two. */
+function Middle({ className = "", style, children }: { className?: string; style?: CSSProperties; children: ReactNode }) {
   return (
-    <CrosshairShape
-      parts={crosshair}
-      style={getCrosshairStyle(crosshair)}
-      className={className}
-    />
+    <svg className={`crosshair-middle ${className}`.trim()} style={style} aria-hidden="true">
+      <svg x="50%" y="50%" overflow="visible">{children}</svg>
+    </svg>
+  );
+}
+
+export function Crosshair({ crosshair, className = "" }: CrosshairProps) {
+  const { centerDot, innerLines, outerLines } = crosshair;
+  return (
+    <>
+      {hasBars(crosshair) || innerLines.enabled || outerLines.enabled
+        ? (
+          <CrosshairShape
+            parts={crosshair}
+            style={getCrosshairStyle(crosshair)}
+            className={className}
+          />
+        )
+        : null}
+      {centerDot.enabled && centerDot.shape === "round"
+        ? <Middle><circle r={centerDot.size / 2} {...getFilled(crosshair)} /></Middle>
+        : null}
+    </>
+  );
+}
+
+/** Half of the ring's brackets, in degrees up and down from the side; above and below them the target stays free. */
+const BRACKET_HALF = 46;
+const BRACKET_WIDTH = 2;
+const x = Math.cos((BRACKET_HALF * Math.PI) / 180).toFixed(4);
+const y = Math.sin((BRACKET_HALF * Math.PI) / 180).toFixed(4);
+/** On a ring of size 1, which the page makes as large as the pellets' reach. */
+const BRACKETS = `M${x} -${y}A1 1 0 0 1 ${x} ${y}M-${x} -${y}A1 1 0 0 0 -${x} ${y}`;
+
+/** Shotgun: all pellets land between the brackets, up and down as far as to the sides. */
+function ShotgunMarks({ crosshair }: { crosshair: CrosshairSettings }) {
+  const { core, dark, edge } = getInk(crosshair);
+  const line = { d: BRACKETS, className: "crosshair-ring", fill: "none", strokeLinecap: "round" } as const;
+  return (
+    <>
+      <path {...line} stroke={dark} strokeWidth={BRACKET_WIDTH + 2 * edge} />
+      <path {...line} stroke={core} strokeWidth={BRACKET_WIDTH} />
+      <circle r={DEFAULT_CROSSHAIR_SETTINGS.centerDot.size / 2} {...getFilled(crosshair)} />
+    </>
+  );
+}
+
+/** Sniper from the hip: posts that end at the ring, and nothing to aim with inside it. */
+function SniperMarks({ crosshair }: { crosshair: CrosshairSettings }) {
+  const post = { height: 2, y: -1, ...getFilled(crosshair) };
+  return (
+    <>
+      <rect className="crosshair-post" width="34" {...post} />
+      <g transform="scale(-1 1)"><rect className="crosshair-post" width="34" {...post} /></g>
+      <g transform="rotate(90)"><rect className="crosshair-post is-down" width="14" {...post} /></g>
+    </>
+  );
+}
+
+const GUN_MARKS: Record<GunCrosshairShape, typeof ShotgunMarks> = { shotgun: ShotgunMarks, sniper: SniperMarks };
+
+/** The crosshair of a kind of gun, in the player's color and outline; it always shows the real ring. */
+export function GunCrosshair({ shape, crosshair }: { shape: GunCrosshairShape; crosshair: CrosshairSettings }) {
+  const Marks = GUN_MARKS[shape];
+  const { edge } = getInk(crosshair);
+  return (
+    <Middle className={`gun-crosshair ${shape}`} style={{ "--ch-edge": edge, "--ch-half": BRACKET_WIDTH / 2 } as CSSProperties}>
+      <Marks crosshair={crosshair} />
+    </Middle>
+  );
+}
+
+/** All of them; `data-shape` above says which one shows (hud/spread-readout.ts). */
+export function GunCrosshairs({ crosshair }: { crosshair: CrosshairSettings }) {
+  return (
+    <>
+      <GunCrosshair shape="shotgun" crosshair={crosshair} />
+      <GunCrosshair shape="sniper" crosshair={crosshair} />
+    </>
   );
 }

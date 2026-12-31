@@ -6,7 +6,7 @@ import type { ActionKeys } from "../settings/bindings";
 import type { WeaponLoadout } from "../weapons/catalog";
 import { getLoadoutSight, isScope } from "../weapons/sight-choice";
 import type { CombatHudState } from "./combat-hud-state";
-import { Crosshair } from "./Crosshair";
+import { Crosshair, GunCrosshairs } from "./Crosshair";
 import { GunHud } from "./GunHud";
 import { HitFeedback, KillPulse } from "./HitFeedback";
 import { MinimalStatsBar } from "./MinimalStatsBar";
@@ -77,8 +77,11 @@ export function CombatHud({
           {/* While aiming the sight in the picture has the mark (scene/runtime/sight-glass.ts, sight-mark.ts). */}
           {visible && !paused && !cardUp
             ? (
-              <div className="spread-readout" ref={setSpreadElement}>
-                <Crosshair crosshair={crosshair} />
+              <div className={`spread-readout${crosshair.special ? " has-special" : ""}`} ref={setSpreadElement}>
+                <div className="own-crosshair">
+                  <Crosshair crosshair={crosshair} />
+                </div>
+                {crosshair.special ? <GunCrosshairs crosshair={crosshair} /> : null}
                 {overSight ? null : boltRing}
               </div>
             )

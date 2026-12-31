@@ -42,9 +42,13 @@ export function CrosshairTab({
                       option.id === settings.crosshair.color
                     )?.label ?? "White"}
                   </span>
-                  <span className="pill-chip">
-                    Real spread: {settings.crosshair.dynamic.enabled ? "On" : "Off"}
-                  </span>
+                  {settings.crosshair.innerLines.enabled || settings.crosshair.outerLines.enabled
+                    ? (
+                      <span className="pill-chip">
+                        Real spread: {settings.crosshair.dynamic.enabled ? "On" : "Off"}
+                      </span>
+                    )
+                    : null}
                   <span className="pill-chip">
                     Outline: {settings.crosshair.outline.enabled ? "On" : "Off"}
                   </span>

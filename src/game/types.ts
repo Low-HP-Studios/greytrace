@@ -166,7 +166,10 @@ export type CrosshairColor =
 
 export type CrosshairCenterDotSettings = {
   enabled: boolean;
+  /** `bars` is a small plus of two bars, the only center there was before the round one. */
+  shape: 'round' | 'bars';
   size: number;
+  /** Of the two bars; a round dot has only its size. */
   thickness: number;
 };
 
@@ -195,6 +198,8 @@ export type CrosshairSettings = {
   outerLines: CrosshairLineSettings;
   outline: CrosshairOutlineSettings;
   dynamic: CrosshairDynamicSettings;
+  /** Some guns have a crosshair of their own (hud/gun-crosshairs.ts); off, every gun has this one. */
+  special: boolean;
 };
 
 /** Lime by default: no suit and nothing on the range has it. */
@@ -218,15 +223,17 @@ export type MovementProfileSettings = {
   crouchSpeedScale: number;
 };
 
+/** A white dot in a dark edge: white was the easiest to see on hall, bullet trap, sand, sky and every target. */
 export const DEFAULT_CROSSHAIR_SETTINGS: CrosshairSettings = {
-  color: 'green',
+  color: 'white',
   centerDot: {
     enabled: true,
-    size: 3.5,
+    shape: 'round',
+    size: 5,
     thickness: 3,
   },
   innerLines: {
-    enabled: true,
+    enabled: false,
     length: 6.5,
     thickness: 1.5,
     gap: 3.5,
@@ -239,12 +246,13 @@ export const DEFAULT_CROSSHAIR_SETTINGS: CrosshairSettings = {
   },
   outline: {
     enabled: true,
-    thickness: 1,
+    thickness: 1.5,
     opacity: 0.85,
   },
   dynamic: {
     enabled: true,
   },
+  special: true,
 };
 
 export const DEFAULT_MOVEMENT_SETTINGS: MovementProfileSettings = {
