@@ -419,7 +419,7 @@ const OWN_KICK_LEANS = 0.8;
 /** The sole is this far under and before the ankle (metres), and so far ahead of the hips the ankle may be. */
 const SOLE = 0.085;
 const KICK_LEAST = 0.34;
-const KICK_MOST = 0.68;
+const KICK_MOST = 0.75;
 
 /**
  * Lays the punch over `pose`. `firstPerson`: his eyes stay where they are, or the picture would rock.

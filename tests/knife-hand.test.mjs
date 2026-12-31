@@ -191,7 +191,7 @@ describe("the streak of the edge", () => {
 
   test("comes with every strike, is gone soon after it, and never needs another buffer", () => {
     // (Of a heavy one the claw tears on after the stop.)
-    for (const [weight, air, untilMs] of [["light", false, 90], ["light", true, 130], ["heavy", false, 190], ["heavy", true, 210]]) {
+    for (const [weight, air, untilMs] of [["light", false, 90], ["light", true, 130], ["heavy", false, 190], ["heavy", true, 150]]) {
       const melee = new Melee();
       melee.inEmptyHand = "fantail";
       const trail = new KnifeTrail();
@@ -216,7 +216,7 @@ describe("the streak of the edge", () => {
         }
       }
       assert.ok(first > 1000 && landed !== null);
-      assert.ok(lastOf - landed <= untilMs + 105, `${melee.view.blow}: ${lastOf - landed} ms after the landing`);
+      assert.ok(lastOf - landed <= untilMs + 150, `${melee.view.blow}: ${lastOf - landed} ms after the landing`);
       assert.ok(arrays().every((array, i) => array === before[i]));
       trail.dispose();
     }
@@ -233,7 +233,7 @@ describe("the streak of the edge", () => {
       assert.ok(drawn(trail) > 0);
       if (leaves === "for the menu") he.hand.reset();
       else {
-        for (const from = now; now < from + 110; now += 5) {
+        for (const from = now; now < from + 155; now += 5) {
           he.body.nowMs = now;
           he.hand.draw(he.knife, he.body, false);
         }

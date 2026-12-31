@@ -159,7 +159,7 @@ import { RibRoom } from "./runtime/rib-room";
 import { IK_DEBUG_ENABLED, setIkDebugContext, setIkDebugTransient } from "./runtime/ik-debug";
 import { beginIkCorrections } from "./runtime/ik-corrections";
 import { ClassicArms } from "./runtime/classic-arms";
-import { GripFingers } from "./runtime/grip-fingers";
+import { FLUNG_OPEN_SECONDS, GripFingers } from "./runtime/grip-fingers";
 import { GunLeavings, type LeavingsSituation } from "./runtime/gun-leavings";
 import { isShoulderedStance } from "../weapons/stances";
 import { SightWindow } from "./runtime/sight-glass";
@@ -3255,7 +3255,7 @@ export const GameplayRuntime = forwardRef<
       const [leftShut, rightShut] = guardHands.closed;
       const leftFist = Math.max(punchHand.closed[0], leftShut * guards * (motionPosing ? 1 - playerMotion.parkour.handShare : 1));
       const rightFist = Math.max(punchHand.closed[1], rightShut * fists * (motionPosing ? 1 - playerMotion.parkour.rightShare : 1));
-      gripFingersRef.current?.setFists(leftFist, rightFist, clampedDelta);
+      gripFingersRef.current?.setFists(leftFist, rightFist, clampedDelta, punches.view.active && holdsKnife ? FLUNG_OPEN_SECONDS : undefined);
       if (motionPosing && stanceSkeleton && !displayedGun) {
         const { parkour } = playerMotion;
         playerChar?.updateMatrixWorld(true);

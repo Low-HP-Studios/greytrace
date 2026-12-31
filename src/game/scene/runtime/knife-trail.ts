@@ -10,7 +10,7 @@ const { clamp, lerp } = THREE.MathUtils;
 /** Gone after this time (ms), and drawn from this share of the way out until this long after the landing. */
 const TRAIL_MS = 150;
 const TRAIL_FROM = 0.12;
-const TRAIL_UNTIL_MS: Record<MeleeBlow, number> = { slash: 90, back: 90, stab: 90, kick: 0, flying: 130, hook: 190, talon: 210 };
+const TRAIL_UNTIL_MS: Record<MeleeBlow, number> = { slash: 90, back: 90, stab: 90, kick: 0, flying: 130, hook: 190, talon: 150 };
 /** It stands: no new place of it (metres). */
 const TRAIL_STANDS = 0.012;
 /** The veil behind the streak hangs on this much of the edge, from its end on, and less and less toward its old end. */

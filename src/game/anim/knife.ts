@@ -47,9 +47,9 @@ const KICK_GOES_IN = 0.25;
 
 function writeKick(cue: PunchCue, view: MeleeView, beat: PunchBeat, far: number): void {
   const { foot } = cue;
-  // Up to the knee it goes early, and the leg is thrown out in the last third; back the same way, slowly.
+  // The knee comes up all the while the arms go out of its way, and the leg is thrown out from there; back the same way, slowly.
   const back = beat.since < 0 ? 0 : beat.home;
-  const knee = beat.since < 0 ? smoothstep(beat.out / 0.5) : 1 - smoothstep((back - 0.5) / 0.4);
+  const knee = beat.since < 0 ? smoothstep((beat.drawn + beat.out - 0.3) / 1.15) : 1 - smoothstep((back - 0.5) / 0.4);
   const sole = beat.since < 0 ? smoothstep((beat.out - 0.12) / 0.88) : 1 - smoothstep(back / 0.75);
   for (const key of ["right", "up", "ahead", "pitch", "toes", "out"] as const) {
     foot[key] = lerp(lerp(KICK.lifts[key], KICK.knee[key], knee), KICK.sole[key], sole);
@@ -58,7 +58,7 @@ function writeKick(cue: PunchCue, view: MeleeView, beat: PunchBeat, far: number)
   foot.sole = sole;
   // The knee points in a little: before his own eyes the shin comes from the lower left, and nothing hides what he kicks.
   foot.knee = -0.4 * sole;
-  cue.kick = smoothstep((beat.drawn - 0.45) / 0.55) * (1 - smoothstep((back - 0.7) / 0.3)) * view.share;
+  cue.kick = smoothstep((beat.drawn - 0.12) / 0.75) * (1 - smoothstep((back - 0.7) / 0.3)) * view.share;
   // He leans away from him, not in to him.
   cue.ahead *= KICK_GOES_IN;
   cue.down = 0;
