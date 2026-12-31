@@ -241,9 +241,10 @@ export function getWeapon(id: WeaponId): WeaponDefinition {
   return WEAPON_CATALOG[id];
 }
 
-/** Metres a second, for a bullet fired now. */
+/** Metres a second, for a bullet fired now: the gun's own number, else its family's. */
 export function getBulletSpeed(id: WeaponId): number {
-  return GUN_FAMILIES[WEAPON_CATALOG[id].family].bulletSpeed;
+  const { bulletSpeed, family } = WEAPON_CATALOG[id];
+  return bulletSpeed ?? GUN_FAMILIES[family].bulletSpeed;
 }
 
 /** Damage for one bullet (or pellet) at a distance and hit zone. */

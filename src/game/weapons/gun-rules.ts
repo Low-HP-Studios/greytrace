@@ -21,7 +21,7 @@ import type { RecoilKick } from './recoil-spring';
 export type GunFamily = 'close' | 'middle' | 'far';
 
 export type FamilyRules = {
-  /** Metres a second, after the first 5 m, which take no time (`scene/runtime/bullets.ts`). No bullet falls. */
+  /** Metres a second, after the first 5 m, which take no time (`scene/runtime/bullets.ts`). No bullet falls. Read it through `getBulletSpeed`. */
   bulletSpeed: number;
   /** `damageFar` counts past this distance (Infinity: never). */
   farFrom: number;
@@ -65,6 +65,8 @@ export type GunRules = {
   damageFar?: number;
   /** Where this gun differs from its family. */
   farFrom?: number;
+  /** Where this gun differs from its family. */
+  bulletSpeed?: number;
   recoil: readonly RecoilPoint[];
   /** The view jumps up by this much with every shot and is back by itself: not the mouse's business. */
   hopUp?: number;

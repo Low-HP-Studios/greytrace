@@ -9,7 +9,7 @@ const settled = require("./settled/guns.cjs");
 // What he saved, the newest last.
 const ownerChanges = ["owner-changes", "owner-changes-2"].map((name) => require(`./settled/${name}.json`).changed);
 const rules = await loadModule("/src/game/weapons/gun-rules.ts");
-const { WEAPON_CATALOG } = await loadModule("/src/game/weapons/catalog.ts");
+const { getBulletSpeed, WEAPON_CATALOG } = await loadModule("/src/game/weapons/catalog.ts");
 const { ownShape, shapedPath } = await loadModule("/src/game/tuning/recoil-shapes.ts");
 const { GUN_FAMILIES, GUN_RULES } = rules;
 const IDS = Object.keys(GUN_RULES);
@@ -73,6 +73,7 @@ test("every number of every gun is the settled one", () => {
         back: gun.returnMs,
         ownReturn: Boolean(gun.ownReturn),
         hopUp: gun.hopUp,
+        speed: getBulletSpeed(id),
         pellets: gun.pellets,
         slot: WEAPON_CATALOG[id].slot,
         zoom: WEAPON_CATALOG[id].adsZoom.at(-1),
@@ -96,6 +97,8 @@ test("every number of every gun is the settled one", () => {
         back: want.back,
         ownReturn: Boolean(want.ownReturn),
         hopUp: want.hopUp,
+        // Its own, or its family's.
+        speed: want.speed,
         pellets: want.pellets,
         slot: want.slot,
         zoom: want.zoom,

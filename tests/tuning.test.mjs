@@ -19,7 +19,7 @@ const { GUN_FAMILIES, hipRingAt, kickAt, pelletReach, recoilAt } = await loadMod
 const { TARGET_RULES } = await loadModule("/src/game/target-health.ts");
 const { WeaponSystem } = await loadModule("/src/game/Weapon.ts");
 const { describeGun, getHitsToKill, getKick } = await loadModule("/src/game/hud/rack/gun-facts.ts");
-const { valuesForPathEnd } = await loadModule("/src/game/tuning/gun-values.ts");
+const { todaysGun, valuesForPathEnd } = await loadModule("/src/game/tuning/gun-values.ts");
 const { ownShape } = await loadModule("/src/game/tuning/recoil-shapes.ts");
 /** What he saved, the newest last. */
 const ownerChanges = await Promise.all(["owner-changes", "owner-changes-2"].map(async (name) =>
@@ -531,6 +531,77 @@ test("the bullet speed is one number for all guns of a family, and older slots l
     assert.deepEqual([getBulletSpeed(id), getBulletSpeed(other)], [1000, speeds[1]]);
     book.apply({ "viper.damage": 16 });
     assert.deepEqual([getBulletSpeed(id), getBulletSpeed(other)], speeds);
+  }
+});
+
+test("a gun's own bullet speed changes that gun alone, and its family's slider leaves it", () => {
+  const speeds = () => Object.fromEntries(WEAPON_IDS.map((id) => [id, getBulletSpeed(id)]));
+  const today = speeds();
+  for (const id of WEAPON_IDS) {
+    const { min, max, unit, step } = byKey(`${id}.bulletSpeed`);
+    assert.deepEqual([min, max, unit, step], [150, 2000, "m/s", 10]);
+    book.apply({ [`${id}.bulletSpeed`]: 620 });
+    assert.deepEqual(speeds(), { ...today, [id]: 620 });
+    // Whichever of the two was set first.
+    const { family } = getWeapon(id);
+    for (const changed of [{ [`${id}.bulletSpeed`]: 620, [`bulletSpeed.${family}`]: 1000 }, { [`bulletSpeed.${family}`]: 1000, [`${id}.bulletSpeed`]: 620 }]) {
+      book.apply(changed);
+      for (const other of WEAPON_IDS) {
+        assert.equal(getBulletSpeed(other), other === id ? 620 : getWeapon(other).family === family ? 1000 : today[other], `${other}, ${id} set`);
+      }
+    }
+  }
+
+  const tuner = createTuner(book, null);
+  const values = () => tuner.get().slots.A.values;
+  tuner.setValue("bulletSpeed.far", 1000);
+  // Today's number is a choice of its own now; the one it has by itself is none.
+  tuner.setValue("pike.bulletSpeed", 800);
+  tuner.setValue("tally.bulletSpeed", 1000);
+  assert.deepEqual(values(), { "bulletSpeed.far": 1000, "pike.bulletSpeed": 800 });
+  assert.deepEqual([getBulletSpeed("pike"), getBulletSpeed("tally")], [800, 1000]);
+  const save = describeSave(book, tuner.get().slots.A, "", "2026-01-01T00:00:00Z");
+  assert.deepEqual([save.all["pike.bulletSpeed"], save.all["tally.bulletSpeed"]], [800, 1000]);
+  assert.deepEqual(save.changed.find(({ key }) => key === "pike.bulletSpeed"), {
+    where: "Guns: Pike, Handling", gun: "pike", name: "Bullet speed", key: "pike.bulletSpeed", value: 800, today: 800, unit: "m/s",
+    code: "src/game/weapons/gun-rules.ts: GUN_RULES.pike.bulletSpeed", becomes: "bulletSpeed: 800",
+  });
+  assert.deepEqual(book.changesFor(numbersOf(JSON.parse(JSON.stringify(save)))), values());
+  tuner.reset(["pike.bulletSpeed"]);
+  assert.equal(getBulletSpeed("pike"), 1000);
+  tuner.put(TUNING_TABS[1].presets[0].values);
+  assert.deepEqual([values(), speeds()], [{}, today]);
+});
+
+test("a save from before a gun had its own bullet speed plays its family's, also once the game gives it one", () => {
+  const older = (changed) => {
+    const all = { ...book.everyNumber({}), ...changed };
+    for (const id of WEAPON_IDS) delete all[`${id}.bulletSpeed`];
+    return { changed, all };
+  };
+  const moved = { "bulletSpeed.far": 1000 };
+  assert.deepEqual(book.changesFor(older({})), {});
+  assert.deepEqual(book.changesFor(older(moved)), moved);
+
+  const kestrel = [getWeapon("kestrel"), todaysGun("kestrel")];
+  for (const gun of kestrel) gun.bulletSpeed = 1100;
+  try {
+    const later = new TuningBook(TUNING_TABS);
+    const speeds = (changed) => {
+      later.apply(changed);
+      return [getBulletSpeed("kestrel"), getBulletSpeed("pike")];
+    };
+    assert.equal(later.todayOf("kestrel.bulletSpeed"), 1100);
+    assert.deepEqual(speeds(moved), [1100, 1000]);
+    assert.deepEqual(speeds(later.changesFor(older({}))), [800, 800]);
+    assert.deepEqual(speeds(later.changesFor(older(moved))), [1000, 1000]);
+    // From before the families had one, too.
+    const oldest = older({});
+    for (const family of Object.keys(GUN_FAMILIES)) delete oldest.all[`bulletSpeed.${family}`];
+    assert.deepEqual(speeds(later.changesFor(oldest)), [800, 800]);
+    assert.deepEqual(speeds({}), [1100, 800]);
+  } finally {
+    for (const gun of kestrel) delete gun.bulletSpeed;
   }
 });
 
