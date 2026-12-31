@@ -916,7 +916,7 @@ export const GameplayRuntime = forwardRef<
     return () => {
       for (const remove of removers) remove();
     };
-  }, [camera, characterModel, guns.slotA, guns.slotB, knife, knifeHand, knifeState, playerMotion, punches]);
+  }, [camera, characterModel, guns.slotA, guns.slotB, knife, knifeHand, knifeState, leavings, playerMotion, punches]);
 
   useEffect(() => {
     weaponEquippedCallbackRef.current = onWeaponEquippedChange;
@@ -1379,6 +1379,7 @@ export const GameplayRuntime = forwardRef<
     weaponEquippedCallbackRef.current(true);
     setJumpPadActivatedAt(jumpPads.map(() => Number.NEGATIVE_INFINITY));
   }, [
+    leavings,
     gunfire,
     jumpPads,
     knifeHand,
