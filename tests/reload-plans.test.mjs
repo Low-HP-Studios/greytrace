@@ -89,6 +89,32 @@ test("the hands only go to stations the gun has", () => {
   }
 });
 
+test("the Tally's magazine is in the fist from the well to the pouch and back", () => {
+  const { stations } = GUN_RELOADS.tally;
+  // From the side: a palm under the floor plate leaves the fingers beside or in the short magazine.
+  assert.ok(stations.mag.palm.palm[0] < -0.9 && Math.abs(stations.mag.palm.palm[1]) < 0.3);
+  for (const [name, plan] of all()) {
+    if (name.startsWith("tally ") && (plan.kind === "empty" || plan.kind === "tactical")) {
+      const magazine = plan.things.find(({ node }) => node === MAG);
+      let carried = 0;
+      for (let i = 0; i <= 1000; i += 1) {
+        const t = i / 1000;
+        evalThing(magazine, t, plan.ms);
+        const { state } = magazine;
+        const hand = handAt(plan.left, t);
+        const holds = hand.from === hand.to && hand.to === "mag";
+        const moved = state.mode === "track" && Math.hypot(state.x, state.y, state.z) > 1e-6;
+        if (moved) assert.ok(holds, `${name}: the magazine moves without the hand at ${t}`);
+        if (state.mode !== "hand") continue;
+        carried += 1;
+        assert.ok(holds || hand.way?.fingers === stations.mag.fingers, `${name}: the fingers let go of the magazine at ${t}`);
+      }
+      assert.ok(carried > 100, name);
+    }
+    for (const { way } of [...plan.left, ...plan.right]) if (way) assert.ok(way.until > 0 && way.until <= 1, name);
+  }
+});
+
 test("hand moves follow one another and every time is in the plan", () => {
   for (const [name, plan] of all()) {
     for (const moves of [plan.left, plan.right]) {
