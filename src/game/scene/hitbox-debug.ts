@@ -6,11 +6,12 @@ import type { WeaponId } from "../weapons/catalog";
  * Dev-only hitbox tools, off unless the dev page is opened with `?hitboxes`.
  *
  * - Draws every live target's hitboxes as wireframes (head red, body yellow,
- *   legs blue), following the pose each frame.
+ *   legs blue), following the pose each frame. A bullet meets the drawn body
+ *   (runtime/drawn-body.ts), not these.
  * - `window.__hitboxDebug`:
  *   - `list()`: targets with id, position, hp, disabled.
  *   - `partCenter(id, part)`: world centre [x, y, z] of a part's hitbox.
- *   - `ray(origin, dir)`: the pure target hit test (no world, no damage).
+ *   - `ray(origin, dir)`: what a bullet would meet (no world, no damage).
  *   - `fire(origin, aimPoint, weaponId, agoMs?)`: queues a real shot through the
  *     gameplay shot path (world occlusion, damage, HP, kill, hit marker) from
  *     `origin`, which is also the damage-range origin; the result comes to
@@ -19,6 +20,8 @@ import type { WeaponId } from "../weapons/catalog";
  *     tests that are not about their flight.
  *   - `motion(id, { clip?, strafe?, speed? } | null)`: plays a target clip
  *     (e.g. `rifleJogLeft`) and strafes the target sideways for moving tests.
+ *   - `coverage(id, views, cell?, shapes?)`: the drawn body against what a bullet
+ *     meets, or with `shapes` against the hitboxes.
  *   - `compare(id, from, samples)`: shoots a grid of rays from `from` over the
  *     target and compares the hitboxes with the visible skinned mesh.
  */

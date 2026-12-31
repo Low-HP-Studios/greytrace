@@ -3,6 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { createHitboxHit, HITBOX_PART_ZONE, type HitboxPart, type HitboxRig, type HitboxZone } from "../hitboxes";
 import {
+  raycastTarget,
   raycastVisibleTargets,
   type TargetRaycastHit,
   type TargetVisualRegistryRef,
@@ -30,6 +31,10 @@ const ZONE_COLORS: Record<HitboxZone, string> = {
   body: "#ffd23b",
   leg: "#3ba0ff",
 };
+
+const createTargetHit = (): TargetRaycastHit => ({
+  id: "", zone: "body", part: null, point: new THREE.Vector3(), normal: new THREE.Vector3(), distance: 0,
+});
 
 type DrawnShape = { mesh: THREE.Mesh; rigIndex: number };
 type DrawnRig = { rig: HitboxRig; group: THREE.Group; shapes: DrawnShape[] };
@@ -221,9 +226,9 @@ export function HitboxDebugOverlay({
       const root = handle.root.getWorldPosition(new THREE.Vector3());
       return { min: box.min.toArray(), max: box.max.toArray(), root: root.toArray(), scale: handle.root.scale.x };
     };
-    // Mesh-vs-hitbox coverage over many views (hitbox-coverage.ts). Works on
-    // dead targets too (their pose is still measured).
-    debug.coverage = (id: string, views: CoverageView[], cell = 0.01) => {
+    // The drawn mesh against what a bullet meets, or with `shapes` against the hitboxes,
+    // over many views (hitbox-coverage.ts). Works on dead targets too (their pose is still measured).
+    debug.coverage = (id: string, views: CoverageView[], cell = 0.01, shapes = false) => {
       const handle = registryRef?.current.get(id);
       if (!handle) return null;
       const out = emptyCoverage();
@@ -239,8 +244,13 @@ export function HitboxDebugOverlay({
         center.copy(rig.worldBoundsCenter);
         radius = rig.worldBoundsRadius;
         mesh = bakeSkinnedTriangles(handle.shootableMeshes, (bone) => rig.partOfBone(bone));
-        const hit = createHitboxHit();
-        hitTest = (ray) => (rig.raycast(ray, Infinity, hit, true) ? hit.part : null);
+        if (shapes) {
+          const hit = createHitboxHit();
+          hitTest = (ray) => (rig.raycast(ray, Infinity, hit, true) ? hit.part : null);
+        } else {
+          const hit = createTargetHit();
+          hitTest = (ray) => (raycastTarget(handle, ray, Infinity, hit) ? hit.part : null);
+        }
       } else if (handle.raycast) {
         const drone = (window as unknown as {
           __droneTriangles?: (id: string) => { mesh: CoverageMesh; center: number[]; radius: number } | null;
@@ -250,9 +260,7 @@ export function HitboxDebugOverlay({
         center.fromArray(drone.center);
         radius = drone.radius;
         const raycast = handle.raycast;
-        const hit: TargetRaycastHit = {
-          id: "", zone: "body", part: null, point: new THREE.Vector3(), normal: new THREE.Vector3(), distance: 0,
-        };
+        const hit = createTargetHit();
         hitTest = (ray) => (raycast(ray, Infinity, hit) ? "drone" : null);
       }
       if (!mesh || !hitTest) return null;
