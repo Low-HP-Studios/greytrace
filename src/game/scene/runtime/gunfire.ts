@@ -137,6 +137,7 @@ export class Gunfire implements BulletHost {
     }
     shotVisuals.hitTarget(weaponId, hit, result?.kind === "drone", nowMs);
     const head = hit.zone === "head";
+    audio.setHitDistance(metres);
     audio.playHit(head ? "head" : "body");
     showHit(killed ? "kill" : head ? "head" : "body", damage, hit.id);
     // The gun that fired it decides, also when another one is in the hands by now.

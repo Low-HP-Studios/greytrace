@@ -461,6 +461,8 @@ export class GunSoundPlayer {
   private runLastCasingTime = -1;
   private runEndAfterS = 0;
   private triggerHeld = false;
+  /** How much of the echo recorded with the guns, that of a forest, is heard: less in a hall, which has its own. */
+  tailLevel = 1;
 
   constructor(private readonly context: AudioContext, destination: AudioNode) {
     this.output = context.createGain();
@@ -601,7 +603,7 @@ export class GunSoundPlayer {
         const previous = this.tailVoices.latestSounding(time);
         if (previous >= 0) this.tailVoices.cut(previous, time, true);
       }
-      this.play(this.tailVoices, set.tail, time + set.tailDelayS, 1, 1, true);
+      this.play(this.tailVoices, set.tail, time + set.tailDelayS, 1, this.tailLevel, true);
     }
 
     // The bolt or pump of the previous shot gives way to this one.

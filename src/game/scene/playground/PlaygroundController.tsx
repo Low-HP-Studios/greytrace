@@ -1,4 +1,6 @@
 import { type RefObject, useEffect, useRef } from "react";
+import { sharedAudioManager } from "../../Audio";
+import { echoAt } from "../../audio/hall-echo";
 import { isRunUp } from "../../challenges/run-store";
 import type { ExperiencePhase, MapId } from "../../types";
 import type { KeptPlay } from "../runtime/kept-play";
@@ -73,6 +75,8 @@ export function PlaygroundController({
   useEffect(() => () => {
     if (!kept.playing) resetPlaygroundSections(null);
   }, [kept]);
+  // Only the range has halls: the other maps are outdoors.
+  useEffect(() => () => sharedAudioManager.setHall(null), []);
 
   useRangeFrame(() => {
     if (!enabledRef.current) return;
@@ -80,6 +84,7 @@ export function PlaygroundController({
     if (!position) return;
     const { x, z } = position;
     setPlaygroundArea(areaAt(x, z));
+    sharedAudioManager.setHall(echoAt(x));
 
     // Sections: on when the player walks into the area, so none is ever found
     // empty; off once the player has left it. Not during a challenge: it ends off its line.
