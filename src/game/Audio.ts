@@ -5,7 +5,6 @@ import {
   chooseKillSound, DEFAULT_KILL_SOUND, type KillSoundId, KillSoundBank, KillSpacing, KillVoice, playClassicKill, readKillSound,
   type SkinKillSoundId,
 } from './audio/kill-sounds';
-import { ECHO, HallEcho, type HallEchoId } from './audio/hall-echo';
 import { FightVoice, type PunchWeight, type VoiceBody } from './audio/fight-voice';
 import { HitSounds, type WallKind } from './audio/hit-sounds';
 import { type KnifeCue, KnifeSounds } from './audio/knife-sounds';
@@ -16,7 +15,6 @@ import { MenuSounds } from './audio/menu-sounds';
 import { RangeHold } from './audio/range-hold';
 import { type Foot, type StepSurface, SurfaceStepPlayer } from './audio/surface-steps';
 import { gameNow, onGameFreeze } from './game-clock';
-import { isPhone } from './phone/phone-profile';
 import type { WeaponKind } from './Weapon';
 import type { WeaponId } from './weapons/catalog';
 
@@ -65,8 +63,6 @@ export type AudioBufferKey = keyof LoadedBuffers;
 const AUDIO_DEBUG = import.meta.env.DEV;
 const RIFLE_SHOT_FADE_TAIL_SECONDS = 0.12;
 const SNIPER_SHOT_FADE_TAIL_SECONDS = 0.18;
-/** How far away a blow by hand lands (metres). */
-const AT_ARMS_LENGTH = 1;
 /** Of the sound of a drone that breaks. */
 const DRONE_BREAK_LEVEL = 0.25;
 const AUDIO_BUFFER_KEYS: AudioBufferKey[] = [
@@ -130,9 +126,6 @@ export class AudioManager {
   private readonly fightVoice = new FightVoice();
   private knife: MeleeLookId | null = null;
   private uiGain: GainNode | null = null;
-  /** The room one stands in on the range (audio/hall-echo.ts). */
-  private echo: HallEcho | null = null;
-  private hall: HallEchoId | null = null;
   /** Noise burst of the drone break cue, made on first use. */
   private droneNoiseBuffer: AudioBuffer | null = null;
   private gunVoicePool: GainNode[] = [];
@@ -190,20 +183,7 @@ export class AudioManager {
       this.meleeSounds.load(context),
       this.fightVoice.load(context),
       this.prepareKnife(),
-      this.echo?.build(),
     ]);
-  }
-
-  /** The hall of the range the player stands in, or null outdoors: its echo, and less of the forest in the guns' own. */
-  setHall(hall: HallEchoId | null) {
-    if (hall === this.hall) return;
-    this.hall = hall;
-    this.tellHall();
-  }
-
-  private tellHall() {
-    this.echo?.enter(this.hall);
-    if (this.gunSounds) this.gunSounds.tailLevel = this.hall ? (isPhone ? ECHO.forestShort : ECHO.forest) : 1;
   }
 
   /** Hits and bullets in walls. */
@@ -378,7 +358,6 @@ export class AudioManager {
     this.hitGain?.disconnect();
     this.killGain?.disconnect();
     this.uiGain?.disconnect();
-    this.echo?.cut();
     this.createShortBuses(this.context, this.masterGain);
     this.applyVolumeSettings();
   }
@@ -390,7 +369,6 @@ export class AudioManager {
     this.uiGain = context.createGain();
     for (const bus of [this.footstepGain, this.hitGain, this.killGain, this.uiGain]) bus.connect(master);
     if (this.surfaceSteps) this.surfaceSteps.destination = this.footstepGain;
-    this.echo?.listen({ steps: this.footstepGain, hits: [this.hitGain, this.killGain] });
   }
 
   setVolumes(next: Partial<AudioVolumeSettings>) {
@@ -529,7 +507,6 @@ export class AudioManager {
     if (!this.context || !this.hold?.canPlay || !this.gunGain) {
       return;
     }
-    this.echo?.shot();
     if (this.gunSounds?.playShot(id, worksAction)) {
       return;
     }
@@ -964,15 +941,9 @@ export class AudioManager {
     this.hitSounds.wall(this.context, this.hitGain, kind, metres);
   }
 
-  /** Before the sound of a hit or a kill: how far away it happens. The further, the more of it is the room. */
-  setHitDistance(metres: number) {
-    this.echo?.hitAt(metres);
-  }
-
   /** The hand goes out for a punch: `intoS` seconds into its sound, before 0 it starts that much later. */
   playSwing(intoS: number, weight: PunchWeight = 'light') {
     if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
-    this.setHitDistance(AT_ARMS_LENGTH);
     this.meleeSounds.swing(this.context, this.hitGain, intoS, weight);
   }
 
@@ -1004,14 +975,12 @@ export class AudioManager {
   /** ... with a knife in it. */
   playKnifeSwing(sound: 'slash' | 'stab', intoS: number) {
     if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
-    this.setHitDistance(AT_ARMS_LENGTH);
     this.knifeSounds.strike(this.context, this.hitGain, sound, intoS);
   }
 
   /** In the frame a knife lands, instead of `playPunch`. */
   playKnife(on: 'cut' | 'pierce' | 'wall') {
     if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
-    this.setHitDistance(AT_ARMS_LENGTH);
     this.knifeSounds.land(this.context, this.hitGain, on);
   }
 
@@ -1037,7 +1006,6 @@ export class AudioManager {
   /** In the frame the fist lands, instead of `playHit`. */
   playPunch(on: 'body' | 'head' | 'wall', weight: PunchWeight = 'light') {
     if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
-    this.setHitDistance(AT_ARMS_LENGTH);
     this.meleeSounds.land(this.context, this.hitGain, on, weight);
   }
 
@@ -1203,7 +1171,6 @@ export class AudioManager {
     this.hitGain = null;
     this.killGain = null;
     this.uiGain = null;
-    this.echo = null;
     this.droneNoiseBuffer = null;
     this.whiteNoiseBuffer = null;
   }
@@ -1225,8 +1192,6 @@ export class AudioManager {
     this.gunGain = context.createGain();
     this.masterGain.connect(this.hold.input);
     this.gunGain.connect(this.masterGain);
-    this.echo = new HallEcho(context, this.masterGain, isPhone);
-    this.echo.listen({ gun: this.gunGain });
     this.createShortBuses(context, this.masterGain);
 
     this.gunVoicePool = Array.from({ length: 8 }, () => {
@@ -1240,7 +1205,6 @@ export class AudioManager {
     this.whiteNoiseBuffer = createWhiteNoiseBuffer(this.context, 0.2);
     this.gunSounds = new GunSoundPlayer(this.context, this.gunGain);
     for (const [id, dir] of this.gunLooks) this.gunSounds.setLook(id, dir);
-    this.tellHall();
     this.surfaceSteps = new SurfaceStepPlayer(this.context, this.footstepGain!);
     void this.loadWantedGunSounds();
     return this.context;
