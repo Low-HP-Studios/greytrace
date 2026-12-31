@@ -502,7 +502,7 @@ const FRAGMENT = /* glsl */ `
     float shadow = mix(1.0, getShadowMask(), on * smoothstep(0.1, 0.5, light.r));
     // From the next hall a little comes through the way between them.
     float door = exp(-max(abs(vPos.z - ${f((DOORWAY.minZ + DOORWAY.maxZ) / 2)}) - 2.0, 0.0) * 0.5) * exp(-(hall.y - abs(vPos.x - hall.x)) * 0.22);
-    vec3 falls = uLamp * light.r * (on * mix(0.5, 1.0, shadow) + 0.045 * (1.0 - on))
+    vec3 falls = uLamp * light.r * (on * mix(0.5, 1.0, shadow) + 0.11 * (1.0 - on))
       + uSteady * light.g * mix(0.7, 1.0, shadow)
       + uAccent * light.b * (0.4 + 0.6 * on)
       + uLamp * 0.06 * door * light.a * (1.0 - on);
