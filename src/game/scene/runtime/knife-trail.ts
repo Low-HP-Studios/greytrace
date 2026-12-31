@@ -20,9 +20,9 @@ const STREAK = 0.023;
 const STREAK_NEAR = 0.9;
 /** So much of the band is the bright line. */
 const LINE = 0.5;
-/** It is pointed at the knife too: this wide there, and whole after this share of its length. */
-const POINT = 0.15;
-const POINTED = 0.3;
+/** It is pointed at the knife too: this wide there, and whole so far from it (metres). Where the knife stands nothing broad is left of it. */
+const POINT = 0.12;
+const POINTED = 0.14;
 /** Drawn places of the edge that are kept, and pieces the ribbon is made of. */
 const KEPT = 32;
 const PIECES = 56;
@@ -67,6 +67,7 @@ const fragmentShader = /* glsl */ `
 const _heel = new THREE.Vector3();
 const _end = new THREE.Vector3();
 const _next = new THREE.Vector3();
+const _front = new THREE.Vector3();
 const _way = new THREE.Vector3();
 const _side = new THREE.Vector3();
 const _camera = new THREE.Matrix4();
@@ -198,6 +199,7 @@ export class KnifeTrail {
       if (this.geometry.drawRange.count !== 0) this.geometry.setDrawRange(0, 0);
       return;
     }
+    _front.fromArray(this.places, (count - 1) * 6);
     for (let piece = 0; piece <= PIECES; piece += 1) {
       const along = (piece / PIECES) * (count - 1);
       const i = Math.min(Math.floor(along), count - 2);
@@ -213,7 +215,7 @@ export class KnifeTrail {
       if (this.camera) {
         const far = _next.subVectors(this.camera.position, _end).length();
         _side.crossVectors(_way, _next);
-        if (_side.lengthSq() > 1e-14) _side.setLength(this.wide * Math.max(1, far / STREAK_NEAR) * left * lerp(POINT, 1, Math.min(1, (1 - piece / PIECES) / POINTED)));
+        if (_side.lengthSq() > 1e-14) _side.setLength(this.wide * Math.max(1, far / STREAK_NEAR) * left * lerp(POINT, 1, Math.min(1, _front.distanceTo(_end) / POINTED)));
       }
       const to = piece * ACROSS;
       for (let across = 0; across < ACROSS; across += 1) {
