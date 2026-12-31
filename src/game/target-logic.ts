@@ -15,6 +15,7 @@ import {
 } from "./scene/CharacterModel";
 import { type GtClipName, loadCharacterClipSet } from "./scene/character-clip-set";
 import { createJoinedTargetLook, createTargetLook, type TargetLook } from "./scene/target-look";
+import type { TargetFall } from "./scene/runtime/target-fall";
 import type { TargetFlinch } from "./scene/runtime/target-flinch";
 import { RANGE_DUMMIES } from "./scene/playground/layout";
 import { PRACTICE_TARGET_HEIGHT } from "./scene/scene-constants";
@@ -71,6 +72,8 @@ export type TargetVisualHandle = {
   moved?: THREE.Vector3;
   /** Gives way when a fist lands (runtime/target-flinch.ts); not on drones. */
   flinch?: TargetFlinch;
+  /** How it falls (runtime/target-fall.ts): every hit is told, the last one gives the push; not on drones. */
+  fall?: TargetFall | null;
   /** Middle of a target without a standing body (drones), as last drawn. */
   middle?: THREE.Vector3;
   /** Half the width and height of such a target from the side (metres), for the aim assist. */

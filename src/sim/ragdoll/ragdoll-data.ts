@@ -1,0 +1,54 @@
+/**
+ * How a body without strength falls, as numbers. They are start values, found by looking at
+ * falls (scripts/anim/falls.mjs draws them), and are read at every use.
+ */
+
+/** Steps a second. All falls go in whole steps, so one is the same at any frame rate. */
+export const FALL_HZ = 240;
+
+export const RAGDOLL = {
+  /** A little more than real: a fall reads heavier, and a bot is back after 1.2 s. */
+  gravity: 11,
+  /** What is left of the hold of a joint in each step at the first moment, as a share of the way back to the pose. */
+  hold: 0.11,
+  /** That hold is halved in this time (seconds), by the place that was hit; a joint may keep it longer (`lasts`). */
+  weak: {
+    head: { legs: 0.035, trunk: 0.05, arms: 0.05 },
+    body: { legs: 0.055, trunk: 0.09, arms: 0.06 },
+    leg: { legs: 0.07, trunk: 0.12, arms: 0.09 },
+  },
+  /** The leg that gives way first has this share of the others' time. */
+  firstLeg: 0.45,
+  /** How fast a joint loses its turning (1/s): stiff flesh at first, and what stays. */
+  jointDrag: 9,
+  jointDragStays: 6,
+  /** All movement, in the air. */
+  airDrag: 0.25,
+  friction: 0.7,
+  /** Soles and heels slide, or he would lie there with his knees up. */
+  footFriction: 0.18,
+  /** A part that touches something loses its turning by this (1/s): bodies do not roll like logs. */
+  touchDrag: 7,
+  /** From this long after the trunk is down everything slows down (1/s), by the square of the seconds since then. */
+  calmFromS: 0.15,
+  calmGrows: 150,
+  /** What hangs in the air gets only this share of it, or a leg would stand up there. */
+  calmInAir: 0.08,
+  /**
+   * Slower than this for so long (m/s, seconds) he lies still for good; so long after he went down a slow
+   * rest of it is enough, and in the end he stops anyway. */
+  stillSpeed: 0.1,
+  stillS: 0.08,
+  stillAfterS: 0.95,
+  stillAfterSpeed: 0.4,
+  longestS: 4,
+  /** How fast a part that starts inside something comes out of it (m/s). */
+  comesOut: 0.35,
+  /** Of the push, the share the whole body gets; the rest is around the hit. */
+  pushWhole: { head: 0.25, body: 0.3, leg: 0.05 },
+  /** A leg that is shot away: the trunk goes the other way and to the side of that leg (m/s). */
+  legTips: { back: 0.7, side: 0.7 },
+  /** The gun hangs in the right hand for so long (seconds), and then goes off to that side (m/s). */
+  gunHeldS: 0.22,
+  gunPush: 0.9,
+};
