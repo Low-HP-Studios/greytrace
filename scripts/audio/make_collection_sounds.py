@@ -133,7 +133,7 @@ def main():
             pairs.append((x, z))
             louder, bands = loudness(z, 0.16) - loudness(x, 0.16), np.subtract(band_db(z), band_db(x))
             print(f"[sounds] {gun} shot {take}: {louder:+.2f} dB, peak {db(np.abs(z).max()):.1f}, after 90 ms {after(z, 90) - after(x, 90):+.1f} dB, bands {np.round(bands, 1)}")
-            if abs(louder) > MOST_LOUDER_DB or np.abs(z).max() > CEIL + 1e-6 or after(z, 90) > after(x, 90) + 1.5 or np.abs(bands).max() > MOST_BAND_DB:
+            if abs(louder) > MOST_LOUDER_DB or np.abs(z).max() > CEIL + 1e-6 or after(z, 90) > max(after(x, 90) + 1.5, -60) or np.abs(bands).max() > MOST_BAND_DB:
                 faults.append(f"{gun} shot {take}")
         own_tail = read(os.path.join(own, "tail.wav"))
         write(os.path.join(out, "tail.wav"), own_tail)

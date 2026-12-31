@@ -136,6 +136,11 @@ def blast(name, t, mic=0, gain=1.0, at=0.0, low=None, high=None, ratio=1.0, up=1
     return dict(kind="shot", name=name, t=t, mic=mic, gain=gain, at=at, low=low, high=high, ratio=ratio, up=up, ms=ms)
 
 
+def push(name, t, mic, gain, high=230):
+    """The push of the air: the low part of the blast on a microphone farther away, which the close ones hardly have."""
+    return blast(name, t, mic, gain, low=50, high=high, ms=90)
+
+
 def action(name, t, mic, start, ms, gain, at, low=1200, high=None, ratio=1.0):
     """A real bolt or slide, cut out of the recording. It stands over the falling level of the blast."""
     return dict(kind="part", name=name, t=t, mic=mic, start=start, ms=ms, gain=gain, at=at, low=low, high=high, ratio=ratio, up=0.0)
@@ -146,7 +151,8 @@ def place(name, t, mic, gain, at=8.0, start=140, ms=330, low=120, high=None):
     return dict(kind="echo", name=name, t=t, mic=mic, start=start, ms=ms, gain=gain, at=at, low=low, high=high, ratio=1.0, up=0.0)
 
 
-# The three takes of a gun are three real shots wherever the library has them. `tail`: recording, shot,
+# The three takes of a gun are three real shots wherever the library has them. A gun in the same place and the
+# same hands repeats itself almost to the wave, so the second take leads with the other microphone. `tail`: recording, shot,
 # microphone, seconds, loudness (3 dB under the echo of a forest that was there before).
 GUNS = {
     # Three clean shots of a 9 mm service pistol: a dry snap with its own slide behind it.
@@ -154,8 +160,8 @@ GUNS = {
         text="A Walther PPQ in 9 mm: a dry snap with its own slide behind it.", ms=190,
         curve=[(7, -7), (20, -15), (40, -22), (60, -28), (90, -40), (130, -58), (190, -80)],
         eq=lambda x: shelf(shelf(peak_eq(x, 3300, 3.5, 0.8), 190, 4.0, high=False), 6500, 4.0),
-        takes=[[blast("X_39P", t), blast("X_39P", t, 1, 0.6, low=700), place("X_31P", far, 0, 0.1),
-                action("X_39P", t, 0, 44, 14, 0.12, 42)] for t, far in ((1.41, 1.09), (6.44, 5.24), (10.66, 1.09))],
+        takes=[[blast("X_39P", t, mic), blast("X_39P", t, 1 - mic, 0.6, low=700), place("X_31P", far, 0, 0.1), push("X_31P", far, 1, 0.35),
+                action("X_39P", t, 0, 44, 14, 0.12, 42)] for t, far, mic in ((1.41, 1.09, 0), (6.44, 5.24, 1), (10.66, 1.09, 0))],
         tail=("X_31P", 1.09, 0, 0.55, -30)),
     # A small .380 and the thin crack of a .22 on it: the lightest and highest pistol, gone before the next shot.
     "hornet": dict(
@@ -179,16 +185,16 @@ GUNS = {
         text="A Colt 1911 in .45: rounder and deeper than the 9 mm, three quick knocks.", ms=170,
         curve=[(8, -4), (18, -8), (34, -17), (50, -25), (70, -34), (110, -52), (170, -80)],
         eq=lambda x: shelf(shelf(peak_eq(x, 1300, 3.0, 0.8), 200, 3.0, high=False), 4500, 6.0),
-        takes=[[blast("A_42P", 0.94, 0), blast("A_42P", 0.94, 1, 0.7, low=500), action("A_42P", 5.0, 1, 54.5, 10, 0.12, 36)],
-               [blast("A_42P", 5.0, 0), blast("A_42P", 5.0, 1, 0.7, low=500), action("A_42P", 0.94, 1, 52.5, 10, 0.12, 36)],
-               [blast("A_42P", 5.0, 1), blast("A_42P", 0.94, 0, 0.5, high=600), blast("A_34P", 6.65, 0, 0.6, low=300), action("A_42P", 5.0, 1, 54.5, 10, 0.12, 36)]],
+        takes=[[blast("A_42P", 0.94, 0), blast("A_42P", 0.94, 1, 0.7, low=500), action("A_42P", 5.0, 1, 54.5, 10, 0.12, 36), push("A_34P", 1.54, 0, 0.45)],
+               [blast("A_42P", 5.0, 0), blast("A_42P", 5.0, 1, 0.7, low=500), action("A_42P", 0.94, 1, 52.5, 10, 0.12, 36), push("A_34P", 6.65, 0, 0.45)],
+               [blast("A_42P", 5.0, 1), blast("A_42P", 0.94, 0, 0.5, high=600), blast("A_34P", 6.65, 0, 0.6, low=300), action("A_42P", 5.0, 1, 54.5, 10, 0.12, 36), push("A_34P", 6.65, 1, 0.45)]],
         tail=("A_34P", 1.54, 0, 0.55, -30.5)),
     # A PPSh really fires about this fast. Three of its five single shots, with the bolt between them.
     "viper": dict(
         text="A PPSh in 7.62 Tokarev, a gun that really fires about this fast: short hard cracks.", ms=110,
         curve=[(6, -3), (12, -6), (21, -12), (32, -20), (45, -30), (70, -52), (110, -90)],
         eq=lambda x: shelf(peak_eq(peak_eq(x, 1500, 2.0, 0.8), 3600, 1.0, 0.8), 230, 7.0, high=False),
-        takes=[[blast("P_30P", t, mic), blast("P_30P", t, 1 - mic, 0.6, low=900), action("P_30P", 0.97, 0, 48.5, 9, 0.2, 21)]
+        takes=[[blast("P_30P", t, mic), blast("P_30P", t, 1 - mic, 0.6, low=900), action("P_30P", 0.97, 0, 48.5, 9, 0.2, 21), push("P_16P", 13.0, 0, 0.3)]
                for t, mic in ((0.97, 0), (4.39, 1), (11.42, 0))],
         tail=("P_16P", 13.0, 0, 0.45, -31.5)),
     # The Swedish K was really used with a silencer, but the library has it only without: the blast goes
@@ -197,9 +203,9 @@ GUNS = {
         text="A Carl Gustav M45 in 9 mm, its blast filtered as if by a silencer, its bolt up.", ms=170,
         curve=[(8, -7), (20, -14), (35, -22), (55, -32), (80, -46), (120, -66), (170, -90)],
         eq=lambda x: x,
-        takes=[[blast("G_31P", t, 0, low=60, high=650, up=16.0), blast("G_31P", t, 1, 0.45, low=900, high=4200, up=20.0),
+        takes=[[blast("G_31P", t, mic, low=60, high=650, up=16.0, ratio=ratio), blast("G_31P", t, 1 - mic, 0.45, low=900, high=4200, up=20.0),
                 action("G_31P", t, 0, lock - 1.5, 14, 0.55, 30, low=700), action("G_31P", t, 1, 61, 8, 0.2, 12, low=1500)]
-               for t, lock in ((0.312, 81), (3.5, 87), (6.73, 85))],
+               for t, lock, mic, ratio in ((0.312, 81, 0, 1.0), (3.5, 87, 1, 1.0), (6.73, 85, 0, 0.96))],
         tail=("G_20P", 2.26, 1, 0.4, -36)),
     # Pump guns in 12 gauge, close and from in front: the farther microphones have the push of the air, near 60 Hz.
     "breach": dict(
@@ -215,25 +221,25 @@ GUNS = {
     "arc": dict(
         text="An AR-15 in 5.56 mm: high, hard and short, with its bolt behind every round.", ms=210,
         curve=[(7, -3), (16, -7), (30, -15), (50, -25), (70, -33), (110, -48), (160, -68), (210, -90)],
-        eq=lambda x: shelf(shelf(peak_eq(peak_eq(x, 3200, 4.0, 0.8), 650, -4.0, 0.8), 180, -2.0, high=False), 6000, 5.0),
-        takes=[[blast("D_32P", 0.704, 0), blast("D_32P", 0.704, 1, 0.7, low=600), action("D_32P", 0.704, 0, 71, 12, 0.13, 40)],
-               [blast("D_32P", 5.65, 1), blast("D_32P", 5.65, 0, 0.7, low=300), action("D_32P", 5.65, 0, 66, 12, 0.13, 40)],
-               [blast("D_32P", 0.704, 1), blast("D_32P", 0.704, 0, 0.5, high=500), blast("D_24P", 0.583, 1, 0.7, low=300), action("D_32P", 5.65, 1, 67, 12, 0.13, 40)]],
+        eq=lambda x: shelf(shelf(peak_eq(peak_eq(x, 3200, 4.0, 0.8), 650, -4.0, 0.8), 160, 1.0, high=False), 6000, 5.0),
+        takes=[[blast("D_32P", 0.704, 0), blast("D_32P", 0.704, 1, 0.7, low=600), action("D_32P", 0.704, 0, 71, 12, 0.13, 40), push("D_24P", 0.583, 0, 0.45)],
+               [blast("D_32P", 5.65, 1), blast("D_32P", 5.65, 0, 0.7, low=300), action("D_32P", 5.65, 0, 66, 12, 0.13, 40), push("D_24P", 3.937, 0, 0.45)],
+               [blast("D_32P", 0.704, 1), blast("D_32P", 0.704, 0, 0.5, high=500), blast("D_24P", 0.583, 1, 0.7, low=300), action("D_32P", 5.65, 1, 67, 12, 0.13, 40), push("D_24P", 0.583, 1, 0.45)]],
         tail=("D_24P", 0.55, 0, 0.7, -27)),
     # 7.62 x 39: a harder, lower knock than the Arc, and the bolt before the next round.
     "forge": dict(
         text="An AK-47 in 7.62 x 39: a hard, dry knock with its bolt falling behind it.", ms=270,
         curve=[(8, -4), (20, -8), (40, -14), (60, -20), (85, -26), (120, -36), (180, -56), (270, -85)],
         eq=lambda x: shelf(peak_eq(peak_eq(x, 2400, 3.5, 0.8), 380, -1.5, 1.0), 160, 3.5, high=False),
-        takes=[[blast("C_28P", t, 0), blast("C_28P", t, 1, 0.7, low=300), place("C_31P", 4.42, 0, 0.12),
-                action("C_28P", t, 1, 80, 20, 0.16, 62)] for t in (0.612, 3.26, 9.16)],
+        takes=[[blast("C_28P", t, mic), blast("C_28P", t, 1 - mic, 0.7, low=300), place("C_31P", 4.42, 0, 0.12), push("C_31P", 0.358, 0, 0.4),
+                action("C_28P", t, 1, 80, 20, 0.16, 62)] for t, mic in ((0.612, 0), (3.26, 1), (9.16, 0))],
         tail=("C_31P", 4.42, 0, 0.7, -28)),
     # 7.62 x 54, full rifle power, three of four shots; an SKS lends its bolt, because the Tally loads itself.
     "tally": dict(
         text="A Mosin-Nagant in 7.62 x 54, full rifle power, with the bolt of an SKS behind it.", ms=380,
         curve=[(9, -4), (22, -7), (45, -12), (75, -17), (110, -23), (160, -31), (230, -44), (310, -62), (380, -85)],
         eq=lambda x: shelf(peak_eq(x, 1100, 2.5, 0.7), 170, 4.0, high=False),
-        takes=[[blast("M_21P", t, 0), blast("M_21P", t, 1, 0.6, low=300), blast("M_26P", far, 0, 0.35, low=200, ms=75), place("M_26P", echo, 0, 0.16),
+        takes=[[blast("M_21P", t, 0), blast("M_21P", t, 1, 0.6, low=300), blast("M_26P", far, 0, 0.35, low=200, ms=75), place("M_26P", echo, 0, 0.16), push("M_26P", far, 1, 0.6),
                 action("U_14P", bolt, 0, lock, 14, 0.12, 74)]
                for t, far, echo, bolt, lock in ((1.035, 1.162, 1.14, 3.58, 59), (5.02, 6.129, 6.10, 6.76, 55), (14.14, 10.757, 10.74, 13.29, 49))],
         tail=("M_26P", 1.14, 0, 0.9, -24)),
@@ -242,7 +248,7 @@ GUNS = {
         text="A Tikka T3 in .30-06, an Arisaka for the third: a thin, long crack with little weight under it.", ms=330,
         curve=[(6, -5), (16, -9), (35, -13), (60, -17), (95, -23), (140, -31), (200, -44), (270, -62), (330, -85)],
         eq=lambda x: shelf(shelf(peak_eq(x, 420, -3.0, 0.8), 3600, 7.0), 180, -2.0, high=False),
-        takes=[[blast(near, t, 1), blast(wide, far, mic, 0.8, low=500, ms=75), place(wide, echo, 1 - mic, 0.2, low=700)]
+        takes=[[blast(near, t, 1), blast(wide, far, mic, 0.8, low=500, ms=75), place(wide, echo, 1 - mic, 0.2, low=700), push(wide, far, 0, 0.35)]
                for near, t, wide, far, mic, echo in (("W_29P", 0.58, "E_18P", 0.382, 1, 0.36), ("W_29P", 5.67, "W_24P", 5.402, 1, 5.377), ("E_25P", 4.03, "E_18P", 4.515, 0, 4.49))],
         tail=("W_24P", 5.377, 1, 0.9, -25)),
     # There is no .50 in the library: a .30-06 a little lower, with the real push of a 12 gauge under it.
@@ -259,9 +265,9 @@ GUNS = {
     "grinder": dict(
         text="An SKS in 7.62 x 39, a little lower, with its bolt: an even, heavy chug.", ms=190,
         curve=[(9, -3), (20, -7), (34, -13), (50, -21), (65, -29), (95, -46), (140, -70), (190, -95)],
-        eq=lambda x: shelf(peak_eq(peak_eq(x, 480, 3.0, 0.8), 1500, -2.0, 0.8), 160, 6.0, high=False),
-        takes=[[blast("U_14P", t, 0, ratio=0.95), blast("U_14P", t, 1, 0.5, low=400, ratio=0.95), blast("U_19P", far, 0, 0.5, low=60, high=900),
-                action("U_14P", t, 0, lock, 12, 0.16, 34)] for t, far, lock in ((3.58, 2.628, 59), (6.76, 8.030, 55), (13.29, 12.80, 49))],
+        eq=lambda x: shelf(shelf(peak_eq(x, 480, 3.0, 0.8), 160, 6.0, high=False), 3500, 2.0),
+        takes=[[blast("U_14P", t, mic, ratio=0.95), blast("U_14P", t, 1 - mic, 0.5, low=400, ratio=0.95), blast("U_19P", far, 0, 0.5, low=60, high=900),
+                action("U_14P", t, 0, lock, 12, 0.16, 34)] for t, far, lock, mic in ((3.58, 2.628, 59, 0), (6.76, 8.030, 55, 1), (13.29, 12.80, 49, 0))],
         tail=("U_19P", 2.61, 0, 0.7, -26)),
 }
 
