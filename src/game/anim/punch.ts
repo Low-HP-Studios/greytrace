@@ -233,7 +233,7 @@ export type PunchFrame = {
 };
 
 /** Through the air the leg stays bent by this much (metres): before his own eyes the knee is in the picture then. */
-const KICK_BENT = 0.15;
+const KICK_BENT = 0.19;
 
 export class PunchMotion {
   readonly cue = createCue();
@@ -415,7 +415,7 @@ function placeKick(body: HumanBody, cue: PunchCue, foot: FootPose, own: number):
   const onHim = clamp(body.head.z * own + to.far - SOLE, body.hips.z + KICK_LEAST, body.hips.z + KICK_MOST);
   foot.z = lerp(foot.z, lerp(body.hips.z + to.ahead, onHim, to.sole), share);
   foot.yaw = lerp(foot.yaw, side * to.out, share);
-  foot.kneeYaw = lerp(foot.kneeYaw, side * to.knee, share);
+  foot.kneeYaw = lerp(foot.kneeYaw, side * to.knee * lerp(KNEE_NEAR, 1, farShare(to)), share);
   foot.pitch = lerp(foot.pitch, to.pitch, share);
   foot.toePitch = lerp(foot.toePitch, to.toes, share);
 }
@@ -424,6 +424,11 @@ const _guard = angles(0, 0, 0, 0, 0);
 
 /** Of the way he leans back in a kick before his own eyes: his head stays, so his hips and the leg come ahead into the picture. */
 const OWN_KICK_LEANS = 0.8;
+/** To somebody near they stay behind, or the bent knee fills the picture; and there the knee turns in less. */
+const OWN_KICK_LEANS_NEAR = 0.25;
+const KNEE_NEAR = 0.1;
+/** 0-1: from near to far away (metres from his eye). */
+const farShare = ({ far }: KickFoot): number => clamp((far - 0.55) / 0.42, 0, 1);
 /** The sole is this far under and before the ankle (metres), and so far ahead of the hips the ankle may be. */
 const SOLE = 0.085;
 const KICK_LEAST = 0.34;
@@ -443,7 +448,7 @@ export function applyPunch(body: HumanBody, pose: HumanPose, cue: PunchCue, firs
   // Bent on to what he strikes, which his own eyes do not go along with.
   const lean = Math.min(1, cue.ahead / MOST_AHEAD.punch);
   const bend = cue.down / MOST_DOWN;
-  const front = (cue.front + (8 * lean + 18 * bend) * DEG) * lerp(1, lerp(0.25, OWN_KICK_LEANS, cue.kick), own);
+  const front = (cue.front + (8 * lean + 18 * bend) * DEG) * lerp(1, lerp(0.25, lerp(OWN_KICK_LEANS_NEAR, OWN_KICK_LEANS, farShare(cue.foot)), cue.kick), own);
   hips.front += front * 0.5;
   chest.front += front;
   pose.head.z += cue.ahead * (1 - own);
