@@ -559,7 +559,7 @@ export class KnifeHand {
       this.drawnAt.subVectors(root.position, body.eye).applyQuaternion(_back);
       this.drawnMs = body.nowMs;
       this.drawnTurn.copy(_back).multiply(root.quaternion);
-      model.ring.rotation.y = look.ring.turns > 0 ? shown.ring : 0;
+      model.ring.rotation.y = shown.ring;
       model.light(out.lights);
     }
     this.trail = trail;

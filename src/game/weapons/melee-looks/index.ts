@@ -35,6 +35,8 @@ export type MeleeLook = {
   /** Still pictures: the whole knife for a tile, and the outline for the HUD. */
   picture: string;
   mark: string;
+  /** For the outline: where the front of its collar is ahead of the middle of the grip, metres, and how far it leans (metres back for one up). */
+  collar: { at: number; leans: number };
   /** What its kills sound like, for whoever wants skins to have a sound of their own. */
   killSound: SkinKillSoundId;
   /** The hold it is carried in when nothing goes on. */
@@ -90,6 +92,18 @@ const between = (shut: number, rest: number, wide: number, opening: number) =>
 export function readFan({ boards, light }: NonNullable<MeleeLook["fan"]>, opening: number, out: number[]): number {
   for (let i = 0; i < boards.length; i += 1) out[i] = -between(0, boards[i].rest, boards[i].wide, opening) * Math.PI / 180;
   return between(light.shut, light.rest, light.wide, opening);
+}
+
+/** The clap of a fan at a hit or a catch: shut at once, a moment so, then it springs open a little past its rest and settles there, ms. */
+const CLAP = { shutMs: 35, stayMs: 45, openMs: 260, past: 0.35 };
+export const FAN_CLAP_MS = CLAP.shutMs + CLAP.stayMs + CLAP.openMs;
+
+/** How far a fan is open so long after it clapped; `from`: how far it was open before. */
+export function clapFan(sinceMs: number, from: number = FAN_OPEN.rest): number {
+  if (sinceMs < CLAP.shutMs) return from * (1 - Math.max(0, sinceMs) / CLAP.shutMs);
+  const t = Math.min(1, Math.max(0, sinceMs - CLAP.shutMs - CLAP.stayMs) / CLAP.openMs);
+  const eased = 1 - (1 - t) ** 3;
+  return FAN_OPEN.rest * eased + CLAP.past * Math.sin(Math.PI * t) * t;
 }
 
 /**

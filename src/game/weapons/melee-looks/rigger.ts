@@ -23,6 +23,7 @@ export const look: MeleeLook = {
   picture: "/assets/weapons/melee/rigger.webp",
   mark: "/assets/weapons/melee/rigger-mark.png",
   killSound: "squash",
+  collar: { at: 0.0503, leans: 0.35 },
   carried: "fist",
   sockets: {
     ring: { node: "socket_ring", at: [0, -0.012, -0.058] },

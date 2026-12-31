@@ -59,7 +59,7 @@ async function main() {
     for (const look of MELEE_LOOKS) {
       const file = (url) => path.join(ROOT, "public", url);
       const { picture, width, height } = await page.evaluate((id) => window.__drawKnife(id), look.id);
-      const files = [[look.picture, Buffer.from(picture, "base64")], [look.mark, await drawKnifeMark(look.model)]];
+      const files = [[look.picture, Buffer.from(picture, "base64")], [look.mark, await drawKnifeMark(look)]];
       for (const [url, bytes] of files) {
         fs.writeFileSync(file(url), bytes);
         console.log(`${url}: ${(bytes.length / 1024).toFixed(1)} KB`);

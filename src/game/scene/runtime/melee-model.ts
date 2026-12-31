@@ -7,7 +7,7 @@ import { makeViewModel, ownMaterials } from "./view-model";
 /** A knife made ready for the hand: its own copy of the model, and what the game moves or lights on it. */
 export type MeleeModel = {
   root: THREE.Object3D;
-  /** The shackle: turn it about its own Y. */
+  /** The shackle: turn it about its own Y. Where the ring is one piece with the grip this turns nothing in the picture. */
   ring: THREE.Object3D;
   sockets: Record<keyof MeleeLook["sockets"], THREE.Object3D>;
   /** How bright each bar and, last, the slot is: what `readLights` gives. */
@@ -55,7 +55,7 @@ export function createMeleeModel(look: MeleeLook, source: THREE.Object3D, held: 
   };
   light([...look.light.bars.map(() => look.light.rest), 0]);
   fan(FAN_OPEN.rest);
-  return { root, ring, sockets: Object.fromEntries(sockets) as MeleeModel["sockets"], light, fan };
+  return { root, ring: look.ring.turns > 0 ? ring : new THREE.Object3D(), sockets: Object.fromEntries(sockets) as MeleeModel["sockets"], light, fan };
 }
 
 const _x = new THREE.Vector3();
