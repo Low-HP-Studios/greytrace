@@ -11,7 +11,7 @@ import { createKnifeShow, type KnifeShow, START, type StageView } from "./show";
 /**
  * A knife in the game's own light: the range with its sun, shadows and sky, the player's body before his own eyes with the
  * knife in his right hand, or the knife beside a gun of the same collection. Dev server only (/review/knife/).
- * `window.__knife.set({ ... })` changes the view (see `StageView`), `read()` tells what was measured. No motion: that is the game's.
+ * `?knife=fantail` takes another one than the first, `?low` the graphics preset. `window.__knife.set({ ... })` changes the view (see `StageView`), `read()` tells what was measured. No motion: that is the game's.
  */
 declare global {
   interface Window {

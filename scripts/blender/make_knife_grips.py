@@ -48,6 +48,12 @@ def short(numbers):
     return [round(float(n), 5) for n in numbers]
 
 
+def turned(triangles, pin, degrees):
+    """A board of a fan about its pin: from shut to that far open."""
+    c, s = np.cos(np.radians(-degrees)), np.sin(np.radians(-degrees))
+    return (triangles - pin) @ np.array([[1, 0, 0], [0, c, -s], [0, s, c]]).T + pin
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--knife", default="rigger")
@@ -56,11 +62,17 @@ def main():
     p.add_argument("--views")
     p.add_argument("--no-write", action="store_true")
     a = p.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    ring = importlib.import_module(f"knives.{a.knife}").RING
+    knife = importlib.import_module(f"knives.{a.knife}")
+    ring = knife.RING
     path = os.path.join(ASSETS, "weapons", "melee", f"gt_melee_{a.knife}.glb")
-    parts, _ = Glb(path).parts()
+    parts, places = Glb(path).parts()
+    fan = getattr(knife, "FAN", {})
+    if fan:                                                         # the light between the boards is no body, only what one sees of it
+        parts = {name: t for name, t in parts.items() if not name.startswith("skin_light")}
     triangles = np.concatenate(list(parts.values()))
-    solid = kg.Fine(triangles, (-0.035, -0.075, -0.105), (0.035, 0.055, 0.180))
+    # What every hold is looked at with: the knife with its boards shut, half open, at rest and wide, all at once.
+    anywhere = np.concatenate([triangles, *(turned(parts[name], places[name], angle) for name, (rest, wide) in fan.items() for angle in (rest / 2, rest, (rest + wide) / 2, wide))])
+    solid = kg.Fine(anywhere, (-0.035, -0.075, -0.105), (0.035, 0.055, 0.180))
     made, out, bad = [read(path)], {}, 0
     for body in a.body.split(","):
         name, file = BODIES[body]
@@ -88,6 +100,9 @@ def main():
             out[name][kind] = {"wrist": short(held.wrist), "turn": short(matrix_quat(held.turn)),
                                "fingers": [v for bone in hand.bones[1:] for v in short(matrix_quat(turns[bone]))]}
             deep = -np.sort(solid.at(hand.skin(held.bones())))[2] * 1000
+            if fan and deep > kg.MAX_DEEP_MM:
+                bad += 1
+                held.faults.append(f"{deep:.1f} mm in the metal with the boards open")
             print(f"[knife grips] {body} {kind}: {held.said}; {deep:.1f} mm in the metal; {'; '.join(held.faults) or 'no fault'} ({time.time() - t:.0f} s)", flush=True)
             if a.views:
                 from grips.views import render

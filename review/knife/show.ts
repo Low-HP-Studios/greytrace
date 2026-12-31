@@ -18,7 +18,7 @@ import { createWeaponHandAttach } from "../../src/game/scene/runtime/weapon-visu
 import { DEFAULT_SUIT } from "../../src/game/suits/catalog";
 import { getGunLook } from "../../src/game/weapons/collections";
 import { GRIP_FINGERS } from "../../src/game/weapons/grips";
-import { MELEE_LOOKS, type MeleeHold, type MeleeRest, readLights } from "../../src/game/weapons/melee-looks";
+import { getMeleeLook, MELEE_LOOKS, type MeleeHold, type MeleeRest, readLights } from "../../src/game/weapons/melee-looks";
 import { getMeleeHolds } from "../../src/game/weapons/melee-looks/holds";
 
 export type StageView = {
@@ -31,6 +31,10 @@ export type StageView = {
   /** The knife turned about the ring, degrees, and the shackle about its pin. */
   spin: number;
   ring: number;
+  /** How far the boards of a fan are open (`FAN_OPEN`). */
+  open: number;
+  /** `hand`: the hand and the knife from around it, degrees about the vertical and up, and how far away. Null: from his own eyes. */
+  around: { turn: number; tilt: number; far: number } | null;
   hits: number;
   sinceKillMs: number | null;
   /** Where he stands, which way he looks and how far up, degrees. */
@@ -47,7 +51,7 @@ export type StageView = {
 };
 
 export const START: StageView = {
-  body: "m-noedge", mode: "hand", hold: "fist", rest: null, spin: 0, ring: 0, hits: 0, sinceKillMs: null,
+  body: "m-noedge", mode: "hand", hold: "fist", rest: null, spin: 0, ring: 0, open: 1, around: null, hits: 0, sinceKillMs: null,
   at: [0, 0], yaw: 0, pitch: 0, fov: 50, zoom: null, turn: 0, tilt: 0, far: 0.6,
 };
 
@@ -57,7 +61,8 @@ const EYE_FORWARD = 0.06;
 /** Long enough for the smoothing of the hand code to arrive in one step (seconds). */
 const SETTLE_S = 10;
 const DEG = THREE.MathUtils.DEG2RAD;
-const [look] = MELEE_LOOKS;
+/** Which one: /review/knife/?knife=fantail. */
+const look = getMeleeLook(new URLSearchParams(location.search).get("knife")) ?? MELEE_LOOKS[0];
 
 export type KnifeShow = Awaited<ReturnType<typeof createKnifeShow>>;
 
@@ -134,6 +139,8 @@ export async function createKnifeShow(body: StageView["body"], renderer: THREE.W
     held.light(levels);
     shown.light(levels);
     held.ring.rotation.y = shown.ring.rotation.y = view.ring * DEG;
+    held.fan(view.open);
+    shown.fan(view.open);
     updateViewModelScale(view.fov, 1, view.fov, 0);
     updateViewModelDepth(inHand);
     if (!inHand) {
@@ -181,6 +188,13 @@ export async function createKnifeShow(body: StageView["body"], renderer: THREE.W
       bentToThumb: Math.round(-Math.atan2(along(right.palmL), along(right.palmD)) / DEG),
       twist: Math.round(right.twist.last / DEG), stretch: ikCorrections.stretchRight, nearArmMm: Math.round(nearArm * 1000), tip: [tip.x, tip.y].map((n) => Math.round(n * 1000) / 1000),
     };
+    if (!view.around) return;
+    updateViewModelDepth(false);
+    const { turn: about, tilt, far } = view.around;
+    held.root.localToWorld(v.set(0, -0.012, 0.012));
+    camera.position.set(0, 0, far).applyEuler(new THREE.Euler(-tilt * DEG, about * DEG, 0, "YXZ")).add(v);
+    camera.lookAt(v);
+    camera.updateMatrixWorld(true);
   };
   return { body, root, pose, read: () => measured };
 }
