@@ -258,6 +258,20 @@ export class GuardHands {
     this.fromGun = 1;
   }
 
+  /** On Classic, once the knife has the right arm: it comes to it out of the hold on the gun, and it is from there that a gun takes it over. */
+  keepRight({ right }: StanceSkeleton): void {
+    if (!right) return;
+    const kept = this.kept[1];
+    const stays = smoothstep(this.fromGun);
+    for (let n = 0; n < BONES; n += 1) {
+      const { quaternion } = boneOf(right, n);
+      if (stays > 0) kept.toFist[n].turn(quaternion, kept.gun[n], stays);
+      kept.toGun[n].begin();
+      kept.fist[n].copy(quaternion);
+    }
+    if (stays > 0) boneOf(right, 0).updateMatrixWorld(true);
+  }
+
   /** Both fists to their places, over the arms as they are (`wants` 0-1: by how much, and `wantsRight` where that hand has a knife). Their matrices have to be current, and are when this returns. */
   place(skeleton: StanceSkeleton, cue: Readonly<PunchCue>, body: Readonly<GuardBody>, wants = cue.fists, wantsRight = wants): void {
     const { left, right } = skeleton;

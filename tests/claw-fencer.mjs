@@ -70,7 +70,7 @@ export async function createClawFencer(id, own) {
   const [gun, feet, hold, down] = [{}, new THREE.Vector3(), new THREE.Vector3(0.14, 1.36, -0.22), new THREE.Vector3(0.3, -1, 0)];
   const turn = new THREE.Quaternion();
   const he = {
-    melee, hand, guard, trunk, state, knife, body, input, skeleton, motion, opened, opening: 1, chance: 0.5, has: true, free: true, kicks: false, meets: "target", waits: undefined, sounds: [],
+    melee, hand, guard, trunk, state, knife, body, input, skeleton, motion, opened, opening: 1, chance: 0.5, has: true, /** As on Classic: the arms go over joint by joint. */ clips: false, free: true, kicks: false, meets: "target", waits: undefined, sounds: [],
     aim: new THREE.Vector3(0, EYE - 0.12, -0.95),
     step(now, dt) {
       const { shown } = melee;
@@ -82,7 +82,7 @@ export async function createClawFencer(id, own) {
       }, he.waits);
       state.step({ model: "there", empty: he.has, busy: false, strike: melee.view, stance: body.stance }, now);
       hand.undo();
-      guard.undo(true);
+      guard.undo(!he.clips);
       frame.inAir = !input.grounded;
       frame.empty = he.has;
       const to = he.aim.clone().sub(body.eye);
@@ -107,13 +107,17 @@ export async function createClawFencer(id, own) {
         if (state.view.doing !== "away") hand.pose(knife, body, skeleton);
         guard.place(skeleton, trunk.cue, fists, 1, 0);
         if (state.view.doing !== "away") hand.reach(body, null);
+        if (he.clips) guard.keepRight(skeleton);
         skeleton.right.hand.getWorldQuaternion(turn);
       } else {
         hand.leave(skeleton, body);
         solveArmIK(skeleton.right, hold, turn, down, 1);
+        if (he.clips) guard.giveToGun(skeleton, dt);
       }
-      parkour.keepHands(skeleton, he.has ? null : gun, own ? body.eye : null);
-      elbows.keepElbows(skeleton, 0, dt, !he.has);
+      if (!he.clips) {
+        parkour.keepHands(skeleton, he.has ? null : gun, own ? body.eye : null);
+        elbows.keepElbows(skeleton, 0, dt, !he.has);
+      }
       if (!he.has && state.view.doing !== "away") hand.pose(knife, body, skeleton);
       root.updateMatrixWorld(true);
       hand.draw(knife, body, state.view.doing !== "away");

@@ -605,13 +605,12 @@ export class KnifeHand {
     // From outside it goes with the hand the gun has taken, by its ring, and is gone before that has the grip:
     // on a way of its own it would hang in the air beside him.
     // (Before the first play there is no state to ask: only a knife that is drawn has one.)
-    const goes = root.visible && body.doing.doing === "going" && body.own < 0.5 && body.softView;
+    const goes = root.visible && body.doing.doing === "going" && body.own < 0.5;
     if (goes && body.doing.ms > GONE_OUTSIDE_MS) root.visible = false;
     if (root.visible && chain) {
       root.position.copy(_knifeAt).applyQuaternion(body.turn).add(body.eye);
       root.quaternion.copy(body.turn).multiply(_knifeTurn);
-      // On Classic the hand is at the gun in one frame: the knife goes without it.
-      if (shown.hand > 0 && (body.softView || body.doing.doing !== "going")) {
+      if (shown.hand > 0) {
         // A hand that is only on its way to it does not have it yet.
         chain.hand.updateWorldMatrix(true, false);
         chain.hand.matrixWorld.decompose(_v, _q, _size);

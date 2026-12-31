@@ -89,24 +89,34 @@ describe("the knife on a body", () => {
       he.body.firstPerson = false;
       for (const from = now; now < from + 500;) step("V");
     }
+  });
 
-    const he = await createClawFencer("m-noedge", 1);
-    he.body.softView = false;
-    let now = he.draw(60);
-    let last = he.knife.model.root.position.clone();
-    he.has = false;
-    const { upper } = he.skeleton.right;
-    const jump = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 1.2);
-    for (let n = 0; n < 9; n += 1, now += 1000 / 60) {
-      he.step(now, 1 / 60);
-      // The gun has the hand in one frame.
-      upper.quaternion.multiply(jump);
-      upper.updateMatrixWorld(true);
-      he.hand.draw(he.knife, he.body, true);
-      const at = he.knife.model.root.position.clone();
-      assert.equal(he.state.view.doing, "going");
-      assert.ok(at.distanceTo(last) < 0.14, `${n}: ${(at.distanceTo(last) * 100).toFixed(1)} cm`);
-      last = at;
+  test("on Classic a gun takes hand and knife out of a strike, and gives them back, without a jump", async () => {
+    for (const id of Object.keys(FIGHTERS)) {
+      for (const own of [1, 0]) {
+        for (const [weight, at] of [["light", 60], ["light", 130], ["heavy", 250], ["heavy", 400]]) {
+          const he = await createClawFencer(id, own);
+          Object.assign(he, { clips: true, meets: "none" });
+          he.body.softView = false;
+          let now = he.draw(144);
+          let last = null;
+          let most = 0;
+          const step = () => {
+            he.step(now, 1 / 144);
+            now += 1000 / 144;
+            const at = { hand: he.joint("hand"), elbow: he.joint("fore"), ...(he.knife.model.root.visible ? { knife: he.on([0, 0, 0]) } : {}) };
+            for (const [key, place] of Object.entries(at)) if (last?.[key]) most = Math.max(most, place.distanceTo(last[key]) * 144);
+            last = at;
+          };
+          he.melee.press(now, weight);
+          for (const from = now; now < from + at;) step();
+          he.has = false;
+          for (const from = now; now < from + 500;) step();
+          he.has = true;
+          for (const from = now; now < from + 700;) step();
+          assert.ok(most < 28, `${id}, own ${own}, ${weight} after ${at} ms: ${most.toFixed(1)} m/s`);
+        }
+      }
     }
   });
 

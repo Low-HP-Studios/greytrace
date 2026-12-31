@@ -3216,7 +3216,7 @@ export const GameplayRuntime = forwardRef<
       const keepClipElbows = !madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance)
         ? displayedGun.stance === "heavy" ? 0.3 : 1
         : 0;
-      if (knife && motionPosing) knifeHand.leave(stanceSkeleton, _knifeBody);
+      if (knife) knifeHand.leave(stanceSkeleton, _knifeBody);
       guardHands.leave(stanceSkeleton, camera.quaternion, clampedDelta);
       applyStanceArmIK(
         stanceSkeleton,
@@ -3284,6 +3284,7 @@ export const GameplayRuntime = forwardRef<
           playerChar?.updateMatrixWorld(true);
           if (guards <= 0) knifeHand.pose(knifeShown, _knifeBody, stanceSkeleton);
           knifeHand.reach(_knifeBody, ribRoomRef.current);
+          guardHands.keepRight(stanceSkeleton);
         }
         if (own > 0 || leftFist + rightFist > 0 || knifeShown) {
           gripFingersRef.current?.loose(0, 0, own, clampedDelta, knifeShown ? knifeHand.fingers : null);
