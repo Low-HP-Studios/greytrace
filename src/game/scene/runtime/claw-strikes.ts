@@ -93,11 +93,11 @@ export const CLAW_BLOWS: Record<MeleeBlow, ClawBlow> = {
     hit: { at: [0, 0, 0], seen: [0, 0, 0], along: [-0.28, 0.64, -0.71], claw: [0.94, -0.08, -0.3], arm: [0.36, -0.68, 0.62], pole: [0.8, -0.55, 0.1] },
     missed: [
       { ms: 45, at: [0.24, 0.02, 0.03], seen: [0.26, 0, 0.08], along: [-0.1, 0.6, -0.79], claw: [0.98, -0.05, -0.1], arm: [0.45, -0.68, 0.6], pole: [0.9, -0.4, 0.2] },
-      { ms: 130, at: [0.36, 0.04, 0.09], seen: [0.42, 0.02, 0.18], along: [0.05, 0.6, -0.79], claw: [0.98, -0.1, 0.1], arm: [0.4, -0.7, 0.65], pole: [0.9, -0.4, 0.3] },
+      { ms: 130, at: [0.3, 0.04, 0.08], seen: [0.42, 0.02, 0.18], along: [0.05, 0.6, -0.79], claw: [0.98, -0.1, 0.1], arm: [0.4, -0.7, 0.65], pole: [0.9, -0.4, 0.3] },
     ],
     struck: [
       { ms: 42, at: [0.15, 0.01, 0.05], seen: [0.17, 0, 0.07], along: [-0.18, 0.62, -0.76], claw: [0.97, -0.06, -0.2], arm: [0.45, -0.68, 0.6], pole: [0.9, -0.4, 0.2] },
-      { ms: 115, at: [0.27, 0.02, 0.1], seen: [0.32, 0.01, 0.15], along: [0, 0.6, -0.8], claw: [0.98, -0.08, 0], arm: [0.4, -0.7, 0.65], pole: [0.9, -0.4, 0.3] },
+      { ms: 115, at: [0.23, 0.02, 0.08], seen: [0.32, 0.01, 0.15], along: [0, 0.6, -0.8], claw: [0.98, -0.08, 0], arm: [0.4, -0.7, 0.65], pole: [0.9, -0.4, 0.3] },
     ],
     leaves: 42, home: { missed: [105, 400], struck: [90, 390] }, opens: 0.4, sinks: 0.02,
   },
@@ -120,8 +120,8 @@ export const CLAW_BLOWS: Record<MeleeBlow, ClawBlow> = {
   // One turn of the ring at his ear, down from above into him, a stop, and torn out to the lower left.
   hook: {
     before: [
-      { ms: 105, at: [0.15, 0.02, -0.4], seen: [0.22, 0.17, -0.12], along: [-0.2, 0.86, -0.45], claw: [-0.75, -0.4, -0.3], arm: [0.5, -0.8, 0.3], pole: [1, -0.1, 0.1] },
-      { ms: 160, at: [0.155, 0.055, -0.4], seen: [0.24, 0.24, -0.08], along: [-0.18, 0.85, -0.5], claw: [-0.35, -0.6, -0.75], arm: [0.6, -0.65, 0.45], pole: [1, 0.1, 0] },
+      { ms: 105, at: [0.13, 0.02, -0.4], seen: [0.22, 0.17, -0.12], along: [-0.2, 0.86, -0.45], claw: [-0.75, -0.4, -0.3], arm: [0.5, -0.8, 0.3], pole: [1, -0.1, 0.1] },
+      { ms: 160, at: [0.14, 0.055, -0.4], seen: [0.24, 0.24, -0.08], along: [-0.18, 0.85, -0.5], claw: [-0.35, -0.6, -0.75], arm: [0.6, -0.65, 0.45], pole: [1, 0.1, 0] },
       { ms: 240, at: [0.145, 0.125, -0.41], seen: [0.17, 0.27, -0.22], along: [-0.35, 0.7, -0.62], claw: [0, -0.7, -0.75], arm: [0.7, -0.2, 0.65], pole: [1, 0.3, 0] },
     ],
     hit: { at: [0, 0, 0], seen: [0, 0, 0], along: [-0.55, 0.3, -0.78], claw: [0.02, -0.88, -0.46], arm: [0.68, 0, 0.72], pole: [1, 0.25, 0.1] },
@@ -144,30 +144,30 @@ export const CLAW_BLOWS: Record<MeleeBlow, ClawBlow> = {
     hit: { at: [0, 0, 0], seen: [0, 0, 0], along: [-0.8, 0.02, -0.6], claw: [0.2, -0.76, -0.6], arm: [0.78, 0, 0.6], pole: [1, 0.2, 0.1] },
     missed: [
       { ms: 60, at: [-0.28, -0.17, 0.05], seen: [-0.3, -0.26, 0.12], along: [-0.9, -0.08, -0.42], claw: [0, -0.93, -0.3], arm: [0.74, -0.4, 0.52], pole: [0.85, -0.4, 0.1] },
-      { ms: 200, at: [-0.38, -0.27, 0.12], seen: [-0.42, -0.4, 0.26], along: [-0.86, -0.03, -0.45], claw: [-0.1, -0.95, -0.2], arm: [0.7, -0.48, 0.5], pole: [0.75, -0.6, 0] },
+      { ms: 200, at: [-0.32, -0.19, 0.09], seen: [-0.42, -0.4, 0.26], along: [-0.86, -0.03, -0.45], claw: [-0.1, -0.95, -0.2], arm: [0.7, -0.48, 0.5], pole: [0.75, -0.6, 0] },
     ],
     struck: [
       { ms: 55, at: [-0.2, -0.12, 0.08], seen: [-0.22, -0.18, 0.1], along: [-0.9, -0.06, -0.42], claw: [0.03, -0.93, -0.33], arm: [0.74, -0.38, 0.52], pole: [0.9, -0.3, 0.1] },
       { ms: 160, at: [-0.3, -0.2, 0.14], seen: [-0.36, -0.3, 0.22], along: [-0.86, 0, -0.45], claw: [-0.05, -0.95, -0.28], arm: [0.7, -0.48, 0.5], pole: [0.75, -0.6, 0] },
     ],
-    leaves: 67, home: { missed: [170, 560], struck: [150, 530] }, opens: 0.6, sinks: 0.03,
+    leaves: 67, home: { missed: [135, 500], struck: [130, 490] }, opens: 0.6, sinks: 0.03,
   },
   // Both knees up, and the claw comes down from over his brow.
   talon: {
     before: [
       { ms: 130, at: [0.12, 0.14, -0.4], seen: [0.16, 0.38, -0.1], along: [-0.15, 0.92, -0.25], claw: [-0.2, -0.3, -0.9], arm: [0.7, -0.6, 0.35], pole: [1, 0.3, -0.2] },
     ],
-    hit: { at: [0, 0, 0], seen: [0, 0, 0], along: [-0.3, 0.42, -0.85], claw: [0, -0.9, -0.44], arm: [0.68, 0.02, 0.72], pole: [1, 0.35, 0.1] },
+    hit: { at: [0, 0, 0], seen: [0, 0, 0], along: [-0.3, 0.42, -0.85], claw: [0, -0.9, -0.44], arm: [0.68, 0.02, 0.72], pole: [1, 0.35, 0.1], others: [[-0.62, 0.22, -0.75], [0, -0.9, -0.44]] },
     missed: [
       { ms: 80, at: [-0.06, -0.3, 0.06], seen: [-0.06, -0.42, 0.12], along: [-0.45, -0.25, -0.85], claw: [0, -0.92, 0.35], arm: [0.68, -0.1, 0.7], pole: [0.95, -0.1, 0.1], others: [[-0.75, -0.3, -0.6], [-0.05, -0.92, 0.4]] },
-      { ms: 240, at: [-0.08, -0.42, 0.14], seen: [-0.1, -0.6, 0.28], along: [-0.5, -0.3, -0.8], claw: [0, -0.9, 0.42], arm: [0.66, -0.2, 0.7], pole: [0.8, -0.5, 0.1], others: [[-0.75, -0.3, -0.6], [-0.05, -0.92, 0.4]] },
+      { ms: 240, at: [-0.08, -0.36, 0.09], seen: [-0.1, -0.6, 0.28], along: [-0.5, -0.3, -0.8], claw: [0, -0.9, 0.42], arm: [0.66, -0.2, 0.7], pole: [0.8, -0.5, 0.1], others: [[-0.75, -0.3, -0.6], [-0.05, -0.92, 0.4]] },
     ],
     struck: [
-      { ms: 60, at: [-0.03, -0.1, 0.05], seen: [-0.04, -0.15, 0.08], along: [-0.38, 0.12, -0.9], claw: [0, -0.98, -0.1], arm: [0.68, -0.3, 0.66], pole: [1, 0.1, 0.1] },
-      { ms: 150, at: [-0.06, -0.28, 0.14], seen: [-0.08, -0.42, 0.24], along: [-0.45, -0.12, -0.86], claw: [0, -0.97, 0.18], arm: [0.68, -0.28, 0.66], pole: [0.85, -0.4, 0.1], others: [[-0.75, -0.3, -0.6], [-0.05, -0.92, 0.4]] },
-      { ms: 280, at: [-0.06, -0.33, 0.17], seen: [-0.08, -0.48, 0.3], along: [-0.46, -0.12, -0.86], claw: [0, -0.97, 0.2], arm: [0.66, -0.34, 0.66], pole: [0.8, -0.5, 0.1], others: [[-0.75, -0.3, -0.6], [-0.05, -0.92, 0.4]] },
+      { ms: 60, at: [-0.03, -0.1, 0.05], seen: [-0.04, -0.15, 0.08], along: [-0.38, 0.12, -0.9], claw: [0, -0.98, -0.1], arm: [0.68, -0.3, 0.66], pole: [1, 0.1, 0.1], others: [[-0.7, 0, -0.7], [0, -0.98, -0.1]] },
+      { ms: 150, at: [-0.07, -0.2, 0.06], seen: [-0.08, -0.42, 0.24], along: [-0.45, -0.12, -0.86], claw: [0, -0.97, 0.18], arm: [0.68, -0.28, 0.66], pole: [0.85, -0.4, 0.1], others: [[-0.75, -0.3, -0.6], [-0.05, -0.92, 0.4]] },
+      { ms: 280, at: [-0.07, -0.25, 0.08], seen: [-0.08, -0.48, 0.3], along: [-0.46, -0.12, -0.86], claw: [0, -0.97, 0.2], arm: [0.66, -0.34, 0.66], pole: [0.8, -0.5, 0.1], others: [[-0.75, -0.3, -0.6], [-0.05, -0.92, 0.4]] },
     ],
-    leaves: 110, home: { missed: [240, 700], struck: [215, 640] }, opens: 1, sinks: 0.06,
+    leaves: 110, home: { missed: [200, 620], struck: [195, 600] }, opens: 1, sinks: 0.06,
   },
 };
 
@@ -185,6 +185,8 @@ const TO_THE_LINE = 0.2;
 const SEEN_REACH = 0.88;
 /** The place it goes to is followed over about this time (seconds), and at most this fast, once it struck faster (m/s). */
 const AIM = { seconds: 0.012, pace: 7, struck: 18 };
+/** Who comes down past what he struck does not leave his hand up there: no higher over the middle of his view (metres). */
+const OVER_HIM = { own: 0.06, seen: 0.1 };
 /** Found late, it was already past: what is left of that is gone in about this time (ms). */
 const LATE_MS = 22;
 /** In what it struck: how fast it is in (ms), and how it shakes there and is thrown back by a wall (metres, ms). */
@@ -371,12 +373,14 @@ export class ClawStrikes {
     // As he sees it the claw is always as far away, whatever it meets. (Drawn larger, the place is further from the middle.)
     _target.copy(frame.aim).multiplyScalar(OWN_REACH / Math.max(0.1, frame.aim.length()));
     const drawn = lerp(1, Math.max(viewModelScale.value, 1e-3), own);
+    if (struck !== "none") _target.y = Math.min(_target.y, OVER_HIM.own);
     _target.x /= drawn;
     _target.y /= drawn;
     follow(this.aim, _target, fresh, struck !== "none", dt);
     _target.copy(frame.aim);
     if (frame.meets !== "none") _target.clampLength(0, SEEN_REACH);
     else _target.multiplyScalar(0.8 / Math.max(0.1, _target.length())).lerp(_v.fromArray(SEEN_AIR[blow]), 1 - TO_THE_LINE);
+    if (struck !== "none") _target.y = Math.min(_target.y, OVER_HIM.seen);
     follow(this.aimSeen, _target, fresh, struck !== "none", dt);
 
     // On the clock of the table. Up to where it may wait both go by the same share of the way.
@@ -417,7 +421,7 @@ export class ClawStrikes {
     let closed = 1;
     if (blow === "hook" && ms < made.land * WAITS_AT.heavy) {
       const t = clamp((ms - RING.from) / (RING.to - RING.from), 0, 1);
-      spin = Math.PI * 2 * RING.turns * (t + 0.35 * t * (1 - t) * (2 * t - 1));
+      spin = Math.PI * 2 * RING.turns * smoothstep(t);
       closed = 1 - smoothstep(ms / 26) * (1 - smoothstep((t - 0.8) / 0.2));
     }
     onFinger(holds as Record<MeleeHold, HandGrip>, closed, spin, _knife);
@@ -457,6 +461,17 @@ export class ClawStrikes {
 }
 
 const CLAPS = { light: { sound: "clap", level: 0.3 }, heavy: { sound: "clap", level: 0.7 } } as const;
+
+/** In about this time (ms) the view goes along with a heavy one that is torn out, and comes back. */
+const TEAR_MS = 60;
+
+/** 0-1: how far the view is torn along now, to the left and down. Only by a heavy one that struck something. */
+export function viewTear(view: MeleeView, row: Readonly<MeleeRow>): number {
+  if (!view.active || view.item === "fists" || view.weight !== "heavy" || !view.landed || view.strike.kind === "none") return 0;
+  // (From the rules' own landing on: a hand that found him late is torn out as much earlier.)
+  const at = (view.phase * Math.max(row.wholeMs, row.landMs) - row.landMs - KNIFE_LOOK[view.blow].stopMs) / TEAR_MS;
+  return at <= 0 ? 0 : at * at * Math.exp(2 - 2 * at) * view.share;
+}
 
 /** Somebody he ran into late may be somewhere else than the air it was going to. */
 function follow(aim: THREE.Vector3, to: THREE.Vector3, fresh: boolean, struck: boolean, dt: number): void {

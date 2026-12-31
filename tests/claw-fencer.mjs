@@ -93,7 +93,7 @@ export async function createClawFencer(id, own) {
       root.position.set(head.x, EYE + EYE_BELOW_HEAD - head.y - (own ? 0 : motion.bow), own ? head.z : 0);
       root.updateMatrixWorld(true);
       Object.assign(body, { row: melee.row, nowMs: now, dt });
-      Object.assign(fists, { nowMs: now, dt, inAir: !input.grounded });
+      Object.assign(fists, { nowMs: now, dt, inAir: !input.grounded, clears: melee.view.active ? hand.crosses : 0 });
       parkour.step(stands, feet, 0, 0, 0, false, dt);
       if (he.has) {
         guard.place(skeleton, trunk.cue, fists, 1, 0);
@@ -121,7 +121,6 @@ export async function createClawFencer(id, own) {
       const along = new THREE.Vector3(0, 1, 0).applyQuaternion(skeleton.right.hand.getWorldQuaternion(new THREE.Quaternion()));
       return THREE.MathUtils.radToDeg(along.angleTo(wrist.sub(elbow)));
     },
-    /** How far the hand is wrung against the forearm (degrees). */
     /** Until it is drawn and rests. */
     draw(rate, from = 1000) {
       let now = from;

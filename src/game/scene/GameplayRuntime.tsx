@@ -189,6 +189,7 @@ import { getMeleeLook } from "../weapons/melee-looks";
 import { getMeleeHolds } from "../weapons/melee-looks/holds";
 import { collectBulletHittables } from "./runtime/ballistics";
 import { Gunfire } from "./runtime/gunfire";
+import { viewTear } from "./runtime/claw-strikes";
 import { createKnifeBody, KnifeHand } from "./runtime/knife-hand";
 import { KNIFE_TIMES } from "./runtime/knife-show";
 import { FistWays } from "./runtime/fist-ways";
@@ -2720,6 +2721,7 @@ export const GameplayRuntime = forwardRef<
       _guardBody.sliding = slideState.active;
       _guardBody.inAir = !grounded;
       _guardBody.verticalSpeed = controller.getVerticalVelocity();
+      _guardBody.clears = playerMotion.reverse && punches.view.active ? knifeHand.crosses : 0;
       _guardBody.nowMs = nowMs;
       _guardBody.dt = clampedDelta;
       _guardBody.scale = characterModelScale;
@@ -2905,6 +2907,12 @@ export const GameplayRuntime = forwardRef<
       if (nod > 0) {
         camera.rotateX(nod * 0.75);
         camera.rotateZ(nod * (punches.view.hand === "left" ? -0.6 : 0.6));
+      }
+      const torn = playerMotion.reverse ? THREE.MathUtils.degToRad(MELEE.viewPush) * viewTear(punches.view, punches.melee.row) : 0;
+      if (torn > 0) {
+        camera.rotateY(torn * 1.2);
+        camera.rotateX(-torn * 0.9);
+        camera.rotateZ(torn * 1.3);
       }
     }
     if (presentation.phase === "playing") {

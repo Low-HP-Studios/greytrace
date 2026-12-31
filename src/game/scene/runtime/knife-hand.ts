@@ -93,6 +93,8 @@ const STILL_SEEN_MS = 100;
 const FLOWS: Partial<Record<KnifeView["doing"], { pace: number; seconds: number }>> = {
   striking: { pace: 62, seconds: 0.08 }, held: { pace: 21, seconds: 0.2 }, looking: { pace: 30, seconds: 0.14 },
 };
+/** The right wrist this far out is about to cross his chest, and does after so much more (metres). */
+const CROSSES = { from: 0.1, over: 0.15 };
 /** On Classic V changes the view in one frame. */
 const VIEW_SECONDS = 0.24;
 
@@ -202,11 +204,8 @@ export class KnifeHand {
   readonly show = new KnifeShow();
   readonly tricks = new TrickShow();
   readonly fan = new KnifeFan();
-  /**
-   * 0-1: the right fist is up in his stance, or at play before it. The place for the guard of the left one: it stands by
-   * as much of this, and goes down as this does.
-   */
-  stands = 0;
+  /** 0-1: a strike has the arm across his chest, or soon will: the left fist goes down out of its way (`GuardBody.clears`). */
+  crosses = 0;
 
   private readonly frame: KnifeFrame;
   private readonly shown: Shown = createShown();
@@ -287,7 +286,7 @@ export class KnifeHand {
     this.show.reset();
     this.tricks.reset();
     this.fan.reset();
-    this.shown.hand = this.fingers.share = this.away = this.sleeve = this.stands = 0;
+    this.shown.hand = this.fingers.share = this.away = this.sleeve = this.crosses = 0;
     this.t = 1;
     this.serial = -1;
     this.push.set(0, 0, 0);
@@ -422,7 +421,7 @@ export class KnifeHand {
     if (body.own < 1 && out.shown) this.keepOffLegs(body);
     else this.push.set(0, 0, 0);
     this.fingers.share = this.shown.hand;
-    this.stands = carried === "reverse" && view.doing !== "going" && view.doing !== "away" ? this.shown.hand : 0;
+    this.crosses = carried === "reverse" ? smoothstep((CROSSES.from - this.shown.wrist.x) / CROSSES.over) * this.shown.hand * out.arm : 0;
     if (look.fan) this.fan.step(this.shown.inHandTurn, out.grown, out.claps, out.opens, nowMs, dt);
     // (Drawn into the picture only by his own eyes.)
     this.away = this.shown.real * body.own;
@@ -638,7 +637,8 @@ export class KnifeHand {
         _pole.lerp(_joint, body.own);
       }
       _pole.lerpVectors(_bend, _pole, shown.elbowShare);
-      solveArmIK(chain, targets.rightWrist, targets.rightQuat, _pole, shown.hand);
+      // (The collarbone has swung already. Again, and the elbow jumps as soon as there is any share at all.)
+      solveArmIK(chain, targets.rightWrist, targets.rightQuat, _pole, shown.hand, 0, this.frame.look.carried !== "reverse");
     }
     // (`Parkour.keepHands` goes by his eye in first person, and from outside by the shoulder as the collarbone has it by now.)
     if (this.led && !body.firstPerson) this.keepJoint(chain, body);

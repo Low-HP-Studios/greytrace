@@ -394,7 +394,7 @@ export class KnifeTrail {
   /** From the world to where that was in the frame before. */
   private readonly stood = new THREE.Matrix4();
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- one trail belongs to one model, whose edge comes with every `step`
+   
   constructor(_model: MeleeModel, private readonly claw = false) {
     const index: number[] = [];
     for (let i = 0; i < PIECES; i += 1) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);

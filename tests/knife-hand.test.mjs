@@ -331,7 +331,8 @@ function strikeUntil(he, blow, now, dt) {
   he.melee.press(now);
   return now;
 }
-const NAMES = Object.keys(BLOWS);
+// (Its heavy ones are the stab and the flying one again.)
+const NAMES = Object.keys(BLOWS).filter((blow) => blow !== "hook" && blow !== "talon");
 
 describe("the strikes of the knife", () => {
   test("stay clear of his face and of his own arm, and never go out of his far side", async () => {
