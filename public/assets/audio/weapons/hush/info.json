@@ -1,9 +1,10 @@
 {
   "name": "Piston",
-  "description": "A Carl Gustav M45 in 9 mm, its blast filtered as if by a silencer, its bolt up.",
+  "description": "A SIG Sauer P226 with a silencer, the push of a silenced .45 under it and a heavier bolt behind it.",
   "sources": [
-    "Carl Gustav M45, 9mm, near distance, Free Firearm Sound Library G_31P (CC0)",
-    "Carl Gustav M45, 9mm, mid distance, Free Firearm Sound Library G_20P (CC0)"
+    "SIG Sauer P226 with a silencer, Freesound 828790 by areniporgen (CC0)",
+    "Springfield 1911 Operator with a silencer, .45, Freesound 827945 by areniporgen (CC0)",
+    "Carl Gustav M45, 9mm, near distance, Free Firearm Sound Library G_31P (CC0)"
   ],
   "extras": {
     "casings": [

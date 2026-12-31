@@ -2,8 +2,9 @@
   "name": "Strake",
   "description": "The gun's own shots with one click of a real bolt (scripts/audio/make_collection_sounds.py).",
   "sources": [
+    "SIG Sauer P226 with a silencer, Freesound 828790 by areniporgen (CC0)",
+    "Springfield 1911 Operator with a silencer, .45, Freesound 827945 by areniporgen (CC0)",
     "Carl Gustav M45, 9mm, near distance, Free Firearm Sound Library G_31P (CC0)",
-    "Carl Gustav M45, 9mm, mid distance, Free Firearm Sound Library G_20P (CC0)",
     "AR-15, .223, near distance, Free Firearm Sound Library D_32P (CC0)"
   ],
   "extras": {

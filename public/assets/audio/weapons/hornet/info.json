@@ -1,11 +1,10 @@
 {
   "name": "Wasp",
-  "description": "A Bersa in .380 with the thin crack of a .22 pistol on it: small, high and gone at once.",
+  "description": "A Bersa in .380 over the close, sharp shots of a second small gun: high and gone at once.",
   "sources": [
     "Bersa, .380, near distance, Free Firearm Sound Library F_47P (CC0)",
-    "Ruger Mark III, .22, near distance, Free Firearm Sound Library R_35P (CC0)",
-    "Bersa, .380, mid distance, Free Firearm Sound Library F_41P (CC0)",
-    "Ruger Mark III, .22, mid distance, Free Firearm Sound Library R_30P (CC0)"
+    "close single shots in .22, 7.5 mm and 9 mm, Freesound 377786 by johanwestling (CC0)",
+    "Bersa, .380, mid distance, Free Firearm Sound Library F_41P (CC0)"
   ],
   "extras": {
     "casings": [

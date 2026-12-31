@@ -1,10 +1,11 @@
 {
   "name": "Avalanche",
-  "description": "Benelli Nova and Winchester Model 12 in 12 gauge, close and from in front: the widest blast.",
+  "description": "Benelli Nova and Winchester Model 12 in 12 gauge with the long fall of a Remington 870: the widest blast.",
   "sources": [
     "Benelli Nova, 12 gauge, near distance, Free Firearm Sound Library O_21P (CC0)",
     "Benelli Nova, 12 gauge, mid distance, Free Firearm Sound Library O_17P (CC0)",
     "Charles Daly, 12 gauge, mid distance, Free Firearm Sound Library H_16P (CC0)",
+    "Remington 870, Freesound 702672 by areniporgen (CC0)",
     "Mossberg Model 190, 12 gauge, mid distance, Free Firearm Sound Library N_26P (CC0)",
     "Winchester Model 12, 12 gauge, near distance, Free Firearm Sound Library K_22P (CC0)",
     "Winchester Model 12, 12 gauge, mid distance, Free Firearm Sound Library K_17P (CC0)"
@@ -19,11 +20,11 @@
     "hissShort": "hiss_short.wav",
     "pump": "pump.wav",
     "sources": [
+      "Freesound 159710 by anthonychan0 (CC0)",
       "Freesound 205126 by Danwardvs (CC0)",
       "Freesound 398077 by SukritSen (CC0)",
       "Freesound 581083 by magnuswaker (CC0)",
       "Freesound 620929 by Metrolynn (CC0)",
-      "Freesound 755495 by TotallyPhilip (CC0)",
       "Freesound 862443 by bassimat (CC0)"
     ]
   }

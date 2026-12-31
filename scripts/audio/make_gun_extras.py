@@ -1,6 +1,7 @@
 """Build what the guns leave and move besides the shot: cases, belt links, steam, bolts, the pump, the
 Anvil's cylinder. All from CC0 Freesound recordings (audio/weapons/SOURCES.md), cut, filtered and
-levelled; nothing is made by code. The shots themselves are made by scripts/audio/make_gun_shots.py.
+levelled; nothing is made by code. The shots themselves, and the pump the
+Breach has in the game, are made by scripts/audio/make_gun_shots.py.
 
 Writes for every option of the review page (<gun>/<a, b or c>): casing_1..6.wav, casing_cascade.wav,
 hiss_short.wav, hiss_long.wav, and where the gun has them bolt.wav, pump.wav, cyl_1..3.wav and

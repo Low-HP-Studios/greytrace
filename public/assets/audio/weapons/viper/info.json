@@ -1,8 +1,9 @@
 {
   "name": "Ratchet",
-  "description": "A PPSh in 7.62 Tokarev, a gun that really fires about this fast: short hard cracks.",
+  "description": "Rounds of a FN P90 out of one burst under the hard front of a PPSh, two guns that really fire about this fast.",
   "sources": [
     "PPSh, 7.62x25 Tokarev, near distance, Free Firearm Sound Library P_30P (CC0)",
+    "FN P90, a long burst, Freesound 740896 by areniporgen (CC0)",
     "PPSh, 7.62x25 Tokarev, mid distance, Free Firearm Sound Library P_16P (CC0)"
   ],
   "extras": {

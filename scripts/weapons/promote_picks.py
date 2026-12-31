@@ -39,13 +39,20 @@ GUNS = [
 OPTICS = {"viper": ("holo", 1), "forge": ("dot", 1), "tally": ("2x", 2), "pike": ("3x", 3), "kestrel": ("8x", 8)}
 
 # Old review sets still have shots; the game's own are made by scripts/audio/make_gun_shots.py.
-SKIP_SOUND_PREFIXES = ("far_", "shot_", "tail")
-KEPT_SOUNDS = ("shot_1.wav", "shot_2.wav", "shot_3.wav", "tail.wav", "reload.json", "info.json")
+SKIP_SOUND_PREFIXES = ("far_", "shot_", "tail", "pump")
+KEPT_SOUNDS = ("shot_1.wav", "shot_2.wav", "shot_3.wav", "tail.wav", "pump.wav", "reload.json", "info.json")
+# The Breach's pump comes from there too: the recording of the review set, and the one in the game.
+PUMP_SOURCES = ("Freesound 755495 by TotallyPhilip (CC0)", "Freesound 159710 by anthonychan0 (CC0)")
 
 
 def fail(message: str) -> None:
     print(f"error: {message}", file=sys.stderr)
     sys.exit(1)
+
+
+def with_own_pump(sources: list[str]) -> list[str]:
+    old, own = PUMP_SOURCES
+    return sorted({own if s == old else s for s in sources} | {own}, key=lambda s: int(s.split()[1]))
 
 
 def sound_files(folder: Path) -> list[Path]:
@@ -139,6 +146,8 @@ def main() -> None:
             info = json.loads(dst.read_text(encoding="utf-8"))
             if dst in kept:
                 info = {**json.loads(kept[dst]), "extras": info.get("extras")}
+            if "pump" in (info.get("extras") or {}):
+                info["extras"]["sources"] = with_own_pump(info["extras"].get("sources", []))
             for key in ("casingCascade", "casingDelayMs", "hissMinShots", "hissLongShots"):
                 (info.get("extras") or {}).pop(key, None)
             dst.write_text(json.dumps(info, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -163,6 +172,8 @@ def write_sound_sources(picks: dict) -> None:
         pick = picks[gun]
         info = json.loads((REVIEW_SOUNDS / gun / pick["sound"] / "info.json").read_text(encoding="utf-8"))
         sources = list((info.get("extras") or {}).get("sources", []))
+        if "pump" in (info.get("extras") or {}):
+            sources = with_own_pump(sources)
         ids = sorted({s for s in sources}, key=lambda s: int(s.split()[1]) if s.split()[1].isdigit() else 0)
         links = []
         for s in ids:
