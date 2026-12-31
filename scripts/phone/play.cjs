@@ -814,7 +814,9 @@ const scenes = {
         await page.evaluate(() => window.__moveDebug.teleport(3, 0, 4));
         // From the middle of the ring at rest, and from places where a thumb lands higher and lower.
         const [x, y] = await spot("stick");
-        for (const [name, dx, dy] of [["rest", 0, 0], ["high", 24, -34], ["low", 40, 20]]) {
+        // Always toward the middle of the glass.
+        const inward = options.touch.mirror ? -1 : 1;
+        for (const [name, dx, dy] of [["rest", 0, 0], ["high", 24 * inward, -34], ["low", 40 * inward, 20]]) {
           await glass.down(1, x + dx, Math.min(height - 24, y + dy));
           await glass.slide(1, x + dx, Math.max(8, y + dy - 16.5 * PER_MM), 150);
           await wait(250);
@@ -942,7 +944,7 @@ const scenes = {
         // Out of a run: sprint, jump, strike.
         await page.evaluate(() => window.__moveDebug.teleport(3, 0, 6));
         await wait(300);
-        const [sx, sy] = [width * 0.2, height * 0.66];
+        const [sx, sy] = [width * (options.touch.mirror ? 0.8 : 0.2), height * 0.66];
         await glass.down(1, sx, sy);
         await glass.slide(1, sx, Math.max(6, sy - 17 * PER_MM));
         await wait(650);
@@ -2800,7 +2802,7 @@ async function main() {
     width, height, letters,
     insets: option("insets", null)?.split(",").map(Number).reduce((all, edge, at) => ({ ...all, [["left", "top", "right", "bottom"][at]]: edge }), {}) ?? null,
     angle: Number(option("angle", 90)),
-    touch: Object.fromEntries((option("touch", null)?.split(",") ?? []).map((part) => part.split("="))),
+    touch: Object.fromEntries((option("touch", null)?.split(",") ?? []).map((part) => part.split("=")).map(([name, text]) => [name, /^(true|false|[\d.]+)$/.test(text) ? JSON.parse(text) : text])),
     as: option("as", "android"), cpu: Number(option("cpu", 1)), scale: Number(option("scale", 1)),
     files: option("files", null),
     dist: option("dist", path.join(__dirname, "../../dist")),
