@@ -123,8 +123,10 @@ export class Punches {
       this.swings = true;
       const { item, blow } = melee.view;
       const intoS = (nowMs - melee.startedAt - (melee.row.landMs - SWING_LANDS_MS)) / 1000;
-      if (item === "fists") this.audio.playSwing(intoS);
-      else this.audio.playKnifeSwing(blow === "slash" || blow === "back" ? "slash" : "stab", intoS);
+      if (item === "fists") {
+        this.audio.playSwing(intoS);
+        this.audio.playEffort("light", melee.view.serial, SWING_LANDS_MS / 1000 - intoS);
+      } else this.audio.playKnifeSwing(blow === "slash" || blow === "back" ? "slash" : "stab", intoS);
     }
     if (this.swings && !melee.punching) this.stopSwing();
     if (melee.landed) this.land();

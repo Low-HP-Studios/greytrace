@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { sharedAudioManager, type AudioVolumeSettings } from "../Audio";
+import { voiceOf } from "../audio/fight-voice";
 import { normalizePlayableCharacterId } from "../characters";
 import type {
   GameSettings,
@@ -178,6 +179,10 @@ export function usePersistedSettings() {
   useEffect(() => {
     sharedAudioManager.setKillSound(settings.killSound, settings.skinKillSounds);
   }, [settings.killSound, settings.skinKillSounds]);
+
+  useEffect(() => {
+    sharedAudioManager.setVoice(settings.voice ? voiceOf(selectedCharacterId) : null);
+  }, [settings.voice, selectedCharacterId]);
 
   return {
     settings,
