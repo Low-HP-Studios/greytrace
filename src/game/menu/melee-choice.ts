@@ -3,7 +3,7 @@ import { TARGET_RULES } from "../target-health";
 import type { WeaponLoadout } from "../weapons/catalog";
 import { getMeleeLook, MELEE_LOOKS, type MeleeLook } from "../weapons/melee-looks";
 
-/** What is in the player's hands without a gun: his fists, or a knife that hits exactly like them. */
+/** What is in the player's hands without a gun: his fists, or a knife that hits as hard. */
 export const FISTS = { id: "fists", name: "Fists" };
 export const FISTS_PICTURE = "/assets/weapons/melee/fists.webp";
 export const MELEE_CHOICES: readonly { id: string; name: string }[] = [FISTS, ...MELEE_LOOKS];
@@ -23,7 +23,7 @@ export function withLoadoutMelee(loadout: WeaponLoadout, id: string): WeaponLoad
 const damage = ({ head, body, leg }: MeleeRow) => `${body} body, ${head} head, ${leg} leg`;
 const hits = (amount: number) => Math.ceil(TARGET_RULES.health / amount);
 
-/** Out of the rules of the fists, which are those of every knife. */
+/** Out of the rules of the fists: a knife does the same damage, only its quick strikes take longer. */
 export function getMeleeFacts() {
   const { punch, heavy, flying, flyingHeavy } = MELEE;
   return [

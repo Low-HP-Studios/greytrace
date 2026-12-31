@@ -509,9 +509,9 @@ export class PlayerMotion {
       }
       const from = this.feetStand ? footGround[i] : at;
       footGround[i] = ground + (from - ground) * 0.5 ** (dt / FOOT_STEP_SECONDS);
-      // The legs of a flying punch and of a kick have no ground under them: in a fast fall `footGround` is still far above.
-      const { legs: flies, kick } = this.punch.cue;
-      const by = (footGround[i] - at) * (1 - Math.max(flies, i === 1 ? Math.min(1, kick) : 0));
+      // The legs of a flying punch have no ground under them: in a fast fall `footGround` is still far above.
+      const flies = this.punch.cue.legs;
+      const by = (footGround[i] - at) * (1 - flies);
       if (Math.abs(by) <= 1e-4) continue;
       const { matrixWorld } = legs[i].foot.bone;
       const wanted = matrixWorld.elements[13] + by;

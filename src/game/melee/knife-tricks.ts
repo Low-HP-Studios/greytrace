@@ -2,14 +2,17 @@ import type { RandomSource } from "../../sim/contracts";
 
 /**
  * The first press of the inspect key is a long look at the knife. Every other one flows into the next short trick at the next
- * beat of what is under way, in its middle or at its end, for as long as he presses. And while he only stands there the hand
- * plays with it by itself. Here is which of them comes and when; `knife-state.ts` keeps the time, `scene/runtime/trick-moves.ts`
- * has what is seen of them. No game and no picture here.
+ * beat of what is under way, in its middle or at its end, for as long as he presses; pressed quickly it goes round the finger
+ * instead (`spin`, knife-spin.ts). And while he only stands there the hand plays with it by itself. Here is which of them comes
+ * and when; `knife-state.ts` keeps the time, `scene/runtime/trick-moves.ts` has what is seen of them. No game and no picture
+ * here.
  */
 export type ShortTrickId = "wheel" | "snap" | "toss" | "back" | "roll" | "sail";
 export type LongLookId = "turnOver" | "chain" | "bothHands";
 export type PlayId = "dip" | "lift" | "swing";
-export type TrickId = ShortTrickId | LongLookId | PlayId;
+/** One with a length of its own, and the spin, which goes on for as long as he presses quickly. */
+export type TimedTrickId = ShortTrickId | LongLookId | PlayId;
+export type TrickId = TimedTrickId | "spin";
 
 export type Trick = {
   /** From the press until the knife is on its way home (ms), and where another trick may begin; the last beat is the end. */
@@ -20,7 +23,7 @@ export type Trick = {
 /** One that may be left all the time: a press never waits for more than this (ms). */
 const everywhere = (ms: number): Trick => ({ ms, beats: Array.from({ length: Math.ceil(ms / 120) }, (_, i) => Math.min(ms, (i + 1) * 120)) });
 
-export const TRICKS: Record<TrickId, Trick> = {
+export const TRICKS: Record<TimedTrickId, Trick> = {
   /** Lifted before his eyes, the claw up; then the hand turns over, the palm to him and the knife level. */
   turnOver: everywhere(5000),
   /** Ten turns, the hand on another side after every two or three. */
@@ -49,6 +52,8 @@ export const TRICK_ORDER = ["wheel", "snap", "toss", "back", "roll"] as const sa
 /** By turns. */
 export const LOOK_ORDER = ["turnOver", "chain", "bothHands"] as const satisfies readonly TrickId[];
 export const PLAYS = ["dip", "lift", "swing"] as const satisfies readonly TrickId[];
+/** Out of a really fast spin, by turns. */
+export const FLOURISHES = ["toss", "roll"] as const satisfies readonly TrickId[];
 const isOneOf = (list: readonly TrickId[]) => (trick: TrickId) => list.includes(trick);
 export const isLongLook = isOneOf(LOOK_ORDER);
 export const isPlay = isOneOf(PLAYS);
@@ -83,7 +88,8 @@ export class TrickRow {
   private last: TrickId | null = null;
   private before: TrickId | null = null;
   private looks = 0;
-  private played: TrickId | null = null;
+  private played: PlayId | null = null;
+  private flourishes = 0;
 
   /** 0-1: how far the row has grown. */
   get grown(): number {
@@ -91,9 +97,9 @@ export class TrickRow {
   }
 
   /** `rare`: null leaves it to chance. */
-  next(random: RandomSource, rare: boolean | null = null): TrickId {
+  next(random: RandomSource, rare: boolean | null = null): TimedTrickId {
     const { last, before } = this;
-    let trick: TrickId;
+    let trick: TimedTrickId;
     if (rare ?? (this.taken >= TRICK_ORDER.length && last !== "sail" && (this.sinceRare >= RARE_TRICK.latest - 1 || random() * RARE_TRICK.oneIn < 1))) trick = "sail";
     else if (this.taken < TRICK_ORDER.length) trick = TRICK_ORDER[this.taken];
     else {
@@ -119,21 +125,33 @@ export class TrickRow {
   }
 
   /** The next long look. */
-  look(): TrickId {
+  look(): TimedTrickId {
     this.looks += 1;
     return LOOK_ORDER[(this.looks - 1) % LOOK_ORDER.length];
   }
 
+  /** It had only begun: it is still the next one. */
+  keepLook(): void {
+    this.looks -= 1;
+  }
+
+  flourish(): TimedTrickId {
+    this.flourishes += 1;
+    this.before = this.last;
+    this.last = FLOURISHES[(this.flourishes - 1) % FLOURISHES.length];
+    return this.last as TimedTrickId;
+  }
+
   /** What the hand does by itself: never the same twice in a row. */
-  play(random: RandomSource): TrickId {
-    const at = this.played === null ? 0 : PLAYS.indexOf(this.played as PlayId) + 1 + Math.floor(random() * (PLAYS.length - 1) * 0.9999);
+  play(random: RandomSource): TimedTrickId {
+    const at = this.played === null ? 0 : PLAYS.indexOf(this.played) + 1 + Math.floor(random() * (PLAYS.length - 1) * 0.9999);
     this.played = PLAYS[at % PLAYS.length];
     return this.played;
   }
 
   /** Another run. */
   reset(): void {
-    this.presses = this.taken = this.sinceRare = this.looks = 0;
+    this.presses = this.taken = this.sinceRare = this.looks = this.flourishes = 0;
     this.last = this.before = this.played = null;
   }
 }

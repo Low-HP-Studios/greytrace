@@ -1,21 +1,23 @@
 import * as THREE from "three";
 import { smoothstep } from "../../anim/ease";
 import { type KnifeView, nextLook } from "../../melee/knife-state";
-import { isLongLook, isPlay, ROW, TRICK_TIMES, type TrickId } from "../../melee/knife-tricks";
+import { isLongLook, isPlay, ROW, type TimedTrickId, TRICK_TIMES } from "../../melee/knife-tricks";
 import { GRIP_JOINTS, type HandGrip } from "../../weapons/grips";
 import { type MeleeHold, type Place, readLights } from "../../weapons/melee-looks";
 import { getLeftHold } from "../../weapons/melee-looks/holds";
 import { between, createSpot, FLAT, heldBy, type Spot, turnAbout } from "./knife-moves";
 import { type KnifeFrame, type KnifePose, type OpenHand } from "./knife-pose";
 import { handOnKnife } from "./melee-model";
-import { CUES, LIES, type Motion, type Moves, TRICK_MOVES } from "./trick-moves";
+import type { SpinView } from "../../melee/knife-spin";
+import { CUES, LIES, type Motion, type Moves, SPIN_LIVES, SPIN_WAY, spinTick, type Told, TRICK_MOVES } from "./trick-moves";
 import { createPosed, type Posed, PoseWay, NumberWay, toTurn, toWay } from "./trick-way";
 
 export { toTurn, toWay };
 
 /**
  * What he does with the knife for himself: drawn round the finger into the palm, put away, the long looks and the tricks of the
- * inspect key, and what the hand plays by itself while he stands (melee/knife-tricks.ts). They flow one into the other.
+ * inspect key, round the finger for as long as he presses it quickly, and what the hand plays by itself while he stands
+ * (melee/knife-tricks.ts). They flow one into the other.
  *
  * Every motion is told in trick-moves.ts by where the hand is and how it is turned, how far the knife has turned round the
  * finger, and how the fingers are. A motion that begins takes over place and speed of the one before it, and what is too much
@@ -23,7 +25,7 @@ export { toTurn, toWay };
  * goes by the time alone, so it is the same at every frame rate.
  *
  * The places are those before his own eyes, wherever he carries the knife meanwhile. It is from there that a motion sets off,
- * and there that it ends.
+ * and there that it ends. What he does with his feet meanwhile goes on in both hands (`KnifeFrame.moving`).
  */
 const TURN = Math.PI * 2;
 const { clamp, lerp } = THREE.MathUtils;
@@ -114,10 +116,18 @@ const _lights: number[] = [];
 /** From outside: nearer to him and lower, and back by a share of his look up or down about his neck (metres). */
 const SEEN = { shift: new THREE.Vector3(0.03, -0.05, 0.02), neck: new THREE.Vector3(0.1, -0.2, 0.05), tilts: 0.5 };
 const RIGHT = new THREE.Vector3(1, 0, 0);
-/** His steps in a hand that plays (metres, at a jog). */
-const STEPS = { side: 0.007, up: 0.006, at: 5 };
+const BACK = new THREE.Vector3(0, 0, 1);
+/** So much of his steps, his jumps and his landings is in a hand that plays, before his own eyes and from outside. */
+const MOVES = { own: 0.8, seen: 0.7 };
+/** The left hand comes for the knife, and goes again, so long before and after it has it (ms): then it lets everything else be. */
+const FETCHES = { before: 550, after: 60 };
 
 type Track = { way: PoseWay; turns: NumberWay; left: PoseWay | null };
+const spinWay = new PoseWay(SPIN_WAY);
+const NO_SPIN: SpinView = { ms: 0, turns: 0, speed: 0, shut: 0, wild: 0, caughtMs: -1e6 };
+const isDraw = (motion: Told) => motion === "draw" || motion === "otherDraw" || motion === "shortDraw";
+/** The dip of a catch begins before the grip is in the palm (ms). */
+const SPIN_CATCH_MS = 50;
 const track = ({ way, turns, left }: Moves): Track => ({
   way: new PoseWay(way), turns: new NumberWay(turns), left: left ? new PoseWay(left.way) : null,
 });
@@ -127,7 +137,7 @@ export class TrickShow {
   private restArm = 0;
   private readonly now: Part = { motion: "held", pace: 1, fade: null };
   private readonly then: Part = { motion: "held", pace: 1, fade: null };
-  private readonly tracks = new Map(Object.entries(TRICK_MOVES).map(([motion, moves]) => [motion as Motion, track(moves)]));
+  private readonly tracks = new Map(Object.entries(TRICK_MOVES).map(([motion, moves]) => [motion as Told, track(moves)]));
   /** The knife as he carries it in this frame, the hand on it, and how fast that went. */
   private readonly rest = createSpot();
   private readonly restHand = createSpot();
@@ -135,6 +145,14 @@ export class TrickShow {
   private readonly restWas = new THREE.Vector3();
   private readonly seenTurn = new THREE.Quaternion();
   private readonly seenAt = new THREE.Vector3();
+  /** What his feet do to the hand in this frame, and how fast that goes. */
+  private readonly movedTurn = new THREE.Quaternion();
+  private readonly moveSpeed = new THREE.Vector3();
+  private readonly movedWas = new THREE.Vector3();
+  /** Of the spin; and the last turn that was heard. */
+  private spun: SpinView = NO_SPIN;
+  private heard = 0;
+  private caught = false;
   private readonly fore = new THREE.Vector3(0.4, -0.7, 0.6);
   private readonly shown = createShown();
   /** The motion before and the new one: a moment before the change, and at it; at it, and a moment after. */
@@ -158,10 +176,11 @@ export class TrickShow {
    */
   pose(view: KnifeView, frame: Readonly<KnifeFrame>, out: KnifePose): void {
     const { holds, look } = frame;
+    this.spun = view.spin;
     this.carried(frame, out);
     const { now } = this;
     if (view.serial !== this.serial) {
-      this.quiet = !view.cut && view.from === "looking" && (isLongLook(view.trick) || isPlay(view.trick));
+      this.quiet = !view.cut && view.from === "looking" && (view.trick === "spin" || isLongLook(view.trick) || isPlay(view.trick));
       this.begin(view, holds, out);
     }
     if (view.doing === "going") {
@@ -176,7 +195,7 @@ export class TrickShow {
       this.at(now, view.ms, holds, this.shown);
       this.write(holds, out);
       if (now.motion !== "held") out.spins = this.spinSpeed(now, view.ms);
-      if (now.motion !== "held") this.leftHand(now.motion, view.ms * now.pace, out.left);
+      if (now.motion !== "held" && now.motion !== "spin") this.leftHand(now.motion, view.ms * now.pace, frame, out.left);
     }
     if (view.doing === "coming") {
       out.hand = between(view.ms, 0, view.short ? 45 : 70);
@@ -202,7 +221,7 @@ export class TrickShow {
   }
 
   /** How he has it in this frame, and where the picture of a motion goes from outside and over his steps. */
-  private carried({ holds, own, down, stance, speed, dt }: Readonly<KnifeFrame>, out: KnifePose): void {
+  private carried({ holds, own, down, moving, dt }: Readonly<KnifeFrame>, out: KnifePose): void {
     this.restArm = out.arm;
     if (out.arm > 0) this.fore.normalize().lerp(_v.copy(out.fore).normalize(), out.arm);
     this.rest.at.copy(out.at);
@@ -216,28 +235,36 @@ export class TrickShow {
       this.restWas.copy(this.restHand.at);
     }
     this.seenTurn.setFromAxisAngle(RIGHT, Math.atan2(-down.z, -down.y) * (1 - SEEN.tilts) * (1 - own));
-    const goes = Math.min(1, speed / STEPS.at) * (stance.inAir ? 0 : 1);
-    this.seenAt.copy(SEEN.shift).multiplyScalar(1 - own);
-    this.seenAt.x += Math.sin(stance.stride * TURN) * STEPS.side * goes;
-    this.seenAt.y -= Math.abs(Math.sin(stance.stride * TURN)) * STEPS.up * goes;
+    const share = lerp(MOVES.seen, MOVES.own, own);
+    _v.copy(moving.at).multiplyScalar(share);
+    if (dt > 0) {
+      this.moveSpeed.subVectors(_v, this.movedWas).divideScalar(dt).clampLength(0, 2);
+      this.movedWas.copy(_v);
+    }
+    this.seenAt.copy(SEEN.shift).multiplyScalar(1 - own).add(_v);
+    this.movedTurn.setFromAxisAngle(BACK, moving.roll * share).premultiply(_q.setFromAxisAngle(RIGHT, moving.tip * share));
   }
 
   private toSeen(spot: Spot): void {
     spot.at.add(this.seenAt).sub(SEEN.neck).applyQuaternion(this.seenTurn).add(SEEN.neck);
-    spot.turn.premultiply(this.seenTurn);
+    spot.turn.premultiply(this.movedTurn).premultiply(this.seenTurn);
   }
 
   /** Round the finger (radians a second). */
   private spinSpeed({ motion, pace }: Part, realMs: number): number {
-    const { turns } = this.tracks.get(motion as Exclude<Motion, "held">)!;
+    if (motion === "spin") return this.spun.speed * TURN;
+    const { turns } = this.tracks.get(motion as Told)!;
     return ((turns.at(realMs * pace + MOMENT_MS) - turns.at(realMs * pace)) / MOMENT_MS) * 1000 * pace * TURN;
   }
 
-  /** The left hand, where the motion has something for it. */
-  private leftHand(motion: Exclude<Motion, "held">, ms: number, out: OpenHand): void {
+  /** The left hand, where the motion has something for it. One that is only to be out of the way swings along in a run, and as the others see him it is out in the air and on the ground in a slide. */
+  private leftHand(motion: Told, ms: number, { own, moving }: Readonly<KnifeFrame>, out: OpenHand): void {
     const { left } = TRICK_MOVES[motion];
     const way = this.tracks.get(motion)!.left;
     if (!left || !way || ms < left.from || ms > left.to) return;
+    const fetches = left.takes && ms > left.takes.from - FETCHES.before && ms < left.takes.back + FETCHES.after;
+    const { goes } = moving;
+    if (!fetches && !isDraw(motion) && (goes === "run" || (own < 0.5 && (goes === "air" || goes === "slide")))) return;
     way.at(ms, _left);
     this.toSeen(_left);
     out.weight = 1;
@@ -285,11 +312,25 @@ export class TrickShow {
 
   private sound({ motion, pace, fade }: Part, ms: number, out: KnifePose): void {
     if (motion === "held") {
+      this.heard = 0;
       if (!fade || this.quiet || this.lastMs >= LANDS_MS || ms < LANDS_MS) return;
       out.sounds.push(CUES.clap);
       out.claps = true;
       return;
     }
+    if (motion === "spin") {
+      const { turns, wild, caughtMs } = this.spun;
+      const goes = Math.floor(turns + 0.75);
+      if (goes > this.heard && caughtMs < 0) out.sounds.push(spinTick(wild));
+      this.heard = goes;
+      if (caughtMs >= 0 && !this.caught) {
+        out.sounds.push(CUES.tap);
+        out.claps = true;
+      }
+      this.caught = caughtMs >= 0;
+      return;
+    }
+    this.heard = 0;
     for (const [at, cue] of TRICK_MOVES[motion].cues) if (this.lastMs * pace < at && ms * pace >= at) out.sounds.push(cue);
   }
 
@@ -298,7 +339,7 @@ export class TrickShow {
     const { fade, motion } = part;
     this.target(part, Math.max(0, ms), holds, out);
     // How he carries it goes on, too.
-    if (motion === "held") out.hand.at.addScaledVector(this.restSpeed, off / 1000);
+    out.hand.at.addScaledVector(motion === "held" ? this.restSpeed : this.moveSpeed, off / 1000);
     if (!fade) return;
     const s = Math.max(0, ms) / 1000;
     const hand = motion === "held" ? PACE.home : PACE.hand;
@@ -330,6 +371,10 @@ export class TrickShow {
       out.hand.fore.copy(this.fore);
       out.closed = 1;
       offFinger(holds, this.rest, out);
+      return;
+    }
+    if (motion === "spin") {
+      this.round(realMs, out);
       return;
     }
     const ms = realMs * pace;
@@ -375,8 +420,28 @@ export class TrickShow {
     out.hand.fore.applyQuaternion(this.seenTurn);
   }
 
+  /** Round the finger, `ms` after that began: a moment away from this frame it is as fast as now. */
+  private round(ms: number, out: Shown): void {
+    const { turns, speed, wild, shut, caughtMs, ms: now } = this.spun;
+    const { circle, more, trembles, often, dip, dips } = SPIN_LIVES;
+    spinWay.at(wild * 1000, out.hand);
+    out.closed = shut;
+    out.spin = (turns + (speed * (ms - now)) / 1000) * TURN;
+    const wide = (circle + more * wild) * (1 - shut);
+    // The hand leans against the weight of the knife, which is on the other side of the finger.
+    out.hand.at.x += Math.cos(out.spin) * wide;
+    out.hand.at.y -= Math.sin(out.spin) * wide;
+    const shakes = trembles * wild * wild;
+    out.hand.at.x += Math.sin(out.spin * often) * shakes;
+    out.hand.at.y += Math.cos(out.spin * often + 1) * shakes;
+    const s = clamp((caughtMs + ms - now + SPIN_CATCH_MS) / dips, 0, 1);
+    if (s > 0 && caughtMs > -SPIN_CATCH_MS) out.hand.at.y -= dip * Math.sin(Math.PI * s) ** 2;
+    this.toSeen(out.hand);
+    out.hand.fore.applyQuaternion(this.seenTurn);
+  }
+
   /** The left hand has it: on its way there, in its fist, and thrown back. */
-  private withLeft(motion: Exclude<Motion, "held">, ms: number, holds: Record<MeleeHold, HandGrip>, spin: (ms: number) => number, out: Shown): void {
+  private withLeft(motion: Told, ms: number, holds: Record<MeleeHold, HandGrip>, spin: (ms: number) => number, out: Shown): void {
     const { takes } = TRICK_MOVES[motion].left!;
     const { way, left } = this.tracks.get(motion)!;
     const grip = getLeftHold(holds);
@@ -593,5 +658,5 @@ function apart(before: THREE.Quaternion, at: THREE.Quaternion, begins: THREE.Qua
 
 // `__trick("roll")`: the next look at it is this one.
 if (import.meta.env.DEV && typeof window !== "undefined") {
-  (window as unknown as { __trick: (trick: TrickId) => void }).__trick = (trick) => { nextLook.trick = trick; };
+  (window as unknown as { __trick: (trick: TimedTrickId) => void }).__trick = (trick) => { nextLook.trick = trick; };
 }

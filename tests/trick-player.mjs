@@ -26,7 +26,7 @@ export function createTrickPlayer({ id = "m-noedge", random = evenly() } = {}) {
   const situation = { model: "there", empty: true, busy: false, strike: { active: false, item: "fists", serial: 0 } };
   const frame = {
     look: TRICK_LOOK, rest, holds, own: 1, speed: 0, dt: 0, aim: new THREE.Vector3(), meets: "none", shoulder: new THREE.Vector3(), arm: 0.5,
-    down: new THREE.Vector3(0, -1, 0), stance: new KnifeStance(),
+    down: new THREE.Vector3(0, -1, 0), stance: new KnifeStance(), moving: { at: new THREE.Vector3(), roll: 0, tip: 0, goes: "stand" },
   };
   situation.stance = frame.stance;
   const he = {

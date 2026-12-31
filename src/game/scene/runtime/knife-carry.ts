@@ -1,30 +1,23 @@
 import * as THREE from "three";
 import { smoothstep } from "../../anim/ease";
-import type { KnifeCue } from "../../audio/knife-sounds";
 import type { KnifeStance } from "../../melee/knife-stance";
 import type { KnifeView } from "../../melee/knife-state";
-import type { HandGrip } from "../../weapons/grips";
-import type { MeleeHold, MeleeRest, Place } from "../../weapons/melee-looks";
+import type { MeleeRest, Place } from "../../weapons/melee-looks";
 import { type Flowing, KnifeFlow } from "./knife-flow";
-import { createSpot, type Spot } from "./knife-moves";
 import { type KnifePose, turnTo } from "./knife-pose";
-import { handOnKnife } from "./melee-model";
-import { onFinger } from "./trick-show";
 import type { StanceSkeleton } from "./weapon-stance";
 
 /**
  * How both hands are while the knife is only carried: at rest, in a run, in a crouch, in a slide and in the air, each a pose of
  * its own that is alive. Between two of them the hands go fast and then stand: down out of his picture and up again on the
- * other side where they cross, with a turn of the knife where the fist turns over. In a run the knife goes round the finger
- * again and again.
+ * other side where they cross. In a run the fist turns over and is low and ready, the claw ahead. While he plays with the knife
+ * only the left hand is carried on, and `moving` tells the tricks what his feet do.
  *
  * Whatever takes over from whatever goes on from its place and at its pace (`KnifeFlow`), and all the rest is worked out from
  * the time: the same at every frame rate, and cut anywhere.
  */
 const { clamp, lerp } = THREE.MathUtils;
 const TURN = Math.PI * 2;
-/** How fast a spin begins and ends, as a share of its mean. */
-const EVEN = 0.55;
 
 /** The right hand, told by the knife in its fist: [right, up, back] from his eye, metres. */
 type Fist = {
@@ -46,7 +39,7 @@ type Palm = { at: Place; knuckles: Place; palm: Place; elbow: Place; weight: num
 type Hands = { right: Fist; left: Palm };
 /** Before his own eyes, and as others see it. */
 type Pose = { own: Hands; seen: Hands };
-type Station = "stand" | "run" | "crouch" | "slide" | "air";
+export type Station = "stand" | "run" | "crouch" | "slide" | "air";
 
 const fist = (at: Place, grip: Place, knuckles: Place, more: Partial<Fist> = {}): Fist =>
   ({ at, grip, knuckles, elbow: [0.35, -0.9, 0.1], pulls: 0, fore: [0.4, -0.7, 0.6], arm: 0, lead: 0, ...more });
@@ -60,14 +53,10 @@ export const CARRY = {
       own: { right: fist([0.1, -0.102, -0.29], [0.83, 0.47, -0.31], [-0.55, 0.56, -0.62]), left: palm([0.15, -0.165, 0.3], [-0.25, 0.42, 0.87], [-0.3, -0.92, 0.25]) },
       seen: { right: fist([0.18, -0.235, -0.235], [0.82, 0.46, -0.33], [-0.52, 0.37, -0.77]), left: palm([0.17, -0.37, 0.2], [-0.35, 0.42, 0.84], [-0.75, -0.62, 0.1], { elbow: [0.45, -0.75, -0.5] }) },
     },
+    // (Low and ready: tipped over ahead, the claw under the fist looks ahead and to the left.)
     run: {
-      own: { right: fist([0.175, -0.078, -0.34], [-0.76, -0.64, -0.12], [-0.64, 0.77, 0.05]), left: palm([0.17, -0.24, 0.4], [-0.15, 0.78, 0.6], [-0.25, -0.5, 0.8]) },
-      seen: { right: fist([0.27, -0.15, -0.2], [-0.76, -0.64, -0.12], [-0.64, 0.77, 0.05]), left: palm([0.17, -0.3, 0.3], [-0.15, 0.78, 0.6], [-0.25, -0.5, 0.8], { weight: 0 }) },
-    },
-    // The fingers off it and up, the first one through the ring.
-    spin: {
-      own: { right: fist([0.165, -0.085, -0.36], [-0.93, -0.3, -0.2], [-0.3, 0.95, 0.05]), left: palm([0.17, -0.24, 0.4], [-0.15, 0.78, 0.6], [-0.25, -0.5, 0.8]) },
-      seen: { right: fist([0.27, -0.09, -0.23], [-0.93, -0.3, -0.2], [-0.3, 0.95, 0.05]), left: palm([0.17, -0.3, 0.3], [-0.15, 0.78, 0.6], [-0.25, -0.5, 0.8], { weight: 0 }) },
+      own: { right: fist([0.16, -0.11, -0.35], [-0.5, -0.65, -0.57], [-0.64, 0.73, -0.25]), left: palm([0.17, -0.24, 0.4], [-0.15, 0.78, 0.6], [-0.25, -0.5, 0.8]) },
+      seen: { right: fist([0.27, -0.28, -0.1], [-0.6, -0.7, -0.4], [-0.3, 0.6, -0.7]), left: palm([0.17, -0.3, 0.3], [-0.15, 0.78, 0.6], [-0.25, -0.5, 0.8], { weight: 0 }) },
     },
     crouch: {
       own: {
@@ -94,7 +83,7 @@ export const CARRY = {
       own: { right: fist([0.165, -0.095, -0.36], [0.65, 0.65, -0.38], [-0.56, 0.52, -0.64]), left: palm([0.21, -0.2, 0.4], [-0.05, 0.72, 0.68], [-0.35, -0.66, 0.6]) },
       seen: { right: fist([0.3, -0.1, -0.2], [0.7, 0.6, -0.37], [-0.49, 0.5, -0.71]), left: palm([0.42, -0.14, 0.14], [0.45, 0.6, 0.6], [-0.2, -0.8, 0.5]) },
     },
-  } satisfies Record<Station | "spin", Pose>,
+  } satisfies Record<Station, Pose>,
   /** How fast the hands take the next one (gone after about 5 / so many seconds), and how deep they go on the way: right, left (metres), and for how long (seconds). */
   ways: {
     cross: { pace: 24, dips: [0.17, 0.2], takes: 0.25, low: 0.4 },
@@ -104,17 +93,13 @@ export const CARRY = {
     rise: { pace: 20, dips: [0, 0], takes: 0.2, low: 0.4 },
     land: { pace: 20, dips: [0, 0], takes: 0.2, low: 0.4 },
   },
-  /** Round the finger in a run: still for so long, and so much more at most; a turn takes so long (seconds). */
-  spins: { still: 0.36, more: 0.26, turn: 0.135, opens: 0.055, shuts: 0.075, raise: 0.09, falls: 0.13, dip: 0.022, dips: 0.17 },
-  /** One turn as the fist turns over (seconds). */
-  over: { takes: 0.19, back: 0.2 },
   /** The breath and the drift of the wrist, metres and radians. */
   calm: { breath: 0.0035, sway: 0.0025, roll: 0.026, tip: 0.018 },
   /** Two steps: up and down, to the side, ahead and back (metres), and how the fist rolls (radians). `left`: how the other one swings. */
   jog: { up: 0.007, side: 0.006, ahead: 0.008, roll: 0.06, left: { up: 0.016, ahead: 0.02 } },
   run: { up: 0.014, side: 0.01, ahead: 0.018, roll: 0.07, left: { up: 0.125, ahead: 0.09, in: 0.05 } },
   /** From outside the arm goes along more. */
-  runSeen: { up: 0.03, side: 0.012, ahead: 0.075, roll: 0.1 },
+  runSeen: { up: 0.05, side: 0.012, ahead: 0.12, roll: 0.1 },
   /** Both hands ahead as he goes down into a slide, and together and low as his feet come down (metres, seconds). */
   push: { ahead: 0.09, takes: 0.28, low: 0.35 },
   land: { down: 0.085, in: 0.045, ahead: 0.02, takes: 0.34, low: 0.3, at: 7 },
@@ -135,8 +120,6 @@ const GROUND = { out: 0.15, back: 0.12, up: 0.085, bends: 0.8 };
 const AIR = { after: 0.09, rises: 1.2 };
 /** On Classic nobody counts his steps: two of them (seconds). */
 const CLASSIC_STRIDE = 0.68;
-/** Once another motion has let the knife come home it may turn again (ms). */
-const HOME_MS = 280;
 /** Steps count from here to there (m/s), and how fast they come and go (seconds). */
 const STEPS = { from: 0.6, to: 4.2, seconds: 0.09 };
 
@@ -155,11 +138,21 @@ export type Carrying = {
   doing: KnifeView;
 };
 
-const CUES = { tick: { sound: "tick", level: 0.4 }, catch: { sound: "catch", level: 0.4 } } as const satisfies Record<string, KnifeCue>;
-const NUMBERS = ["pulls", "arm", "lead", "weight", "spread", "shut", "leftLead"] as const;
-const OF_FIST = ["pulls", "arm", "lead"] as const;
+/** What his feet do to a hand: right, up, back (metres), and how it rolls and tips (radians). */
+type Moved = { readonly at: THREE.Vector3; roll: number; tip: number };
+const createMoved = (): Moved => ({ at: new THREE.Vector3(), roll: 0, tip: 0 });
+/** The same going over softly from one way he goes to the next, and which one that is. */
+export type Moving = Moved & { goes: Station };
+/** How fast it goes over (as `ways`). */
+const MOVES_ON = 26;
+/** Of him, and of each hand: the station it is at, the way it came there, and since when (seconds). */
+type Stage = { station: Station; way: Way; since: number };
+const createStage = (): Stage => ({ station: "stand", way: "rise", since: 1 });
+
+const OF_RIGHT = ["pulls", "arm", "lead"] as const;
 const OF_PALM = ["weight", "spread", "shut"] as const;
-type Numbers = Record<(typeof NUMBERS)[number], number>;
+const OF_LEFT = [...OF_PALM, "leftLead"] as const;
+type Numbers = Record<(typeof OF_RIGHT)[number] | (typeof OF_LEFT)[number], number>;
 const noNumbers = (): Numbers => ({ pulls: 0, arm: 0, lead: 0, weight: 0, spread: 0, shut: 0, leftLead: 0 });
 const createFlowing = (): Flowing => ({ wrist: new THREE.Vector3(), quat: new THREE.Quaternion(), inHand: new THREE.Vector3(), inHandTurn: new THREE.Quaternion() });
 
@@ -174,7 +167,6 @@ const _q = new THREE.Quaternion();
 const _r = new THREE.Quaternion();
 const _tilt = new THREE.Quaternion();
 const _basis = new THREE.Matrix4();
-const _knife: Spot = createSpot();
 
 /** 0, up to 1 at the share `low` of its time and down to 0 again, without a corner anywhere. */
 const swell = (s: number, takes: number, low: number) => {
@@ -184,9 +176,13 @@ const swell = (s: number, takes: number, low: number) => {
 };
 
 export class KnifeCarry {
-  /** Round the finger just now: what cuts it has to go on from there. */
-  spins = false;
-  station: Station = "stand";
+  /** For whoever plays with the knife meanwhile. */
+  readonly moving: Moving = { ...createMoved(), goes: "stand" };
+  private readonly moved = createMoved();
+  private readonly movedOff = createMoved();
+  private readonly he = createStage();
+  private readonly fist = createStage();
+  private readonly other = createStage();
   private readonly right = createFlowing();
   private readonly left = createFlowing();
   private readonly hands = [this.right, this.left] as const;
@@ -198,169 +194,85 @@ export class KnifeCarry {
   private readonly numbers = noNumbers();
   private readonly off = noNumbers();
   private readonly last = noNumbers();
-  private way: Way = "rise";
-  /** Since the last change (seconds), and of all time. */
-  private since = 1;
-  private clock = 0;
   private fresh = true;
   private walks = 0;
   private stride = 0;
-  /** The spin under way or the next one: when it begins (`clock`), how many turns, and how long all of them take. */
-  private spinAt = Number.POSITIVE_INFINITY;
-  private turns = 0;
-  private takes = 1;
-  private spun = 0;
-  private angle = 0;
-  /** Radians a second. */
-  private angleSpeed = 0;
-  /** When the fingers opened for it, and from which angle and how fast it goes on after a change of the way he goes. */
-  private opensAt = 0;
-  private spinStart = 0;
-  private startSpeed = 0;
-  private shut = 1;
-  private lastSpin = -1;
-  private caught = false;
 
   reset(): void {
     this.fresh = true;
-    this.spins = false;
-    this.spinAt = Number.POSITIVE_INFINITY;
   }
 
   /** Writes how both hands are into `out`. `rest`: the look's own place at rest; `down` in the frame of his aim. */
   pose(body: Readonly<Carrying>, rest: Readonly<MeleeRest>, down: Readonly<THREE.Vector3>, skeleton: StanceSkeleton, out: KnifePose): void {
     const { stance, own, dt, doing } = body;
-    const next = this.choose(stance, doing);
-    let begins: Way | null = null;
+    const { he, fist, other } = this;
+    // The tricks and the draw are told from the rest. The left hand does not wait for a knife that is only looked at.
+    const plays = doing.doing === "looking";
+    const goes = this.choose(stance);
+    const rests = plays || doing.doing === "coming";
+    this.moving.goes = goes;
+    const begins = this.goTo(he, goes, dt) > 0;
+    const right = this.goTo(fist, rests ? "stand" : goes, dt);
+    // (It would lie crossed under the hand that plays.)
+    const left = this.goTo(other, rests && !(plays && (goes === "run" || goes === "air" || (goes === "slide" && own < 0.5))) ? "stand" : goes, dt);
     if (this.fresh) {
-      this.station = next;
       this.rightFlow.stop();
       this.leftFlow.stop();
       this.poleFlow.stop();
-      this.since = 10;
       this.walks = 0;
-    } else if (dt > 0) {
-      this.since += dt;
-      this.clock += dt;
-      if (next !== this.station) {
-        begins = wayOf(this.station, next);
-        this.way = begins;
-        this.since = 0;
-        // (With room before the first long one.)
-        if (this.spins && this.clock - this.spinAt < this.takes) this.spinHome();
-        else if (begins === "turn" && doing.doing === "held" && doing.ms > HOME_MS) this.spinFrom(this.clock, 1, next === "run" ? CARRY.over.takes : CARRY.over.back);
-        else if (next === "run") this.spinFrom(this.clock + CARRY.spins.still, 2, 2 * CARRY.spins.turn);
-        else this.spinAt = Number.POSITIVE_INFINITY;
-        this.station = next;
-      }
     }
     this.steps(body);
-    const raised = this.spin(doing);
 
-    this.aim(body, rest, raised);
+    this.aim(body, rest);
     this.enliven(body);
+    this.moveOn(begins);
     if (own < 1) this.asSeen(body, down, skeleton);
 
-    const pace = begins ? CARRY.ways[begins].pace : 0;
-    if (begins) for (const key of NUMBERS) this.off[key] = this.last[key] - this.numbers[key];
-    else if (this.fresh) for (const key of NUMBERS) this.off[key] = 0;
-    this.rightFlow.step(this.right, pace, dt);
-    this.leftFlow.step(this.left, pace, dt);
-    this.poleFlow.step(this.poles, pace, dt);
-    const gone = CARRY.ways[this.way].pace * this.since;
-    const stays = gone > 12 ? 0 : (1 + gone) * Math.exp(-gone);
-    for (const key of NUMBERS) this.last[key] = clamp(this.numbers[key] + this.off[key] * stays, 0, 1);
+    this.settle(OF_RIGHT, fist, right);
+    this.settle(OF_LEFT, other, left);
+    this.rightFlow.step(this.right, right, dt);
+    this.leftFlow.step(this.left, left, dt);
+    this.poleFlow.step(this.poles, right, dt);
     this.fresh = false;
     this.write(out);
   }
 
-  /** After whoever has the last word on the fist while the knife is held: the fingers open and it goes round the first one. */
-  twirl(holds: Record<MeleeHold, HandGrip>, out: KnifePose): void {
-    if (!this.spins) return;
-    // (Home for long, nobody has told the hand apart from the knife.)
-    if (!out.free) handOnKnife(holds.reverse, out.at, out.turn, out.wrist, out.palm);
-    onFinger(holds, this.shut, this.angle, _knife);
-    out.at.copy(_knife.at).applyQuaternion(out.palm).add(out.wrist);
-    out.turn.copy(out.palm).multiply(_knife.turn);
-    out.free = true;
-    out.bends = false;
-    out.spins = this.angleSpeed;
-    out.hold = "axleReverse";
-    out.toHold = "reverse";
-    out.toShare = smoothstep(this.shut);
-    const { turn } = CARRY.spins;
-    const ticks = Math.floor(this.angle / TURN + 0.6);
-    if (ticks !== this.lastSpin && ticks > 0) out.sounds.push(CUES.tick);
-    this.lastSpin = ticks;
-    if (!this.caught && this.clock - this.spinAt > this.takes - turn * 0.2) {
-      this.caught = true;
-      out.claps = true;
-      out.sounds.push(CUES.catch);
-    }
-  }
-
-  private choose(stance: Readonly<KnifeStance>, { doing }: KnifeView): Station {
-    // The tricks and the draw are told from the rest.
-    if (doing === "looking" || doing === "coming") return "stand";
+  /** How he goes. */
+  private choose(stance: Readonly<KnifeStance>): Station {
+    const { station } = this.he;
     if (stance.sliding) return "slide";
-    if (stance.inAir && (this.station === "air" || stance.since.air > AIR.after || stance.verticalSpeed > AIR.rises)) return "air";
+    if (stance.inAir && (station === "air" || stance.since.air > AIR.after || stance.verticalSpeed > AIR.rises)) return "air";
     if (stance.crouched) return "crouch";
-    if (stance.inAir) return this.station;
+    if (stance.inAir) return station;
     return stance.sprinting ? "run" : "stand";
   }
 
-  private spinFrom(at: number, turns: number, takes: number): void {
-    this.spinAt = this.opensAt = at;
-    this.turns = turns;
-    this.takes = takes;
-    this.spinStart = 0;
-    this.startSpeed = (EVEN * TURN * turns) / takes;
-    this.lastSpin = 0;
-    this.caught = false;
-  }
-
-  /** He stops, jumps or slides with a spin under way: it goes on as fast as it is, to the end of its turn, and is caught there. */
-  private spinHome(): void {
-    const { angle, angleSpeed } = this;
-    if (TURN * this.turns - angle < 0.5 * TURN) return;
-    this.turns = Math.ceil(angle / TURN + 0.35);
-    this.spinStart = angle;
-    this.startSpeed = angleSpeed;
-    this.spinAt = this.clock;
-    this.takes = clamp((TURN * this.turns - angle) / (0.8 * angleSpeed), 0.08, 0.24);
-  }
-
-  /** How far the hand is up for a spin (0-1); and where the knife is in it. */
-  private spin({ doing, ms }: KnifeView): number {
-    const { still, more, turn, opens, shuts, raise, falls } = CARRY.spins;
-    const { station } = this;
-    this.spins = false;
-    const plays = doing === "held" && ms > HOME_MS;
-    let s = this.clock - this.spinAt;
-    if (!plays) {
-      // Later, once it is home again.
-      if (station === "run") this.spinFrom(this.clock + still * 0.5, 2, 2 * turn);
+  /** The pace of the way there where one begins in this frame, else 0. */
+  private goTo(stage: Stage, station: Station, dt: number): number {
+    if (this.fresh) {
+      stage.station = station;
+      stage.since = 10;
       return 0;
     }
-    if (station === "run" && s >= this.takes + falls) {
-      this.spun += 1;
-      const chance = (this.spun * 0.618) % 1;
-      const turns = (this.spun * 0.382) % 1 > 0.45 ? 3 : 2;
-      this.spinFrom(this.spinAt + this.takes + still + more * chance, turns, turns * turn);
-      s = this.clock - this.spinAt;
+    if (dt <= 0) return 0;
+    stage.since += dt;
+    if (station === stage.station) return 0;
+    stage.way = wayOf(stage.station, station);
+    stage.since = 0;
+    stage.station = station;
+    return CARRY.ways[stage.way].pace;
+  }
+
+  /** Shares go over as softly as the hand they belong to. */
+  private settle(keys: readonly (keyof Numbers)[], { way, since }: Readonly<Stage>, begins: number): void {
+    const { off, last, numbers } = this;
+    const gone = CARRY.ways[way].pace * since;
+    const stays = gone > 12 ? 0 : (1 + gone) * Math.exp(-gone);
+    for (const key of keys) {
+      if (begins > 0) off[key] = last[key] - numbers[key];
+      else if (this.fresh) off[key] = 0;
+      last[key] = clamp(numbers[key] + off[key] * stays, 0, 1);
     }
-    if (s < this.takes && s >= 0) {
-      const t = s / this.takes;
-      this.spins = true;
-      const way = TURN * this.turns - this.spinStart;
-      const first = this.startSpeed * this.takes;
-      const last = EVEN * way;
-      this.angle = this.spinStart + t * (first + t * (3 * way - 2 * first - last + t * (first + last - 2 * way)));
-      this.angleSpeed = (first + t * (2 * (3 * way - 2 * first - last) + t * 3 * (first + last - 2 * way))) / this.takes;
-      this.shut = 1 - smoothstep((this.clock - this.opensAt) / opens) * (1 - smoothstep((s - this.takes + shuts) / shuts));
-    }
-    if (this.turns < 2 || station !== "run") return 0;
-    return smoothstep((s + raise * 0.6) / raise) * (1 - smoothstep((s - this.takes + raise * 0.3) / falls));
   }
 
   private steps({ stance, softView, dt }: Readonly<Carrying>): void {
@@ -370,102 +282,115 @@ export class KnifeCarry {
   }
 
   /** The pose itself. */
-  private aim({ own }: Readonly<Carrying>, rest: Readonly<MeleeRest>, raised: number): void {
-    const { right, left, poles, numbers, station } = this;
-    const poses: Record<Station | "spin", Pose> = CARRY.poses;
-    const { own: his, seen: theirs } = poses[station];
-    readFist(his.right, right, station === "stand" ? rest : null);
-    if (own < 1) mixFist(right, theirs.right, 1 - own);
-    if (raised > 0) {
-      readFist(poses.spin.own.right, _raised, null);
-      if (own < 1) mixFist(_raised, poses.spin.seen.right, 1 - own);
-      right.wrist.lerp(_raised.wrist, raised);
-      right.quat.slerp(_raised.quat, raised);
-    }
-    left.wrist.fromArray(theirs.left.at).lerp(_v.fromArray(his.left.at), own);
-    _x.fromArray(theirs.left.knuckles).lerp(_v.fromArray(his.left.knuckles), own);
-    _y.fromArray(theirs.left.palm).lerp(_v.fromArray(his.left.palm), own);
+  private aim({ own }: Readonly<Carrying>, rest: Readonly<MeleeRest>): void {
+    const { right, left, poles, numbers, fist: { station } } = this;
+    const poses: Record<Station, Pose> = CARRY.poses;
+    const his = poses[station].own.right;
+    const theirs = poses[station].seen.right;
+    const hisPalm = poses[this.other.station].own.left;
+    const theirPalm = poses[this.other.station].seen.left;
+    readFist(his, right, station === "stand" ? rest : null);
+    if (own < 1) mixFist(right, theirs, 1 - own);
+    left.wrist.fromArray(theirPalm.at).lerp(_v.fromArray(hisPalm.at), own);
+    _x.fromArray(theirPalm.knuckles).lerp(_v.fromArray(hisPalm.knuckles), own);
+    _y.fromArray(theirPalm.palm).lerp(_v.fromArray(hisPalm.palm), own);
     // (To his left, up, ahead: from here on both hands are told right, up, back.)
     left.wrist.set(-left.wrist.x, left.wrist.y, -left.wrist.z);
     turnPalm(_x.set(-_x.x, _x.y, -_x.z), _y.set(-_y.x, _y.y, -_y.z), left.quat);
-    right.inHand.fromArray(theirs.right.fore).lerp(_v.fromArray(his.right.fore), own);
-    poles.wrist.fromArray(theirs.right.elbow).lerp(_v.fromArray(his.right.elbow), own);
-    left.inHand.fromArray(theirs.left.elbow).lerp(_v.fromArray(his.left.elbow), own);
-    for (const key of OF_FIST) numbers[key] = lerp(theirs.right[key], his.right[key], own);
-    for (const key of OF_PALM) numbers[key] = lerp(theirs.left[key], his.left[key], own);
-    numbers.leftLead = lerp(theirs.left.lead, his.left.lead, own);
+    right.inHand.fromArray(theirs.fore).lerp(_v.fromArray(his.fore), own);
+    poles.wrist.fromArray(theirs.elbow).lerp(_v.fromArray(his.elbow), own);
+    left.inHand.fromArray(theirPalm.elbow).lerp(_v.fromArray(hisPalm.elbow), own);
+    for (const key of OF_RIGHT) numbers[key] = lerp(theirs[key], his[key], own);
+    for (const key of OF_PALM) numbers[key] = lerp(theirPalm[key], hisPalm[key], own);
+    numbers.leftLead = lerp(theirPalm.lead, hisPalm.lead, own);
   }
 
-  /** Breath, steps, the way down between two poses, the push into a slide and the landing. */
-  private enliven({ stance, own, nowMs }: Readonly<Carrying>): void {
-    const { right, left, station, walks } = this;
-    const { calm, jog, run, runSeen, push, land, rides, seenDips, hangs, ways, spins } = CARRY;
+  /** What his feet do to his hands, whatever these do: steps, the push into a slide and its shaking, a fall and the landing. */
+  private move({ stance, own, nowMs }: Readonly<Carrying>): void {
+    const { moved, he: { station, way, since }, walks } = this;
+    const { jog, run, runSeen, push, land, rides } = CARRY;
+    const { at } = moved;
     const s = nowMs / 1000;
-    const runs = station === "run" ? 1 : 0;
+    const runs = station === "run";
     const beat = Math.sin(TURN * this.stride);
     const swing = Math.cos(TURN * this.stride);
     const bob = Math.cos(2 * TURN * this.stride);
+    // The right one is ahead as the left foot comes down, both are lowest with every foot.
+    const seen = runs ? runSeen : jog;
+    const his = runs ? run : jog;
+    at.set(lerp(seen.side, his.side, own) * beat, lerp(seen.up, his.up, own) * (0.4 * swing - 0.6 * bob), -lerp(seen.ahead, his.ahead, own) * swing).multiplyScalar(walks);
+    moved.roll = walks * lerp(seen.roll, his.roll, own) * beat;
+    moved.tip = -walks * (runs ? 0.05 : 0.03) * bob;
+    if (station === "slide") {
+      if (way === "push") at.z -= push.ahead * swell(since, push.takes, push.low);
+      const rough = 1 - Math.exp(-since / 0.1);
+      at.y += rides.trembles * rough * (Math.sin(s * 47) + 0.6 * Math.sin(s * 71 + 1));
+      at.x += rides.trembles * 0.6 * rough * Math.sin(s * 59 + 2);
+      moved.roll += rides.roll * rough * Math.sin(s * 53) + rides.over * (1 - smoothstep(since / rides.comes));
+    }
+    if (station === "air") {
+      const hung = hangsBack(stance);
+      at.y += hung;
+      moved.tip -= hung * 2.5;
+    }
+    const landed = lands(stance);
+    at.x -= land.in * landed;
+    at.y -= land.down * landed;
+    at.z -= land.ahead * landed;
+    moved.roll += 0.22 * landed;
+  }
+
+  /** The hand that is carried goes over from one to the next with its pose. For one that plays it has to be soft by itself. */
+  private moveOn(begins: boolean): void {
+    const { moving, moved, movedOff: off, he: { since } } = this;
+    if (begins) {
+      off.at.subVectors(moving.at, moved.at);
+      off.roll = moving.roll - moved.roll;
+      off.tip = moving.tip - moved.tip;
+    }
+    const gone = MOVES_ON * since;
+    const stays = gone > 12 ? 0 : (1 + gone) * Math.exp(-gone);
+    moving.at.copy(moved.at).addScaledVector(off.at, stays);
+    moving.roll = moved.roll + off.roll * stays;
+    moving.tip = moved.tip + off.tip * stays;
+  }
+
+  /** Breath, what his feet do, and the way down between two poses. */
+  private enliven(body: Readonly<Carrying>): void {
+    const { right, left, walks, moved, he, fist, other } = this;
+    const { stance, own, nowMs } = body;
+    const { calm, jog, run, push, land } = CARRY;
+    this.move(body);
+    const s = nowMs / 1000;
     const still = 1 - walks * 0.8;
 
     // Never frozen: three slow waves that do not meet.
     const breath = Math.sin(s * 1.75) * calm.breath * still;
+    right.wrist.add(moved.at);
     right.wrist.y += breath;
     right.wrist.x += Math.sin(s * 1.13 + 1) * calm.sway * still;
     left.wrist.y += breath * 1.4 + Math.sin(s * 1.31 + 2) * calm.sway * still;
     left.wrist.x += Math.sin(s * 0.97) * calm.sway * still;
-    let roll = Math.sin(s * 1.37) * calm.roll * still;
-    let tip = Math.sin(s * 1.05 + 0.6) * calm.tip * still;
+    const roll = moved.roll + Math.sin(s * 1.37) * calm.roll * still;
+    const tip = moved.tip + Math.sin(s * 1.05 + 0.6) * calm.tip * still;
 
-    const seen = 1 - own;
-    const up = runs ? lerp(run.up, runSeen.up, seen) : jog.up;
-    const side = runs ? lerp(run.side, runSeen.side, seen) : jog.side;
-    const ahead = runs ? lerp(run.ahead, runSeen.ahead, seen) : jog.ahead;
-    // The right one is ahead as the left foot comes down, both are lowest with every foot.
-    right.wrist.y -= walks * (up * bob * 0.6 - up * swing * 0.4);
-    right.wrist.x += walks * side * beat;
-    right.wrist.z -= walks * ahead * swing;
-    roll += walks * (runs ? lerp(run.roll, runSeen.roll, seen) : jog.roll) * beat;
-    tip -= walks * (runs ? 0.05 : 0.03) * bob;
-    if (runs) {
+    const swing = Math.cos(TURN * this.stride);
+    if (other.station === "run") {
       left.wrist.y -= walks * run.left.up * (0.42 + 0.58 * swing);
       left.wrist.z += walks * run.left.ahead * swing;
       left.wrist.x -= walks * run.left.in * swing;
     } else {
-      left.wrist.y -= walks * (jog.left.up * (0.5 + 0.5 * swing) + jog.up * bob * 0.5);
+      left.wrist.y -= walks * (jog.left.up * (0.5 + 0.5 * swing) + jog.up * Math.cos(2 * TURN * this.stride) * 0.5);
       left.wrist.z += walks * jog.left.ahead * swing;
     }
 
-    // Caught: a small dip.
-    if (this.turns > 1 || runs) right.wrist.y -= spins.dip * swell(this.clock - this.spinAt - this.takes + 0.05, spins.dips, 0.35);
-
-    const way = ways[this.way];
-    const dip = swell(this.since, way.takes, way.low);
-    right.wrist.y -= way.dips[0] * dip * lerp(seenDips[0], 1, own);
-    left.wrist.y -= way.dips[1] * dip * lerp(seenDips[1], 1, own);
-    if (this.way === "push" && station === "slide") {
-      const goes = push.ahead * swell(this.since, push.takes, push.low);
-      right.wrist.z -= goes;
-      left.wrist.z -= goes;
-    }
-    if (station === "slide") {
-      const rough = 1 - Math.exp(-this.since / 0.1);
-      right.wrist.y += rides.trembles * rough * (Math.sin(s * 47) + 0.6 * Math.sin(s * 71 + 1));
-      right.wrist.x += rides.trembles * 0.6 * rough * Math.sin(s * 59 + 2);
-      roll += rides.roll * rough * Math.sin(s * 53) + rides.over * (1 - smoothstep(this.since / rides.comes));
-    }
-    if (station === "air") {
-      const hung = clamp(-stance.verticalSpeed * hangs.share, -hangs.most, hangs.most);
-      right.wrist.y += hung;
-      left.wrist.y += hung * 1.3;
-      tip -= hung * 2.5;
-    }
-    const landed = swell(stance.landedS, land.takes, land.low) * clamp(stance.fell / land.at, 0, 1);
-    right.wrist.y -= land.down * landed;
+    right.wrist.y -= dipOf(fist, 0, own);
+    left.wrist.y -= dipOf(other, 1, own);
+    if (he.station === "slide" && he.way === "push") left.wrist.z -= push.ahead * swell(he.since, push.takes, push.low);
+    if (he.station === "air") left.wrist.y += hangsBack(stance) * 1.3;
+    const landed = lands(stance);
     left.wrist.y -= land.down * 0.6 * landed;
-    right.wrist.x -= land.in * landed;
     left.wrist.x += land.in * landed;
-    right.wrist.z -= land.ahead * landed;
-    roll += 0.22 * landed;
 
     right.quat.premultiply(_q.setFromAxisAngle(BACK, roll)).premultiply(_q.setFromAxisAngle(RIGHT, tip));
     left.quat.premultiply(_q.setFromAxisAngle(BACK, -roll * 0.7)).premultiply(_q.setFromAxisAngle(RIGHT, tip * 0.8));
@@ -473,7 +398,7 @@ export class KnifeCarry {
 
   /** From outside: by a share of his look up or down about his neck, nearer to him where something is in the way, and in a slide the left hand is on the ground. */
   private asSeen({ own, tuck, atWall, scale, turn, eye }: Readonly<Carrying>, down: Readonly<THREE.Vector3>, skeleton: StanceSkeleton): void {
-    const { left, station } = this;
+    const { left, other: { station } } = this;
     const seen = 1 - own;
     _tilt.setFromAxisAngle(RIGHT, Math.atan2(-down.z, -down.y) * (1 - SEEN.tilts) * seen);
     _w.fromArray(SEEN.neck);
@@ -526,7 +451,15 @@ export class KnifeCarry {
     hand.lead = last.leftLead;
   }
 }
-const _raised = createFlowing();
+/** In a jump and a fall the hands hang back; and how much of a landing there is in them, 0-1. */
+const hangsBack = ({ verticalSpeed }: Readonly<KnifeStance>) => clamp(-verticalSpeed * CARRY.hangs.share, -CARRY.hangs.most, CARRY.hangs.most);
+const lands = ({ landedS, fell }: Readonly<KnifeStance>) => swell(landedS, CARRY.land.takes, CARRY.land.low) * clamp(fell / CARRY.land.at, 0, 1);
+/** So deep is a hand on its way from one pose to the next (metres). */
+function dipOf({ way, since }: Readonly<Stage>, i: 0 | 1, own: number): number {
+  const { dips, takes, low } = CARRY.ways[way];
+  return dips[i] * swell(since, takes, low) * lerp(CARRY.seenDips[i], 1, own);
+}
+
 const _fist: { blade: THREE.Vector3Tuple; spine: THREE.Vector3Tuple } = { blade: [0, 0, 0], spine: [0, 0, 0] };
 
 function wayOf(from: Station, to: Station): Way {
