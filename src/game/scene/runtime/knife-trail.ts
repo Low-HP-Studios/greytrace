@@ -10,7 +10,7 @@ const { clamp, lerp } = THREE.MathUtils;
 /** Gone after this time (ms), and drawn from this share of the way out until this long after the landing. */
 const TRAIL_MS = 105;
 const TRAIL_FROM = 0.12;
-const TRAIL_UNTIL_MS: Record<MeleeBlow, number> = { slash: 90, back: 90, stab: 90, flying: 130, hook: 190, talon: 210 };
+const TRAIL_UNTIL_MS: Record<MeleeBlow, number> = { slash: 90, back: 90, stab: 90, kick: 0, flying: 130, hook: 190, talon: 210 };
 /** It stands: no new place of it (metres). */
 const TRAIL_STANDS = 0.012;
 /** Of the edge, from its end on: this much of it. */

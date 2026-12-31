@@ -335,7 +335,7 @@ export class PunchMotion {
     easeTowards(this.legs, up ? 1 : 0, up ? LEGS_IN_SECONDS : frame.inAir ? LEGS_OUT_SECONDS : LEGS_DOWN_SECONDS, dt);
     cue.legs = clamp(this.legs.value, 0, 1);
     cue.view = cue.kick = 0;
-    if (view.item !== "fists" && view.active) writeKnife(cue, view, beat);
+    if (view.item !== "fists" && view.active) writeKnife(cue, view, beat, frame.far);
   }
 }
 
@@ -483,6 +483,7 @@ export function applyPunch(body: HumanBody, pose: HumanPose, cue: PunchCue, firs
     body.placeTrunk(pose);
     for (let i = 0; i < 2; i += 1) placeLeg(body, i, cue, pose.feet[i]);
   }
+  body.rightKneeUp = cue.kick > 1e-3 ? Math.min(1, cue.kick) : 0;
   if (cue.kick > 1e-3) {
     body.placeTrunk(pose);
     placeKick(body, cue, pose.feet[1]);

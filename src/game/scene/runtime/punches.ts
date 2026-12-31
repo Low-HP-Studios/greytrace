@@ -174,7 +174,7 @@ export class Punches {
     if (melee.punching && !view.landed && !view.waits && !this.swings && (melee.started || this.waited)) {
       this.swings = true;
       const intoS = (nowMs - melee.startedAt - (melee.row.landMs - SWING_LANDS_MS)) / 1000;
-      if (view.item === "fists") {
+      if (hitsBare(view)) {
         this.audio.playSwing(intoS, view.weight);
         this.audio.playEffort(view.weight, view.serial, SWING_LANDS_MS / 1000 - intoS);
       } else this.audio.playKnifeSwing(view.blow === "slash" || view.blow === "back" ? "slash" : "stab", intoS);
@@ -299,7 +299,8 @@ export class Punches {
   private land(): void {
     const { melee, hit, nowMs } = this;
     const { strike, view } = melee;
-    const knife = view.item === "fists" ? null : view.item;
+    // A kick is no cut, but the bars of the knife in his hand count it.
+    const knife = hitsBare(view) ? null : view.item;
     if (strike.kind === "wall") {
       this.swings = false;
       recordEvent("punch", { kind: view.kind, weight: view.weight, on: "wall", point: strike.point.toArray() });
@@ -332,15 +333,14 @@ export class Punches {
       shotVisuals.punchTarget(hit.target, strike.drone, nowMs);
       if (result?.killed) this.gunfire.bringDown(hit.target, null, nowMs);
       // A drone is hard.
-      if (knife) {
-        this.audio.playKnife(strike.drone ? "wall" : view.blow === "slash" || view.blow === "back" ? "cut" : "pierce");
-        if (result) this.count.struck(result.killed, nowMs);
-      } else this.audio.playPunch(strike.drone ? "wall" : head ? "head" : "body", view.weight);
+      if (view.item !== "fists" && result) this.count.struck(result.killed, nowMs);
+      if (knife) this.audio.playKnife(strike.drone ? "wall" : view.blow === "slash" || view.blow === "back" ? "cut" : "pierce");
+      else this.audio.playPunch(strike.drone ? "wall" : head ? "head" : "body", view.weight);
       showHit(result?.killed ? "kill" : head ? "head" : "body", damage, strike.targetId);
       feel.punch(view.weight);
       if (result?.killed) {
         // The kill sound of a gun's skin belongs to that gun, and a knife has its own.
-        const skin = getMeleeLook(knife)?.killSound;
+        const skin = knife && getMeleeLook(knife)?.killSound;
         if (skin) this.audio.playKill(head, skin);
         else this.audio.playKill(head);
         feel.kill(head);
@@ -367,6 +367,9 @@ export class Punches {
     else shown.aim.copy(this.now.eye).addScaledVector(_way, row.reach);
   }
 }
+
+/** With a fist, or with the foot. */
+const hitsBare = ({ item, blow }: MeleeView): boolean => item === "fists" || blow === "kick";
 
 /** How much more than from a light fist a target gives way. */
 const flinchOf = ({ kind, weight }: MeleeView) =>
