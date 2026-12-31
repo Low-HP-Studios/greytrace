@@ -45,6 +45,8 @@ registerProbeSource("hud", "spread", () => ({
 export function setSpreadElement(next: HTMLElement | null) {
   element = next;
   writtenAway = false;
+  // Still there if he looked round as the last one went: nothing would take it off again.
+  next?.parentElement?.removeAttribute("data-away");
   writeShape();
   writeRadius();
   writeShown();
@@ -97,7 +99,8 @@ export function publishSpread(
   const nextShape = getGunCrosshair(gun);
   if (nextShape !== shape) {
     shape = nextShape;
-    isFresh = true;
+    // With the guns' own ones off the same lines stay, and move to the new ring as they always did.
+    isFresh = !element || element.classList.contains("has-special");
     writeShape();
   }
   const target = coneRadius(coneDegrees, cameraFov, viewHeight);

@@ -511,7 +511,10 @@ function readCrosshair(value: unknown, savedVersion: unknown): CrosshairSettings
     dynamic: { enabled: version < 1 || readBoolean(part("dynamic").enabled, defaults.dynamic.enabled) },
     special: readBoolean(saved.special, defaults.special),
   };
-  return version < 2 && findReadyCrosshair(crosshair) === "green" ? cloneDefaultCrosshairSettings() : crosshair;
+  if (version >= 2) return crosshair;
+  // A tab that still runs the old game saves the dot again without its shape.
+  const isDot = findReadyCrosshair({ ...crosshair, centerDot: { ...crosshair.centerDot, shape: "round" } }) === "dot";
+  return isDot || findReadyCrosshair(crosshair) === "green" ? cloneDefaultCrosshairSettings() : crosshair;
 }
 
 /** The sniper dot's old default: its size was in pixels. */
