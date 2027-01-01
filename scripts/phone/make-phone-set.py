@@ -1,13 +1,13 @@
 """Makes the files a phone loads instead of the full ones: the same models with
-pictures of half the width and height, the loose pictures of the outfits and
-finishes at half size too, and every sound packed without loss (FLAC, a third of the bytes).
+pictures of half the width and height, the loose pictures of the outfits,
+the finishes and the Play page at half size too, and every sound packed without loss (FLAC, a third of the bytes).
 
     python scripts/phone/make-phone-set.py            makes what is missing or out of date
     python scripts/phone/make-phone-set.py --all      makes everything again
     python scripts/phone/make-phone-set.py --check    only says what is out of date
 
 Needs Pillow with WebP and soundfile. Run it after a gun, a knife, an optic, a body, an outfit's
-picture, a finish map or a sound was made again; `pnpm test phone-files` says when.
+picture, a picture of the Play page, a finish map or a sound was made again; `pnpm test phone-files` says when.
 
 It writes public/assets/phone/<the path under public/assets>, a sound with .flac at its end, and the list
 src/game/phone/phone-set.json with a checksum of every source. The game asks for
@@ -44,6 +44,7 @@ MODELS = [
 PICTURES = [
     "models/character/outfits/*.webp",
     "weapons/finishes/gt_fin_*.webp",
+    "menu/hero-*.webp",
 ]
 SOUNDS = [
     "audio/**/*.wav",
@@ -54,6 +55,8 @@ NOT_OURS = {OUT / "editor-range.webp"}
 # Numbers per pixel, not a picture: kept exactly.
 LOSSLESS = "weapons/finishes/"
 QUALITY = 88
+# Only looked at, and large.
+PAGE_QUALITY = ("menu/", 78)
 # A knife is on the graphics card twice in the menu, for its page and for play, and small in both: its relief and its
 # roughness are a quarter of the width, or Customize with the body goes over its limit (scripts/phone/limits.cjs).
 QUARTER = ("weapons/melee/", ("_normal", "_orm"))
@@ -67,13 +70,13 @@ def find(patterns):
         yield from found
 
 
-def half(data, lossless=False, part=2):
+def half(data, lossless=False, part=2, quality=QUALITY):
     picture = Image.open(io.BytesIO(data))
     picture = picture.convert("RGBA" if picture.mode in ("RGBA", "LA", "P") else "RGB")
     # A box takes the mean of four pixels, which is what a map of distances wants; the others stay sharper with Lanczos.
     small = picture.resize((picture.width // part, picture.height // part), Image.BOX if lossless else Image.LANCZOS)
     out = io.BytesIO()
-    small.save(out, "WEBP", method=6, **({"lossless": True} if lossless else {"quality": QUALITY}))
+    small.save(out, "WEBP", method=6, **({"lossless": True} if lossless else {"quality": quality}))
     return out.getvalue()
 
 
@@ -88,7 +91,7 @@ def packed_sound(data):
 def make(name, data):
     if name.endswith((".wav", ".ogg")):
         return packed_sound(data)
-    return small_model(data, name) if name.endswith(".glb") else half(data, name.startswith(LOSSLESS))
+    return small_model(data, name) if name.endswith(".glb") else half(data, name.startswith(LOSSLESS), quality=PAGE_QUALITY[1] if name.startswith(PAGE_QUALITY[0]) else QUALITY)
 
 
 def target_of(name):

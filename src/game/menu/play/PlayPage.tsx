@@ -4,6 +4,7 @@ import { BigButton } from "../kit/Buttons";
 import { isModePlayable, type MenuMode } from "../menu-modes";
 import { tileOf } from "../menu-pictures";
 import { stepOnArrow } from "../step-on-arrow";
+import { ShootDrone } from "./ShootDrone";
 
 /** Where one goes: the place as a picture behind the whole page, its name, Play, and the other places under it. */
 export function PlayPage({ modes, mode, onSelectMode, onEnter }: {
@@ -25,6 +26,7 @@ export function PlayPage({ modes, mode, onSelectMode, onEnter }: {
           </BigButton>
         )}
       </div>
+      <ShootDrone />
 
       <div
         className="gt-mode-select"
@@ -45,7 +47,6 @@ export function PlayPage({ modes, mode, onSelectMode, onEnter }: {
               tabIndex={selected ? 0 : -1}
               data-option={entry.id}
               className="gt-mode-option"
-              style={entry.mapId ? { backgroundImage: `url("${tileOf(entry.mapId)}")` } : undefined}
               onClick={canPlay ? () => onSelectMode(entry) : undefined}
               onDoubleClick={canPlay && !isClosed
                 ? () => {
@@ -54,6 +55,7 @@ export function PlayPage({ modes, mode, onSelectMode, onEnter }: {
                 }
                 : undefined}
             >
+              {entry.mapId ? <i style={{ backgroundImage: `url("${tileOf(entry.mapId)}")` }} /> : null}
               <span>
                 <b className="gt-mode-option-name">{entry.name}</b>
                 <small>{canPlay ? entry.short : "In development"}</small>

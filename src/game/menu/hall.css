@@ -46,6 +46,7 @@ html[data-hall]:not([data-phone]) {
 /* ── The picture behind the page ─────────────────────────── */
 
 .gt-hall,
+.gt-hall-view,
 .gt-hall i {
   position: absolute;
   inset: 0;
@@ -79,8 +80,44 @@ html[data-hall]:not([data-phone]) {
   bottom: 9.6rem;
 }
 
+/* It gives way to the mouse by a few pixels (play/use-lean.ts), so it reaches past its edges. */
+.gt-hall.is-play .gt-hall-view {
+  inset: -8px -12px;
+  will-change: transform;
+}
+
+/* In shares: the man is drawn into the same part of the picture (play/Figure.tsx). */
 .gt-hall.is-play i {
-  background-position: 50% 88%;
+  background-position: 90% 88%;
+}
+
+/* Another place settles round his feet. */
+.gt-hall.is-play i.is-new {
+  transform-origin: 85% 92%;
+  animation: gt-fade 260ms ease both, gt-settle 1100ms var(--gt-ease) both;
+}
+
+@keyframes gt-settle {
+  from {
+    transform: scale(1.035);
+  }
+}
+
+/* The player himself, in the right part of the picture. */
+.gt-figure {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 450ms ease;
+}
+
+.gt-figure.is-there {
+  opacity: 1;
+}
+
+.gt-figure .gt-live-canvas {
+  pointer-events: none;
+  mask-image: none;
 }
 
 .gt-hall.is-customize {
@@ -243,6 +280,7 @@ html[data-hall]:not([data-phone]) {
 }
 
 .gt-hero {
+  grid-area: 1 / 1;
   align-self: center;
   max-width: 34rem;
 }
@@ -264,6 +302,92 @@ html[data-hall]:not([data-phone]) {
   line-height: 1.4;
 }
 
+/* The drone to shoot: between the title and the man, in front of nothing one can click. */
+.gt-drone-field {
+  position: relative;
+  grid-area: 1 / 1;
+  margin: 0 calc(29vw - var(--gt-pad-x)) 2.4rem 36rem;
+  pointer-events: none;
+}
+
+.gt-drone,
+.gt-drone-hit {
+  position: absolute;
+  width: 5.6rem;
+  height: 5.6rem;
+  translate: -50% -50%;
+}
+
+.gt-drone {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: inherit;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.gt-drone img {
+  display: block;
+  width: 100%;
+  animation: gt-hang 2.6s ease-in-out infinite alternate;
+}
+
+.gt-drone:hover img {
+  animation-play-state: paused;
+}
+
+.gt-drone.is-resting {
+  animation: gt-fade 500ms ease both;
+}
+
+.gt-drone-hit {
+  animation: gt-drone-gone 260ms ease-out both;
+}
+
+.gt-drone-field p {
+  position: absolute;
+  top: calc(6% + 3rem);
+  left: 84%;
+  margin: 0;
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-shadow: 0 1px 6px rgba(10, 19, 23, 0.9), 0 0 2px rgba(10, 19, 23, 0.9);
+  translate: -50% 0;
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+
+.gt-drone.is-resting:hover ~ p,
+.gt-drone-field p.is-told {
+  opacity: 1;
+}
+
+@keyframes gt-hang {
+  from {
+    transform: translateY(-4px) rotate(-1.5deg);
+  }
+
+  to {
+    transform: translateY(4px) rotate(1.5deg);
+  }
+}
+
+@keyframes gt-drone-gone {
+  30% {
+    filter: brightness(2.2);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1.25) rotate(12deg);
+  }
+}
+
 .gt-mode-select {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
@@ -280,10 +404,22 @@ html[data-hall]:not([data-phone]) {
   padding: 0;
   border: 0;
   border-radius: 0;
-  background: var(--gt-roof-2) center / cover;
+  background: var(--gt-roof-2);
   color: var(--gt-lamp);
   text-align: left;
   cursor: pointer;
+}
+
+/* Its picture comes a little nearer under the mouse. */
+.gt-mode-option > i {
+  position: absolute;
+  inset: 0;
+  background: center / cover;
+  transition: transform 900ms var(--gt-ease);
+}
+
+.gt-mode-option:is(:hover, :focus-visible):not([aria-disabled='true']) > i {
+  transform: scale(1.07);
 }
 
 .gt-mode-option::after {
@@ -361,6 +497,20 @@ html[data-hall]:not([data-phone]) {
   }
 }
 
+/* No room between the title and the man. */
+@media (max-width: 1000px) {
+  .gt-drone-field {
+    display: none;
+  }
+
+  /* The sentence reaches over the bright wall. */
+  .gt-hall.is-play {
+    --shade:
+      linear-gradient(90deg, rgba(10, 19, 23, 0.86) 0, rgba(10, 19, 23, 0.68) 46%, transparent 76%),
+      linear-gradient(0deg, rgb(10, 19, 23) 0, rgba(10, 19, 23, 0.3) 9%, transparent 20%, transparent 80%, rgba(10, 19, 23, 0.9));
+  }
+}
+
 /* Two rows of pictures; the hero gets lower. */
 @media (max-width: 760px) {
   .gt-topbar {
@@ -430,6 +580,7 @@ html[data-hall]:not([data-phone]) {
   .gt-menu,
   .gt-stage,
   .gt-hall i.is-new,
+  .gt-drone img,
   .gt-done {
     animation: none;
   }

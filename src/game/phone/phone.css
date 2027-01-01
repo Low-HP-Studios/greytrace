@@ -612,7 +612,7 @@ html[data-phone] .gt-menu {
 
   /* The heads of the robots and of the player are in the strip that is left. */
   html[data-phone] .gt-hall.is-play i {
-    background-position: 50% 42%;
+    background-position: 90% 36%;
   }
 
   html[data-phone] .gt-ch-panel {

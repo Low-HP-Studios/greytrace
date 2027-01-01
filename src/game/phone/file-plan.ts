@@ -35,7 +35,7 @@ export function planFiles(files: FileList, { loadout, characterId, suit }: {
     for (const from of [start, start.replace(ASSETS, `${ASSETS}phone/`)]) add(...all.filter((url) => url.startsWith(from)));
   };
   const addPictures = (urls: readonly string[]) => {
-    for (const url of urls) if (url.split("?")[0] in files && !plan.has(url)) plan.set(url, { url, isPicture: true });
+    for (const url of urls.map((one) => phoneFile(one, true))) if (url.split("?")[0] in files && !plan.has(url)) plan.set(url, { url, isPicture: true });
   };
   const addGun = (gun: WeaponId, collections: boolean) => {
     if (!collections) {

@@ -58,7 +58,7 @@ import { RangeFrameDriver } from "./runtime/range-frame";
 import { getFallWorld } from "./runtime/target-fall";
 import { LabHud } from "../hud/LabHud";
 import { PlaygroundHud } from "../hud/PlaygroundHud";
-import { INTERNAL_CONTENT } from "../internal";
+import { INTERNAL_CONTENT, PICTURE_CAMERA } from "../internal";
 import { isPhone } from "../phone/phone-profile";
 import { useCalmSize } from "../phone/use-calm-size";
 import { LabController } from "./lab/LabController";
@@ -76,6 +76,7 @@ import { SalternController } from "./saltern/SalternController";
 import { SalternStatic } from "./saltern/SalternStatic";
 import { WorldGroup } from "./WorldGroup";
 import { HitEffectsWarmup } from "./HitEffectsWarmup";
+import { PictureCamera } from "./PictureCamera";
 import { GunPreparation } from "./GunPreparation";
 import { RebuiltScenePreparation } from "./RebuiltScenePreparation";
 import { RangeLights } from "./RangeLights";
@@ -553,6 +554,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         look={settings.shadowQuality}
       />
       {settings.showR3fPerf ? <Perf position="top-left" minimal /> : null}
+      {PICTURE_CAMERA ? <PictureCamera registry={targetVisualRegistryRef} blocks={practiceMap.blockingVolumes ?? []} /> : null}
       <PictureSizeRedraw drawNowRef={drawNowRef} />
     </Canvas>
     <PlaygroundHud keys={actionKeys} keybinds={shownKeys} loadout={settings.loadout} world={practiceMap.world} />

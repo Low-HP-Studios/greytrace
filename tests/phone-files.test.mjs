@@ -91,6 +91,7 @@ test("whatever a phone loads that holds pictures is on the list", () => {
     ...CHARACTER_REGISTRY.map(({ modelUrl }) => modelUrl.replace("/assets/", "")),
     ...list("models/character/outfits/", /\.webp$/),
     ...list("weapons/finishes/", /\.webp$/),
+    ...list("menu/", /^hero-.*\.webp$/),
   ];
   assert.deepEqual(wanted.filter((name) => !(name in SET)), [], MAKE_THEM);
   // The rest has no pictures, so there is nothing to make smaller.

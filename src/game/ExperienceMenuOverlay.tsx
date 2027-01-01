@@ -14,6 +14,7 @@ import { holdInspector } from "./menu/inspector/use-inspector";
 import { getListedMenuModes, getModeForMap, isModePlayable, type MenuMode } from "./menu/menu-modes";
 import { getBackdrop } from "./menu/menu-pictures";
 import type { CustomizePart, MenuTab } from "./menu/menu-tabs";
+import { Figure } from "./menu/play/Figure";
 import { PlayPage } from "./menu/play/PlayPage";
 import { StorePage } from "./menu/store/StorePage";
 import type { SuitChoice } from "./suits/catalog";
@@ -40,6 +41,8 @@ type ExperienceMenuOverlayProps = {
   onWear: (wear: Wear) => void;
   selectedMapId: MapId;
   onMapSelect: (mapId: MapId) => void;
+  /** What the range needs first is loaded. */
+  deferredAssetsEnabled: boolean;
   loadout: WeaponLoadout;
   playOpensFullscreen: boolean;
   /** The one key of each action that is shown. */
@@ -73,6 +76,7 @@ export function ExperienceMenuOverlay({
   onWear,
   selectedMapId,
   onMapSelect,
+  deferredAssetsEnabled,
   loadout,
   playOpensFullscreen,
   shownKeys,
@@ -121,13 +125,18 @@ export function ExperienceMenuOverlay({
     document.getElementById("gt-tab-challenges")?.focus();
   };
 
+  const place = selectedMode.mapId ?? "range";
+
   return (
     <MenuFrame
       tab={tab}
       onTabChange={onTabChange}
       pageId={`page-${page}`}
       start={STARTS[page]}
-      backdrop={getBackdrop(tab, selectedMode.mapId ?? "range", part)}
+      backdrop={getBackdrop(tab, place, part)}
+      figure={tab === "play"
+        ? <Figure place={place} characterId={selectedCharacterId} suit={suit} loadout={loadout} canLoad={deferredAssetsEnabled} />
+        : null}
       onOpenSettings={onOpenSettings}
       behindSettings={behindSettings}
       playOpensFullscreen={playOpensFullscreen}

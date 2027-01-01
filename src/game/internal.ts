@@ -54,3 +54,6 @@ export const TOUCH_PLAY = ((TOUCH_FOR_EVERYBODY || import.meta.env.DEV) && isPho
 
 /** With `?touch&report` the pause has a text to copy: how the game runs on this phone (phone/Report.tsx). */
 export const REPORT_OPEN = TOUCH_PLAY && hasFlag("report");
+
+/** Dev server only, with `?picture`: a camera of its own for scripts/menu/make-play-pictures.cjs (scene/PictureCamera.tsx). */
+export const PICTURE_CAMERA = import.meta.env.DEV && hasFlag("picture");

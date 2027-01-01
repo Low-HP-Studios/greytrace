@@ -1,0 +1,253 @@
+{
+  "places": {
+    "range": {
+      "map": "range",
+      "cameras": {
+        "hero": {
+          "at": [
+            -3.5359784365368983,
+            1.09,
+            1.3361349094855919
+          ],
+          "yaw": -0.6859143960337715,
+          "pitch": 0.03665191429188092,
+          "fov": 45
+        },
+        "tile": {
+          "at": [
+            0.6,
+            1.5,
+            -4
+          ],
+          "yaw": 0.05235987755982988,
+          "pitch": -0.08726646259971647,
+          "fov": 27
+        }
+      },
+      "sources": {
+        "public/assets/models/character/robot/gt_robot.glb": "887c1a8312",
+        "public/assets/models/character/robot/gt_robot_lod1.glb": "1dbd17e6f2",
+        "public/assets/models/character/robot/gt_robot_lod2.glb": "98c9a38a76",
+        "src/game/scene/hall/RangeHall.tsx": "6571753ddf",
+        "src/game/scene/hall/WallNote.tsx": "6b5ee628e8",
+        "src/game/scene/hall/floor-figures.ts": "9d6a177a05",
+        "src/game/scene/hall/hall-environment.ts": "811d73f081",
+        "src/game/scene/hall/hall-level.ts": "56da4743bb",
+        "src/game/scene/hall/hall-light.ts": "a1fcb2074b",
+        "src/game/scene/hall/hall-mesh.ts": "35f8dbaa29",
+        "src/game/scene/hall/hall-pieces.ts": "bc7777291f",
+        "src/game/scene/hall/hall-shader.ts": "43ec05cb7b",
+        "src/game/scene/hall/hall-writing.ts": "7235db1b7d",
+        "src/game/scene/hall/halls.ts": "e70f111e9b",
+        "src/game/scene/map-palette.ts": "6f426c5032",
+        "src/game/scene/playground/layout.ts": "7bc0472c68",
+        "src/game/scene/robot-look.ts": "adcf6b0854",
+        "src/game/scene/surface-detail.ts": "38b5b1a450",
+        "src/game/scene/wear-texture.ts": "18a07bd7f9"
+      }
+    },
+    "bots": {
+      "map": "bots",
+      "cameras": {
+        "hero": {
+          "at": [
+            53.37419135966499,
+            1.09,
+            -1.2808955547198986
+          ],
+          "yaw": -0.24434609527920614,
+          "pitch": 0.03665191429188092,
+          "fov": 45
+        },
+        "tile": {
+          "at": [
+            56,
+            1.5,
+            -3
+          ],
+          "yaw": 0,
+          "pitch": -0.08726646259971647,
+          "fov": 34
+        }
+      },
+      "sources": {
+        "public/assets/models/character/robot/gt_robot.glb": "887c1a8312",
+        "public/assets/models/character/robot/gt_robot_lod1.glb": "1dbd17e6f2",
+        "public/assets/models/character/robot/gt_robot_lod2.glb": "98c9a38a76",
+        "src/game/scene/hall/RangeHall.tsx": "6571753ddf",
+        "src/game/scene/hall/WallNote.tsx": "6b5ee628e8",
+        "src/game/scene/hall/floor-figures.ts": "9d6a177a05",
+        "src/game/scene/hall/hall-environment.ts": "811d73f081",
+        "src/game/scene/hall/hall-level.ts": "56da4743bb",
+        "src/game/scene/hall/hall-light.ts": "a1fcb2074b",
+        "src/game/scene/hall/hall-mesh.ts": "35f8dbaa29",
+        "src/game/scene/hall/hall-pieces.ts": "bc7777291f",
+        "src/game/scene/hall/hall-shader.ts": "43ec05cb7b",
+        "src/game/scene/hall/hall-writing.ts": "7235db1b7d",
+        "src/game/scene/hall/halls.ts": "e70f111e9b",
+        "src/game/scene/map-palette.ts": "6f426c5032",
+        "src/game/scene/playground/layout.ts": "7bc0472c68",
+        "src/game/scene/robot-look.ts": "adcf6b0854",
+        "src/game/scene/surface-detail.ts": "38b5b1a450",
+        "src/game/scene/wear-texture.ts": "18a07bd7f9"
+      }
+    },
+    "drones": {
+      "map": "drones",
+      "cameras": {
+        "hero": {
+          "at": [
+            -58.80908744030455,
+            1.09,
+            -1.9706863079635162
+          ],
+          "yaw": -0.3141592653589793,
+          "pitch": 0.03665191429188092,
+          "fov": 45
+        },
+        "tile": {
+          "at": [
+            -57,
+            2.1,
+            -5.5
+          ],
+          "yaw": -0.03490658503988659,
+          "pitch": 0,
+          "fov": 38
+        }
+      },
+      "sources": {
+        "src/game/scene/hall/RangeHall.tsx": "6571753ddf",
+        "src/game/scene/hall/WallNote.tsx": "6b5ee628e8",
+        "src/game/scene/hall/floor-figures.ts": "9d6a177a05",
+        "src/game/scene/hall/hall-environment.ts": "811d73f081",
+        "src/game/scene/hall/hall-level.ts": "56da4743bb",
+        "src/game/scene/hall/hall-light.ts": "a1fcb2074b",
+        "src/game/scene/hall/hall-mesh.ts": "35f8dbaa29",
+        "src/game/scene/hall/hall-pieces.ts": "bc7777291f",
+        "src/game/scene/hall/hall-shader.ts": "43ec05cb7b",
+        "src/game/scene/hall/hall-writing.ts": "7235db1b7d",
+        "src/game/scene/hall/halls.ts": "e70f111e9b",
+        "src/game/scene/map-palette.ts": "6f426c5032",
+        "src/game/scene/playground/drone-look.ts": "9076b340cd",
+        "src/game/scene/playground/drone-shade.ts": "95823b60c9",
+        "src/game/scene/playground/drone-shape.ts": "9da102e955",
+        "src/game/scene/playground/layout.ts": "7bc0472c68",
+        "src/game/scene/robot-look.ts": "adcf6b0854",
+        "src/game/scene/surface-detail.ts": "38b5b1a450",
+        "src/game/scene/wear-texture.ts": "18a07bd7f9"
+      }
+    },
+    "lab": {
+      "map": "lab",
+      "cameras": {
+        "hero": {
+          "at": [
+            -48.86800466143203,
+            1.09,
+            77.71608408901548
+          ],
+          "yaw": -0.5759586531581288,
+          "pitch": 0.03665191429188092,
+          "fov": 45
+        },
+        "tile": {
+          "at": [
+            -45.5,
+            1.5,
+            76
+          ],
+          "yaw": -0.3141592653589793,
+          "pitch": -0.06981317007977318,
+          "fov": 36
+        }
+      },
+      "sources": {
+        "src/game/scene/beach/BeachProps.tsx": "afc142655f",
+        "src/game/scene/beach/BeachTerrain.tsx": "2f4ea4e3ed",
+        "src/game/scene/beach/PalmTrees.tsx": "a9e0571f05",
+        "src/game/scene/beach/Sea.tsx": "b6ae4289ed",
+        "src/game/scene/beach/beach-layout.ts": "7ff9146ebd",
+        "src/game/scene/beach/beach-materials.ts": "7e93f080e2",
+        "src/game/scene/beach/beach-props-layout.ts": "ef7bdbff98",
+        "src/game/scene/beach/beach-shaders.ts": "9091320a51",
+        "src/game/scene/beach/grain-texture.ts": "80c06baea6",
+        "src/game/scene/beach/land.ts": "28809c6699",
+        "src/game/scene/beach/pan-floor.ts": "b23a68b22a",
+        "src/game/scene/beach/terrain-geometry.ts": "6b6ffc733b",
+        "src/game/scene/block-material.ts": "369fef984b",
+        "src/game/scene/day-environment.ts": "c55687bcf4",
+        "src/game/scene/ground-shade.ts": "f2f6fdd2bd",
+        "src/game/scene/lab/LabArches.tsx": "a29ca743ca",
+        "src/game/scene/lab/LabController.tsx": "5a490b6495",
+        "src/game/scene/lab/LabStatic.tsx": "6a9ecc26f0",
+        "src/game/scene/lab/lab-debug.ts": "2ddcde6736",
+        "src/game/scene/lab/lab-layout.ts": "d99442c9e5",
+        "src/game/scene/lab/lab-meter.ts": "639dcc8a22",
+        "src/game/scene/lab/lab-signs.ts": "8de57ae403",
+        "src/game/scene/lab/lab-store.ts": "da05fe82b0",
+        "src/game/scene/map-palette.ts": "6f426c5032",
+        "src/game/scene/robot-look.ts": "adcf6b0854",
+        "src/game/scene/surface-detail.ts": "38b5b1a450",
+        "src/game/scene/wear-texture.ts": "18a07bd7f9",
+        "src/sim/movement/lab-blocks.ts": "135c74aff0"
+      }
+    },
+    "saltern": {
+      "map": "saltern",
+      "cameras": {
+        "hero": {
+          "at": [
+            -30.170174746833702,
+            1.09,
+            -13.958735552356803
+          ],
+          "yaw": -1.6231562043547263,
+          "pitch": 0.03665191429188092,
+          "fov": 45
+        },
+        "tile": {
+          "at": [
+            -31,
+            1.6,
+            -12.4
+          ],
+          "yaw": -1.4660765716752369,
+          "pitch": -0.06981317007977318,
+          "fov": 40
+        }
+      },
+      "sources": {
+        "public/assets/models/character/robot/gt_robot.glb": "887c1a8312",
+        "public/assets/models/character/robot/gt_robot_lod1.glb": "1dbd17e6f2",
+        "public/assets/models/character/robot/gt_robot_lod2.glb": "98c9a38a76",
+        "src/game/scene/beach/BeachProps.tsx": "afc142655f",
+        "src/game/scene/beach/BeachTerrain.tsx": "2f4ea4e3ed",
+        "src/game/scene/beach/PalmTrees.tsx": "a9e0571f05",
+        "src/game/scene/beach/Sea.tsx": "b6ae4289ed",
+        "src/game/scene/beach/beach-layout.ts": "7ff9146ebd",
+        "src/game/scene/beach/beach-materials.ts": "7e93f080e2",
+        "src/game/scene/beach/beach-props-layout.ts": "ef7bdbff98",
+        "src/game/scene/beach/beach-shaders.ts": "9091320a51",
+        "src/game/scene/beach/grain-texture.ts": "80c06baea6",
+        "src/game/scene/beach/land.ts": "28809c6699",
+        "src/game/scene/beach/pan-floor.ts": "b23a68b22a",
+        "src/game/scene/beach/terrain-geometry.ts": "6b6ffc733b",
+        "src/game/scene/block-material.ts": "369fef984b",
+        "src/game/scene/day-environment.ts": "c55687bcf4",
+        "src/game/scene/ground-shade.ts": "f2f6fdd2bd",
+        "src/game/scene/map-palette.ts": "6f426c5032",
+        "src/game/scene/robot-look.ts": "adcf6b0854",
+        "src/game/scene/saltern/SalternController.tsx": "4f3a654ab8",
+        "src/game/scene/saltern/SalternStatic.tsx": "3f6cc2d9af",
+        "src/game/scene/saltern/saltern-bots.ts": "b583eeaab5",
+        "src/game/scene/saltern/saltern-dressing.ts": "6ed650b7d2",
+        "src/game/scene/saltern/saltern-map.ts": "f902566906",
+        "src/game/scene/saltern/saltern-signs.ts": "fccdcf9610",
+        "src/game/scene/surface-detail.ts": "38b5b1a450",
+        "src/game/scene/wear-texture.ts": "18a07bd7f9",
+        "src/sim/maps/saltern.ts": "a17ab3d88d"
+      }
+    }
+  }
+}

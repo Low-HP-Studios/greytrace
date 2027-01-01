@@ -2,7 +2,7 @@
 
     <python with Pillow> scripts/menu/make-menu-pictures.py <folder with the screenshots, 1920x1080 PNG>
 
-`hero-*` stand behind Play, one for each place, `tile-*` are its cards, `robot` stands behind Challenges. What only
+Those of Play come from make-play-pictures.cjs. `robot` stands behind Challenges. What only
 lies dark behind a page (`bench`, `board`, `locker`) is softened here, so that the browser has nothing to blur.
 Without a folder only the pointer is made.
 """
@@ -15,9 +15,6 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "public/assets/menu"
 POINTER = ROOT / "src/game/menu/pointer"
 
-# the file here: the screenshot
-HEROES = {"range": "hero-range", "bots": "hero-bots", "drones": "hero-drones", "lab": "hero-lab", "saltern": "sal-s1"}
-TILES = {"range": "thumb-range", "bots": "thumb-bots", "drones": "drones2", "lab": "thumb-lab", "saltern": "salt-s1"}
 SOFT = ("bench", "board", "locker")
 
 
@@ -29,10 +26,6 @@ def save(picture, name, size, quality):
 def pictures(folder):
     def read(name):
         return Image.open(folder / f"{name}.png").convert("RGB")
-    for name, shot in HEROES.items():
-        save(read(shot), f"hero-{name}", (1920, 1080), 74)
-    for name, shot in TILES.items():
-        save(read(shot), f"tile-{name}", (720, 405), 76)
     save(read("robot"), "robot", (1920, 1080), 74)
     for name in SOFT:
         # 7 px of 1600, as in the design, with room round it so that no edge gets dark.

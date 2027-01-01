@@ -17,6 +17,7 @@ import { FullscreenPrompt } from "./FullscreenPrompt";
 import { useFullscreen } from "./fullscreen";
 import { FullscreenIcon, SettingsIcon } from "./kit/icons";
 import { MENU_TABS, type MenuTab } from "./menu-tabs";
+import { useLean } from "./play/use-lean";
 import "./menu.css";
 import "./hall.css";
 import "./kit/kit.css";
@@ -32,15 +33,20 @@ const getHints = (tab: MenuTab): PadHint[] => [
 ];
 
 /** The picture behind the page. A new one comes over the one before it, so nothing is dark in between. */
-function Backdrop({ tab, picture }: { tab: MenuTab; picture: string }) {
+function Backdrop({ tab, picture, figure }: { tab: MenuTab; picture: string; figure: ReactNode }) {
+  const view = useRef<HTMLDivElement>(null);
+  useLean(view, tab === "play");
   const [shown, setShown] = useState<{ now: string; before: string | null }>({ now: picture, before: null });
   // While rendering, so no frame shows the old one alone.
   if (shown.now !== picture) setShown({ now: picture, before: shown.now });
   return (
     <div className={`gt-hall is-${tab}`} aria-hidden="true">
-      {[shown.before, shown.now].map((url) => url === null ? null : (
-        <i key={url} className={url === shown.now && shown.before ? "is-new" : undefined} style={{ backgroundImage: `url("${url}")` }} />
-      ))}
+      <div ref={view} className="gt-hall-view">
+        {[shown.before, shown.now].map((url) => url === null ? null : (
+          <i key={url} className={url === shown.now && shown.before ? "is-new" : undefined} style={{ backgroundImage: `url("${url}")` }} />
+        ))}
+        {figure}
+      </div>
     </div>
   );
 }
@@ -49,7 +55,7 @@ function Backdrop({ tab, picture }: { tab: MenuTab; picture: string }) {
  * What every page of the menu stands in: the picture of the hall behind it, the bar under the roof with the tabs, and
  * the ways in and out by mouse, keys and controller. The pages know nothing of it.
  */
-export function MenuFrame({ tab, onTabChange, pageId, start, backdrop, account, onOpenSettings, behindSettings, playOpensFullscreen, children }: {
+export function MenuFrame({ tab, onTabChange, pageId, start, backdrop, figure, account, onOpenSettings, behindSettings, playOpensFullscreen, children }: {
   tab: MenuTab;
   onTabChange: (tab: MenuTab) => void;
   /** The page as a controller knows it; a tab can have several. */
@@ -57,6 +63,8 @@ export function MenuFrame({ tab, onTabChange, pageId, start, backdrop, account, 
   /** Where a controller begins on it. */
   start: string;
   backdrop: string;
+  /** Whoever stands in that picture, on Play. */
+  figure?: ReactNode;
   /** The corner for who plays, left of the two buttons. Nothing stands there as long as there are no accounts. */
   account?: ReactNode;
   onOpenSettings: () => void;
@@ -141,7 +149,7 @@ export function MenuFrame({ tab, onTabChange, pageId, start, backdrop, account, 
 
   return (
     <div ref={menuRef} className={`gt-menu gt-menu--${tab}`} inert={behindSettings}>
-      <Backdrop tab={tab} picture={backdrop} />
+      <Backdrop tab={tab} picture={backdrop} figure={figure} />
 
       <header className="gt-topbar">
         <span className="gt-word" title={`Beta build ${BUILD_VERSION}`}>Greytrace</span>
