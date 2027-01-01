@@ -10,6 +10,7 @@ import type { KeptPlay } from "../runtime/kept-play";
 import { useRangeFrame } from "../runtime/range-frame";
 import type { GameplayRuntimeHandle } from "../runtime/types";
 import { movesPlay, NO_MOVES, setMovesHud } from "./moves-play";
+import { splashes } from "./moves-splash";
 
 /** Joins the rules of a run to the player: they count in the ticks of his movement, and this says what happened. Mounted only on a movement map. */
 export function MovesController({ kept, map, runtimeRef, phase }: {
@@ -34,6 +35,7 @@ export function MovesController({ kept, map, runtimeRef, phase }: {
     return () => {
       movesPlay.run = null;
       movesPlay.timeS = 0;
+      splashes.clear();
       if (joinedRef.current) joinedRef.current.rules = null;
       joinedRef.current = null;
       setMovesHud(NO_MOVES);
@@ -45,14 +47,21 @@ export function MovesController({ kept, map, runtimeRef, phase }: {
     if (phase === "menu") run.reset();
   }, [phase, run]);
 
+  /** Where he was in the frame before: a fall has put him back already when this hears of it. */
+  const lastRef = useRef({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 });
+
   useRangeFrame(() => {
     const sim = runtimeRef.current?.getMover()?.sim;
     if (!sim || movesPlay.run !== run) return;
     sim.rules = run;
     joinedRef.current = sim;
     movesPlay.timeS = run.timeAt(sim.nowS);
+    const { x, y, z, vx, vy, vz } = sim.state;
+    const was = { ...lastRef.current };
+    Object.assign(lastRef.current, { x, y, z, vx, vy, vz });
     if (run.events.length === 0) return;
-    for (const { type, timeS } of run.events) {
+    for (const { type, timeS, fell } of run.events) {
+      if (type === "back" && fell) splashes.fell(was, -was.vy, map.waterY);
       if (type === "passed") sharedAudioManager.playPlaygroundCue("checkpoint");
       if (type !== "finished") continue;
       const medal = medalFor(map, timeS);

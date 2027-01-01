@@ -15,9 +15,13 @@ import { DOORWAY, DOORWAY_WALLS, type Hall, HALL_HEIGHT, LAMPS, lampLines, lampR
 export type Vec3 = readonly [number, number, number];
 export type Box = { min: Vec3; max: Vec3 };
 export type LightAt = [lamps: number, steady: number, accent: number, open: number];
+/** Whoever says how much light a place gets: a hall of the range, or a movement map (scene/moves/moves-light.ts). */
+export type LightSource = {
+  at(p: Vec3, n: Vec3, skip?: Box | null, out?: LightAt): LightAt;
+};
 
 /** A line of light along x (axis 0) or z (axis 2). It shines to the side of `way`, a direction across the line. */
-type Line = { axis: 0 | 2; at: Vec3; from: number; to: number; way: Vec3; strength: number; channel: 0 | 1 | 2; shadows?: boolean };
+export type Line = { axis: 0 | 2; at: Vec3; from: number; to: number; way: Vec3; strength: number; channel: 0 | 1 | 2; shadows?: boolean };
 
 /** Light that comes back from walls and floor, the same everywhere in a hall. */
 const BOUNCE = 0.34;
@@ -31,7 +35,7 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
  * What a place `p` that looks along `n` gets from the part of a line between `a` and `b`, measured along it from
  * the place: the integral of cos * cos / r² for a source that shines most straight ahead.
  */
-function fromLine(line: Line, p: Vec3, n: Vec3, a: number, b: number): number {
+export function fromLine(line: Pick<Line, "axis" | "at" | "way">, p: Vec3, n: Vec3, a: number, b: number): number {
   const { axis, at, way } = line;
   const across = axis === 0 ? 2 : 0;
   const dy = at[1] - p[1];
@@ -54,7 +58,7 @@ function fromLine(line: Line, p: Vec3, n: Vec3, a: number, b: number): number {
 }
 
 /** Whether the way from `p` to `q` goes through a box. */
-function isBlocked(p: Vec3, q: Vec3, { min, max }: Box): boolean {
+export function isBlocked(p: Vec3, q: Vec3, { min, max }: Box): boolean {
   let from = 0;
   let to = 1;
   for (let axis = 0; axis < 3; axis += 1) {
@@ -75,7 +79,7 @@ function isBlocked(p: Vec3, q: Vec3, { min, max }: Box): boolean {
 /** Corners get less light: by the metres to the next surface. */
 const corner = (metres: number) => 1 - 0.3 * Math.exp(-Math.max(metres, 0) * 1.1) - 0.22 * Math.exp(-Math.max(metres, 0) * 7);
 
-export class HallLight {
+export class HallLight implements LightSource {
   private readonly lines: Line[] = [];
   private readonly near: Box[] = [];
   private readonly unit: number;
