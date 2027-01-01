@@ -7,7 +7,6 @@ import type { FallWorld } from "../../../sim/ragdoll/ragdoll";
 import { createRandom, hashSeed } from "../../../sim/random";
 import { loadGlbAsset } from "../../AssetLoader";
 import { ROBOT } from "../../characters";
-import { gameNow } from "../../game-clock";
 import { gameRandom } from "../../game-random";
 import { HPBar } from "../../Targets";
 import {
@@ -18,18 +17,14 @@ import {
   useTargetCharacterAsset,
 } from "../../target-logic";
 import { type CastPlay, type TargetStore, useTargetCast, useTargets } from "../../targets/target-store";
-import type { CharacterMotion, TargetColor, TargetState } from "../../types";
+import type { TargetColor, TargetState } from "../../types";
 import { type GunGrip, getBodyGrips } from "../../weapons/grips";
 import { normalizeBoneName } from "../CharacterModel";
-import { type GtClipName, isLocomotionGtClip } from "../character-clip-set";
-import { HITBOX_DEBUG_ENABLED } from "../hitbox-debug";
-import { ClipCrossfade } from "../runtime/clip-crossfade";
 import { useTargetSignals } from "../target-look";
 import { useSkeletonRelease } from "../use-character-readiness";
 import {
   findProbeBone,
   findProbeJoints,
-  probeClips,
   probeMatrix,
   probeTurns,
   registerProbeLod,
@@ -42,16 +37,14 @@ import {
   createTargetAnimLod,
   forceTargetAnimStep,
   stepMotionLod,
-  stepTargetAnimLod,
 } from "../runtime/target-anim-lod";
 import type { KeptPlay } from "../runtime/kept-play";
 import { useActorFrame, useRangeFrame } from "../runtime/range-frame";
-import { FlinchBones, TargetFlinch } from "../runtime/target-flinch";
+import { TargetFlinch } from "../runtime/target-flinch";
 import { TargetFall } from "../runtime/target-fall";
 import { BotMotion } from "../runtime/target-motion";
 import type { GameplayRuntimeHandle } from "../runtime/types";
 import {
-  clipHandAttach,
   createWeaponHandAttach,
   type HandAttachPose,
   type WeaponHandAttach,
@@ -59,65 +52,26 @@ import {
 import type { BotArena, BotLife } from "./bot-arena";
 
 /**
- * Playground bots: the range's target character (same model, clips, hitboxes
- * and animation LOD as the dummies), moved by the arena of the map that is
+ * Playground bots: the range's target character (same model, hitboxes
+ * and rates as the dummies), moved by the arena of the map that is
  * played (bot-arena.ts). They are entries of the shared target list, so shots,
  * damage, kills and respawns go through the normal target path; on respawn the
  * arena puts a bot somewhere else.
- * With the setting "Character motion: New" our own motion moves them instead of
- * the clips (runtime/target-motion.ts). With both he falls by himself, and his gun
- * beside him (runtime/target-fall.ts).
+ * Our own motion moves them (runtime/target-motion.ts). He falls by himself, and
+ * his gun beside him (runtime/target-fall.ts).
  * While the bot arena section is off (`active` false) the bots and their guns
  * are hidden and not stepped; they stay mounted so turning on is instant. So
  * are the bots a challenge leaves out (`TargetCast`); those it takes move by its
  * pattern, seed and level, whatever the plates say.
  */
 
-const BOT_CLIPS = [
-  "rifleIdle",
-  "rifleJog",
-  "rifleJogBack",
-  "rifleJogLeft",
-  "rifleJogRight",
-  "rifleCrouchIdle",
-  "rifleCrouchWalk",
-  "rifleCrouchWalkBack",
-  "rifleCrouchWalkLeft",
-  "rifleCrouchWalkRight",
-] as const satisfies readonly GtClipName[];
-
-type BotClip = (typeof BOT_CLIPS)[number];
-
-/** Ground speed of each loop at 1x (character-clip-set.ts). */
-const CLIP_SPEED: Partial<Record<BotClip, number>> = {
-  rifleJog: 5.6,
-  rifleJogBack: 4.2,
-  rifleJogLeft: 4.5,
-  rifleJogRight: 4.5,
-  rifleCrouchWalk: 2.73,
-  rifleCrouchWalkBack: 2.73,
-  rifleCrouchWalkLeft: 2.73,
-  rifleCrouchWalkRight: 2.73,
-};
-
-const CROSSFADE_S = 0.14;
 /** The most bots of any map: they share one buffer of guns, of which only as many are drawn as the map has bots. */
 const MOST_BOTS = 8;
-
-function pickClip(crouch: boolean, speed: number, forward: number, right: number): BotClip {
-  if (speed < 0.35) return crouch ? "rifleCrouchIdle" : "rifleIdle";
-  if (Math.abs(forward) >= Math.abs(right)) {
-    if (crouch) return forward >= 0 ? "rifleCrouchWalk" : "rifleCrouchWalkBack";
-    return forward >= 0 ? "rifleJog" : "rifleJogBack";
-  }
-  if (crouch) return right >= 0 ? "rifleCrouchWalkRight" : "rifleCrouchWalkLeft";
-  return right >= 0 ? "rifleJogRight" : "rifleJogLeft";
-}
 
 // ── Bot guns ──────────────────────────────────────────────────
 // Every bot holds a Forge: one merged geometry drawn as one InstancedMesh
 // (one draw call, plus one per shadow pass, for all bots). Each bot writes
-// its slot from its right-hand bone after its animation step.
+// its slot from its right-hand bone once that is posed.
 
 const BOT_GUN_URL = "/assets/weapons/gt_wpn_forge.glb";
 /** The gun GLB (barrel +Z) in the weapon group frame (barrel +X); see WeaponModels.ts. */
@@ -200,7 +154,7 @@ function useBotGuns(count: number, shadows: boolean) {
   return mesh;
 }
 
-/** Puts gun slot `index` in `hand` (or hides it), in world space. `posed`: the hand's world matrix is this frame's already. */
+/** Puts gun slot `index` in `hand` (or hides it), in world space. The hand's world matrix has to be this frame's. */
 function placeBotGun(
   guns: THREE.InstancedMesh,
   index: number,
@@ -208,18 +162,13 @@ function placeBotGun(
   attach: HandAttachPose,
   visible: boolean,
   scale: number,
-  /** `attach` is a made grip's: in metres, for the body at the height it has in the game. */
-  made: boolean,
-  posed = false,
 ) {
   if (!visible || !hand) {
     guns.setMatrixAt(index, HIDDEN_MATRIX);
   } else {
-    // The bone's world matrix after this frame's animation and root move.
-    if (!posed) hand.updateWorldMatrix(true, false);
     hand.matrixWorld.decompose(_bonePos, _boneQuat, _boneScale);
-    // The clips' offsets are in bone units: the bone's world scale makes them metres.
-    _gunPos.copy(attach.position).multiplyScalar(made ? scale : _boneScale.x).applyQuaternion(_boneQuat).add(_bonePos);
+    // A made grip is in metres, for the body at the height it has in the game.
+    _gunPos.copy(attach.position).multiplyScalar(scale).applyQuaternion(_boneQuat).add(_bonePos);
     _gunQuat.copy(_boneQuat).multiply(attach.quaternion).multiply(GUN_TO_WEAPON_GROUP);
     _gunScale.setScalar(scale);
     guns.setMatrixAt(index, _gunMatrix.compose(_gunPos, _gunQuat, _gunScale));
@@ -240,7 +189,6 @@ const BotActor = memo(function BotActor({
   gunAttach,
   handAttach,
   grip,
-  motion,
   active,
   inCast,
   play,
@@ -255,7 +203,6 @@ const BotActor = memo(function BotActor({
   play: CastPlay | null;
   /** What he falls on. */
   ground: FallWorld;
-  motion: CharacterMotion;
   target: TargetState;
   shadows: boolean;
   reveal: number;
@@ -265,8 +212,8 @@ const BotActor = memo(function BotActor({
   gunIndex: number;
   gunAttach: HandAttachPose;
   handAttach: WeaponHandAttach | null;
-  /** The made hold of the bots' gun, for their own motion; the clips have one of theirs. */
-  grip: GunGrip | null;
+  /** The made hold of the bots' gun. */
+  grip: GunGrip;
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const camera = useThree((state) => state.camera);
@@ -293,12 +240,8 @@ const BotActor = memo(function BotActor({
   /** What it walked in this frame's step, for the bullets in the air. */
   const movedRef = useRef(new THREE.Vector3());
   const lodRef = useRef(createTargetAnimLod());
-  const mixerRef = useRef<THREE.AnimationMixer | null>(null);
-  const fadeRef = useRef<ClipCrossfade | null>(null);
-  const actionsRef = useRef(new Map<string, THREE.AnimationAction>());
-  const currentClipRef = useRef<string | null>(null);
   /**
-   * Switched together with the clips below, not React state: a frame between a
+   * Switched together with his fall below, not React state: a frame between a
    * kill and the next render would move him on while he falls.
    */
   const deadRef = useRef(target.disabled);
@@ -306,18 +249,11 @@ const BotActor = memo(function BotActor({
   const lastHpRef = useRef(target.hp);
 
   const [flinch] = useState(() => new TargetFlinch());
-  /** Our own motion, or null: the clips move the bot. */
-  const ownMotion = useMemo(() => {
-    const rifle = asset.debugClips?.get("rifleIdle");
-    return motion === "new" && character && handAttach && rifle
-      ? new BotMotion(character, handAttach, rifle, grip, lodRef.current, flinch)
-      : null;
-  }, [asset.debugClips, character, flinch, grip, handAttach, motion]);
-  const fall = useMemo(() => (character ? new TargetFall(character, lodRef.current) : null), [character]);
-  const flinchBones = useMemo(
-    () => (character && !ownMotion ? new FlinchBones(character, flinch) : null),
-    [character, flinch, ownMotion],
+  const motion = useMemo(
+    () => (character && handAttach ? new BotMotion(character, handAttach, grip, lodRef.current, flinch) : null),
+    [character, flinch, grip, handAttach],
   );
+  const fall = useMemo(() => (character ? new TargetFall(character, lodRef.current) : null), [character]);
 
   // A hit that does not kill: the bot jukes after its reaction time.
   useEffect(() => {
@@ -341,37 +277,10 @@ const BotActor = memo(function BotActor({
     };
   }, [arena, inCast, sim]);
 
-  useEffect(() => {
-    if (!character || !asset.debugClips) return;
-    const mixer = new THREE.AnimationMixer(character);
-    const actions = actionsRef.current;
-    actions.clear();
-    for (const name of BOT_CLIPS) {
-      const clip = asset.debugClips.get(name);
-      if (!clip) continue;
-      const action = mixer.clipAction(clip);
-      action.setLoop(THREE.LoopRepeat, Infinity);
-      actions.set(name, action);
-    }
-    const fade = new ClipCrossfade(1, isLocomotionGtClip);
-    const idle = actions.get("rifleIdle");
-    if (idle) fade.play(0, idle, { fade: 0, timeScale: 1 });
-    currentClipRef.current = idle ? "rifleIdle" : null;
-    mixerRef.current = mixer;
-    fadeRef.current = fade;
-    return () => {
-      mixer.stopAllAction();
-      mixerRef.current = null;
-      fadeRef.current = null;
-      actions.clear();
-      currentClipRef.current = null;
-    };
-  }, [asset.debugClips, character]);
-
   // Before its first step, which a frame may ask for ahead of the effect below.
   useLayoutEffect(() => {
-    ownMotion?.start(sim);
-  }, [ownMotion, sim]);
+    motion?.start(sim);
+  }, [motion, sim]);
 
   /** In a challenge every life has random numbers of its own, so one bot's end does not shift the others. */
   const lifeRef = useRef<BotLife & { justBegun: boolean }>({
@@ -388,9 +297,9 @@ const BotActor = memo(function BotActor({
     life.play = of;
     fall?.rise();
     arena.respawn(sim, camera.position, life);
-    ownMotion?.start(sim);
+    motion?.start(sim);
     forceTargetAnimStep(lodRef.current);
-  }, [arena, camera, fall, gunIndex, ownMotion, sim]);
+  }, [arena, camera, fall, gunIndex, motion, sim]);
 
   // A challenge begins or is over.
   const playedRef = useRef<CastPlay | null>(null);
@@ -401,37 +310,30 @@ const BotActor = memo(function BotActor({
     lifeRef.current.justBegun = true;
   }, [beginLife, play]);
 
-  // The motion changes hands: nothing of the other one is left. A fall goes on as it is.
-  const movedItselfRef = useRef(false);
   useEffect(() => {
-    // Clips from the start: the effect above has begun them.
-    if (!ownMotion && !movedItselfRef.current) return;
-    movedItselfRef.current = ownMotion !== null;
-    if (character) character.userData.posedWhenDrawn = ownMotion !== null;
+    if (character) character.userData.posedWhenDrawn = true;
     if (deadRef.current) return;
-    fadeRef.current?.clear(0);
-    currentClipRef.current = null;
-    ownMotion?.start(sim);
+    motion?.start(sim);
     forceTargetAnimStep(lodRef.current);
-  }, [asset.debugClips, character, ownMotion, sim]);
+  }, [character, motion, sim]);
 
   // The gun follows the hand of a body that is posed as it is drawn.
   useEffect(() => {
     const lod = lodRef.current;
-    if (!ownMotion || !guns) return;
+    if (!motion || !guns) return;
     // (Also called for a body that is not drawn.)
     lod.posed = () => {
-      if (!fall?.down) placeBotGun(guns, gunIndex, handBone, gunAttach, inCast, groupRef.current?.scale.x ?? 1, grip !== null, true);
+      if (!fall?.down) placeBotGun(guns, gunIndex, handBone, gunAttach, inCast, groupRef.current?.scale.x ?? 1);
     };
     forceTargetAnimStep(lod);
     return () => {
       lod.posed = null;
     };
-  }, [fall, grip, gunAttach, gunIndex, guns, handBone, inCast, ownMotion]);
+  }, [fall, gunAttach, gunIndex, guns, handBone, inCast, motion]);
 
   // All guns are one mesh, so the one of a bot that is not there is put away by itself.
   useEffect(() => {
-    if (!inCast && guns) placeBotGun(guns, gunIndex, null, gunAttach, false, 1, false);
+    if (!inCast && guns) placeBotGun(guns, gunIndex, null, gunAttach, false, 1);
   }, [gunAttach, gunIndex, guns, inCast]);
 
   // Death and respawn.
@@ -440,12 +342,11 @@ const BotActor = memo(function BotActor({
     wasDisabledRef.current = target.disabled;
     if (target.disabled) {
       if (fall && !fall.down) {
-        currentClipRef.current = null;
         flinch.clear();
         const root = groupRef.current;
         // Taken over from the canvas before: he lies there already.
         if (wasDisabled) root?.updateWorldMatrix(true, true);
-        if (guns && wasDisabled) placeBotGun(guns, gunIndex, handBone, gunAttach, true, root?.scale.x ?? 1, grip !== null, true);
+        if (guns && wasDisabled) placeBotGun(guns, gunIndex, handBone, gunAttach, true, root?.scale.x ?? 1);
         guns?.getMatrixAt(gunIndex, _gunMatrix);
         fall.start(ground, sim.y ?? 0, sim.vx, sim.vz, guns ? _gunMatrix : null, wasDisabled);
       }
@@ -454,13 +355,12 @@ const BotActor = memo(function BotActor({
       deadRef.current = true;
     } else if (wasDisabled) {
       fall?.rise();
-      fadeRef.current?.clear(0);
       const life = lifeRef.current;
       if (!life.justBegun) beginLife(play, life.number + 1);
       deadRef.current = false;
     }
     lifeRef.current.justBegun = false;
-  }, [beginLife, fall, flinch, grip, ground, gunAttach, gunIndex, guns, handBone, play, sim, target.disabled]);
+  }, [beginLife, fall, flinch, ground, gunAttach, gunIndex, guns, handBone, play, sim, target.disabled]);
 
   useEffect(() => {
     if (!character) return;
@@ -502,45 +402,39 @@ const BotActor = memo(function BotActor({
   useEffect(() => {
     return registerProbeReset(`bot:${target.id}`, () => {
       Object.assign(sim, arena.make(target));
-      ownMotion?.start(sim);
+      motion?.start(sim);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [arena, ownMotion, sim, target.facingYaw, target.id, target.position]);
+  }, [arena, motion, sim, target.facingYaw, target.id, target.position]);
   useEffect(() => {
     const head = findProbeBone(character, "Head");
     const joints = character ? findProbeJoints(character) : [];
     return registerProbeSource("bots", target.id, () => {
-      const mixer = mixerRef.current;
-      if (!mixer || !head || !handBone || !guns) return null;
+      if (!head || !handBone || !guns) return null;
       guns.getMatrixAt(gunIndex, _gunMatrix);
       return {
         visible: groupRef.current?.visible,
         sim: { ...sim },
-        clip: currentClipRef.current,
-        mixerTime: mixer.time,
-        clips: probeClips(mixer),
         head: probeMatrix(head.matrixWorld),
         hand: probeMatrix(handBone.matrixWorld),
         gun: probeMatrix(_gunMatrix),
         joints: probeTurns(joints),
-        ownMotion: ownMotion !== null,
         wait: lodRef.current.wait,
       };
     });
-  }, [character, gunIndex, guns, handBone, ownMotion, sim, target.id]);
+  }, [character, gunIndex, guns, handBone, motion, sim, target.id]);
 
   useActorFrame((state, delta, live) => {
     const group = groupRef.current;
-    const mixer = mixerRef.current;
     if (!active) return;
     if (!group || reveal <= 0.01) {
-      if (guns) placeBotGun(guns, gunIndex, null, gunAttach, false, 1, false);
+      if (guns) placeBotGun(guns, gunIndex, null, gunAttach, false, 1);
       return;
     }
 
     if (placedRef.current !== arena.placed) {
       placedRef.current = arena.placed;
-      ownMotion?.start(sim);
+      motion?.start(sim);
       forceTargetAnimStep(lodRef.current);
     }
     const prevX = sim.x;
@@ -562,58 +456,18 @@ const BotActor = memo(function BotActor({
       }
       return;
     }
-    if (!mixer) {
-      if (guns) placeBotGun(guns, gunIndex, null, gunAttach, false, 1, false);
+    if (!motion) {
+      if (guns) placeBotGun(guns, gunIndex, null, gunAttach, false, 1);
       return false;
     }
     if (!live || flinch.on) forceTargetAnimStep(lodRef.current);
-    if (ownMotion) {
-      // eslint-disable-next-line no-restricted-syntax -- real time: only tells frames apart
-      beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
-      const step = stepMotionLod(lodRef.current, group, camera, delta, false);
-      if (step > 0) ownMotion.step(sim, step);
-      else if (moved) lodRef.current.frozen = false;
-      return;
-    }
-    if (!dead) {
-      const forward = -Math.sin(sim.yaw) * sim.vx - Math.cos(sim.yaw) * sim.vz;
-      const right = Math.cos(sim.yaw) * sim.vx - Math.sin(sim.yaw) * sim.vz;
-      const clip = pickClip(sim.crouch, sim.speed, forward, right);
-      const actions = actionsRef.current;
-      if (clip !== currentClipRef.current) {
-        const next = actions.get(clip);
-        if (next) {
-          // Its one step while the range stands: there is no time for a fade.
-          fadeRef.current?.play(0, next, { fade: live ? CROSSFADE_S : 0, timeScale: 1 });
-          currentClipRef.current = clip;
-        }
-      }
-      const natural = CLIP_SPEED[clip];
-      const action = actions.get(clip);
-      if (action) {
-        action.timeScale = natural ? THREE.MathUtils.clamp(sim.speed / natural, 0.6, 1.6) : 1;
-      }
-    }
-
-    if (HITBOX_DEBUG_ENABLED) {
-      fadeRef.current?.update(delta);
-      mixer.update(delta);
-      if (guns) placeBotGun(guns, gunIndex, handBone, gunAttach, true, group.scale.x, grip !== null);
-      return;
-    }
     // eslint-disable-next-line no-restricted-syntax -- real time: only tells frames apart
     beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
-    const step = stepTargetAnimLod(lodRef.current, group, camera, delta, reveal < 0.999);
-    if (step > 0) {
-      fadeRef.current?.update(step);
-      flinchBones?.step(mixer, step, gameNow());
-    }
-    // A frozen skeleton keeps its last world pose (and bone texture); a bot
-    // that moved must follow its root, so unfreeze it (the pose still steps
-    // at the LOD rate).
-    if (moved) lodRef.current.frozen = false;
-    if (guns) placeBotGun(guns, gunIndex, handBone, gunAttach, true, group.scale.x, grip !== null);
-  }, [arena, character, fall, guns, ownMotion]);
+    const step = stepMotionLod(lodRef.current, group, camera, delta, false);
+    if (step > 0) motion.step(sim, step);
+    // Between two poses he keeps his last one, but follows his root.
+    else if (moved) lodRef.current.frozen = false;
+  }, [arena, character, fall, guns, motion]);
 
   const scale = targetDummyGroupScale(reveal);
   return (
@@ -641,7 +495,6 @@ export function PlaygroundBots({
   color,
   loadCharacterAsset = true,
   visualRegistryRef,
-  motion,
   active,
   runtimeRef,
   ground,
@@ -656,8 +509,6 @@ export function PlaygroundBots({
   color: TargetColor;
   loadCharacterAsset?: boolean;
   visualRegistryRef?: TargetVisualRegistryRef;
-  /** The setting "Character motion". */
-  motion: CharacterMotion;
   /** The bot arena section is on. */
   active: boolean;
   /** Where the player is. */
@@ -667,7 +518,7 @@ export function PlaygroundBots({
 }) {
   const targets = useTargets(store);
   const cast = useTargetCast(store);
-  const asset = useTargetCharacterAsset(loadCharacterAsset, color, BOT_CLIPS);
+  const asset = useTargetCharacterAsset(loadCharacterAsset, color);
   const guns = useBotGuns(MOST_BOTS, shadows);
   const botCount = useMemo(() => targets.filter(({ kind }) => kind === "bot").length, [targets]);
   useLayoutEffect(() => {
@@ -679,17 +530,13 @@ export function PlaygroundBots({
     if (feet) arena.meet(feet, camera.position.y, delta);
   });
   const handAttach = useMemo(() => createWeaponHandAttach(ROBOT.weaponAttach), []);
-  const grip = motion === "new" ? getBodyGrips(ROBOT.gripsOf)?.guns.forge ?? null : null;
+  const grip = getBodyGrips(ROBOT.gripsOf)!.guns.forge!;
   const gunAttach = useMemo(
-    (): HandAttachPose =>
-      grip
-        ? {
-          position: grip.right.wrist.clone().negate().applyQuaternion(_boneQuat.copy(grip.right.turn).invert()),
-          quaternion: grip.right.turn.clone().invert().multiply(_gunQuat.copy(GUN_TO_WEAPON_GROUP).invert()),
-        }
-        // Bots play the rifle clips, so place the Forge from the clip grip.
-        : clipHandAttach(handAttach, "rifle"),
-    [grip, handAttach],
+    (): HandAttachPose => ({
+      position: grip.right.wrist.clone().negate().applyQuaternion(_boneQuat.copy(grip.right.turn).invert()),
+      quaternion: grip.right.turn.clone().invert().multiply(_gunQuat.copy(GUN_TO_WEAPON_GROUP).invert()),
+    }),
+    [grip],
   );
   let gunIndex = 0;
   return (
@@ -712,7 +559,6 @@ export function PlaygroundBots({
               gunAttach={gunAttach}
               handAttach={handAttach}
               grip={grip}
-              motion={motion}
               active={active && (!cast || cast.ids.has(target.id))}
               inCast={!cast || cast.ids.has(target.id)}
               ground={ground}

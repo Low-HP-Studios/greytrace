@@ -38,7 +38,7 @@ export const MOVE = {
   runUpLossS: 0.15,
   /** Run-up that is left after a shot or aiming, with the sprint keys still held. */
   shotKeeps: 1,
-  /** It counts as a sprint (carry, slide, over by itself) from this far between jog and sprint. */
+  /** It counts as a sprint (carry, slide) from this far between jog and sprint. */
   sprintOnShare: 0.467,
 
   // ---- presses ----
@@ -68,15 +68,20 @@ export const MOVE = {
   airTurnCost: 0.12,
   /**
    * The wheel as a direction key: every notch is a short press of its own, held for
-   * `wheelHoldS`. In the air each one turns the speed by `wheelTurn` of the way round,
-   * the next of the same jump by `wheelTurnNext` of the one before. In full until
-   * `wheelTurnFullS`, fading to nothing at `wheelTurnS`. It costs what the key's turn costs.
+   * `wheelHoldS`. In the air each one swings the whole speed up to `wheelSwing` degrees
+   * toward where he looks, a side key beside it only leans that by `wheelSide`. What a jump
+   * has swung already takes its part: a whole notch leaves `swingNext` for the next one. In
+   * full until `swingFullS`, fading to nothing at `swingS`. It costs no speed.
    */
-  wheelTurn: 0.75,
-  wheelTurnNext: 0.9,
-  wheelTurnFullS: 0.3,
-  wheelTurnS: 0.6,
+  wheelSwing: 50,
+  wheelSide: 0.3,
   wheelHoldS: 0.05,
+  /** A flick of a stick, ahead or to the side, does the work of several notches, toward the stick. It costs `flickCost` a quarter turn. */
+  flickSwing: 110,
+  flickCost: 0.05,
+  swingNext: 0.9,
+  swingFullS: 0.35,
+  swingS: 0.65,
   /** Air control never adds speed over the take-off speed, or this if that was less. */
   airFloor: 3.2,
   jumpV: 7.35,
@@ -163,23 +168,38 @@ export const MOVE = {
   /** The feet pass this far over a thin top. */
   overClear: 0.05,
   overAccel: 60,
-  /** Jump pressed this long before the end of a way over throws the player on, this much faster than his sprint. */
-  ledgeS: 0.15,
+  /**
+   * The boost: jump pressed again in the moment he comes onto the top throws him on.
+   * Good from `ledgeS` before that moment to `ledgeLateS` after it, perfect from
+   * `ledgePerfectS` before to `ledgePerfectLateS` after: so much faster than his sprint.
+   */
+  ledgeS: 0.16,
+  ledgeLateS: 0.12,
+  ledgePerfectS: 0.055,
+  ledgePerfectLateS: 0.045,
   ledgeBoost: 3.9,
+  ledgePerfect: 6.9,
+  /** The fastest throw there is, with empty hands and every speed turned up. */
+  ledgeTop: 17.5,
+  /** Only the first press on the way counts, and only one this long after the press before it: hammering throws nobody. */
+  ledgeFreshS: 0.1,
   /** Only off something at least this high. */
   ledgeFrom: 0.7,
+  /** Off a thin top, where no whole jump is left, it still lifts him this far. */
+  ledgeRise: 0.3,
   /** After landing from a jump right in front of a low thing the jump still carries on over it. */
   landGraceS: 0.15,
   /** The speed and way a face took away in the air stay good for this long. */
   faceS: 0.25,
-  /** Thin things this low are crossed in any run; up to `autoHigh` only in a sprint. */
+  /** Thin things this low are stepped over in any run, like a step is walked up. All else takes a jump. */
   kerb: 0.3,
-  autoHigh: 1.1,
-  /** By itself up to this angle (degrees); up to `autoAngleFar` only when it hits well inside the face. */
-  autoAngle: 35,
-  autoAngleFar: 50,
-  autoInset: 1.0,
-  autoWidth: 1.1,
+  /** Closed blocks (`noClimb`) up to this far over the last ground can still be gone over. */
+  closedOver: 1.1,
+  /** Landed in front of it he still goes over up to this angle (degrees); up to `landAngleFar` only well inside the face. */
+  landAngle: 35,
+  landAngleFar: 50,
+  landInset: 1.0,
+  landWidth: 1.1,
 
   // ---- wall ----
   /** A face counts as a wall when its top is at least this far over the feet. */

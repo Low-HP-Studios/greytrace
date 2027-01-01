@@ -105,7 +105,7 @@ Controls can be adjusted from the in-game settings.
 - `src/game/ExperienceMenuOverlay.tsx` - lobby tabs and UI surfaces
 - `src/game/settings/` - saved settings and the settings window
 - `src/screens/LoadingScreen.tsx` - loading experience
-- `public/assets/` - models (with their animation clips), guns, audio, textures, and
+- `public/assets/` - models, guns, audio, textures, and
   `ATTRIBUTION.md` with the source and licence of each
 
 ## Dependency Safety

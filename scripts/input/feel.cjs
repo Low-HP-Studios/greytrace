@@ -65,7 +65,7 @@ const TRIGGER = { 0x05: "loose", 0x25: "wall", 0x21: "push", 0x26: "beat" };
 /** Writes down when the game makes its sounds, so that what is felt can be laid beside them. */
 const listen = (game) => game.inModule("/game/Audio.ts", ({ sharedAudioManager: audio }) => {
   const heard = window.__heard = [];
-  for (const name of ["playGunShot", "playReloadCue", "playKill", "playLanding", "playSlide", "playDryFire"]) {
+  for (const name of ["playGunShot", "playReloadCue", "playHit", "playLanding", "playSlide", "playDryFire"]) {
     const play = audio[name];
     audio[name] = function heardToo(...how) {
       heard.push({ at: performance.now(), name, what: String(how[1] ?? "") });
@@ -142,7 +142,7 @@ async function stopsOn(kind, options, check) {
       ["a hidden page", () => show("hidden"), async () => { await show("visible"); await focus(true); await wait(200); await resume(); }],
       ["the plug", unplug, async () => { await pad.connect(); await wait(200); await resume(); }],
       ["the mouse", async () => { await page.mouse.move(300, 300); await page.mouse.move(460, 360, { steps: 12 }); }, () => pad.tap("l1")],
-      ["the main menu", () => game.inModule("/game/session.ts", ({ quitToMenu }) => quitToMenu()), async () => { await wait(300); await pad.tap("south"); await wait(1200); }],
+      ["the main menu", () => game.inModule("/game/session.ts", ({ quitToMenu }) => quitToMenu()), async () => { await wait(300); await pad.tap("south"); await wait(1200); await pad.tap("north"); await wait(1200); }],
     ];
     for (const [name, leave, back] of ways) {
       await pad.set("r2", 0);
@@ -266,11 +266,11 @@ const scenes = {
         await pad.tap("r2", 60);
         await wait(260);
         const { felt, heard } = await take(game);
-        const at = heard.find(({ name }) => name === "playKill")?.at;
-        if (at !== undefined) kill = { at, felt };
+        const at = heard.findLast(({ name }) => name === "playHit")?.at;
+        const seen = felt.find(({ weak }) => Math.abs(weak - 0.6) < 0.001);
+        if (at !== undefined && seen) kill = { at, seen };
       }
-      const seen = kill?.felt.find(({ weak }) => Math.abs(weak - 0.6) < 0.001);
-      check("a kill is felt over the shot", Boolean(seen) && seen.at - kill.at < 8, JSON.stringify(seen));
+      check("a kill is felt over the shot", kill !== null && kill.seen.at - kill.at < 8, JSON.stringify(kill));
       await pad.set("l2", 0);
       check("he plays with the controller all along", (await state()).device === "pad" && (await state()).mouseAsked === 0);
       check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
@@ -392,6 +392,9 @@ const scenes = {
       await pad.tap("south");
       await page.waitForFunction(() => document.querySelector(".app-shell.playing.phase-playing"), { timeout: 20_000 });
       await wait(1500);
+      check("with empty hands it is loose", (await right()).now === "loose");
+      await pad.tap("north");
+      await wait(1300);
       check("in play the gun has its pressure point", (await right()).now === "wall");
       await pad.set("r2");
       await wait(500);
@@ -587,7 +590,9 @@ const scenes = {
       await pad.connect();
       await page.evaluate(() => document.querySelector(".gt-play").click());
       await page.waitForFunction(() => document.pointerLockElement && document.querySelector(".app-shell.playing"), { timeout: 20_000 });
-      await wait(1500);
+      await wait(300);
+      await page.keyboard.press("1");
+      await wait(1200);
       const before = await state();
       await page.mouse.move(640, 360);
       await page.mouse.down();

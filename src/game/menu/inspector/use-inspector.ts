@@ -42,17 +42,18 @@ export function holdInspector(): () => void {
   };
 }
 
-/** What a page shows before its first model: on a phone the still picture, while the 3D view is being made. */
-export const getFirstStatus = (): StageStatus => (isPhone && !current ? "late" : "shown");
+/** What a page shows before its first model: on a phone the still picture, while the 3D view is being made or is empty. */
+export const getFirstStatus = (): StageStatus => (isPhone && !current?.view.current ? "late" : "shown");
 
-/** The menu's 3D view for a page that shows it. undefined: not yet; null: there is no WebGL here. */
-export function useInspector(): Inspector | null | undefined {
+/** The menu's 3D view for a page that shows it, once it is `wanted`. undefined: not yet; null: there is no WebGL here. */
+export function useInspector(wanted = true): Inspector | null | undefined {
   const [inspector, setInspector] = useState<Inspector | null>();
   useEffect(() => {
+    if (!wanted) return;
     const update = () => setInspector(getInspector());
     update();
     listeners.add(update);
     return () => void listeners.delete(update);
-  }, []);
+  }, [wanted]);
   return inspector;
 }

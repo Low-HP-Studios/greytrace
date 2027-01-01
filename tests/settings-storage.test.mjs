@@ -20,7 +20,6 @@ test("a save from before the newer settings keeps its values and gets their defa
   assert.equal(settings.fov, 70);
   assert.deepEqual([settings.keybinds.crouch, settings.keybinds.crouchToggle], ["", "KeyC"]);
   assert.deepEqual(settings.loadout, { primary: "breach", sidearm: "anvil", finishes: {}, sights: {} });
-  assert.equal(settings.characterMotion, "new");
   assert.equal(settings.targetColor, "red");
   assert.equal(settings.windowMode, "fullscreen");
 });
@@ -31,6 +30,14 @@ test("the knife is kept, and anything unknown is the bare fists", () => {
   // One that is no longer in the game: whoever had it has the one that took its place.
   assert.equal(read("rigger").melee, "fantail");
   for (const melee of [undefined, "fists", "spoon", null, 3, "__proto__"]) assert.ok(!("melee" in read(melee)));
+});
+
+test("a save with the older animations has the motion everybody has, and keeps all the rest", () => {
+  for (const characterMotion of ["classic", "new"]) {
+    const settings = parse({ characterMotion, fov: 70, gunHand: "left" });
+    assert.ok(!("characterMotion" in settings));
+    assert.deepEqual(settings, parse({ fov: 70, gunHand: "left" }));
+  }
 });
 
 test("a save from before the new movement keeps its keys, crouch mode and speeds", () => {
@@ -50,9 +57,8 @@ test("a save from before the new movement keeps its keys, crouch mode and speeds
   });
 });
 
-test("character motion, target colour and window mode are kept, unknown values are not", () => {
+test("target colour and window mode are kept, unknown values are not", () => {
   for (const [key, kept, other] of [
-    ["characterMotion", "classic", "new"],
     ["targetColor", "purple", "red"],
     ["windowMode", "windowed", "fullscreen"],
   ]) {
@@ -63,10 +69,10 @@ test("character motion, target colour and window mode are kept, unknown values a
   assert.equal(parse({ windowMode: "borderless" }).windowMode, "fullscreen");
 });
 
-test("a save that ended on the old movement course starts on the range", () => {
+test("a save that ended on a movement map starts on the range: they have a page of their own", () => {
   const read = (selectedMapId) => parsePersistedSettings({ settings: {}, selectedMapId }).selectedMapId;
   assert.equal(read("course"), "range");
-  assert.equal(read("lab"), "lab");
+  for (const id of ["lab", "inlet", "standpipe"]) assert.equal(read(id), "range");
   assert.equal(read("saltern"), "saltern");
 });
 
@@ -97,6 +103,11 @@ test("the stance sign is on unless it was switched off", () => {
 test("the voice is on unless it was switched off", () => {
   const read = (settings) => parsePersistedSettings({ settings }).settings.voice;
   assert.deepEqual([read({}), read({ voice: 1 }), read({ voice: false })], [true, true, false]);
+});
+
+test("the sign for the boost is on unless it was switched off", () => {
+  const read = (settings) => parsePersistedSettings({ settings }).settings.boostTiming;
+  assert.deepEqual([read({}), read({ boostTiming: 1 }), read({ boostTiming: false })], [true, true, false]);
 });
 
 test("the miss ring is on unless it was switched off", () => {
@@ -199,7 +210,7 @@ describe("in the browser's storage", () => {
 
   test("what is saved comes back the same, and migrates only once", () => {
     const saved = createDefaultPersistedSettings();
-    Object.assign(saved.settings, { characterMotion: "classic", targetColor: "blue", windowMode: "windowed" });
+    Object.assign(saved.settings, { targetColor: "blue", windowMode: "windowed" });
     saved.settings.sensitivity.rifleAds = 1.4;
     saved.settings.loadout = { primary: "kestrel", sidearm: "hornet", finishes: { kestrel: "windrow" }, sights: { kestrel: "irons" } };
     savePersistedSettings(saved);
@@ -220,4 +231,19 @@ describe("in the browser's storage", () => {
     stored.set(SETTINGS_STORAGE_KEY, "{nope");
     assert.deepEqual(loadPersistedSettings(), createDefaultPersistedSettings());
   });
+});
+
+test("an old save gets the wheel where it is free, once", () => {
+  const read = (secondKeys, keybindsVersion = 5, keybinds = {}) => {
+    const { settings } = parsePersistedSettings({ keybindsVersion, settings: { keybinds, secondKeys } });
+    return [settings.secondKeys.moveForward, settings.secondKeys.jump];
+  };
+  assert.deepEqual(read({}), ["WheelUp", "WheelDown"]);
+  assert.deepEqual(read({ reload: "WheelDown" }), ["WheelUp", ""], "his own key on the wheel stays");
+  assert.deepEqual(read({ moveForward: "ArrowUp" }), ["ArrowUp", "WheelDown"], "his own second key stays");
+  assert.deepEqual(read({}, 5, { jump: "WheelUp" }), ["", "WheelDown"]);
+  // Taken away since then, it stays away.
+  assert.deepEqual(read({ moveForward: "", jump: "" }, 6), ["", ""]);
+  const older = parsePersistedSettings({ settings: { keybinds: { jump: "Space" } } }).settings;
+  assert.deepEqual([older.secondKeys.moveForward, older.secondKeys.jump], ["WheelUp", "WheelDown"]);
 });

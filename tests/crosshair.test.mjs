@@ -146,7 +146,7 @@ describe("the crosshair of a gun", () => {
         const weapon = new WeaponSystem();
         const slot = WEAPON_CATALOG[id].slot === "primary" ? "slotA" : "slotB";
         weapon.equipSlotWithWeapon(slot, id, { infiniteReserveAmmo: true });
-        let now = 50_000;
+        let now = 10_050_000;
         weapon.setActiveSlot(slot, now);
         const element = made();
         setSpreadElement(element);

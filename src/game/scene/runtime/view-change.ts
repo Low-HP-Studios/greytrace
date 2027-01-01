@@ -4,9 +4,7 @@ import { type ArmChain, forearmTurn, solveArmIK, turnForearm, wrapAngle } from "
 import type { StanceSkeleton } from "./weapon-stance";
 
 /**
- * V with a gun in the hands, on the new motion, and on Classic while no switch runs (during
- * one the clips have the hands there, and GameplayRuntime calls `forget`). The gun hangs from
- * the eye in first person and lies in the right hand from outside: two places, 20 to 60 cm
+ * V with a gun in the hands. The gun hangs from the eye in first person and lies in the right hand from outside: two places, 20 to 60 cm
  * apart in the middle of a climb. When the view changes, the gun goes on from where it was
  * drawn, seen from the player, and what is left of the difference fades out while the new
  * place moves on under it. The arms are solved onto the gun afterwards, so the hands on it
@@ -34,6 +32,8 @@ const SECONDS_PER_RADIAN = 0.22;
 
 /** An elbow goes round the line from shoulder to wrist at most this fast after a change (radians a second) ... */
 const ELBOW_RATE = 10;
+/** ... and this fast while the hand fetches a gun from its holster or takes it there (gun-draw.ts): it has to be there first. */
+const DRAWING_RATE = 26;
 /**
  * ... and is let go when it has been this near to where the arm wants it for a while (radians, seconds). Once is
  * not enough: with the hand close to the shoulder the wanted place sweeps past, and jumps on in the next frame.
@@ -131,6 +131,16 @@ export class ViewChange {
     this.chestTurn.identity();
   }
 
+  /** It is still on its way from the other view, with another gun than this one. */
+  leaves(gun: object): boolean {
+    return this.t < 1 && this.gun !== null && this.gun !== gun;
+  }
+
+  /** It is on its way from the other view, or sets off in this frame. */
+  isOnWay(firstPerson: boolean): boolean {
+    return this.gun !== null && (this.t < 1 || firstPerson !== this.firstPerson);
+  }
+
   /** The chest as the body has it, before this view turns it after the arms. */
   readChest(chest: THREE.Object3D | null): void {
     if (chest) this.chestPose.copy(chest.quaternion);
@@ -174,13 +184,16 @@ export class ViewChange {
    * After the arms are solved or placed, in every frame `step` or `putAway` was called in. `switching`:
    * a gun is on its way down or up, and the hand let go of it may pass close to the shoulder.
    */
-  keepElbows(skeleton: StanceSkeleton, yaw: number, dt: number, switching = false): void {
+  keepElbows(skeleton: StanceSkeleton, yaw: number, dt: number, switching = false, drawing = false): void {
+    this.rate = drawing ? DRAWING_RATE : ELBOW_RATE;
     _yaw.setFromAxisAngle(UP, yaw);
     const sets = this.t < 1 || this.swapped || switching;
     this.swapped = false;
     this.keepElbow(skeleton.left, this.elbows.left, sets, dt);
     this.keepElbow(skeleton.right, this.elbows.right, sets, dt);
   }
+
+  private rate = ELBOW_RATE;
 
   private keepElbow(chain: ArmChain | null, elbow: Elbow, sets: boolean, dt: number): void {
     if (!chain) return;
@@ -193,7 +206,7 @@ export class ViewChange {
     if (elbow.follows) {
       _was.copy(elbow.bend).applyQuaternion(_yaw).projectOnPlane(_axis).normalize();
       const angle = _was.angleTo(_bend);
-      const most = ELBOW_RATE * dt;
+      const most = this.rate * dt;
       if (angle > most) {
         // Both are square to the line, so it is the line they turn about.
         const way = _round.crossVectors(_was, _bend).dot(_axis) < 0 ? -1 : 1;
@@ -218,11 +231,12 @@ export class ViewChange {
    * Once per frame, when `held` (the gun's group) is where this view wants it and before the
    * hands go on it. `aim` 0-1: down the sights the gun is exactly where the sight needs it.
    * `arm`: the right one, and `wrist` where it holds the gun there.
+   * `anew`: the place it goes to is another one from here on, so it sets off again, if it is still on its way.
    * Returns whether it moved the gun.
    */
   step(
     held: THREE.Object3D, gun: object, firstPerson: boolean, player: THREE.Vector3, yaw: number, aim: number, dt: number,
-    arm: ArmChain | null = null, wrist: THREE.Vector3 | null = null,
+    arm: ArmChain | null = null, wrist: THREE.Vector3 | null = null, anew = false,
   ): boolean {
     _yaw.setFromAxisAngle(UP, yaw);
     _back.copy(_yaw).invert();
@@ -239,7 +253,7 @@ export class ViewChange {
       this.t = 1;
       this.swapped = true;
     }
-    else if (firstPerson !== this.firstPerson) {
+    else if (firstPerson !== this.firstPerson || (anew && this.t < 1)) {
       this.way.subVectors(this.place, _place);
       this.wayTurn.copy(_turn).invert().premultiply(this.turn);
       this.t = 0;

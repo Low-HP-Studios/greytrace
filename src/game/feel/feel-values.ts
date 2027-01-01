@@ -11,7 +11,7 @@ import { FEEL } from "./feel-data";
 export const FEEL_SOURCES: readonly object[] = [
   FEEL, FEEL.shot, FEEL.dryFire, FEEL.hit, FEEL.punch, FEEL.heavyPunch, FEEL.kill, FEEL.headKill, FEEL.kills,
   FEEL.reload.light, FEEL.reload.seated, FEEL.reload.shut,
-  FEEL.landing, FEEL.slide, FEEL.slideWithoutPush, FEEL.wallKick, FEEL.ledgeThrow, FEEL.jumpPad, FEEL.count, FEEL.go,
+  FEEL.landing, FEEL.slide, FEEL.slideWithoutPush, FEEL.wallKick, FEEL.ledgeThrow, FEEL.ledgeMoment, FEEL.jumpPad, FEEL.count, FEEL.go,
   FEEL.trigger,
 ];
 

@@ -2,28 +2,24 @@ import * as THREE from "three";
 import { HumanBody } from "../../anim/human-body";
 import { HumanMotion, type HumanMotionInput } from "../../anim/human-motion";
 import { RelaxedStand } from "../../anim/relaxed-stand";
+import { armsAtEase } from "../../anim/stand";
 import { StanceEasing, type StanceKeys } from "../../anim/stance-easing";
 import { type GunGrip, gripTurns } from "../../weapons/grips";
 import { gameNow } from "../../game-clock";
-import { firstFrameTurns } from "./kept-pose";
 import type { TargetAnimLod } from "./target-anim-lod";
 import { FlinchPose, type TargetFlinch } from "./target-flinch";
 import type { WeaponHandAttach } from "./weapon-visuals";
 
 /**
- * The bots' and the range dummies' side of our own body motion (src/game/anim),
- * for the setting "Character motion: New". Every character has one motion of its
- * own, stepped at the rate target-anim-lod.ts gives it.
+ * The bots' and the range dummies' side of our own body motion (src/game/anim).
+ * Every character has one motion of its own, stepped at the rate
+ * target-anim-lod.ts gives it.
  *
  * `step` only takes the request: the pose goes on the bones when the scene is
  * about to be drawn (`lod.pose`). Until then the bones, and the hitboxes on them,
  * are where the player last saw them, which is where his shot of this frame goes.
  * A fall is not in here: target-fall.ts.
  */
-
-/** The hand on the grip and the fingers, and the whole arm where it holds nothing. */
-const FINGERS = /Hand(Thumb|Index|Middle|Ring|Pinky)\d/;
-const ARMS = /^(Left|Right)(Shoulder|Arm|ForeArm|Hand)/;
 
 /** Faster than this the run carries the gun across the body (m/s). */
 const SPRINT_SPEED = 6.3;
@@ -51,14 +47,14 @@ export class BotMotion {
   private lastZ = 0;
   private dt = 0;
 
-  /** `rifle`: a clip of this body with a rifle in the hands, for its fingers, unless its gun has a `made` hold. */
-  constructor(model: THREE.Object3D, attach: WeaponHandAttach, rifle: THREE.AnimationClip, made: GunGrip | null, private readonly lod: TargetAnimLod, private readonly flinch: TargetFlinch) {
-    const body = new HumanBody(model, attach, made ? gripTurns(made) : firstFrameTurns(rifle, FINGERS), true, made);
+  /** `made`: how this body holds its gun. */
+  constructor(model: THREE.Object3D, attach: WeaponHandAttach, made: GunGrip, private readonly lod: TargetAnimLod, private readonly flinch: TargetFlinch) {
+    const body = new HumanBody(model, attach, gripTurns(made), true, made);
     body.bender = new FlinchPose(body, flinch);
     this.motion = new HumanMotion(body);
   }
 
-  /** A new life, or the first frame with this motion: it stands in its pose at once. */
+  /** A new life: it stands in its pose at once. */
   start(bot: BotState): void {
     this.flinch.clear();
     this.lastX = bot.x;
@@ -109,9 +105,8 @@ export class DummyMotion {
   private readonly stand: RelaxedStand;
   private dt = 0;
 
-  /** `idle`: a clip of this body with empty hands, for how its arms hang. */
-  constructor(model: THREE.Object3D, idle: THREE.AnimationClip, offset: number, private readonly lod: TargetAnimLod, private readonly flinch: TargetFlinch) {
-    const body = new HumanBody(model, null, firstFrameTurns(idle, ARMS), true);
+  constructor(model: THREE.Object3D, offset: number, private readonly lod: TargetAnimLod, private readonly flinch: TargetFlinch) {
+    const body = new HumanBody(model, null, armsAtEase(), true);
     body.bender = new FlinchPose(body, flinch);
     this.stand = new RelaxedStand(body, offset);
   }

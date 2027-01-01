@@ -46,8 +46,82 @@ const STAND_TUCK = [{ up: 0.27, back: 0.03, pitch: 22 * DEG }, { up: 0.23, back:
 const STAND_REACH = { up: 0.012, pitch: 9 * DEG };
 const LINE = 0.055;
 
+/**
+ * A running jump as one stride through the air, by how far through it he is (0 off the ground, 1 down
+ * again on the same height). The leg in front comes through under him, knee first, goes out and comes
+ * down; the one that pushed stays low behind as long as it reaches, folds up, and is under him again as
+ * the other lands. So in a chain of hops each leg goes on where it is, and they take turns.
+ */
+type Key = readonly [at: number, along: number, up: number, pitch: number];
+type Stride = readonly [front: readonly Key[], back: readonly Key[]];
+const AHEAD: Stride = [
+  [[0, -0.04, 0.34, 52], [0.2, 0.25, 0.41, 24], [0.46, 0.41, 0.28, 4], [0.76, 0.4, 0.09, -10], [1, 0.2, 0.004, -4]],
+  [[0, 0.17, 0.004, 4], [0.09, -0.24, -0.02, 50], [0.24, -0.48, 0.07, 72], [0.48, -0.5, 0.27, 84], [0.76, -0.26, 0.4, 78], [1, -0.04, 0.34, 52]],
+];
+/** Crouched both knees stay drawn up in front of him, and only the feet take turns. */
+const LOW: Stride = [
+  [[0, 0, 0.19, 40], [0.2, 0.16, 0.25, 26], [0.48, 0.25, 0.21, 8], [0.78, 0.24, 0.07, -5], [1, 0.12, 0.004, 0]],
+  [[0, 0.1, 0.004, 4], [0.1, -0.17, -0.02, 46], [0.25, -0.24, 0.08, 58], [0.5, -0.11, 0.22, 50], [0.8, -0.02, 0.23, 46], [1, 0, 0.19, 40]],
+];
+/** Backwards: short, on the toes, the knees in front of him. */
+const BACK: Stride = [
+  [[0, 0.02, 0.24, 34], [0.22, -0.16, 0.27, 48], [0.5, -0.27, 0.2, 52], [0.8, -0.27, 0.06, 40], [1, -0.16, 0.004, 24]],
+  [[0, -0.12, 0.004, 24], [0.1, 0.12, -0.02, 34], [0.26, 0.27, 0.08, 26], [0.54, 0.24, 0.26, 20], [0.82, 0.11, 0.3, 26], [1, 0.02, 0.24, 34]],
+];
+/** Sideways: the leg on that side reaches out, the other pushes off and closes in under him. Not crossed, and always the same way round. */
+const ASIDE: Stride = [
+  [[0, -0.03, 0.05, 20], [0.2, 0.1, 0.25, 30], [0.5, 0.2, 0.27, 20], [0.8, 0.24, 0.08, 6], [1, 0.13, 0.004, 4]],
+  [[0, 0, 0.004, 14], [0.1, -0.24, -0.02, 48], [0.26, -0.33, 0.1, 54], [0.55, -0.17, 0.27, 38], [0.82, -0.02, 0.22, 28], [1, -0.02, 0.05, 20]],
+];
+/** Crouched those two are smaller, by these shares. */
+const LOW_ALONG = 0.8;
+const LOW_UP = 0.52;
+/** Falling deeper than where he left, by these shares of the speed he left with, he waits with both legs for the ground. */
+const DEEPER_FROM = 1.12;
+const DEEPER_FULL = 1.7;
+/** Thrown up harder than this (shares of his own jump) he takes no stride up there. */
+const THROWN_FROM = 1.3;
+const THROWN_FULL = 1.8;
+/** Travel this far off straight ahead or back is a hop to the side (radians). */
+const ASIDE_FROM = 48 * DEG;
+const ASIDE_FULL = 74 * DEG;
+/** To the side the feet point this much of the way there. */
+const ASIDE_YAW = 0.3;
+/** With each stride the hips go round after the leg in front (radians). */
+const HIP_STRIDE = 7 * DEG;
+
+/** One number between the keys b and c, through all of them without a kink. */
+function between(a: Key, b: Key, c: Key, d: Key, t: number, n: 1 | 2 | 3): number {
+  const long = c[0] - b[0];
+  const from = (c[n] - a[n]) / (c[0] - a[0]) * long;
+  const to = (d[n] - b[n]) / (d[0] - b[0]) * long;
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * b[n] + (t3 - 2 * t2 + t) * from + (3 * t2 - 2 * t3) * c[n] + (t3 - t2) * to;
+}
+
+function strideAt(keys: readonly Key[], s: number, out: LegPlace): LegPlace {
+  let i = 0;
+  while (i < keys.length - 2 && s > keys[i + 1][0]) i += 1;
+  const b = keys[i];
+  const c = keys[i + 1];
+  const a = keys[i - 1] ?? b;
+  const d = keys[i + 2] ?? c;
+  const t = (s - b[0]) / (c[0] - b[0]);
+  out.along = between(a, b, c, d, t, 1);
+  out.up = between(a, b, c, d, t, 2);
+  out.pitch = between(a, b, c, d, t, 3) * DEG;
+  return out;
+}
+
+const _stride: LegPlace = { along: 0, up: 0, pitch: 0 };
+const bump = (s: number, at: number, wide: number) => smoothstep(1 - Math.abs(s - at) / wide);
+
 /** Shares of the three parts of a jump; they add up to 1. */
 export class Air {
+  /** How far through the stride he is (0-1), and how much there is of one. */
+  through = 0;
+  stride = 0;
   push = 0;
   tuck = 0;
   reach = 0;
@@ -71,6 +145,26 @@ export class Air {
     this.reach = smoothstep((-verticalSpeed - REACH_FROM) / (REACH_FULL - REACH_FROM));
     this.tuck = 1 - this.push - this.reach;
     this.brace = smoothstep((-verticalSpeed - BRACE_FROM) / (BRACE_FULL - BRACE_FROM));
+    const left = launch > 0 ? verticalSpeed / launch : -1;
+    this.through = clamp((1 - left) / 2, 0, 1);
+    const jump = launch / JUMP_SPEED;
+    this.stride = smoothstep((jump - 0.25) / 0.4) * (1 - smoothstep((jump - THROWN_FROM) / (THROWN_FULL - THROWN_FROM))) *
+      (1 - smoothstep((-left - DEEPER_FROM) / (DEEPER_FULL - DEEPER_FROM)));
+  }
+
+  /** 0-1: the legs are long, just off the ground and again just before it. Crouched he springs up by it. */
+  get spring(): number {
+    return this.stride * (bump(this.through, 0.13, 0.13) + bump(this.through, 0.86, 0.14));
+  }
+
+  /** How far the hips are round after the leg in front, to the left (radians). */
+  get hipTurn(): number {
+    return (this.lead === 0 ? -1 : 1) * HIP_STRIDE * this.stride * Math.sin(Math.PI * this.through);
+  }
+
+  /** 0-1: how much of a hop to the side it is, `facing` off the way the legs run. */
+  static aside(facing: number): number {
+    return smoothstep((Math.abs(facing) - ASIDE_FROM) / (ASIDE_FULL - ASIDE_FROM));
   }
 
   /** How high the legs are drawn up, against the game's own jump. */
@@ -103,7 +197,10 @@ export class Air {
    * Both legs, after `body.placeTrunk` with this frame's trunk. `legYaw`: the way
    * they face, from the aim; `way` -1 when they run backwards. `running` 0..1, from `Air.running`.
    */
-  legs(body: HumanBody, crouch: number, empty: number, legYaw: number, way: 1 | -1, running: number, feet: readonly [FootPose, FootPose]): void {
+  legs(
+    body: HumanBody, crouch: number, empty: number, legYaw: number, way: 1 | -1, running: number, aside: number,
+    feet: readonly [FootPose, FootPose],
+  ): void {
     const { push, tuck, reach, brace, run } = this;
     const high = tuck * this.height;
     // A shorter jump keeps the rest of the way at the reach.
@@ -131,6 +228,7 @@ export class Air {
         run.x = body.hips.x + sin * along + cos * line;
         run.z = body.hips.z + cos * along - sin * line;
         run.y = footDepth(leg, run.pitch) + push * a.up + high * b.up + down * c.up;
+        if (this.stride > 0) this.strideOf(body, i, crouch, legYaw, way, aside, run);
         foot.x = lerp(foot.x, run.x, running);
         foot.y = lerp(foot.y, run.y, running);
         foot.z = lerp(foot.z, run.z, running);
@@ -141,6 +239,46 @@ export class Air {
       // The toes hang.
       foot.toePitch = foot.pitch * (foot.pitch > 0 ? 0.75 : 1);
     }
+  }
+
+  /** Lays the stride through the air over where a foot would only hang. */
+  private strideOf(body: HumanBody, i: number, crouch: number, legYaw: number, way: 1 | -1, aside: number, foot: FootPose): void {
+    const leg = body.legs[i];
+    const { stride, through } = this;
+    const long = lerp(1, LOW_ALONG, crouch);
+    const high = lerp(1, LOW_UP, crouch);
+    if (aside < 1) {
+      const share = stride * (1 - aside);
+      const role = i === this.lead ? 0 : 1;
+      let { along, up, pitch } = strideAt((way > 0 ? AHEAD : BACK)[role], through, _stride);
+      if (way < 0) {
+        along *= long;
+        up *= high;
+      } else if (crouch > 0) {
+        strideAt(LOW[role], through, _stride);
+        along = lerp(along, _stride.along, crouch);
+        up = lerp(up, _stride.up, crouch);
+        pitch = lerp(pitch, _stride.pitch, crouch);
+      }
+      const sin = Math.sin(legYaw);
+      const cos = Math.cos(legYaw);
+      const line = leg.side * LINE;
+      foot.x = lerp(foot.x, body.hips.x + sin * along + cos * line, share);
+      foot.z = lerp(foot.z, body.hips.z + cos * along - sin * line, share);
+      foot.y = lerp(foot.y, footDepth(leg, pitch) + up, share);
+      foot.pitch = lerp(foot.pitch, pitch, share);
+    }
+    if (aside <= 0) return;
+    // The way he goes, to his left or right: `legYaw` is a share of its angle from ahead or back.
+    const to = Math.sign(legYaw) * way;
+    const share = stride * aside;
+    const { along, up, pitch } = strideAt(ASIDE[leg.side === to ? 0 : 1], through, _stride);
+    foot.x = lerp(foot.x, body.hips.x + to * along * long + leg.side * 0.1, share);
+    foot.z = lerp(foot.z, body.hips.z + (leg.side === to ? 0.03 : -0.05), share);
+    foot.y = lerp(foot.y, footDepth(leg, pitch) + up * high, share);
+    foot.pitch = lerp(foot.pitch, pitch, share);
+    foot.yaw = lerp(foot.yaw, legYaw * ASIDE_YAW + leg.side * 7 * DEG, share);
+    foot.kneeYaw = lerp(foot.kneeYaw, legYaw * ASIDE_YAW + leg.side * 12 * DEG, share);
   }
 }
 

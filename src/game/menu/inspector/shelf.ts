@@ -8,7 +8,7 @@ export class Shelf<K, T extends { dispose: () => void }> {
   private cleared = false;
 
   /** `inUse`: what is seen now is never dropped. */
-  constructor(private readonly limit: number, private readonly inUse: (item: T) => boolean) {}
+  constructor(private limit: number, private readonly inUse: (item: T) => boolean) {}
 
   get(key: K, make: () => Promise<T | null>): Promise<T | null> {
     if (this.cleared) return Promise.resolve(null);
@@ -41,7 +41,18 @@ export class Shelf<K, T extends { dispose: () => void }> {
     return item;
   }
 
-  private tidy(newest: K) {
+  /** Keeps so many from now on; what is too much goes at once. */
+  keep(limit: number) {
+    this.limit = limit;
+    this.tidy();
+  }
+
+  /** Resolves when what is on its way now is there. It came after the last tidying, and nobody may want it any more. */
+  async settled(): Promise<void> {
+    await Promise.all(this.requests.values());
+  }
+
+  private tidy(newest?: K) {
     for (const key of [...this.requests.keys()]) {
       if (this.ready.size <= this.limit) return;
       const item = this.ready.get(key);

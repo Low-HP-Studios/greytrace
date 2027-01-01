@@ -29,7 +29,7 @@ export function TunerMark({ tuner }: { tuner: Tuner }) {
           </>
         )}
       {career ? <span className="gt-tune-mark-keys">{career}</span> : null}
-      <span className="gt-tune-mark-keys"><kbd>Tab</kbd> swap <kbd>~</kbd> menu</span>
+      <span className="gt-tune-mark-keys"><kbd>F9</kbd> swap <kbd>~</kbd> menu</span>
     </div>
   );
 }

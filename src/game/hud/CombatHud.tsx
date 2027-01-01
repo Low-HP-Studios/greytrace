@@ -1,16 +1,15 @@
-import { type ReactNode, useMemo } from "react";
-import { isCardPhase, useRun } from "../challenges/run-store";
+import type { ReactNode } from "react";
 import type { ControlBindings, CrosshairSettings, HudOverlayToggles } from "../types";
 import { useDevice } from "../input/hands";
-import type { ActionKeys } from "../settings/bindings";
 import type { WeaponLoadout } from "../weapons/catalog";
 import { getLoadoutSight, isScope } from "../weapons/sight-choice";
+import { useIsCardUp } from "./card-up";
 import type { CombatHudState } from "./combat-hud-state";
 import { Crosshair, GunCrosshairs } from "./Crosshair";
 import { GunHud } from "./GunHud";
+import { GunPrompt } from "./GunPrompt";
 import { HitFeedback, KillPulse } from "./HitFeedback";
 import { MinimalStatsBar } from "./MinimalStatsBar";
-import { getSlotKeys } from "./rack/rack-places";
 import { RechamberRing } from "./RechamberRing";
 import { setSpreadElement } from "./spread-readout";
 import { StanceSign } from "./StanceSign";
@@ -19,17 +18,18 @@ type CombatHudProps = {
   state: CombatHudState;
   crosshair: CrosshairSettings;
   panels: HudOverlayToggles;
-  /** The first key of each action, for the caps, and all of them. */
+  /** The first key of each action, for the caps. */
   keybinds: ControlBindings;
-  keys: ActionKeys;
   loadout: WeaponLoadout;
   /** In a range, also behind the pause menu. */
   visible: boolean;
   /** Markers, numbers and the crosshair are dropped while paused and start fresh. */
   paused: boolean;
-  /** The gun block stays while guns are picked: it is where a pick shows. */
+  /** The gun menu is open. */
   pickingGuns: boolean;
   isAimingDownSight: boolean;
+  /** The map has guns; else their plates and the word how to get one are not there. */
+  guns: boolean;
   /** The settings window: it sits in the middle of the screen. */
   children?: ReactNode;
 };
@@ -40,17 +40,16 @@ export function CombatHud({
   crosshair,
   panels,
   keybinds,
-  keys,
   loadout,
   visible,
   paused,
   pickingGuns,
   isAimingDownSight,
+  guns,
   children,
 }: CombatHudProps) {
   const { activeWeapon, boltCycle, aimingState } = state;
-  // The result of a challenge stands in the middle of the screen.
-  const cardUp = isCardPhase(useRun().phase);
+  const cardUp = useIsCardUp();
   // The buttons on the glass have the guns and the stance on them (hud/touch/TouchHud.tsx).
   const onGlass = useDevice() === "touch";
   const scopeVisible = isAimingDownSight && aimingState.scoped;
@@ -61,12 +60,6 @@ export function CombatHud({
   const boltRing = activeBoltCycle && !scopeVisible
     ? <RechamberRing className={`around-crosshair${overSight ? " is-aiming" : ""}`} cycle={activeBoltCycle} />
     : null;
-  // Beside the open rack the caps show the keys that work there.
-  const gunKeys = useMemo(() => {
-    if (!pickingGuns) return keybinds;
-    const { primary, sidearm } = getSlotKeys(keys);
-    return { ...keybinds, equipRifle: primary[0], equipSniper: sidearm[0] };
-  }, [keybinds, keys, pickingGuns]);
 
   return (
     <>
@@ -90,7 +83,7 @@ export function CombatHud({
           {/* The number of the last hit would stand on the card. */}
           {visible && !paused && !cardUp
             ? (
-              <HitFeedback />
+              <HitFeedback jumpKey={keybinds.jump} />
             )
             : null}
           {children}
@@ -99,7 +92,9 @@ export function CombatHud({
         {visible && !paused && panels.stanceSign && !onGlass
           ? <StanceSign walkKey={keybinds.walkModifier} />
           : null}
-        {visible && (!paused || pickingGuns) && !onGlass ? <GunHud keybinds={gunKeys} loadout={loadout} pickingGuns={pickingGuns} /> : null}
+        {guns && visible && !paused && !onGlass ? <GunHud keybinds={keybinds} loadout={loadout} /> : null}
+        {/* Mounted for the whole run, also behind a pause: a new start is a new one. */}
+        {guns && visible ? <GunPrompt hidden={paused} menuOpen={pickingGuns} /> : null}
       </div>
       {visible && !paused ? <KillPulse /> : null}
     </>

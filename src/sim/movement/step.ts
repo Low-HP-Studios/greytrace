@@ -1,5 +1,5 @@
 import { followGround, flyOn, keepOut, loseBlockedSpeed } from "./body";
-import { endOver, stepOver, tryOver } from "./over";
+import { endOver, notePress, stepOver, throwLate, tryOver } from "./over";
 import { clearToggle, stepCrouch, stepJump, stepSlide, type Intent } from "./slide";
 import { NEVER, SAME, say, since, speedOf, sprintLimit, within, type MoveInput, type MoveState } from "./state";
 import { MOVE } from "./tuning";
@@ -162,26 +162,78 @@ function stepOnFoot(state: MoveState, input: MoveInput, dt: number) {
 const leftOfTurn = (state: MoveState, fullS: number, endS: number) =>
   1 - clamp((since(state, state.airSince) - fullS) / Math.max(1e-6, endS - fullS), 0, 1);
 
-/** A fresh direction key soon after leaving the ground, or notches of the wheel: the speed he has turns toward it. */
+const isSwinging = (state: MoveState) => state.swingLeft !== 0 && state.t <= state.turnUntil + SAME;
+
+/** A fresh direction key soon after leaving the ground, a flick of a stick, or notches of the wheel: the speed he has turns toward it. */
 function turnInAir(state: MoveState, input: MoveInput) {
-  if (!intent.any) return;
-  if (input.movePresses > 0) {
-    turnToward(state, MOVE.airTurn * leftOfTurn(state, MOVE.airTurnFullS, MOVE.airTurnS), state.vx, state.vz);
+  // Pulled back a stick brakes, like the key for it: only a flick ahead or to the side swings him.
+  const swings = input.flicks > 0 && intent.my > -0.2;
+  if (intent.any && swings) swing(state, MOVE.flickSwing, MOVE.flickCost, intent.wx, intent.wz, intent.mx);
+  else if (intent.any && input.movePresses + input.flicks > 0) {
+    turnToward(state, MOVE.airTurn * leftOfTurn(state, MOVE.airTurnFullS, MOVE.airTurnS));
   }
+  if (intent.notches === 0) return;
+  // To where he looks. A key beside the wheel leans it to its side.
+  const mx = state.wheelX || input.moveX * MOVE.wheelSide;
+  const my = state.wheelY || input.moveY * MOVE.wheelSide;
+  const sin = Math.sin(input.yaw);
+  const cos = Math.cos(input.yaw);
   for (let i = 0; i < intent.notches; i += 1) {
-    const strength = MOVE.wheelTurn * MOVE.wheelTurnNext ** state.wheelTurns *
-      leftOfTurn(state, MOVE.wheelTurnFullS, MOVE.wheelTurnS);
-    // The next one comes before the last is through: it goes on from where that one ends.
-    const turns = state.t <= state.turnUntil + SAME;
-    if (turnToward(state, strength, turns ? state.turnVx : state.vx, turns ? state.turnVz : state.vz)) state.wheelTurns += 1;
+    swing(state, MOVE.wheelSwing, 0, mx * cos - my * sin, -mx * sin - my * cos, input.moveX, Math.sign(input.moveX));
   }
 }
 
-/** Turns the speed (vx, vz) by a share of the way round toward the keys. It never grows. */
-function turnToward(state: MoveState, strength: number, vx: number, vz: number): boolean {
+const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
+/** So near to straight back (radians) either side is as short. */
+const EITHER_SIDE = 0.25;
+
+/**
+ * Swings the whole speed round toward (wx, wz) by at most `most` degrees, less for what this jump
+ * has swung before and late in it. Right round he goes the way of the side key, or the view.
+ * `ahead`: a side key held beside the wheel, 1 right, -1 left.
+ */
+function swing(state: MoveState, most: number, cost: number, wx: number, wz: number, side: number, ahead = 0) {
+  const strength = MOVE.swingNext ** state.swung * leftOfTurn(state, MOVE.swingFullS, MOVE.swingS);
+  // The next one comes before the last is through: it goes on from where that one ends.
+  const turns = state.t <= state.turnUntil + SAME;
+  const vx = turns ? state.turnVx : state.vx;
+  const vz = turns ? state.turnVz : state.vz;
+  const speed = length(vx, vz);
+  if (strength <= 0 || speed < 1 || speedOf(state) < 1) return;
+  const from = Math.atan2(vx, -vz);
+  let way = wrap(Math.atan2(wx, -wz) - from);
+  // The key beside the wheel has turned him further already than he looks yet: the view is still on its way there.
+  if (ahead !== 0 && way * ahead < 0 && Math.abs(way) < Math.PI / 2) return;
+  if (Math.PI - Math.abs(way) < EITHER_SIDE) way = Math.abs(way) * (Math.abs(side) > 0.2 ? Math.sign(side) : state.turnSide);
+  const reach = (most * strength * Math.PI) / 180;
+  const turn = clamp(way, -reach, reach);
+  const turned = (Math.abs(turn) * 180) / Math.PI;
+  if (turned < 0.1) return;
+  // What the key for it has cost comes back: never more than he jumped with.
+  const next = speed * (1 - (cost * turned) / 90) + state.turnCost;
+  state.swingLeft = (isSwinging(state) ? state.swingLeft : wrap(from - Math.atan2(state.vx, -state.vz))) + turn;
+  state.swung += turned / most;
+  state.turnCost = 0;
+  state.turnVx = Math.sin(from + turn) * next;
+  state.turnVz = -Math.cos(from + turn) * next;
+  state.swingV = next;
+  state.airCap = Math.max(MOVE.airFloor, next);
+  state.turnUntil = state.t + MOVE.airTurnEaseS;
+  const event = say(state, "airTurned");
+  event.quality = next / speed;
+  event.late = since(state, state.airSince);
+  event.turned = turned;
+}
+
+/** Turns the speed by a share of the way round toward the keys. It never grows. */
+function turnToward(state: MoveState, strength: number) {
+  const swings = isSwinging(state);
+  const vx = swings ? state.turnVx : state.vx;
+  const vz = swings ? state.turnVz : state.vz;
   const speed = length(vx, vz);
   const wish = length(intent.wx, intent.wz);
-  if (strength <= 0 || speed < 1 || wish < 0.5) return false;
+  if (strength <= 0 || speed < 1 || wish < 0.5) return;
+  state.swingLeft = 0;
   const fromX = vx / speed;
   const fromZ = vz / speed;
   const cos = (fromX * intent.wx + fromZ * intent.wz) / wish;
@@ -199,6 +251,7 @@ function turnToward(state: MoveState, strength: number, vx: number, vz: number):
     state.turnVx = (x / left) * next;
     state.turnVz = (z / left) * next;
     state.airCap = Math.max(MOVE.airFloor, next);
+    if (carried === 1) state.turnCost += speed - next;
   }
   state.turnUntil = state.t + MOVE.airTurnEaseS;
   const next = length(state.turnVx, state.turnVz);
@@ -208,13 +261,21 @@ function turnToward(state: MoveState, strength: number, vx: number, vz: number):
   event.turned = next > 0
     ? (Math.acos(clamp((fromX * state.turnVx + fromZ * state.turnVz) / next, -1, 1)) * 180) / Math.PI
     : 0;
-  return true;
 }
 
 function steerInAir(state: MoveState, input: MoveInput, dt: number) {
   turnInAir(state, input);
   if (state.t <= state.turnUntil + SAME) {
     const share = Math.min(1, dt / (state.turnUntil - state.t + dt));
+    if (state.swingLeft !== 0) {
+      // Round, with all of the speed on the whole way.
+      const way = Math.atan2(state.vx, -state.vz) + state.swingLeft * share;
+      const speed = lerp(speedOf(state), state.swingV, share);
+      state.swingLeft *= 1 - share;
+      state.vx = Math.sin(way) * speed;
+      state.vz = -Math.cos(way) * speed;
+      return;
+    }
     state.vx += (state.turnVx - state.vx) * share;
     state.vz += (state.turnVz - state.vz) * share;
     return;
@@ -249,12 +310,21 @@ export function stepMovement(world: MoveWorld, state: MoveState, input: MoveInpu
   state.tick += 1;
   state.t = state.tick * dt;
   const buffered = readPresses(state, input);
-  if (state.mode === "over" && input.jumpPresses > 0) state.over.pressAt = state.jumpAt;
+  const turned = input.yaw - state.lastYaw;
+  state.lastYaw = input.yaw;
+  if (Math.abs(turned) > 1e-4) state.turnSide = turned < 0 ? 1 : -1;
   readKeys(state, input);
   readSpeeds(state, input);
   stepRunUp(state, input, dt);
   stepCrouch(world, state, intent);
-  if (buffered && stepJump(world, state)) clearToggle(state, input);
+  let thrown = false;
+  if (input.jumpPresses > 0) {
+    notePress(state);
+    thrown = throwLate(world, state);
+    // Pressed in the air it is for what he flies at.
+    if (state.mode === "air") state.climbs = true;
+  }
+  if (thrown || (buffered && stepJump(world, state))) clearToggle(state, input);
   stepWall(world, state, input, intent, buffered && state.jumpAt !== NEVER);
   tryOver(world, state, intent, dt);
 

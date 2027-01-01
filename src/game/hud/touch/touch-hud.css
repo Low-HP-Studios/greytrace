@@ -242,6 +242,31 @@
   color: var(--gt-chalk);
 }
 
+/* The two of a movement map (RunPlate.tsx). */
+.touch-plate.is-run {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background-color: rgba(10, 19, 23, 0.78);
+  color: #f3f8f8;
+}
+
+.touch-plate.is-run > * {
+  position: static;
+}
+
+.touch-plate.is-run b {
+  font: 600 max(12px, 27cqh) / 1 var(--gt-font-ui);
+}
+
+.touch-plate.is-run svg {
+  height: 40cqh;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+}
+
 .touch-plate[data-down] {
   background-color: rgba(70, 74, 78, 0.92);
 }

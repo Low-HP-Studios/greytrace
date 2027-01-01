@@ -42,7 +42,6 @@ export const LAB_VOLUMES: readonly BlockingVolume[] = LAB_BLOCKS.map((block) => 
   ...volumeOf(block),
   material: block.look,
   noClimb: block.noClimb,
-  noAutoOver: block.noAutoOver,
   shown: shownPart(block),
 }));
 
@@ -112,8 +111,7 @@ export const LAB_STOPS: readonly LabStop[] = [
   },
   {
     number: 4, name: "LOW WALLS", sign: [-22.8, 57], zone: zone(-23.9, -2.5, 43),
-    lines: ["Sprint straight at one.", "No other key: you go over", "by yourself."],
-    touchLines: ["Sprint straight at one.", "No button: you go over", "by yourself."],
+    lines: ["Sprint, [jump] on the band.", "Without a jump you stop:", "nothing goes by itself."],
     good: "you hardly slow down",
   },
   {
@@ -170,13 +168,12 @@ export const LAB_STOPS: readonly LabStop[] = [
   },
   {
     number: 14, name: "BIG STEPS", sign: [71.2, 57], zone: zone(71, 80, 37),
-    lines: ["Sprint up the four steps.", "No other key."],
-    touchLines: ["Sprint up the four steps.", "No button."],
+    lines: ["Too high to walk up.", "Sprint, and [jump] on the bands:", "one jump takes two steps."],
     good: "you never stop",
   },
   {
     number: 15, name: "FLOW LINE", sign: [62.9, 57], zone: zone(62.5, 71),
-    lines: ["Sprint: over, slide under,", "up, and over. [crouch] is only", "for the low roof."],
+    lines: ["Sprint: [jump] over, slide under,", "[jump] up, and [jump] over.", "[crouch] for the low roof."],
     good: "one run without a stop",
   },
   {
@@ -186,16 +183,16 @@ export const LAB_STOPS: readonly LabStop[] = [
   },
   {
     number: 17, name: "TURN IN THE AIR", sign: [78.4, 33], zone: zone(71, 80, 12, 37),
-    lines: ["After 14: sprint, [jump] on the band,", "let go of [moveForward], press [moveRight] at once.", "Forward on the wheel turns you more."],
-    padLines: ["Straight on from number 14.", "Sprint, [jump] on the band, then", "at once a new push: [moveRight]."],
-    touchLines: ["Straight on from number 14.", "Sprint, [jump] on the band, then at", "once push the stick to the right."],
-    good: "you fly round the corner",
+    lines: ["After 14: sprint, [jump] on the band,", "let go of [moveForward], press [moveRight] at once.", "Scroll forward and look back: right round."],
+    padLines: ["After 14: sprint, [jump] on the band,", "then at once a new push: [moveRight].", "Look back and push twice: right round."],
+    touchLines: ["After 14: sprint, [jump] on the band,", "at once push the stick to the right.", "Look back and push twice: right round."],
+    good: "round the corner, then right back",
   },
   {
-    number: 18, name: "LEDGE JUMP", sign: [-51.1, 36], zone: zone(-52.3, -45.7, 12, 42.5),
-    lines: ["Straight on from number 1. [jump] on", "the band, hold [moveForward]. [jump] again", "just as you come onto the top."],
-    touchLines: ["Straight on from number 1. [jump] on", "the band, keep pushing. [jump] again", "just as you come onto the top."],
-    good: "you reach the far block",
+    number: 18, name: "BOOST", sign: [-51.1, 36], zone: zone(-52.3, -45.7, 12, 42.5),
+    lines: ["After 1: [jump] on the band, hold [moveForward].", "[jump] again just as you come onto the top.", "The nearer the moment, the faster."],
+    touchLines: ["After 1: [jump] on the band, keep pushing.", "[jump] again just as you come onto the top.", "The nearer the moment, the faster."],
+    good: "Perfect, and you reach the far block",
   },
 ];
 
@@ -258,7 +255,7 @@ const jumpBand = (x: number, face: number) => band("JUMP", x, face + 3, 1.3);
 /** The bands on the floor that say where to press, each with its word in it. */
 export const LAB_BANDS: readonly Band[] = [
   band("SLIDE", -34.5, 45, 1, 3, 5), band("SLIDE", -27.5, 43, 1, 2, 5),
-  ...[0, 5, 10].map((x) => jumpBand(x, ROW_1)),
+  ...[-15, -10, -5, 0, 5, 10].map((x) => jumpBand(x, ROW_1)),
   band("SLIDE", 15, 51.5, 2),
   ...[-20, -15, -10, -5, 0, 5].map((x) => jumpBand(x, ROW_2)),
   band("JUMP", 27.5, 47, 1.3, 0, 11), band("JUMP", 38.5, 47, 1.3, 0, 11),
@@ -267,14 +264,19 @@ export const LAB_BANDS: readonly Band[] = [
   band("JUMP", 35, 29.6, 1.3, 0, 3.1),
   ...GAP_X.slice(1).map((x) => band("SLIDE", x, 51.4, 1.2, GAP_TOP)),
   band("SLIDE", 67, 49.5, 2, 0, 4),
+  ...[54, 34, ROW_2].map((face) => band("JUMP", 67, face + 2.6, 1.3, 0, 4)),
+  // On the first of the big steps, and on the third.
+  band("JUMP", 75, 48.2, 1.3, 0.3, 4), band("JUMP", 75, 43.1, 1.3, 1.3, 4),
   band("JUMP", AIR_TURN.x, AIR_TURN.line + 1.1, 1.3),
   jumpBand(LEDGE.x, LEDGE.face),
   // The course, out and back.
+  { word: "JUMP", rect: { ...out, minZ: 65.3, maxZ: 66.6 } },
   { word: "SLIDE", rect: { ...out, minZ: 58, maxZ: 60 } },
   { word: "SLIDE", rect: { ...out, minZ: gap.fromZ + 1.8, maxZ: gap.fromZ + 3 }, y: 2 },
   { word: "SLIDE", rect: { minX: ramp.maxX + 0.05, maxX: ramp.maxX + 1.2, minZ: turn.minZ, maxZ: turn.maxZ }, y: 2, look: Math.PI / 2 },
   { word: "JUMP", rect: { minX: wallX + 1.7, maxX: wallX + 3, minZ: 30, maxZ: 42 }, look: Math.PI / 2 },
   { word: "JUMP", rect: { ...back, minZ: 56, maxZ: 57.3 }, look: Math.PI },
+  { word: "JUMP", rect: { ...back, minZ: 66.4, maxZ: 67.7 }, look: Math.PI },
 ];
 
 /** Starts of the lanes that have one. */

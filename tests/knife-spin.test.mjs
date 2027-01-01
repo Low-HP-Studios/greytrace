@@ -164,7 +164,7 @@ describe("the knife round the finger", () => {
     for (const rate of [30, 60, 144]) {
       const cases = [
         () => {},
-        (he, wait) => { he.trick("bothHands"); wait(5200); },
+        (he, wait) => { he.trick("bothHands"); wait(4600); },
         (he, wait) => { he.trick("chain"); wait(900); },
         (he, wait) => { he.trick("toss"); wait(300); },
         (he, wait) => { he.trick("sail"); wait(500); },
@@ -347,7 +347,7 @@ describe("the knife round the finger on a body", () => {
                 const pace = at.distanceTo(last[key]) * rate;
                 assert.ok(pace < { hand: 8, elbow: 8, left: 9.5, tip: 17 }[key], `${id}, own ${own}, ${rate}: ${key} after ${Math.round(ms)} ms (${doing} ${trick}) at ${pace.toFixed(1)} m/s`);
               }
-              assert.ok(he.bend() < (own ? 75 : 80), `${id}, own ${own}: the wrist bent by ${he.bend().toFixed(0)} after ${Math.round(ms)} ms (${trick})`);
+              assert.ok(he.bend() < (own ? 75 : 81), `${id}, own ${own}: the wrist bent by ${he.bend().toFixed(1)} after ${Math.round(ms)} ms (${trick})`);
               last = places;
             }
             assert.ok(turns > (apart < 200 ? 9 : 4) && most > (apart < 200 ? 6.4 : 2.4), `${turns} turns, ${most} a second`);

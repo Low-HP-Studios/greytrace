@@ -17,7 +17,6 @@
  *   --base URL        dev server (or GAME_BASE; default http://localhost:1420)
  *   --out PATH        folder for sheets, or file for the measurements
  *   --prefix NAME     put before every sheet's file name
- *   --source a,b      old, new (default: both that exist)
  *   --views a,b       firstPerson, front, side, threeQuarter, back
  *   --body NAME       thirdPerson or firstPerson, for the outside views
  *   --columns N       pictures per cycle (default 8)   --width N   one picture's width (default 240)
@@ -31,7 +30,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const VALUE_OPTIONS = new Set([
-  "base", "out", "prefix", "source", "views", "body", "columns", "width", "from", "to", "gun", "pitch", "chrome", "character",
+  "base", "out", "prefix", "views", "body", "columns", "width", "from", "to", "gun", "pitch", "chrome", "character",
   "seeds", "hz",
 ]);
 
@@ -91,7 +90,7 @@ async function main() {
       fs.mkdirSync(folder, { recursive: true });
       for (const state of states[0] === "all" ? known : states) {
         const picture = await page.evaluate((request) => window.__animLab.sheet(request), {
-          state, sources: list(options.source), views: list(options.views), body: options.body,
+          state, views: list(options.views), body: options.body,
           columns: number(options.columns),
           tileWidth: number(options.width), from: number(options.from), to: number(options.to), marks: options.marks,
         });
@@ -104,29 +103,21 @@ async function main() {
       const seeds = first ? Array.from({ length: last - first + 1 }, (_, i) => first + i) : [];
       const wanted = (states.length > 0 ? states : known).flatMap((state) =>
         state.startsWith("random-") && seeds.length > 0 ? seeds.map((seed) => `${state}@${seed}`) : [state]);
-      for (const source of list(options.source) ?? ["old", "new"]) {
-        const rows = await page.evaluate(
-          (request) => window.__animLab.smoothness(request.source, request.body, request.states, request.hz),
-          { source, body: options.body ?? "thirdPerson", states: wanted, hz: number(options.hz) ?? 60 },
+      const rows = await page.evaluate(
+        (request) => window.__animLab.smoothness(request.body, request.states, request.hz),
+        { body: options.body ?? "thirdPerson", states: wanted, hz: number(options.hz) ?? 60 },
+      );
+      for (const { state, footJump, kinks, view, twistDeg, sinkCm, slideCm, worstSlideCm } of rows) {
+        console.log(
+          `${state.padEnd(18)} foot jump ${footJump.cm.toFixed(1).padStart(5)} cm at ${footJump.at.toFixed(2)} s, ` +
+            `thrown ${footJump.thrown}; knee kink ${kinks.kneeDeg.toFixed(1)} at ${kinks.kneeAt.toFixed(2)}; ` +
+            `twist ${twistDeg.toFixed(0)}; sink ${sinkCm.toFixed(1)} cm; slide ${slideCm.toFixed(1)}/${worstSlideCm.toFixed(1)} cm; ` +
+            `eye low ${view.eyeLowCm.toFixed(0)}, step ${view.eyeStepCm.toFixed(1)} at ${view.eyeStepAt.toFixed(2)}; ` +
+            `hips low ${view.hipsLowCm.toFixed(0)}; gun step ${view.gunStepCm.toFixed(1)} at ${view.gunStepAt.toFixed(2)}, turn ${view.barrelStepDeg.toFixed(1)} at ${view.barrelStepAt.toFixed(2)}`,
         );
-        for (const { state, footJump, kinks, view, twistDeg, sinkCm, slideCm, worstSlideCm } of rows) {
-          console.log(
-            `${source} ${state.padEnd(18)} foot jump ${footJump.cm.toFixed(1).padStart(5)} cm at ${footJump.at.toFixed(2)} s, ` +
-              `thrown ${footJump.thrown}; knee kink ${kinks.kneeDeg.toFixed(1)} at ${kinks.kneeAt.toFixed(2)}; ` +
-              `twist ${twistDeg.toFixed(0)}; sink ${sinkCm.toFixed(1)} cm; slide ${slideCm.toFixed(1)}/${worstSlideCm.toFixed(1)} cm; ` +
-              `eye low ${view.eyeLowCm.toFixed(0)}, step ${view.eyeStepCm.toFixed(1)} at ${view.eyeStepAt.toFixed(2)}; ` +
-              `hips low ${view.hipsLowCm.toFixed(0)}; gun step ${view.gunStepCm.toFixed(1)} at ${view.gunStepAt.toFixed(2)}, turn ${view.barrelStepDeg.toFixed(1)} at ${view.barrelStepAt.toFixed(2)}`,
-          );
-        }
       }
     } else {
-      const reports = await page.evaluate(() => {
-        const lab = window.__animLab;
-        return {
-          old: lab.measureAll("old"),
-          new: lab.hasNewMotion ? lab.measureAll("new") : null,
-        };
-      });
+      const reports = await page.evaluate(() => window.__animLab.measureAll());
       const text = JSON.stringify(reports, (_, value) => (typeof value === "number" ? Number(value.toFixed(3)) : value), 1);
       if (options.out) fs.writeFileSync(options.out, text);
       else console.log(text);

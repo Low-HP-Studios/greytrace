@@ -7,13 +7,11 @@ export const ikCorrections = {
   /** weapon-stance.ts solveComfortable: how far the hand was turned on the gun. */
   comfortRight: 0,
   comfortLeft: 0,
-  /** arm-ik.ts: clavicle reach assist and safety-net swing, and the safety stretch (% past the arm length). */
+  /** arm-ik.ts: clavicle reach assist and safety-net swing. */
   assistRight: 0,
   assistLeft: 0,
   safetyRight: 0,
   safetyLeft: 0,
-  stretchRight: 0,
-  stretchLeft: 0,
   /** GameplayRuntime: first-person chest turn (deg), gun pulled into reach (mm), third-person swing (deg). */
   chestTurn: 0,
   reachPull: 0,
@@ -29,8 +27,6 @@ export function beginIkCorrections() {
   c.assistLeft = 0;
   c.safetyRight = 0;
   c.safetyLeft = 0;
-  c.stretchRight = 0;
-  c.stretchLeft = 0;
   c.chestTurn = 0;
   c.reachPull = 0;
   c.swing = 0;

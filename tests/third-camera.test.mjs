@@ -352,7 +352,8 @@ describe("the camera behind the shoulder", () => {
     const open = { map: PRACTICE_MAPS.lab, world: MOVEMENT_WORLD, at: [0, 0, 5, 0], keys: [], jumpAt: 0.1 };
     for (const hz of [60, 144, 200]) {
       const { back, jerk, last } = drop({ ...open, hz, seconds: 3 });
-      assert.ok(back > 3.35 && back <= 3.5, `${back}`);
+      // Not more: the further it goes, the more he shrinks and grows with every jump.
+      assert.ok(back > 2.6 && back <= 2.75, `${back}`);
       assert.ok(jerk < 0.03, `${jerk}`);
       assert.ok(Math.abs(last - 2.25) < 0.005, `${last}`);
     }

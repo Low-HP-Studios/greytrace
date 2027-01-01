@@ -22,7 +22,7 @@ import { bodyViewModelVertex, viewModelArms, viewModelDepth, viewModelScale } fr
  *   and as far as needed to keep the chest and collar clear of the camera.
  *   Vertical follow is limited, so the feet stay on the player's ground.
  *
- * Everything works per frame from the camera and bones, not from clip names.
+ * Everything works per frame from the camera and bones.
  */
 
 // Head joint relative to the camera, in the character's own frame (+Z
@@ -34,10 +34,6 @@ const HEAD_FROM_CAMERA = new THREE.Vector3(0, 0.085, -0.07);
 const LOOK_DOWN_BACK = 0.04;
 const LOOK_DOWN_START = 0.25; // rad below the horizon
 const LOOK_DOWN_FULL = 1.35;
-// The clips stand upright where our own motion bends forward: as much further
-// back again, from steeper down on, or the chest covers a pistol and the hands.
-const UPRIGHT_BACK = 0.14;
-const UPRIGHT_START = 0.7;
 // Vertical follow is limited so the feet stay on (or within a few
 // centimetres of) the ground the player stands on.
 export const MAX_SINK = 0.04;
@@ -45,7 +41,7 @@ const MAX_LIFT = 0.02;
 // Largest sideways body roll (sine): about 24 degrees.
 const MAX_ROLL_SIN = 0.4;
 // Smallest distance from the camera to the front of the chest. Poses that
-// bring the chest up under the eye (a slide leaning back, a hunched clip) push
+// bring the chest up under the eye (a slide leaning back) push
 // the body back until the camera is this far from it. The chest front is
 // estimated from the bones: the chest joint plus CHEST_DEPTH along the body's
 // forward, square to the spine.
@@ -526,11 +522,10 @@ function probeNearPlane(state: FirstPersonBodyDebug) {
  * Slides the (already animated) body so its head joint sits just behind the
  * camera. Horizontal follow is full (a peek moves the camera and the
  * camera-held gun half a metre out; the shoulders must come along); vertical
- * follow is limited so the feet stay on the ground. Call after the mixer and
- * the torso adjustments, before the arms are solved onto the gun.
+ * follow is limited so the feet stay on the ground. Call after the body
+ * motion, before the arms are solved onto the gun.
  * `eyeSoft`: how far the body goes with the eye over stairs, where the eye has a
  * ramp (`Footing.eye`): all of it, or the arms could not reach the gun.
- * `upright`: the clips pose the body, not our own motion.
  */
 export function placeFirstPersonBody(
   body: FirstPersonBody,
@@ -539,7 +534,6 @@ export function placeFirstPersonBody(
   pitch: number,
   blend: number,
   eyeSoft = 0,
-  upright = false,
 ): void {
   if (debugState) debugState.pitch = pitch;
   // The roll is set here every frame; the caller only sets the yaw.
@@ -550,11 +544,9 @@ export function placeFirstPersonBody(
   const head = body.head;
   if (!head || blend <= 0.001) return;
   const lookDown = THREE.MathUtils.smoothstep(-pitch, LOOK_DOWN_START, LOOK_DOWN_FULL);
-  const back = LOOK_DOWN_BACK * lookDown +
-    (upright ? UPRIGHT_BACK * THREE.MathUtils.smoothstep(-pitch, UPRIGHT_START, LOOK_DOWN_FULL) : 0);
+  const back = LOOK_DOWN_BACK * lookDown;
   measureHeadShift(head, playerChar, camera, back);
-  // Sideways (a peek moves the camera half a metre out, the strafe clips sway
-  // the torso): roll the whole body about the ground point between the feet,
+  // Sideways (a peek moves the camera half a metre out): roll the whole body about the ground point between the feet,
   // so the shoulders come along and the feet stay where the player stands.
   const headHeight = Math.max(_head.y, 0.5);
   const roll = -Math.asin(THREE.MathUtils.clamp(_shift.x / headHeight, -MAX_ROLL_SIN, MAX_ROLL_SIN)) *

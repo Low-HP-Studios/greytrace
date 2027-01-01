@@ -4,6 +4,7 @@ import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { phoneFilesPlugin } from "./scripts/phone/file-list-plugin.mjs";
+import { findStalePlayPictures, tellStale } from "./scripts/menu/play-picture-sources.mjs";
 import { findStalePictures } from "./scripts/weapons/picture-sources.mjs";
 import { tuningSavesPlugin } from "./scripts/tuning/saves-plugin";
 
@@ -143,10 +144,10 @@ function reviewPlugin(): Plugin {
   };
 }
 
-/** Says so in the dev server's console when the rack's still pictures are out of date. */
-function rackPicturesPlugin(): Plugin {
+/** Says so in the dev server's console when still pictures made out of the game are out of date: those of the rack and of the Play page. */
+function gamePicturesPlugin(): Plugin {
   return {
-    name: "greytrace-rack-pictures",
+    name: "greytrace-game-pictures",
     apply: "serve",
     configureServer(server) {
       findStalePictures(server.config.root).then((changed) => {
@@ -157,12 +158,18 @@ function rackPicturesPlugin(): Plugin {
       }).catch((error: unknown) => {
         server.config.logger.warn(`[Rack pictures] Could not check them: ${String(error)}`);
       });
+      findStalePlayPictures(server.config.root).then((stale) => {
+        if (stale.length === 0) return;
+        server.config.logger.warn(`[Play pictures] Out of date, run scripts/menu/make-play-pictures.cjs. Changed: ${tellStale(stale)}`);
+      }).catch((error: unknown) => {
+        server.config.logger.warn(`[Play pictures] Could not check them: ${String(error)}`);
+      });
     },
   };
 }
 
 export default defineConfig({
-  plugins: [react(), phoneFilesPlugin(), reviewPlugin(), rackPicturesPlugin(), tuningSavesPlugin()],
+  plugins: [react(), phoneFilesPlugin(), reviewPlugin(), gamePicturesPlugin(), tuningSavesPlugin()],
   base: "/",
   server: {
     port: 1420,

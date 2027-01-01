@@ -35,6 +35,7 @@
   position: absolute;
   left: 22px;
   top: 22px;
+  width: 21em;
   padding: 0.55em 0.9em;
   background: var(--gt-hud-ground);
   /* Grows with the screen like the gun block; everything in it is in em. */
@@ -43,14 +44,6 @@
   transition: opacity 0.12s;
 }
 
-.pg-hud__help--closed {
-  display: flex;
-  gap: 1.1em;
-}
-
-.pg-hud__help--open {
-  width: 21em;
-}
 
 @media (max-width: 900px) {
   .pg-hud__help {
@@ -62,6 +55,15 @@
 /* While he aims, nothing stands in front of what he aims at. */
 .app-shell.aiming .pg-hud__help {
   opacity: 0;
+}
+
+/* Over the buttons of the glass. */
+.pg-hud:has(.is-tapped) {
+  z-index: 21;
+}
+
+.pg-hud__help.is-tapped {
+  pointer-events: auto;
 }
 
 .pg-hud__help-title {

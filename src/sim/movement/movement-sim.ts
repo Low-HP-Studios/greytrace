@@ -3,6 +3,7 @@ import {
   createInput, createState, heightOf, NEVER, placeState, pushReady, speedOf, type EventList, type MoveInput, type MoveMode,
   type MoveState,
 } from "./state";
+import type { BoostAhead } from "./boost-ahead";
 import { isLedgeOpen } from "./over";
 import { stepMovement } from "./step";
 import { dropStepIn, endStepIn, goStepIn, openStepIn } from "./step-in";
@@ -27,6 +28,14 @@ export type MoveButton = "forward" | "back" | "left" | "right" | "sprint" | "cro
 export type MoveSettings = Pick<MoveInput,
   "walk" | "peek" | "aim" | "fire" | "aimShare" | "freeHands" | "crouchToggle" |
   "walkScale" | "jogScale" | "sprintScale" | "crouchScale">;
+
+/** The rules of a map that count in ticks, like the run on a movement map (src/sim/maps/moves/): so they are the same at any frame rate. */
+export type TickRules = {
+  /** May change the keys of the tick that comes. */
+  beforeTick: (state: MoveState, input: MoveInput) => void;
+  /** Where he looks (radians) if it put him somewhere else, or null. */
+  afterTick: (state: MoveState, tickS: number) => number | null;
+};
 
 /** How far an edge goes on from a place on it, seen by who comes at it, and how deep the block is (metres). */
 export type EdgeRoom = { left: number; right: number; depth: number };
@@ -87,6 +96,8 @@ export type MovementView = {
   kick: { ageS: number; x: number; z: number; nx: number; nz: number };
   /** Since the last throw off a ledge (seconds, large if never). */
   thrownS: number;
+  /** That throw was perfect, not only good. */
+  thrownPerfect: boolean;
   over: {
     active: boolean;
     /** 0 to 1 while the feet rise, 1 on the way on. */
@@ -121,7 +132,7 @@ const createView = (): MovementView => ({
     edge: { left: 0, right: 0, depth: 0 },
   },
   kick: { ageS: 1e9, x: 0, z: 0, nx: 0, nz: 0 },
-  thrownS: 1e9,
+  thrownS: 1e9, thrownPerfect: false,
   over: {
     active: false, rise: 0, riseS: 0, height: 0, onto: false, yaw: 0, handX: 0, handY: 0, handZ: 0, nx: 0, nz: 0,
     edge: { left: 0, right: 0, depth: 0 }, floorY: 0,
@@ -179,6 +190,10 @@ export class MovementSim {
    */
   autopilot: ((state: MoveState, input: MoveInput) => boolean) | null = null;
 
+  rules: TickRules | null = null;
+  /** In the last `advance` the rules put him somewhere else: this is where he looks there. Else null. */
+  placedYaw: number | null = null;
+
   private readonly input = createInput();
   private readonly before = createDrawn();
   private readonly held: Record<MoveButton, boolean> = {
@@ -203,6 +218,11 @@ export class MovementSim {
   /** What happened in the ticks of the last `advance`. */
   get events(): EventList {
     return this.state.events;
+  }
+
+  /** The time of the last frame on the clock of the state (seconds). */
+  get nowS(): number {
+    return Number.isNaN(this.originMs) ? this.state.t : (this.lastMs - this.originMs) / 1000;
   }
 
   /**
@@ -247,7 +267,7 @@ export class MovementSim {
   /**
    * Where a stick stands, once per frame: right and forward with length 1, and
    * the push from 0 to 1. Any direction key held counts instead of it. `fresh`:
-   * it is a new direction, like a key just pressed, and may turn a jump.
+   * it is a new direction, and a flick of the stick swings a jump (`MOVE.flickSwing`).
    */
   stick(x: number, y: number, push: number, fresh: boolean) {
     const { stickWay } = this;
@@ -271,6 +291,20 @@ export class MovementSim {
   /** A jump now throws him off the ledge he is going over. */
   get throwOpen(): boolean {
     return isLedgeOpen(this.state);
+  }
+
+  /** A time on the clock of the state as game time (ms). */
+  timeOf(seconds: number): number {
+    return this.originMs + seconds * 1000;
+  }
+
+  /**
+   * When he comes onto the top he is on his way to and jump throws him on (game time, ms), with the keys as
+   * they are; NaN if he does not within `seconds`. `jumps`: if he jumped now, from the ground.
+   */
+  boostAhead(ahead: BoostAhead, seconds: number, jumps = false): number {
+    ahead.look(this.world, this.state, this.input, seconds, jumps);
+    return ahead.upAt === NEVER ? NaN : this.timeOf(ahead.upAt);
   }
 
   isHeld(button: MoveButton): boolean {
@@ -338,6 +372,7 @@ export class MovementSim {
   advance(nowMs: number, yaw: number): MovementView {
     const { state } = this;
     state.events.count = 0;
+    this.placedYaw = null;
     if (Number.isNaN(this.originMs)) {
       this.originMs = nowMs - state.t * 1000;
       this.lastMs = nowMs;
@@ -356,6 +391,7 @@ export class MovementSim {
       this.input.yaw = frameMs > 0
         ? lerp(this.lastYaw, yaw, Math.max(0, Math.min(1, (endMs - this.lastMs) / frameMs)))
         : yaw;
+      if (this.placedYaw !== null) this.input.yaw = this.placedYaw;
       if (this.autopilot) {
         const { yaw: looks } = this.input;
         Object.assign(this.input, AS_TUNED);
@@ -364,12 +400,20 @@ export class MovementSim {
           this.input.yaw = looks;
         }
       }
+      this.rules?.beforeTick(state, this.input);
       stepMovement(this.world, state, this.input, TICK_S);
+      const placedYaw = this.rules?.afterTick(state, TICK_S) ?? null;
+      if (placedYaw !== null) {
+        this.placedYaw = placedYaw;
+        // No picture on the way there.
+        copyDrawn(this.before, state);
+        this.placed = true;
+      }
     }
     const { events } = state;
     for (let i = 0; i < events.count; i += 1) events.items[i].atMs = this.originMs + events.items[i].t * 1000;
     this.lastMs = nowMs;
-    this.lastYaw = yaw;
+    this.lastYaw = this.placedYaw ?? yaw;
     this.fillView(nowMs, frameMs);
     return this.view;
   }
@@ -386,7 +430,7 @@ export class MovementSim {
 
   private readInput(endMs: number) {
     const { input, settings, held } = this;
-    input.jumpPresses = input.crouchPresses = input.togglePresses = input.movePresses = 0;
+    input.jumpPresses = input.crouchPresses = input.togglePresses = input.movePresses = input.flicks = 0;
     input.wheelNotches = input.wheelX = input.wheelY = 0;
     while (this.queued > 0 && this.queue[0].atMs <= endMs + SNAP_MS) {
       const { button, down, atMs, fresh, tap } = this.take();
@@ -415,7 +459,7 @@ export class MovementSim {
       input.moveX = stickWay.x;
       input.moveY = stickWay.y;
       input.push = stickWay.push;
-      if (stickWay.fresh) input.movePresses += 1;
+      if (stickWay.fresh) input.flicks = 1;
     }
     stickWay.fresh = false;
     input.sprint = held.sprint;
@@ -496,6 +540,7 @@ export class MovementSim {
     this.fillWall();
     this.fillKick();
     view.thrownS = Math.min(1e9, state.t - state.thrownAt);
+    view.thrownPerfect = state.thrownPerfect;
     const { over } = state;
     view.over.active = mode === "over";
     view.over.rise = view.over.active ? Math.min(1, (state.t - over.at) / over.riseS) : 0;

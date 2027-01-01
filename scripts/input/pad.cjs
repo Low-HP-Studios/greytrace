@@ -140,6 +140,12 @@ async function start({ base, chrome, mouse = false, query = "behaviour&movedebug
       await until(() => document.querySelector(".app-shell.playing.phase-playing"));
       await until(() => !document.querySelector(".gt-enter-fade") || getComputedStyle(document.querySelector(".gt-enter-fade")).opacity === "0", null, 5000).catch(() => undefined);
       await wait(700);
+      // A start is with empty hands: the gun button draws the long gun.
+      if ((await state()).gun === null) {
+        await pad.tap("north");
+        await until(() => window.__behaviour.sample().values.player.weapon.weaponRaised);
+        await wait(700);
+      }
     };
     /** Runs `use(module, arg)` in the page with a module of the game. */
     const inModule = (address, use, arg = null) => page.evaluate(async (end, source, value) => {
@@ -339,9 +345,9 @@ const scenes = {
   },
 
   async melee(options, check, shoot) {
-    const saved = (loadout, selectedMapId = "range") => ({
+    const saved = (loadout) => ({
       "greytrace.settings.v2": JSON.stringify({
-        selectedMapId, settings: { graphicsPreset: "low", windowMode: "windowed", loadout: { primary: "forge", sidearm: "wren", ...loadout } },
+        settings: { graphicsPreset: "low", windowMode: "windowed", loadout: { primary: "forge", sidearm: "wren", ...loadout } },
       }),
     });
     /** Right before the nearest dummy, or on the free sand behind it. */
@@ -389,7 +395,7 @@ const scenes = {
     const holdHelp = async ({ pad, wait }) => { await pad.set("right"); await wait(700); await pad.set("right", 0); await wait(200); };
     /** The whole list is in the window, and no row is cut. */
     const listFits = ({ page }) => page.evaluate(() => {
-      const list = document.querySelector(".pg-hud__help--open");
+      const list = document.querySelector(".pg-hud__help");
       const { left, top, right, bottom } = list.getBoundingClientRect();
       return left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight && list.scrollHeight <= list.clientHeight + 1
         && [...list.children].every((row) => row.scrollWidth <= row.clientWidth + 1);
@@ -499,8 +505,7 @@ const scenes = {
       const hud = () => page.evaluate(() => { const { helpOpen, botDifficulty } = window.__playground.hud(); return { helpOpen, botDifficulty }; });
       const hold = () => holdHelp(game);
       const first = await hud();
-      check("the closed label says the button and that it is held", (await label(game)).at(-1) === "D-pad right | Hold: help", (await label(game)).at(-1));
-      await shoot(game, "melee-help-closed");
+      check("closed, nothing of the help is in the picture", (await label(game)).length === 0);
       await pad.tap("right", 60);
       const tapped = await hud();
       check("a tap steps the bot level and opens nothing", tapped.botDifficulty !== first.botDifficulty && !tapped.helpOpen, `${first.botDifficulty} to ${tapped.botDifficulty}`);
@@ -581,9 +586,18 @@ const scenes = {
       await cutter.close();
     }
 
-    const lab = await start({ ...options, storage: saved({}, "lab") });
+    const lab = await start({ ...options, storage: saved({}) });
     try {
       const { pad, page, wait } = lab;
+      for (const button of [".gt-mode-option.is-page", '.gt-mv [data-option="lab"]']) {
+        await page.evaluate((selector) => document.querySelector(selector).click(), button);
+        await wait(500);
+      }
+      // The page of the maps starts on the picked one; Start is under the list.
+      await pad.connect();
+      await wait(300);
+      const onStart = () => page.evaluate(() => /^start/i.test(document.activeElement?.innerText ?? ""));
+      for (let i = 0; i < 6 && !await onStart(); i += 1) await pad.tap("down");
       await lab.play();
       const hud = () => page.evaluate(() => { const { helpOpen, botDifficulty } = window.__playground.hud(); return { helpOpen, botDifficulty }; });
       const first = await hud();
@@ -663,7 +677,7 @@ const scenes = {
           check("the strongest aim assist of the run is named", result.help === "strong", result.help);
           check("with the mouse beside it: not saved", result.notSaved === "Not saved: two devices." && board.last.length === saved, String(result.notSaved));
         } else {
-          check("saved on the controller's board", result.notSaved === null && board?.last.length === saved + 1 && board.rules === 2002, JSON.stringify(board?.rules));
+          check("saved on the controller's board", result.notSaved === null && board?.last.length === saved + 1 && board.rules === 3002, JSON.stringify(board?.rules));
           check("with the strength of the aim assist", Object.values(board?.guns ?? {})[0]?.best.help === "standard" && result.device === "pad");
         }
         check("the mouse's board is untouched", !(await store("greytrace.career.v1"))?.runs?.["first-shot"]);
@@ -697,6 +711,9 @@ const scenes = {
       await wait(1500);
       const at = await state();
       check("a finger on Play starts it", at.playing && at.device === "touch");
+      await page.keyboard.press("1");
+      await wait(1200);
+      const armed = await state();
       // The real layer (phone/play.cjs plays it) would write over the calls in every frame.
       await game.inModule("/input/poll.ts", ({ setTouchLayer }) => setTouchLayer(null));
       await inHands("hands.stick(0, 1, 1, false)");
@@ -718,7 +735,7 @@ const scenes = {
       check("aim raises the sight and the tilt turns", aiming.aim.ads && aiming.aim.yaw > turned.aim.yaw + 0.02, `${(aiming.aim.yaw - turned.aim.yaw).toFixed(3)}`);
       await inHands('hands.tilt(0, 0); hands.press("touch", "fire", 0)');
       await wait(200);
-      check("a finger fires", (await state()).ammo[0] < at.ammo[0]);
+      check("a finger fires", (await state()).ammo[0] < armed.ammo[0]);
       await page.evaluate(() => {
         Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
         document.dispatchEvent(new Event("visibilitychange"));

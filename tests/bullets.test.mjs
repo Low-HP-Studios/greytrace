@@ -168,7 +168,7 @@ test("a strafing head is hit or missed as it really is, at 30, 60 and 144 frames
 
 test("a bullet arrives after the time of its speed, in the frame it is due", () => {
   const { close, middle, far } = GUN_FAMILIES;
-  for (const [speed, ms] of [[close.bulletSpeed, 103], [middle.bulletSpeed, 73], [far.bulletSpeed, 44], [240, 146], [1100, 32]]) {
+  for (const [speed, ms] of [[close.bulletSpeed, 57], [middle.bulletSpeed, 41], [far.bulletSpeed, 26], [440, 80], [1800, 19]]) {
     for (const fps of [30, 60, 144]) {
       for (let i = 0; i < 20; i += 1) {
         const range = createRange({ walls: [wallAt(-60)] });

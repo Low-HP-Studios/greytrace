@@ -7,8 +7,8 @@ import { getBindMatrices } from "./arm-ik";
 import type { TargetAnimLod } from "./target-anim-lod";
 
 /**
- * The fall of a dummy or a bot: joins the ragdoll (src/sim/ragdoll) to the bones of one body, with our
- * own motion and with the clips alike. It starts from the bones as they were last drawn, so the first
+ * The fall of a dummy or a bot: joins the ragdoll (src/sim/ragdoll) to the bones of one body.
+ * It starts from the bones as they were last drawn, so the first
  * frame of a fall is the last one of his life, and ends with `rise`, which puts every bone back.
  *
  * As with the motion, the pose goes on the bones just before they are drawn (`lod.pose`). Once he lies

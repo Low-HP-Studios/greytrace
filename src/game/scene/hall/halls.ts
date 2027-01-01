@@ -86,9 +86,18 @@ export const SWITCHES = {
   cabinet: { height: 0.78, depth: 0.42 },
 } as const;
 
-/** The plates of a hall side by side, by x. */
-export function switchPlace(hall: Hall, index: number, count: number): number {
-  return middleOf(hall) + (index - (count - 1) / 2) * SWITCHES.gap;
+/** The plates on the board of each hall. The last two are about its challenge and stand apart from the others. */
+export const SWITCH_COUNT: Record<HallId, number> = { range: 3, bots: 5, drones: 3 };
+const APART = 0.5;
+/** The cabinet under them has whole doors only. */
+const DOOR_WIDTH = 0.6;
+/** From the first plate to the last, in steps of `gap`. */
+const switchSpan = (hall: Hall) => SWITCH_COUNT[hall.id] - 1 + APART;
+
+/** The plates of a hall side by side, by x: the last one first, because one reads them with the range behind him. */
+export function switchPlace(hall: Hall, index: number): number {
+  const step = SWITCH_COUNT[hall.id] - 1 - index;
+  return middleOf(hall) + (step + (step > 1 ? APART : 0) - switchSpan(hall) / 2) * SWITCHES.gap;
 }
 
 export type FurnitureKind = "cabinet" | "bench" | "lockers" | "shelf" | "table";
@@ -107,9 +116,8 @@ function against(hall: Hall, kind: FurnitureKind, at: number, width: number): Fu
 }
 
 export const FURNITURE: readonly Furniture[] = HALLS.flatMap((hall) => {
-  const plates = hall.id === "bots" ? 4 : 2;
   const near = [
-    against(hall, "cabinet", 0, plates === 4 ? 4.8 : 2.4),
+    against(hall, "cabinet", 0, Math.round((switchSpan(hall) * SWITCHES.gap + 1.3) / DOOR_WIDTH) * DOOR_WIDTH),
     against(hall, "bench", -9.6, 3.2),
     against(hall, "bench", 9.6, 3.2),
     against(hall, "lockers", -14.6, 3.6),
@@ -119,6 +127,26 @@ export const FURNITURE: readonly Furniture[] = HALLS.flatMap((hall) => {
   if (hall.id !== "range") return near;
   return [...near, against(hall, "table", -21.5, 3.4), against(hall, "bench", 21, 3.2), against(hall, "lockers", 26, 3), against(hall, "shelf", -27, 2.8)];
 });
+
+/** To run over and along: a low rail, a block to stand on, a wall to kick off. */
+export type RunPiece = Footprint & { kind: "rail" | "block" | "wall"; hall: HallId };
+
+/** Across the straight way from hall to hall, with room to walk by on both sides. */
+const RUN_Z = { minZ: 3.3, maxZ: 5.7 } as const;
+
+/**
+ * Behind the line, so no shot is in their way, and far from where he starts.
+ * From the big hall a boost off a rail leads through the way to the next one,
+ * among the drones off the block toward the end wall, among the bots along the wall.
+ */
+export const RUN_PIECES: readonly RunPiece[] = [
+  { kind: "rail", hall: "range", minX: -14.2, maxX: -13.75, ...RUN_Z, height: 0.9 },
+  { kind: "rail", hall: "range", minX: 13.75, maxX: 14.2, ...RUN_Z, height: 0.9 },
+  { kind: "block", hall: "drones", minX: -46.6, maxX: -43.4, ...RUN_Z, height: 1.2 },
+  { kind: "rail", hall: "drones", minX: -67.2, maxX: -66.75, ...RUN_Z, height: 0.9 },
+  { kind: "rail", hall: "bots", minX: 44.2, maxX: 44.65, ...RUN_Z, height: 0.9 },
+  { kind: "wall", hall: "bots", minX: 64, maxX: 69, minZ: 5.5, maxZ: 5.9, height: 3.2 },
+];
 
 /** What the feet stand on: rubber mats behind the line, concrete before it, the default step on a cover. */
 export function hallStepAt(feetY: number, z: number): "rubber" | "concrete" | "default" {

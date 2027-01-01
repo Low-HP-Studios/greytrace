@@ -1,6 +1,6 @@
 // How often a click lands: the game's own movement, rules and hit test on a real body, and a made-up player who aims
-// a little late and not quite right. `node scripts/melee/how-often.mjs [tries] [frames a second] [before]`; `before` plays
-// the fists of 30 December 2026. Every row starts from the same random numbers, so two runs can be compared.
+// a little late and not quite right. `node scripts/melee/how-often.mjs [tries] [frames a second] [before|knife]`; `before` plays
+// the fists of 30 December 2026, `knife` has the Fantail in the empty hand. Every row starts from the same random numbers, so two runs can be compared.
 import * as THREE from "three";
 import { closeLoader, loadModule } from "../load-module.mjs";
 import { BODIES, loadBody } from "../../tests/real-body.mjs";
@@ -16,6 +16,7 @@ const { DEFAULT_CONTROL_BINDINGS, DEFAULT_SECOND_KEYS } = await loadModule("/src
 const TRIES = Number(process.argv[2]) || 400;
 const RATE = Number(process.argv[3]) || 60;
 const IS_BEFORE = process.argv[4] === "before";
+const HAS_KNIFE = process.argv[4] === "knife";
 const DEG = Math.PI / 180;
 const HEIGHT = 1.55;
 /** His eye over his feet, and what he looks at (metres), as measured in the game. */
@@ -64,6 +65,7 @@ function once({ sprint, armed, botSpeed, jump, hand, lag = 0.15 }, clickAt) {
     bullets: { handleOf: () => handle }, getTargets: () => [target], castWorld: () => null, getHandle: () => undefined,
     game: { getAudio: () => quiet, getStore: () => ({ hit: () => null }) },
   });
+  if (HAS_KNIFE) punches.melee.inEmptyHand = "fantail";
   const bot = { x: 0, z: 0, dir: botSpeed ? (chance() < 0.5 ? 1 : -1) : 0, turn: 0.3 + chance() * 0.6, v: 0 };
   root.position.set(0, 0, 0);
   root.updateMatrixWorld(true);

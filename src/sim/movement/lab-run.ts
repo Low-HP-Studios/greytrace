@@ -23,6 +23,8 @@ export type LabKeys = {
   peek?: boolean;
   /** A notch of the wheel in this tick, with W on the wheel. */
   wheel?: boolean;
+  /** A flick of the stick to the direction of these keys. */
+  flick?: boolean;
   /** The key that switches the crouch. */
   toggle?: boolean;
   yaw?: number;
@@ -79,9 +81,10 @@ export class LabPilot {
     input.toggleKey = keys.toggle ?? false;
     input.wheelNotches = input.wheelY = keys.wheel ? 1 : 0;
     input.wheelX = 0;
+    input.flicks = keys.flick ? 1 : 0;
     input.jumpAt = input.crouchAt = now;
     input.movePresses = 0;
-    for (const key of ["w", "a", "s", "d"] as const) if (keys[key] && !this.keys[key]) input.movePresses += 1;
+    for (const key of ["w", "a", "s", "d"] as const) if (keys[key] && !this.keys[key] && !keys.flick) input.movePresses += 1;
     this.keys = keys;
     return true;
   };

@@ -9,7 +9,7 @@ import { gzip } from "node:zlib";
 
 const ID = "virtual:phone-files";
 const pack = promisify(gzip);
-/** Only what the game loads by itself. Clips made elsewhere (animations/) are never opened. */
+/** Only what the game loads by itself. */
 const FOLDERS = ["audio", "models", "weapons", "phone"];
 const KINDS = /\.(glb|flac|json|webp|png)$/;
 

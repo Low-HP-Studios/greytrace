@@ -1,8 +1,9 @@
-"""Make what a bullet does when it arrives, and what a case does: hits, the kill "Real", walls, cases. All recordings.
+"""Make what a bullet does when it arrives, and what a case does: hits, walls, cases. All recordings.
 
-A target is a machine of metal plates. A hit is a sheet of metal struck once, cut short, with the first
-edge of a tool box over it: a dry tick that is gone before the next round of a spray. A kill is heavier:
-scrap falling, and right after it the short clatter of a dropped tool box. A bullet on concrete is a
+A target is a machine of metal plates. A hit is scrap that gives way, a struck sheet of metal and the
+first edge of a tool box over it, and from CLATTER on the short clatter of that box. What comes before
+the clatter is whole by itself: in a spray the game plays only that (`SPRAY` in hit-sounds.ts). On a
+head the sheet is louder and everything brighter. There is no sound of a kill. A bullet on concrete is a
 stone on concrete, one on metal the edge of the tool box behind a filter. Nothing here is made by code:
 no tone, no noise, only cuts, filters, levels and small changes of pitch.
 
@@ -13,14 +14,14 @@ Sources (all CC0, not in the repo), <sound-sources>/freesound:
 and for the cases of rifles, the shells and the links those of make_gun_extras.py, <older-sources>.
 
 Writes FLAC, 48 kHz, 16 bit, mono, at the level they are played at, into public/assets/audio:
-    hits.flac               4 hits and 3 on the head, in slots of HIT_SLOT
-    walls.flac              3 on concrete and 3 on metal, in slots of HIT_SLOT
-    kills/real_1..3, real_head_1..2.flac
+    hits.flac               5 on the body and 4 on the head, in slots of HIT_SLOT
+    walls.flac              3 on concrete and 3 on metal, in slots of WALL_SLOT
     weapons/cases/<kind>.flac   pistol, rifle, shell, link: takes in slots of CASE_SLOT
 Slots and counts are repeated in src/game/audio/hit-sounds.ts and case-sounds.ts (tests/real-sounds.test.mjs).
 
 Usage (Python with numpy, scipy, soundfile):
-    python scripts/audio/make_hit_sounds.py <sound-sources> <older-sources> [--out <dir>]
+    python scripts/audio/make_hit_sounds.py <sound-sources> [<older-sources>] [--out <dir>]
+Without <older-sources> the cases stay as they are.
 """
 from __future__ import annotations
 
@@ -37,14 +38,13 @@ from source_list import write_part  # noqa: E402
 from recordings import ASSETS, Recordings, write_flac, write_sheet  # noqa: E402
 from sound_tools import SR, add, band_db, db, decay, fade_out, hp, loudness, lp, norm, peak_eq, pitch, shelf, softclip  # noqa: E402
 
-HIT_SLOT = 0.2
+HIT_SLOT = 0.34
+WALL_SLOT = 0.2
 CASE_SLOT = 0.95
-# Loudest 160 ms, as heard: the hit is as loud as the one before it was in the game.
-HIT, HEAD_HIT = -28.5, -27.5
+# Loudest 160 ms, as heard. The shots stand at about -14: a hit is clear under them and does not tire.
+HIT, HEAD_HIT = -24.5, -23.5
+HIT_PEAK = -7.0
 WALL = {"concrete": -34.0, "metal": -36.0}
-# Over 400 ms, as all kill sounds (make_kill_sounds.py).
-KILL, HEAD_KILL = -25.0, -24.0
-HIT_PEAK, KILL_PEAK = -9.0, -8.5
 
 
 def level(x, wanted, window, most_peak):
@@ -64,43 +64,35 @@ def tick(R, at, ms=22, low=1500):
 
 
 # ---------------------------------------------------------------- hits
-# The microphone of the sheet, its pitch, where the edge over it is (s), and how loud.
-HITS = [(0, 1.0, 5.595, 0.55), (1, 0.97, 6.957, 0.5), (0, 0.95, 14.247, 0.55), (1, 1.03, 10.785, 0.5)]
-HEAD_HITS = [(1, 1.06, 6.812, 0.75), (0, 1.05, 7.59, 0.75), (1, 1.02, 8.96, 0.75)]
+# When the clatter starts (ms).
+CLATTER = 62
+# Scrap: where (s), its pitch. Tool box: where (s), its pitch. The sheet: its microphone and pitch. Edge on top: where (s).
+HITS = [
+    ((3.336, 0.96), (9.055, 1.0), (0, 1.0), 5.595), ((12.512, 0.98), (7.03, 1.0), (1, 0.97), 14.247),
+    ((3.336, 1.0), (14.495, 0.96), (0, 0.95), 10.46), ((11.69, 1.0), (10.66, 0.97), (1, 1.03), 6.957),
+    ((12.512, 1.02), (9.055, 1.05), (0, 0.98), 10.785),
+]
+HEAD_HITS = [
+    ((3.336, 1.05), (10.66, 1.04), (1, 1.06), 7.59), ((12.512, 1.05), (5.668, 1.05), (0, 1.05), 6.812),
+    ((11.69, 1.06), (7.03, 1.08), (1, 1.02), 8.96), ((3.336, 1.09), (14.495, 1.05), (0, 1.09), 6.812),
+]
 
 
-def make_hit(R, mic, ratio, at, edge, head):
-    n = int(SR * (0.125 if head else 0.14))
-    mix = np.zeros(n)
-    # The sheet rings for 0.2 s by itself; here the hand is on it.
-    plate = decay(pitch(R.cut("262516", 0.0, 170, mic, low=90, find=False), ratio), 6, 15 if head else 19)
-    add(mix, lp(plate, 6500, 1))
-    add(mix, tick(R, at), edge)
-    x = peak_eq(mix, 3400, -3.0, 0.7)                    # where ears are most tender
-    x = peak_eq(x, 420, 3.0, 0.8)                        # the plate
-    x = shelf(x, 4500, -2.0 if head else -4.0)
-    return fade_out(hp(x, 130 if head else 100), 45)
-
-
-# ---------------------------------------------------------------- kills
-# Scrap: where (s), its pitch. Tool box: where (s), its pitch, when it starts (ms). Edge on top: where (s).
-KILLS = [((3.336, 0.96), (9.055, 1.0, 62), 5.595), ((12.512, 0.98), (7.03, 1.0, 58), 14.247), ((3.336, 1.0), (14.495, 0.96, 66), 10.46)]
-HEAD_KILLS = [((3.336, 1.05), (10.66, 1.04, 48), 7.59), ((12.512, 1.05), (5.668, 1.05, 52), 6.812)]
-
-
-def make_kill(R, scrap, box, at, head):
-    n = int(SR * 0.32)
-    mix = np.zeros(n)
+def make_hit(R, scrap, box, sheet, at, head):
+    mix = np.zeros(int(SR * 0.32))
     where_from, ratio = scrap
     add(mix, lp(decay(pitch(R.cut("587443", where_from, 200, low=60), ratio), 14, 26), 5200 if head else 3800, 1))
     # The push of something heavy: the low part of the same fall.
-    add(mix, lp(decay(R.cut("587443", 8.095, 200, 0, low=60), 25, 34), 320), 0.5 if head else 0.75)
-    where, ratio, start = box
-    add(mix, decay(pitch(R.cut("556648", where, 270, low=160, fade=130), ratio), 60, 75), 0.5, start)
-    add(mix, tick(R, at), 0.7 if head else 0.4)
+    add(mix, lp(decay(R.cut("587443", 8.095, 200, 0, low=60), 20, 20), 320), 0.4 if head else 0.75)
+    # The sheet rings for 0.2 s by itself; here the hand is on it.
+    mic, ratio = sheet
+    add(mix, lp(decay(pitch(R.cut("262516", 0.0, 170, mic, low=90, find=False), ratio), 6, 17), 6500, 1), 0.9 if head else 0.3)
+    add(mix, tick(R, at), 0.8 if head else 0.4)
+    where, ratio = box
+    add(mix, decay(pitch(R.cut("556648", where, 250, low=160, fade=130), ratio), 45, 60), 0.42, CLATTER)
     x = peak_eq(peak_eq(mix, 3400, -3.0, 0.7), 260, 3.0, 0.8)
     if where_from == 12.512:
-        x = shelf(x, 1600, 4.0)  # this fall is duller than the other
+        x = shelf(x, 1600, 4.0)  # this fall is duller than the others
     return fade_out(shelf(x, 5000, 1.5 if head else -3.0), 110)
 
 
@@ -187,7 +179,7 @@ def report(name, takes):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("sources")
-    ap.add_argument("older")
+    ap.add_argument("older", nargs="?")
     ap.add_argument("--out", default=ASSETS)
     args = ap.parse_args()
     R = Recordings(os.path.join(args.sources, "freesound"))
@@ -198,23 +190,17 @@ def main():
     faults = report("hit", body) + report("head hit", head)
     write_sheet(path("hits.flac"), body + head, HIT_SLOT)
 
-    for name, specs, is_head, wanted in (("real", KILLS, False, KILL), ("real_head", HEAD_KILLS, True, HEAD_KILL)):
-        takes = [level(make_kill(R, *spec, head=is_head), wanted, 0.4, KILL_PEAK) for spec in specs]
-        faults += report(name, takes)
-        for k, x in enumerate(takes, 1):
-            write_flac(path("kills", f"{name}_{k}.flac"), x)
-
     walls = []
     for surface, specs in (("concrete", CONCRETE), ("metal", METAL)):
         takes = [level(make_wall(R, surface, *spec), WALL[surface], 0.16, -14.0) for spec in specs]
         faults += report(surface, takes)
         walls += takes
-    write_sheet(path("walls.flac"), walls, HIT_SLOT)
+    write_sheet(path("walls.flac"), walls, WALL_SLOT)
 
-    for kind, takes in make_cases(R, Sources(args.older)).items():
+    for kind, takes in make_cases(R, Sources(args.older)).items() if args.older else ():
         faults += report(kind, takes)
         write_sheet(path("weapons", "cases", f"{kind}.flac"), takes, CASE_SLOT)
-    if args.out == ASSETS:
+    if args.older and args.out == ASSETS:
         write_part("Cases and belt links on hard ground, all guns (`cases/`)", case_credits())
     if faults:
         raise SystemExit("[hits] over a limit: " + "; ".join(faults))

@@ -10,7 +10,7 @@
  * Parts:
  *   visit    first and second visit: seconds and MB until the menu, and until all is there
  *   taps     tap to picture, for a gun, a paint, a collection, a sight, clothes, hair, a body, a page, a map
- *   sounds   the first shots after Play, after a pick in the rack and after a change of finish
+ *   sounds   the first shots after Play, after picks in the gun menu
  *
  * Options:
  *   --dist PATH    the build (default: dist of this repo)
@@ -198,36 +198,36 @@ const parts = {
       say(what, `${first} ms${still === null ? "" : ` (still picture ${still}, live ${live})`}, longest frame ${longest}, change ${change}`);
       await wait(500);
     };
-    const option = (name) => () => tapPage(`.gt-pages [data-option="${name}"], .gt-pages [data-id="${name}"]`);
-    const named = (label) => () => tapPage(`.gt-pages [aria-label="${label}"]`);
+    const option = (name) => () => tapPage(`.gt-cz [data-option="${name}"]`);
     try {
       await whenQuiet(net, 3000, 90_000);
       await wait(3000);
-      await time("page Guns, first time", () => tapPage("Guns"), 5000);
+      await time("Customize, first time", () => tapPage("Customize"), 5000);
       for (const gun of ["viper", "grinder", "hush", "anvil", "lancer"]) await time(`gun ${gun}, first time`, option(gun), 4000);
       await time("gun viper, again", option("viper"));
-      await time("paint Regatta", named("Regatta"));
-      await time("paint Sea Chart", named("Sea Chart"));
-      await time("collection Strake", named("Strake"), 4000);
+      await time("paint Regatta", option("regatta"));
+      await time("paint Sea Chart", option("sea-chart"));
+      await time("collection Strake", option("strake"), 4000);
       await time("sight Iron sights", () => tapPage("Iron sights"));
       await time("sight Holo sight", () => tapPage("Holo sight"));
-      await time("page Character, first time", () => tapPage("Character"), 6000);
+      await time("Character, first time", () => tapPage("Character"), 6000);
       await whenQuiet(net, 3000, 60_000);
       await wait(6000);
-      for (const outfit of ["Watch", "Marshal", "Marram", "Squall", "Watch"]) await time(`outfit ${outfit}`, named(outfit), 4000);
-      for (const hair of ["Bob", "Knot", "Layers"]) await time(`hair ${hair}`, named(hair), 3000);
+      for (const outfit of ["Watch", "Marshal", "Marram", "Squall", "Watch"]) await time(`outfit ${outfit}`, option(outfit.toLowerCase()), 4000);
+      for (const hair of ["Bob", "Knot", "Layers"]) await time(`hair ${hair}`, option(hair.toLowerCase()), 3000);
       await time("body Female", () => tapPage("Female"), 5000);
       await wait(4000);
       await time("body Male", () => tapPage("Male"), 4000);
       await tapPage("Play");
       await wait(800);
-      for (const map of ["Saltern", "Movement"]) {
+      for (const map of ["Saltern", "Stations"]) {
+        if (map === "Stations") await tapPage("Movement");
         await tapPage(map);
         const from = Date.now();
         await tapPage(".gt-play");
         await game.until(() => document.querySelector(".app-shell.phase-playing"), null, 30_000);
         say(`map ${map}: play after`, `${Date.now() - from} ms`);
-        await game.playing();
+        await game.playing({ empty: true });
         await wait(1500);
         await game.tap("pause");
         await wait(500);
@@ -243,7 +243,7 @@ const parts = {
 
   async sounds(options, say) {
     const line = { mbit: options.line, latency: latencyOf(options.line) };
-    const strake = { loadout: { primary: "forge", sidearm: "wren", finishes: { forge: "strake", wren: "strake", viper: "strake" } } };
+    const strake = { loadout: { primary: "forge", sidearm: "wren", finishes: { forge: "strake", wren: "strake", viper: "strake", hush: "strake" } } };
     const game = await start({ ...options, base: options.site, line, query: "touch", early: watch, waits: false, storage: settingsWith(strake) });
     const { page, press, glass, tap, tapPage } = game;
     const files = ["forge", "forge-strake", "wren", "wren-strake", "viper", "viper-strake", "hush", "hush-strake"]
@@ -275,27 +275,25 @@ const parts = {
       const pressed = Date.now();
       await game.until(() => document.querySelector(".app-shell.playing.phase-playing") && document.querySelector(".touch-hud [data-place=fire]"), null, 60_000);
       say("play after", `${((Date.now() - pressed) / 1000).toFixed(1)} s`);
+      await tap("longGun");
+      await wait(600);
       let from = await shoot(7000);
       const play = from;
       /** What was heard is named at the end: the files for it would be in the way of the game's own. */
-      const told = [["Forge in Strake, right after Play", play]];
+      const told = [["Forge in Strake, drawn right after Play", play]];
       await tap("more");
       await tap("guns");
       await wait(500);
-      await tapPage('.gt-pr-gun[data-gun="viper"]');
+      await tapPage('.gt-rack-take[data-gun="viper"]');
       from = await page.evaluate(() => performance.now());
-      told.push(["Viper in Strake, picked in the rack", from]);
-      await tapPage(".gt-pr-head .gt-btn--accent");
+      told.push(["Viper in Strake, picked in the menu", from]);
       await wait(150);
       await shoot(6000);
       await tap("more");
       await tap("guns");
       await wait(500);
-      await tapPage('.gt-pr-gun[data-gun="hush"]');
-      await wait(300);
-      await tapPage('.gt-pr-tile[aria-label="Strake"]');
-      told.push(["Hush, picked and painted Strake in the rack", await page.evaluate(() => performance.now())]);
-      await tapPage(".gt-pr-head .gt-btn--accent");
+      await tapPage('.gt-rack-take[data-gun="hush"]');
+      told.push(["Hush in Strake, picked in the menu", await page.evaluate(() => performance.now())]);
       await wait(150);
       await shoot(7000);
       const ends = [...told.slice(1).map(([, at]) => at), Infinity];

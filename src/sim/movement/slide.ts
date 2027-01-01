@@ -140,7 +140,8 @@ export function stepSlide(world: MoveWorld, state: MoveState, intent: Intent, dt
   if (!slide.credit && grade < 0.08 && slide.v > state.sprintV) friction += MOVE.overDrag;
   const pull = (MOVE.slopePull * grade) / Math.sqrt(1 + grade * grade);
   const before = slide.v;
-  slide.v = clamp(before + (pull - friction) * dt, 0, Math.max(MOVE.slideTop, state.sprintV + MOVE.boostOver));
+  // Nothing makes a slide faster than that, but what he brings from a boost runs out slowly.
+  slide.v = clamp(before + (pull - friction) * dt, 0, Math.max(MOVE.slideTop, state.sprintV + MOVE.boostOver, before));
   slide.gained += Math.max(0, slide.v - before);
   if (slide.gained >= MOVE.slopeCredit) slide.credit = true;
   state.vx = slide.dx * slide.v;
@@ -154,7 +155,7 @@ export function leaveGround(state: MoveState) {
   state.airCap = Math.max(speedOf(state), MOVE.airFloor);
   state.perch = -1;
   state.turnUntil = NEVER;
-  state.wheelTurns = 0;
+  state.turnCost = state.swingLeft = state.swung = 0;
 }
 
 /** A pressed jump from the ground, from a slide, or just after an edge. Says whether it came. */
@@ -184,7 +185,7 @@ export function stepJump(world: MoveWorld, state: MoveState): boolean {
     state.vz *= share;
   }
   state.vy = MOVE.jumpV * Math.sqrt(height);
-  state.jumped = true;
+  state.jumped = state.climbs = true;
   state.jumpAt = NEVER;
   state.crouched = false;
   slide.leftAt = NEVER;

@@ -1,0 +1,481 @@
+/*
+ * The pieces of the menu: buttons, tabs inside a page, rows, tiles, panels and the sentence bar (kit/*.tsx).
+ * The colors are the variables of hall.css. Everything one taps is at least 44 points high on a phone (phone.css).
+ */
+
+.gt-icon {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: square;
+  stroke-width: 1.8;
+}
+
+.gt-icon.is-tick {
+  stroke-width: 3;
+}
+
+.gt-soft {
+  color: var(--gt-soft);
+}
+
+.gt-label {
+  margin: 0;
+  color: var(--gt-soft);
+  font: 600 max(12.5px, 0.84rem) / 1 var(--gt-font-ui);
+}
+
+/* ── Buttons ─────────────────────────────────────────────── */
+
+/* The big button: the one loud thing on every page, also in the pause menu and on the card of a challenge. */
+.gt-play {
+  --corner: 0.9rem;
+  pointer-events: auto;
+  position: relative;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  height: 3.9rem;
+  padding: 0 1.9rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--gt-tracer);
+  color: var(--gt-tracer-ink);
+  cursor: pointer;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--corner)), calc(100% - var(--corner)) 100%, 0 100%);
+  transition: background-color 120ms ease;
+}
+
+.gt-play:hover {
+  background: #ff7a3d;
+}
+
+.gt-play:active {
+  transform: translateY(1px);
+}
+
+/* Its cut corner would cut a frame outside it. */
+.gt-play:focus-visible,
+.app-shell[data-device="pad"] .gt-play:focus {
+  outline: 0;
+  background: #fff;
+  box-shadow: inset 0 0 0 3px var(--gt-tracer-ink);
+}
+
+.gt-play:disabled {
+  background: #2a3942;
+  color: #8fa0a8;
+  cursor: not-allowed;
+}
+
+.gt-play-label {
+  font: 900 1.9rem/1 var(--gt-font-display);
+  letter-spacing: 0.005em;
+  text-transform: uppercase;
+}
+
+.gt-play-detail {
+  font: 600 0.9rem/1.2 var(--gt-font-ui);
+  font-stretch: 88%;
+}
+
+.gt-play.is-go {
+  --corner: 1.3rem;
+  justify-content: flex-start;
+  min-width: 21rem;
+  height: 5.7rem;
+  padding: 0 2.6rem;
+}
+
+.gt-play.is-go .gt-play-label {
+  font-size: 3.4rem;
+}
+
+.gt-play.is-wide {
+  width: 100%;
+}
+
+/* With a few words beside its label: Resume and Start. */
+.gt-play--compact {
+  justify-content: space-between;
+  width: 100%;
+  height: auto;
+  min-height: 3.9rem;
+  padding: 0.5rem 1.2rem;
+}
+
+.gt-play--compact .gt-play-label {
+  font-size: 2.4rem;
+}
+
+.gt-play--compact .gt-play-detail {
+  text-align: right;
+}
+
+.gt-plain {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  height: 2.75rem;
+  padding: 0 1.05rem;
+  border: 0;
+  border-radius: 0;
+  background: rgba(36, 50, 58, 0.9);
+  color: var(--gt-lamp);
+  font: 600 0.95rem/1 var(--gt-font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gt-plain:hover {
+  background: var(--gt-over);
+}
+
+.gt-plain.is-on {
+  background: var(--gt-lamp);
+  color: var(--gt-roof);
+}
+
+.gt-plain:disabled {
+  opacity: 0.45;
+}
+
+/* ── Tabs inside a page ──────────────────────────────────── */
+
+.gt-kinds {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.gt-kind {
+  appearance: none;
+  height: 2.5rem;
+  padding: 0 1.1rem;
+  border: 0;
+  border-radius: 0;
+  background: rgba(36, 50, 58, 0.7);
+  color: #cbd6da;
+  font: 800 1.25rem/1 var(--gt-font-display);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.gt-kind:hover {
+  background: var(--gt-over);
+}
+
+.gt-kind[aria-selected='true'] {
+  background: var(--gt-lamp);
+  color: var(--gt-roof);
+}
+
+/* ── Rows ────────────────────────────────────────────────── */
+
+.gt-row,
+.gt-pick,
+.gt-card {
+  appearance: none;
+  position: relative;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: rgba(19, 31, 36, 0.72);
+  color: var(--gt-lamp);
+  font-family: var(--gt-font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.gt-row {
+  display: grid;
+  grid-template-columns: 6.3rem 1fr;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 2.5rem;
+  max-height: 3.5rem;
+  padding: 0 0.7rem 0 0.55rem;
+}
+
+.gt-row.is-text {
+  grid-template-columns: 1fr auto;
+  max-height: 3.9rem;
+  padding-left: 1rem;
+}
+
+.gt-row b {
+  display: block;
+  font: 800 1.16rem/1 var(--gt-font-display);
+  text-transform: uppercase;
+}
+
+.gt-row small {
+  display: block;
+  color: var(--gt-soft);
+  font-size: max(12.5px, 0.8rem);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.gt-row .is-lit {
+  color: #9fd8cf;
+}
+
+.gt-row:hover,
+.gt-pick:hover {
+  background: var(--gt-over);
+}
+
+.gt-row[aria-checked='true'],
+.gt-pick[aria-checked='true'] {
+  background: var(--gt-lamp);
+  color: var(--gt-roof);
+}
+
+.gt-row[aria-checked='true'] small {
+  color: #3c4c54;
+}
+
+.gt-row[aria-checked='true'] .is-lit {
+  color: #10595e;
+}
+
+.gt-pick {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  height: 2.6rem;
+  padding: 0 0.8rem;
+  font: 550 0.95rem/1 var(--gt-font-ui);
+}
+
+.gt-pick:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.gt-is-worn {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: auto;
+  font-size: max(12px, 0.8rem);
+  font-style: normal;
+  font-weight: 650;
+}
+
+.gt-is-worn .is-tick {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* A swatch reaches to the edge of its row. */
+.gt-pick i {
+  align-self: stretch;
+  width: 3.3rem;
+  margin-left: -0.8rem;
+  background-size: cover;
+}
+
+/* ── Tiles ───────────────────────────────────────────────── */
+
+.gt-card {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow: hidden;
+  padding: 0.5rem 0.75rem 0.6rem;
+  background: rgba(36, 50, 58, 0.82);
+}
+
+.gt-card:hover {
+  background: rgba(66, 86, 96, 0.9);
+}
+
+.gt-card-picture {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  overflow: hidden;
+  container-type: size;
+}
+
+.gt-card b {
+  display: block;
+  font: 800 1.3rem/1 var(--gt-font-display);
+  text-transform: uppercase;
+}
+
+.gt-card small {
+  display: block;
+  overflow: hidden;
+  color: #c6d1d5;
+  font-size: max(12.5px, 0.84rem);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gt-card.is-collection {
+  background: linear-gradient(160deg, #0f4a50, #0b2a2f 70%);
+}
+
+.gt-card.is-collection:hover {
+  background: linear-gradient(160deg, #17646b, #0e363c 70%);
+}
+
+/* The lit line of Strake. */
+.gt-card.is-collection::before {
+  content: '';
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0;
+  left: 0.75rem;
+  height: 4px;
+  background: repeating-linear-gradient(90deg, var(--gt-lime) 0 1.1rem, transparent 1.1rem 1.35rem);
+  box-shadow: 0 0 14px rgba(201, 242, 74, 0.55);
+}
+
+.gt-card[aria-checked='true'] {
+  box-shadow: inset 0 0 0 3px var(--gt-lamp);
+}
+
+.gt-worn {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 0.16rem 0.6rem 0.2rem;
+  background: var(--gt-lamp);
+  color: var(--gt-roof);
+  font-size: max(12.5px, 0.8rem);
+  font-weight: 700;
+}
+
+/* ── Heads and panels ────────────────────────────────────── */
+
+.gt-pagehead {
+  display: flex;
+  align-items: baseline;
+  gap: 1.4rem;
+  margin-bottom: 1.1rem;
+}
+
+.gt-pagehead h1 {
+  margin: 0;
+  font-size: min(4.2rem, 9vh);
+  font-weight: 900;
+}
+
+.gt-pagehead p {
+  margin: 0;
+  color: #d3dde0;
+  font-size: 1.05rem;
+}
+
+.gt-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 1.4rem 1.6rem;
+  background: rgba(36, 50, 58, 0.62);
+}
+
+.gt-panel h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.9rem;
+}
+
+.gt-panel p {
+  margin: 0;
+}
+
+/* ── The sentence bar ────────────────────────────────────── */
+
+.gt-sentence {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 17.5rem;
+  align-items: center;
+  gap: 1.6rem;
+  height: 5.3rem;
+  padding: 0 0.8rem 0 1.4rem;
+  background: rgba(10, 19, 23, 0.92);
+}
+
+.gt-sentence p {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-width: 0;
+  margin: 0;
+  color: var(--gt-soft);
+  line-height: 1.2;
+}
+
+.gt-sentence em {
+  font-style: normal;
+}
+
+.gt-sentence b {
+  display: block;
+  color: var(--gt-lamp);
+  font-size: 1.16rem;
+  font-weight: 700;
+}
+
+.gt-sentence p .is-tick {
+  width: 1.7rem;
+  height: 1.7rem;
+  color: var(--gt-lamp);
+}
+
+.gt-done {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  width: 100%;
+  height: 3.9rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: rgba(243, 248, 248, 0.12);
+  box-shadow: inset 0 0 0 2px rgba(243, 248, 248, 0.55);
+  color: var(--gt-lamp);
+  cursor: default;
+  animation: gt-set 320ms var(--gt-ease);
+}
+
+@keyframes gt-set {
+  from {
+    background: var(--gt-tracer);
+  }
+}
+
+/* The sign of a sight (hud/rack/SightIcon.tsx). */
+.gt-pick .gt-sight-icon {
+  flex: none;
+  width: 1.35rem;
+  height: 1.35rem;
+  fill: currentColor;
+}
+
+.gt-pick .gt-sight-icon :is(.is-line, .is-frame) {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+
+.gt-pick .gt-sight-icon .is-frame {
+  opacity: 0.55;
+}
+
+.gt-pick .gt-sight-icon .is-dark {
+  fill-opacity: 0.22;
+  stroke: currentColor;
+  stroke-opacity: 0.6;
+  stroke-width: 1.2;
+}

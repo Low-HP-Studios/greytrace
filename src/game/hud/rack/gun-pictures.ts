@@ -85,14 +85,8 @@ export function getPictureLayers(id: WeaponId, finish: FinishId, sight = getDefa
 
 const getSwatchSheet = (id: WeaponId) => fileUrl(`${id}.swatches`);
 
-/**
- * CSS background that shows one finish of a gun's swatch sheet, in a box of any size. A collection is
- * more than a color: it shows the whole gun, for a box about as wide as a gun.
- */
+/** CSS background that shows one paint of a gun's swatch sheet, in a box of any size. A collection has none: it is more than a color. */
 export function getSwatchBackground(id: WeaponId, finish: FinishId) {
-  if (getGunLook(id, finish)) {
-    return { backgroundImage: `url("${fileUrl(`${id}.${finish}`)}")`, backgroundSize: "contain", backgroundPosition: "center", backgroundRepeat: "no-repeat" };
-  }
   const last = WEAPON_FINISHES.length - 1;
   const index = WEAPON_FINISHES.findIndex((entry) => entry.id === finish);
   return {
@@ -112,10 +106,10 @@ const getAllSights = (id: WeaponId): readonly SightId[] => {
 export const getPictureUrls = (id: WeaponId, finish: FinishId): string[] =>
   getAllSights(id).flatMap((sight) => getPictureLayers(id, finish, sight).map((layer) => layer.url));
 
-/** The tiles of a gun's finishes: one sheet, and a picture for each collection. */
+/** What Customize shows of a gun's looks: the sheet of its paints, and each collection with every sight. */
 export const getFinishTileUrls = (id: WeaponId): string[] => [
   getSwatchSheet(id),
-  ...getFinishChoices(id).filter(({ id: finish }) => getGunLook(id, finish)).map(({ id: finish }) => fileUrl(`${id}.${finish}`)),
+  ...getFinishChoices(id).filter(({ id: finish }) => getGunLook(id, finish)).flatMap(({ id: finish }) => getPictureUrls(id, finish)),
 ];
 
 /**

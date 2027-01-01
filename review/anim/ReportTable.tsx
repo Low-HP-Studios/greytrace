@@ -1,9 +1,8 @@
 import { useMemo } from "react";
 import type { WeaponId } from "../../src/game/weapons/catalog";
-import { BODY_LABELS, type BodyName, type Lab, SOURCE_LABELS, type SourceName } from "./lab";
+import { BODY_LABELS, type BodyName, type Lab } from "./lab";
 import type { MotionReport } from "./measure";
 
-type Column = { source: SourceName; body: BodyName };
 type Row = { label: string; hint: string; value: (report: MotionReport) => string | null };
 
 const one = (value: number) => value.toFixed(1);
@@ -12,7 +11,7 @@ const whole = (value: number) => String(Math.round(value));
 const ROWS: Row[] = [
   { label: "Foot slide per step", hint: "How far the touching part of the sole moves over the ground while planted; mean, and the worst step",
     value: (r) => r.speedMps > 0 ? `${one(r.feet.slideCm)} cm, worst ${one(r.feet.worstSlideCm)}` : `${one(r.feet.slideCm)} cm` },
-  { label: "Slide across the travel", hint: "The sideways part of it: diagonals played with a straight clip show here",
+  { label: "Slide across the travel", hint: "The sideways part of it: a diagonal stepped as if it were straight shows here",
     value: (r) => r.speedMps > 0 ? `${one(r.feet.acrossCm)} cm` : null },
   { label: "Skim", hint: "Moved close to the ground just before landing and after lift-off, or by a foot that never plants",
     value: (r) => r.speedMps > 0 ? `${one(r.feet.skimCm)} cm` : null },
@@ -62,16 +61,16 @@ const ROWS: Row[] = [
 export function ReportTable({ lab, stateId, columns, gun, pitch }: {
   lab: Lab;
   stateId: string;
-  columns: Column[];
+  columns: readonly BodyName[];
   /** The gun in the hands and the look pitch: both change the pose. */
   gun: WeaponId;
   pitch: number;
 }) {
-  const key = columns.map((column) => `${column.source}/${column.body}`).join();
+  const key = columns.join();
   const reports = useMemo(
     () => {
       lab.setPitch(pitch);
-      return columns.map((column) => lab.measure(column.source, column.body, stateId));
+      return columns.map((column) => lab.measure(column, stateId));
     },
     // `columns` is a new array on every render; `key` says when it differs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -83,8 +82,8 @@ export function ReportTable({ lab, stateId, columns, gun, pitch }: {
         <tr>
           <th scope="col">Measured over one cycle</th>
           {columns.map((column) => (
-            <th scope="col" key={`${column.source}/${column.body}`}>
-              {SOURCE_LABELS[column.source]}, {BODY_LABELS[column.body].toLowerCase()}
+            <th scope="col" key={column}>
+              {BODY_LABELS[column]}
             </th>
           ))}
         </tr>
@@ -96,7 +95,7 @@ export function ReportTable({ lab, stateId, columns, gun, pitch }: {
           return (
             <tr key={row.label} title={row.hint}>
               <th scope="row">{row.label}</th>
-              {values.map((value, i) => <td key={`${columns[i].source}/${columns[i].body}`}>{value ?? ""}</td>)}
+              {values.map((value, i) => <td key={columns[i]}>{value ?? ""}</td>)}
             </tr>
           );
         })}

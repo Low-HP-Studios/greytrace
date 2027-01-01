@@ -1,5 +1,5 @@
 /**
- * Counts the asset requests AssetLoader starts (models, clips, textures,
+ * Counts the asset requests AssetLoader starts (models, textures,
  * audio) and how far each one has got, so the loading screen can show a real
  * percentage. A request counts as one item; while it downloads, its byte
  * progress (when the server sends a length) moves it from 0 to 1.

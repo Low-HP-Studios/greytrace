@@ -80,7 +80,7 @@ describe("parkour body and hand", () => {
   }
 
   test("the hand's place is on the top edge of a real block and does not move", () => {
-    for (const id of ["O3", "O4", "O6", "T4", "T6"]) {
+    for (const id of ["O3s", "O4s", "O6s", "T4", "T6"]) {
       for (const hz of RATES) {
         let first = null;
         play(id, hz, (view, { hand }) => {
@@ -100,7 +100,7 @@ describe("parkour body and hand", () => {
   });
 
   test("everything is gone again after the move", () => {
-    for (const id of ["O3", "O4", "O6", "T6", "W2"]) {
+    for (const id of ["O3s", "O4s", "O6s", "T6", "W2"]) {
       const { cue, active } = play(id, 60);
       assert.equal(active, false, id);
       for (const share of SHARES) assert.ok(Math.abs(cue[share]) < 0.02, `${id}: ${share} ${cue[share]}`);
@@ -108,7 +108,7 @@ describe("parkour body and hand", () => {
   });
 
   test("the body does about the same at every frame rate", () => {
-    for (const [id, share] of [["O4", "tuck"], ["O4", "drop"], ["T6", "climb"], ["W2", "wallFoot"], ["W2", "away"]]) {
+    for (const [id, share] of [["O4s", "tuck"], ["O4s", "drop"], ["T6", "climb"], ["W2", "wallFoot"], ["W2", "away"]]) {
       const [slow, ...others] = RATES.map((hz) => {
         let area = 0;
         play(id, hz, (_, { cue }) => { area += cue[share] / hz; });
@@ -162,7 +162,7 @@ describe("parkour body and hand", () => {
     const pole = new THREE.Vector3(0, -1, 0);
     const spot = new THREE.Vector3();
     const other = new THREE.Vector3();
-    for (const id of ["O4", "O7", "T6"]) {
+    for (const id of ["O4s", "O7", "T6"]) {
       for (const swapAt of [2, 6, 12, 20, 1e9]) {
         for (const first of [true, false]) {
           const { skeleton, pose } = createArms();
@@ -327,7 +327,7 @@ describe("parkour body and hand", () => {
       assert.equal(pushes, 1);
       assert.ok(most > 0.6 && last < 0.01, `${most} ${last}`);
     }
-    play("O4", 60, (_, { cue }) => assert.equal(cue.thrown, 0));
+    play("O4s", 60, (_, { cue }) => assert.equal(cue.thrown, 0));
   });
 
   test("low blocks are stepped over without a hand", () => {

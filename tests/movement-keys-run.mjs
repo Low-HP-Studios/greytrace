@@ -1,6 +1,6 @@
 // A player who presses random keys on the movement map, for `movement-stick.test.mjs`.
 // `node tests/movement-keys-run.mjs` prints the numbers of tests/settled/movement-keys.json. They are
-// those of the movement before it knew a stick: make new ones only when a number of MOVE was changed on purpose.
+// those of 1 January 2027, when going over took a jump: make new ones only when the movement was changed on purpose.
 import { closeLoader, loadModule } from "../scripts/load-module.mjs";
 
 export const RUNS = 50;

@@ -1,4 +1,3 @@
-import type { SkinKillSoundId } from "../../audio/kill-sounds";
 import type { FinishId } from "../finishes/catalog";
 import { look as fantail } from "./fantail";
 
@@ -38,8 +37,6 @@ export type MeleeLook = {
   mark: string;
   /** For the outline: where the front of its collar is ahead of the middle of the grip, metres, and how far it leans (metres back for one up). */
   collar: { at: number; leans: number };
-  /** What its kills sound like, for whoever wants skins to have a sound of their own. */
-  killSound: SkinKillSoundId;
   /** Empties of the model. `ring` is the middle of the finger ring. */
   sockets: Record<"ring" | "edgeHeel" | "edgeEnd" | "tip", { node: string; at: Place }>;
   /**

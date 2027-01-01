@@ -2,15 +2,14 @@ import { useEffect, useState } from "react";
 import * as THREE from "three";
 import { loadGlbAsset } from "../src/game/AssetLoader";
 import { getCharacterById } from "../src/game/characters";
-import { loadCharacterClipSet } from "../src/game/scene/character-clip-set";
+import { HumanBody } from "../src/game/anim/human-body";
+import { HumanMotion } from "../src/game/anim/human-motion";
 import { createWeaponHandAttach } from "../src/game/scene/runtime/weapon-visuals";
 
 const REVIEW_CHARACTER_ID = "m-noedge";
-const ARMED_IDLE_CLIP = "rifleIdle";
 
 export type ReviewCharacter = {
   model: THREE.Object3D;
-  mixer: THREE.AnimationMixer;
   /**
    * Child of the RightHand bone, at the game's grip point and in the game's
    * weapon-group frame (barrel +X, top +Y). Null if the body has no attach data.
@@ -22,23 +21,19 @@ export type ReviewCharacterState =
   | { status: "off" | "loading" | "error" }
   | { status: "ready"; character: ReviewCharacter };
 
-/** The Base M body playing the armed idle, with a mount for the gun in its right hand. */
+/** The Base M body, standing with a rifle up, with a mount for the gun in its right hand. */
 export function useReviewCharacter(enabled: boolean): ReviewCharacterState {
   const [state, setState] = useState<ReviewCharacter | "error" | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
     let disposed = false;
-    let mixer: THREE.AnimationMixer | null = null;
     const definition = getCharacterById(REVIEW_CHARACTER_ID);
 
     void (async () => {
-      const [source, SkeletonUtils, clips] = await Promise.all([
+      const [source, SkeletonUtils] = await Promise.all([
         loadGlbAsset(definition.modelUrl),
         import("three/examples/jsm/utils/SkeletonUtils.js"),
-        definition.animationUrl
-          ? loadCharacterClipSet(definition.animationUrl)
-          : Promise.resolve(null),
       ]);
       if (disposed) return;
       if (!source) {
@@ -53,9 +48,11 @@ export function useReviewCharacter(enabled: boolean): ReviewCharacterState {
         if ((child as THREE.SkinnedMesh).isSkinnedMesh) child.frustumCulled = false;
       });
 
-      mixer = new THREE.AnimationMixer(model);
-      const clip = clips?.get(ARMED_IDLE_CLIP);
-      if (clip) mixer.clipAction(clip).play();
+      // It looks the way the model faces.
+      new HumanMotion(new HumanBody(model, definition.weaponAttach ? createWeaponHandAttach(definition.weaponAttach) : null)).update({
+        velocityRight: 0, velocityForward: 0, verticalSpeed: 0, grounded: true, sliding: false, crouch: 0, lean: 0,
+        sprint: 0, aim: 0, aimPitch: 0, aimYaw: Math.PI, firstPerson: 0, pistol: 0, empty: 0,
+      }, 0);
 
       let handMount: THREE.Group | null = null;
       const hand = model.getObjectByName("RightHand");
@@ -69,12 +66,11 @@ export function useReviewCharacter(enabled: boolean): ReviewCharacterState {
         );
         hand.add(handMount);
       }
-      setState({ model, mixer, handMount });
+      setState({ model, handMount });
     })();
 
     return () => {
       disposed = true;
-      mixer?.stopAllAction();
       setState(null);
     };
   }, [enabled]);

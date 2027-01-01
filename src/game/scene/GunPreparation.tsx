@@ -54,7 +54,7 @@ type GunPreparationProps = {
  * where a slice disturbs nobody; what is left when play starts is done there.
  *
  * On a phone these are only the two he carries: all of them would fill its memory. The files of the others wait on
- * its disk (phone/files.ts), and one is unpacked when the finger comes down on it (PhoneRack.tsx, GunsPage.tsx).
+ * its disk (phone/files.ts), and one is unpacked when the finger comes down on it (GunTile.tsx, GunsPart.tsx).
  */
 export function GunPreparation({ enabled, playing, shadows, loadout }: GunPreparationProps) {
   const gl = useThree((state) => state.gl);
@@ -113,7 +113,7 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
         await whenIdle();
         if (cancelled) return;
         const look = getGunLook(id, finish);
-        await sharedAudioManager.loadGunSounds(id, look?.sounds ?? null, look?.killSound ?? null);
+        await sharedAudioManager.loadGunSounds(id, look?.sounds ?? null, look?.hitSound ?? null);
       }
     };
 

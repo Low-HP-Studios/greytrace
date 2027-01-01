@@ -2,8 +2,9 @@ import { toast } from "sonner";
 import { getRun, isRunCardUp, subscribeRun } from "../challenges/run-store";
 import { feel } from "../feel/feel";
 import { gameNow } from "../game-clock";
-import { PAD_OPEN, TOUCH_PLAY } from "../internal";
+import { TOUCH_PLAY } from "../internal";
 import { isPhone } from "../phone/phone-profile";
+import { isMovesCardUp, subscribeMovesHud } from "../scene/moves/moves-play";
 import { getSession, isRangeFrozen, loseHands, subscribeSession } from "../session";
 import { assist } from "./aim-assist";
 import { type DoubleInput, watchDevices } from "./double-input";
@@ -124,7 +125,7 @@ function checkLoop() {
 // ── What starts and ends the reading ────────────────────────
 
 /** Listens until `signal` says no more; the game does it once and for good. */
-export function attachHands(signal: AbortSignal, { pads, touches }: { pads: boolean; touches: boolean }) {
+export function attachHands(signal: AbortSignal, { touches }: { touches: boolean }) {
   // Before anybody else hears of a key or a click.
   double = watchDevices(() => (padReader.connected ? padReader.sticksOutAt : null), touches, signal);
   if (touches || isPhone) attachTouchSound(signal);
@@ -147,17 +148,25 @@ export function attachHands(signal: AbortSignal, { pads, touches }: { pads: bool
     run = getRun().phase;
     if (run === before) return;
     // At Go the sight stays up, as with the mouse, and so does the way he goes. The trigger does not.
-    if (run === "running") hands.letGo(gameNow(), GO_KEEPS, true);
-    else if (isRunCardUp() || before === "result" || before === "stopped") hands.letGo(gameNow(), [], true);
+    // The same at an end in the middle.
+    const wasCard = before === "result" || before === "stopped";
+    if (run === "running" || (run === "idle" && !wasCard)) hands.letGo(gameNow(), GO_KEEPS, true);
+    else if (isRunCardUp() || wasCard) hands.letGo(gameNow(), [], true);
+  });
+  let hasCard = isMovesCardUp();
+  const removeMoves = subscribeMovesHud(() => {
+    if (isMovesCardUp() === hasCard) return;
+    hasCard = !hasCard;
+    hands.letGo(gameNow(), [], true);
   });
   const removeSettings = onHandSettings(checkLoop);
   signal.addEventListener("abort", () => {
     removeSession();
     removeRun();
+    removeMoves();
     removeSettings();
   });
   window.addEventListener("pagehide", () => feel.stop(), { signal });
-  if (!pads) return;
 
   window.addEventListener("gamepadconnected", ({ gamepad }) => {
     padReader.connect(gamepad);
@@ -182,6 +191,6 @@ export function attachHands(signal: AbortSignal, { pads, touches }: { pads: bool
   checkLoop();
 }
 
-if (typeof window !== "undefined" && typeof document !== "undefined" && (PAD_OPEN || TOUCH_PLAY)) {
-  attachHands(new AbortController().signal, { pads: PAD_OPEN, touches: TOUCH_PLAY });
+if (typeof window !== "undefined" && typeof document !== "undefined") {
+  attachHands(new AbortController().signal, { touches: TOUCH_PLAY });
 }

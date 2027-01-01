@@ -2,23 +2,21 @@ import { useState, useSyncExternalStore } from "react";
 import { handSettings, onHandSettings } from "../input/hand-settings";
 import { type Device, DEVICES, useDevice } from "../input/hands";
 import type { AssistStrength } from "../input/pad/pad-settings";
-import { careerOf, hasCareer } from "./career-store";
+import { careerOf, hasCareer, hasNumbersIn } from "./career-store";
 
 /** The mouse always has a place, so there it is asked whether anything is in it. */
 function hasNumbers(device: Device): boolean {
-  if (device !== "mouse") return hasCareer(device);
-  const { seconds, runs } = careerOf("mouse").get().data;
-  return seconds > 0 || Object.keys(runs).length > 0;
+  return device === "mouse" ? hasNumbersIn(careerOf("mouse").get().data) : hasCareer(device);
 }
 
 /**
  * Whose numbers a page shows: first those of the device in use, then what is
- * picked. `devices`: whose there are to pick from.
+ * picked. `devices`: whose there are to pick from. `has`: whether a device has anything to show here.
  */
-export function useShownDevice() {
+export function useShownDevice(has: (device: Device) => boolean = hasNumbers) {
   const inUse = useDevice();
   const [device, setDevice] = useState(inUse);
-  const devices = DEVICES.filter((one) => one === device || one === inUse || hasNumbers(one));
+  const devices = DEVICES.filter((one) => one === device || one === inUse || has(one));
   return { device, devices, setDevice };
 }
 
