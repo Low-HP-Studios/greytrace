@@ -5,6 +5,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 
 const { Melee } = await loadModule("/src/game/melee/melee.ts");
 const { BLOWS_START_AGAIN_MS, getMeleeRow, KNIFE_EARLY_PRESS_MS, MELEE, EARLY_PRESS_MS, LET_GO_MS } = await loadModule("/src/game/melee/melee-data.ts");
+const { PunchMotion } = await loadModule("/src/game/anim/punch.ts");
 const RATES = [30, 60, 144, 200];
 const EMPTY = { armed: false, free: true, inAir: false };
 const GUN = { ...EMPTY, armed: true };
@@ -52,6 +53,22 @@ const up = (melee) => melee.hold(false);
 const near = (value, wanted, within = 0.01) => assert.ok(Math.abs(value - wanted) <= within, `${value}, not ${wanted}`);
 
 describe("a hit with the hand", () => {
+  test("after a cut with the knife the next run starts as the first one did, in the picture too", () => {
+    const first = structuredClone(new Melee().view);
+    for (const weight of ["light", "heavy"]) {
+      for (const situation of [EMPTY, AIR]) {
+        const { melee } = play(60, [[100, (it, ms) => { it.inEmptyHand = "fantail"; it.press(ms, weight); }]], { until: 400, at: () => situation });
+        assert.equal(melee.view.item, "fantail");
+        melee.reset();
+        for (const key of ["active", "item", "row", "hand", "blow"]) assert.equal(melee.view[key], first[key], key);
+        const body = new PunchMotion();
+        const frame = { far: 0, low: 0, inAir: false, empty: true, carried: true, knife: true, dash: 0, sliding: false };
+        body.step(melee.view, getMeleeRow(melee.view.row), frame, 1 / 60);
+        assert.ok(Number.isFinite(body.cue.chestYaw));
+      }
+    }
+  });
+
   for (const rate of RATES) {
     test(`one press: out, there, and back at its times, ${rate} frames a second`, () => {
       const { punches, phases } = play(rate, [[500, press]], { meets: () => true });
