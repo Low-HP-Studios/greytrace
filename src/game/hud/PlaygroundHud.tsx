@@ -13,7 +13,7 @@ import {
 } from "../scene/playground/playground-store";
 import type { WorldId } from "../scene/practice-maps";
 import { formatKeyCode } from "../settings-labels";
-import { type ActionKeys, isKeyInUse, isWheel, WHEEL_DOWN, WHEEL_UP } from "../settings/bindings";
+import { type ActionKeys, isWheel } from "../settings/bindings";
 import type { ControlBindings } from "../types";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import { getMeleeLook } from "../weapons/melee-looks";
@@ -29,14 +29,17 @@ import "./playground-hud.css";
  */
 
 type MoveKey = "sprint" | "crouch" | "jump" | "moveLeft" | "moveRight" | "moveForward" | "unarm";
-/** `padText`: the same for a controller, where it is done in another way. */
-type HelpMove = { keys: readonly MoveKey[]; text: string; padText?: string; onlyIn?: WorldId };
+/** `padText`: the same for a controller, where it is done in another way; `stickText` for a finger too. */
+type HelpMove = { keys: readonly MoveKey[]; text: string; padText?: string; stickText?: string; onlyIn?: WorldId };
 const MOVES: readonly HelpMove[] = [
   { keys: ["sprint", "crouch"], text: "Slide" },
-  { keys: ["jump"], text: "Go over low cover, or just sprint at it" },
+  { keys: ["jump"], text: "Over and onto blocks: it always takes a jump" },
   { keys: ["jump"], text: "Jump off a wall, just as you touch it" },
-  { keys: ["moveLeft", "moveRight"], text: "Right after a jump: turn in the air" },
-  { keys: ["jump"], text: "As you get onto a block: jump on" },
+  { keys: ["jump"], text: "Again just as you come onto the top: boost" },
+  {
+    keys: ["moveLeft", "moveRight"], text: "Right after a jump: turn in the air",
+    stickText: "In a jump, look round and push the stick anew: you turn with it",
+  },
   { keys: ["unarm"], text: "Empty hands: you run faster", padText: "Hold for empty hands: you run faster" },
   { keys: ["moveForward"], text: "Hold in the air at an end of the pump deck: climb it", onlyIn: "saltern" },
   // The high blocks of the range are closed for it (`noClimb`).
@@ -92,8 +95,6 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
   const onRange = world === "range";
   const forwardWheel = keys.moveForward.find(isWheel);
   const zoomKey = keybinds.zoom;
-  // With one way of it free the wheel still goes through the zooms.
-  const wheelTaken = [WHEEL_UP, WHEEL_DOWN].every((code) => isKeyInUse(keys, code));
   const toastVisible = toast !== null && toast.untilMs > gameNow();
 
   return (
@@ -126,22 +127,21 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
             })}
             {MOVES.filter(({ keys: names, onlyIn }) =>
               (byPad || names.every((key) => keybinds[key] !== "")) && (!onlyIn || onlyIn === world)
-            ).map(({ keys: names, text, padText }) => (
+            ).map(({ keys: names, text, padText, stickText }) => (
               <div key={text} className="pg-hud__row">
                 {names.filter((key) => !byPad || key !== "moveRight").map((key) => (
                   <ActionPrint key={key} action={actionOf(key)}>
                     <span className="pg-hud__key"><KeyPrint code={keybinds[key]} /></span>
                   </ActionPrint>
                 ))}
-                {(byPad && padText) || text}
+                {(byPad && padText) || (device !== "mouse" && stickText) || text}
               </div>
             ))}
             {forwardWheel && !byPad
               ? (
                 <div className="pg-hud__row">
                   <span className="pg-hud__key"><KeyPrint code={forwardWheel} /></span>
-                  In a jump, {formatKeyCode(keybinds.moveLeft)} or {formatKeyCode(keybinds.moveRight)}, no{" "}
-                  {formatKeyCode(keybinds.moveForward)}: quick turn
+                  In a jump, without {formatKeyCode(keybinds.moveForward)}: scroll and look round, your speed turns with you
                 </div>
               )
               : null}
@@ -180,7 +180,7 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
                   Inspect gun
                 </div>
               )}
-            {zooms.length > 1 && (zoomKey || !wheelTaken)
+            {zooms.length > 1
               ? (
                 <div className="pg-hud__row">
                   <ActionPrint action="zoom">

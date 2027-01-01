@@ -121,7 +121,7 @@ function kick(world: MoveWorld, state: MoveState, input: MoveInput, intent: Inte
   markUsed(state);
   state.jumpAt = state.faceAt = NEVER;
   state.tired = false;
-  state.jumped = true;
+  state.jumped = state.climbs = true;
   if (quality === 1) state.readyAt = state.waitFrom = NEVER;
   state.ignoreNx = nx;
   state.ignoreNz = nz;
@@ -152,7 +152,7 @@ export function stepWall(world: MoveWorld, state: MoveState, input: MoveInput, i
   const box = world.boxes[wall.box];
   const toward = pushesAt(intent, wall.nx, wall.nz);
   const highest = state.lastGroundY + MOVE.climbFeet;
-  if (toward && !intent.crouchKey && since(state, wall.at) >= MOVE.climbAfterS && !box.noClimb && !wall.done &&
+  if (toward && state.climbs && !intent.crouchKey && since(state, wall.at) >= MOVE.climbAfterS && !box.noClimb && !wall.done &&
     box.maxY - state.y > MOVE.overMax && state.y < highest) {
     if (!wall.climbing) {
       wall.climbing = true;
@@ -170,7 +170,7 @@ export function stepWall(world: MoveWorld, state: MoveState, input: MoveInput, i
   if (!wall.climbing && state.t - wall.at <= MOVE.beatS + SAME) return;
   // The top is in reach and W still says up: over.ts takes it from here, if there is room up there.
   const reach = intent.crouchKey ? MOVE.overCrouch : MOVE.overMax;
-  if (toward && !box.noClimb && !wall.done && box.maxY - state.y <= reach) {
+  if (toward && state.climbs && !box.noClimb && !wall.done && box.maxY - state.y <= reach) {
     if (wall.reachAt === NEVER) wall.reachAt = state.t;
     if (within(state, wall.reachAt, MOVE.reachWaitS)) return;
   }

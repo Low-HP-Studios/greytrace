@@ -80,7 +80,7 @@ test("the halls are closed: only through the ways behind the line one gets from 
 test("every closed wall is higher than kicks off closed walls lift the feet", () => {
   // The covers between the bots are lower: they hold because one kick alone does not reach their tops.
   const highestCover = Math.max(...BOT_ARENA_COVER.flatMap(({ volumes }) => volumes.map(({ center, size }) => center[1] + size[1] / 2)));
-  const walls = LIVE_WORLD.boxes.filter((box) => box.noClimb && !box.noAutoOver && box.maxY > highestCover + 1e-6);
+  const walls = LIVE_WORLD.boxes.filter((box) => box.noClimb && box.maxY > highestCover + 1e-6);
   assert.ok(walls.length > 3 && highestCover < MOVE.closedFeet, `${walls.length} walls, covers up to ${highestCover} m`);
   for (const { minX, minZ, maxY } of walls) {
     assert.ok(maxY >= MOVE.closedFeet + 0.1 - 1e-6, `the wall at ${minX}, ${minZ} is ${maxY} m high: MOVE.closedFeet lets feet up to ${MOVE.closedFeet} m`);
@@ -110,6 +110,6 @@ test("a thin wall is gone over across, not ridden along", () => {
       assert.equal(last(rows).mode, "ground");
     }
   }
-  const across = play(world, { start: { x: 3, y: 0, z: -20, yaw: 90 }, maxS: 1.5, drive: () => ({ ...RUN, yaw: 90 }) });
+  const across = play(world, { start: { x: 3, y: 0, z: -20, yaw: 90 }, maxS: 1.5, drive: (state) => ({ ...RUN, yaw: 90, jump: state.x < 1.6 && state.x > 1 }) });
   assert.ok(findEvent(across, "overStarted") && last(across.rows).x < -1);
 });

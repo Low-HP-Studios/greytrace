@@ -198,6 +198,7 @@ import { isReallyInAir, type PunchLook, type PunchSituation, Punches } from "./r
 import { footstepSurfaceAt } from "./beach/beach-layout";
 import { hallStepAt } from "./hall/halls";
 import { publishSpread, showCrosshairAhead } from "../hud/spread-readout";
+import { showBoost } from "../hud/boost-events";
 import { publishLoadoutHud } from "../hud/loadout-hud-store";
 import { publishSlideWait } from "../hud/slide-wait";
 import { StanceTracker } from "../hud/stance";
@@ -1628,7 +1629,10 @@ export const GameplayRuntime = forwardRef<
       else if (event.type === "padLaunched") jumpPadLaunchIndex = event.index;
       // After a drop the same slide goes on, and so does its sound.
       else if (event.type === "slideStarted" && !event.goesOn) audio.playSlide(event.pushed, groundUnder(practiceMap.world, event.y, playerPosition.z));
-      else if (event.type === "jumped") audio.playJump(groundUnder(practiceMap.world, event.y, playerPosition.z));
+      else if (event.type === "jumped") {
+        audio.playJump(groundUnder(practiceMap.world, event.y, playerPosition.z));
+        if (event.boosted && !adsActive) showBoost(event.quality === 1);
+      }
       feel.moved(event);
     }
     if (presentation.phase === "playing" && live && acceptsGameInput(getSession())) publishSlideWait(mover.view.slideReady);

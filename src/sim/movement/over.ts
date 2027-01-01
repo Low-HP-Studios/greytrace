@@ -10,8 +10,10 @@ import {
 } from "./world";
 
 /**
- * "Over": step-up, vault and mantle are one move. The height of the top over
- * the feet sets how long the rise takes and how much speed is kept.
+ * "Over": step-up, vault and mantle are one move, and it takes a jump: nothing
+ * but a kerb is gone over by itself. The height of the top over the feet sets how
+ * long the rise takes and how much speed is kept. Jump again in the moment he
+ * comes onto the top and it throws him on (`throwOn`).
  */
 
 /** Feet at the top already (a fall ends there): nothing to climb, so no speed is lost. */
@@ -81,7 +83,8 @@ function startOver(
   over.v = over.riseV = height <= 0 ? v : over.toEdge / over.riseS;
   over.exitV = Math.max(v * speedKept(height), state.jogV);
   over.gone = 0;
-  over.pressAt = NEVER;
+  over.pressAt = over.upAt = NEVER;
+  over.isUp = false;
   over.far = hit.far + 0.1;
   over.handX = state.x + dx * hit.edge;
   over.handZ = state.z + dz * hit.edge;
@@ -90,6 +93,7 @@ function startOver(
   over.nz = hit.nz;
   state.mode = "over";
   state.crouched = false;
+  state.climbs = false;
   state.wall.box = -1;
   state.wall.climbing = false;
   state.perch = -1;
@@ -101,9 +105,9 @@ function startOver(
   event.index = hit.box;
 }
 
-/** On foot: thin low things in any run, higher ones in a sprint or right after a jump. */
+/** On foot: thin low things in any run, higher ones only when the jump for them came down just in front. */
 function tryFromFoot(
-  world: MoveWorld, state: MoveState, intent: Intent, hit: FaceHit, dx: number, dz: number, justLanded: boolean,
+  world: MoveWorld, state: MoveState, hit: FaceHit, dx: number, dz: number, justLanded: boolean,
 ) {
   const box = world.boxes[hit.box];
   const speed = speedOf(state);
@@ -113,18 +117,14 @@ function tryFromFoot(
     if (!standable(box)) startOver(world, state, hit, speed, dx, dz, "kerb");
     return;
   }
-  if (height > MOVE.autoHigh || hit.width < MOVE.autoWidth) return;
+  if (!justLanded || height > MOVE.closedOver || hit.width < MOVE.landWidth) return;
   // A ramp or stairs lead up to it: just run on.
   const before = hit.edge - 0.05;
   if (groundAt(world, state.x + dx * before, state.z + dz * before, box.maxY, 0) >= box.maxY - MOVE.stepUp) return;
   const degrees = (Math.acos(Math.min(1, hit.cos)) * 180) / Math.PI;
-  const inset = (MOVE.autoInset * (degrees - MOVE.autoAngle)) / (MOVE.autoAngleFar - MOVE.autoAngle);
-  if (degrees > MOVE.autoAngle && (degrees > MOVE.autoAngleFar || hit.inset < inset)) return;
-  if (state.mode === "ground" && state.sprinting && !intent.crouchKey && !box.noAutoOver) {
-    startOver(world, state, hit, speed, dx, dz, "byItself");
-  } else if (justLanded) {
-    startOver(world, state, hit, speed, dx, dz, "justLanded");
-  }
+  const inset = (MOVE.landInset * (degrees - MOVE.landAngle)) / (MOVE.landAngleFar - MOVE.landAngle);
+  if (degrees > MOVE.landAngle && (degrees > MOVE.landAngleFar || hit.inset < inset)) return;
+  startOver(world, state, hit, speed, dx, dz, "justLanded");
 }
 
 /** Off the ground. Says whether this one is not in the way (yet), so that the next may matter. */
@@ -160,11 +160,12 @@ function tryFromAir(
   return false;
 }
 
-/** Starts one when the body is about to run or fly into something it can get over. */
+/** Starts one when the body is about to run or fly into something it can get over, and jump was pressed for it. */
 export function tryOver(world: MoveWorld, state: MoveState, intent: Intent, dt: number) {
   const { mode, wall } = state;
   const onFoot = mode === "ground" || mode === "slide";
-  const justLanded = onFoot && state.landedFromJump && within(state, state.landedAt, MOVE.landGraceS);
+  const justLanded = onFoot && state.climbs && within(state, state.landedAt, MOVE.landGraceS);
+  if (!onFoot && !state.climbs) return;
   if (mode === "over" || (mode === "slide" && !justLanded) || !intent.any || intent.my <= 0.3) return;
   const speed = speedOf(state);
   let v = Math.max(mode === "wall" ? wall.v : speed, 3);
@@ -194,9 +195,9 @@ export function tryOver(world: MoveWorld, state: MoveState, intent: Intent, dt: 
     const hit = faceAhead(world, state.x, state.y, state.z, dx, dz, 3, below, after);
     if (hit.box < 0 || -(intent.wx * hit.nx + intent.wz * hit.nz) < 0.5) return;
     const box = world.boxes[hit.box];
-    if (box.noClimb && box.maxY - state.lastGroundY > MOVE.autoHigh) return;
+    if (box.noClimb && box.maxY - state.lastGroundY > MOVE.closedOver) return;
     if (onFoot) {
-      tryFromFoot(world, state, intent, hit, dx, dz, justLanded);
+      tryFromFoot(world, state, hit, dx, dz, justLanded);
       return;
     }
     // Stairs in a jump: this step is cleared, the one behind it may not be.
@@ -239,38 +240,94 @@ export function stepOver(state: MoveState, dt: number) {
   state.z += state.vz * dt;
 }
 
-/** The fastest there is without a hill: a pushed slide out of a full sprint, or `slideTop`. */
-const mostSpeed = (state: MoveState) => Math.max(MOVE.slideTop, state.sprintV + MOVE.boostOver);
+/** Jump is pressed: only the first press on the way counts, and none out of a row of them (a wheel gives one every 30 ms). */
+export function notePress(state: MoveState) {
+  const { over } = state;
+  state.jumpFresh = state.jumpAt - state.jumpPressedAt >= MOVE.ledgeFreshS - SAME;
+  state.jumpPressedAt = state.jumpAt;
+  if (state.mode === "over" && over.pressAt === NEVER && over.upAt === NEVER && state.jumpFresh) over.pressAt = state.jumpAt;
+}
+
+/** The press was in time for this throw: `lateS` after he came onto the top, under 0 before. */
+const isPerfect = (lateS: number) =>
+  lateS >= -MOVE.ledgePerfectS - SAME && lateS <= MOVE.ledgePerfectLateS + SAME;
 
 /**
- * Jump was pressed in the last moment of the way over: he is thrown on. Over
- * the last ground he gets no higher than any jump does, so off the far side of
- * a wall it is a flat throw, and nothing opens that a jump does not reach.
+ * The boost: jump was pressed again in the moment he came onto the top, and he is
+ * thrown on, in the perfect moment a good deal faster. Off a top one stands on it
+ * is a whole jump. Off a thin one he gets no higher over the last ground than any
+ * jump does, or just off the top: a flat throw, and nothing opens that a jump does not reach.
  */
-function throwOn(world: MoveWorld, state: MoveState, height: number): boolean {
+function throwOn(state: MoveState, lateS: number) {
   const { over } = state;
-  if (MOVE.ledgeBoost <= 0 || height < MOVE.ledgeFrom || !within(state, over.pressAt, MOVE.ledgeS) || !canJump(world, state)) return false;
-  const speed = Math.max(over.exitV, Math.min(mostSpeed(state), state.sprintV + MOVE.ledgeBoost));
+  const perfect = isPerfect(lateS);
+  const speed = Math.max(over.exitV, Math.min(MOVE.ledgeTop, state.sprintV + (perfect ? MOVE.ledgePerfect : MOVE.ledgeBoost)));
   state.vx = over.dx * speed;
   state.vz = over.dz * speed;
-  state.vy = Math.min(MOVE.jumpV, speedToRise(state.lastGroundY + heightOfJump() - state.y));
+  state.vy = Math.min(MOVE.jumpV, speedToRise(Math.max(
+    state.lastGroundY + heightOfJump() - state.y, over.top + MOVE.ledgeRise - state.y,
+  )));
   state.crouched = false;
   leaveGround(state);
   state.jumped = true;
+  state.climbs = true;
   state.thrownAt = state.t;
-  state.jumpAt = NEVER;
+  state.thrownPerfect = perfect;
+  state.jumpAt = over.upAt = NEVER;
   state.slide.leftAt = NEVER;
   const event = say(state, "jumped");
   event.boosted = true;
   event.height = 1;
+  event.quality = perfect ? 1 : 0.5;
+  event.late = lateS;
+}
+
+const throwsFrom = (height: number) => MOVE.ledgeBoost > 0 && height >= MOVE.ledgeFrom;
+
+/** A press just after he came onto the top still throws him. Says whether it did. */
+export function throwLate(world: MoveWorld, state: MoveState): boolean {
+  const { over } = state;
+  const lateS = state.jumpAt - over.upAt;
+  if (over.upAt === NEVER || state.mode === "wall" || lateS > MOVE.ledgeLateS + SAME) return false;
+  if (!state.jumpFresh || !canJump(world, state)) {
+    over.upAt = NEVER;
+    return false;
+  }
+  if (state.mode === "over") leaveTop(world, state);
+  throwOn(state, Math.max(0, lateS));
   return true;
 }
 
-/** A jump pressed now would throw him on off the end of this way (`throwOn`), as far as it can be told on the way. */
+/** He is up: throws him if jump was pressed in time for it, else a late press may still do it. */
+function comeUp(world: MoveWorld, state: MoveState, height: number, pressAt: number): boolean {
+  if (!throwsFrom(height)) return false;
+  if (pressAt === NEVER) state.over.upAt = state.t;
+  else if (within(state, pressAt, MOVE.ledgeS) && canJump(world, state)) {
+    throwOn(state, pressAt - state.t);
+    return true;
+  }
+  return false;
+}
+
+/** A jump that came down on something high without the hands is the same: the boost is open there too. */
+export function landHigh(world: MoveWorld, state: MoveState, height: number): boolean {
+  const { over } = state;
+  const speed = speedOf(state);
+  if (!throwsFrom(height) || speed < 1) return false;
+  over.dx = state.vx / speed;
+  over.dz = state.vz / speed;
+  over.exitV = speed;
+  over.top = state.y;
+  return comeUp(world, state, height, state.jumpFresh ? state.jumpAt : NEVER);
+}
+
+/** A jump pressed now would throw him on off the end of this way, as far as it can be told on the way, or still does. */
 export function isLedgeOpen(state: MoveState): boolean {
   const { over } = state;
-  if (state.mode !== "over" || MOVE.ledgeBoost <= 0 || over.v <= 0) return false;
-  if (over.top - state.lastGroundY < MOVE.ledgeFrom) return false;
+  if (state.t - state.jumpPressedAt < MOVE.ledgeFreshS - SAME) return false;
+  if (over.upAt !== NEVER) return within(state, over.upAt, MOVE.ledgeLateS - TICK_S);
+  if (state.mode !== "over" || over.v <= 0 || over.pressAt !== NEVER || !throwsFrom(over.top - state.lastGroundY)) return false;
+  if (!over.onto) return over.at + over.riseS - state.t <= MOVE.ledgeS;
   let { gone, v } = over;
   for (let left = 0; left <= MOVE.ledgeS; left += TICK_S) {
     const time = state.t + left - over.at;
@@ -283,11 +340,9 @@ export function isLedgeOpen(state: MoveState): boolean {
   return false;
 }
 
-/** The far side or the top is reached: back on foot, or in the air behind it. Says whether a jump took him on. */
-export function endOver(world: MoveWorld, state: MoveState): boolean {
+/** Back on foot on the top, or in the air over a thin one. */
+function leaveTop(world: MoveWorld, state: MoveState) {
   const { over } = state;
-  if (state.t - over.at < over.riseS - SAME) return false;
-  if (!isThere(over, over.gone, over.v)) return false;
   const height = over.top - state.lastGroundY;
   state.vx = over.dx * over.exitV;
   state.vz = over.dz * over.exitV;
@@ -308,10 +363,27 @@ export function endOver(world: MoveWorld, state: MoveState): boolean {
   event.flag = over.onto;
   event.index = over.box;
   event.height = height;
-  event.late = over.pressAt === NEVER ? 0 : state.t - over.pressAt;
+  event.late = over.pressAt === NEVER ? 0 : (over.onto ? state.t : over.at + over.riseS) - over.pressAt;
   over.box = -1;
   state.faceAt = NEVER;
-  if (throwOn(world, state, height)) return true;
-  if (over.onto && state.wantCrouch && speedOf(state) >= MOVE.slideLandShare * state.jogV) startSlide(state, true);
+}
+
+/** The far side or the top is reached. Says whether a jump took him on. */
+export function endOver(world: MoveWorld, state: MoveState): boolean {
+  const { over } = state;
+  if (state.t - over.at < over.riseS - SAME) return false;
+  const height = over.top - state.lastGroundY;
+  // Over a thin one he is up as soon as the rise is through, and goes on from there.
+  if (!over.onto && !over.isUp) {
+    over.isUp = true;
+    const { pressAt } = over;
+    if (throwsFrom(height) && pressAt !== NEVER && within(state, pressAt, MOVE.ledgeS) && canJump(world, state)) leaveTop(world, state);
+    if (comeUp(world, state, height, pressAt)) return true;
+  }
+  if (!isThere(over, over.gone, over.v)) return false;
+  leaveTop(world, state);
+  if (!over.onto) return false;
+  if (comeUp(world, state, height, over.pressAt)) return true;
+  if (state.wantCrouch && speedOf(state) >= MOVE.slideLandShare * state.jogV) startSlide(state, true);
   return false;
 }

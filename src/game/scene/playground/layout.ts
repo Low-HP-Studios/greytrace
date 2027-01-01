@@ -105,7 +105,7 @@ export function getPlaygroundArea(id: PlaygroundAreaId): PlaygroundArea {
 
 export type Rect = { minX: number; maxX: number; minZ: number; maxZ: number };
 
-type BoxStyle = Pick<BlockingVolume, "material" | "color" | "trim" | "noClimb" | "noAutoOver">;
+type BoxStyle = Pick<BlockingVolume, "material" | "color" | "trim" | "noClimb">;
 
 /** A blocking box from its footprint, height and base. */
 function box(
@@ -124,7 +124,6 @@ function box(
     color: style.color,
     trim: style.trim,
     noClimb: style.noClimb,
-    noAutoOver: style.noAutoOver,
   };
 }
 
@@ -188,7 +187,7 @@ const ROOF_VOLUMES: readonly BlockingVolume[] = HALLS.map(({ minX, maxX, minZ })
   wall(minX, maxX, minZ, HALL_BACK_Z, 0.3, HALL_HEIGHT));
 
 const FURNITURE_VOLUMES: readonly BlockingVolume[] = FURNITURE.map(({ minX, maxX, minZ, maxZ, height }) =>
-  box(minX, maxX, minZ, maxZ, height, { material: "fixture", noClimb: true, noAutoOver: true }));
+  box(minX, maxX, minZ, maxZ, height, { material: "fixture", noClimb: true }));
 
 const laneOf = (id: HallId): Rect => {
   const { minX, maxX, minZ } = getHall(id);

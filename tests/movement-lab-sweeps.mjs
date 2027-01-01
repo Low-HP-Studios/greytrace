@@ -41,12 +41,11 @@ function deadStops(tries, options) {
         const from = 14 + random() * 2;
         const early = random() * (way === "jog" ? 3 : slides ? 5.5 : 5);
         const lead = 1.2 + random() * 2.3;
-        const noKey = way === "sprint" && height <= MOVE.autoHigh && i % 4 === 0;
         const run = play(world, {
           start: at(from * tan(yaw), from), maxS: 5.5,
           drive: (state, t, memory) => {
             const left = (state.z - MOVE.radius) / cos(yaw);
-            if (!noKey && left <= early) memory.jumped ??= t;
+            if (left <= early) memory.jumped ??= t;
             if (state.z < MOVE.radius + 0.4) memory.near ??= t;
             const { jumped, near } = memory;
             const held = way.endsWith("held") ? t < jumped + 1.2
@@ -68,7 +67,8 @@ function deadStops(tries, options) {
         if (height <= 1.1) {
           low += 1;
           if (least < 1) slow += 1;
-          if (least < 1 && early > 0.1) faults += 1;
+          // Pressed in the last 20 cm he has to go up first.
+          if (least < 1 && early > 0.2) faults += 1;
         }
         // Crouch held says "do not climb": only what is up to 2.0 m must work with it.
         if (!over && (height <= 2 || !way.endsWith("held"))) faults += 1;
@@ -254,15 +254,15 @@ function otherSpeeds(_, options) {
     const top = Math.max(jog, MOVE.sprint * hands * (input.sprintScale ?? 1));
     const go = (world, z, maxS, drive) => play(world, { start: at(0, z), maxS, drive }, { ...options, input });
     const full = go(worldOf(), 0, 3, () => RUN).rows.find(({ v }) => v >= 0.99 * top)?.t ?? Infinity;
-    const over = go(worldOf([box(-3, 3, -0.45, 0, 0.8)]), 14, 6, () => RUN);
-    const wentOver = findEvent(over, "overStarted")?.cause === "byItself" && last(over.rows).z < -2;
+    const over = go(worldOf([box(-3, 3, -0.45, 0, 0.8)]), 14, 6, (state) => ({ ...RUN, jump: state.z < 1 && state.z > 0.4 }));
+    const wentOver = findEvent(over, "overStarted")?.cause === "jump" && last(over.rows).z < -2;
     const slide = findEvent(go(worldOf(), 0, 5, (_state, t) => ({ ...RUN, crouch: t > 1.5 })), "slideStarted");
     const hops = meanSpeed(go(worldOf(), 0, 8, (_state, t) => ({ ...RUN, jump: t > 1.5 && t % 0.1 < 0.05 })), 2);
     const spam = meanSpeed(go(worldOf(), 0, 12, (_state, t) => ({ ...RUN, crouch: t > 1, jump: t > 1 && t % 0.1 < 0.05 })), 1);
     const good = full < 0.8 && wentOver && slide?.pushed && Math.abs(slide.speed - top - MOVE.boost) < 0.05 &&
       Math.abs(hops - top) < 0.03 && spam <= top;
     if (!good) bad += 1;
-    lines.push(`${name}: sprint ${top.toFixed(2)} after ${full.toFixed(2)} s, over 0.8 m ${wentOver ? "by itself" : "NOT"}, ` +
+    lines.push(`${name}: sprint ${top.toFixed(2)} after ${full.toFixed(2)} s, over 0.8 m ${wentOver ? "yes" : "NOT"}, ` +
       `slide from ${slide?.speed.toFixed(2)}, hopping ${hops.toFixed(2)}, crouch and Space ${spam.toFixed(2)}`);
   }
   return { pass: bad === 0, lines };

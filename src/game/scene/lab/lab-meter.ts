@@ -12,8 +12,8 @@ export type LabReadout = {
   slide: { metres: number; pushed: boolean } | null;
   /** How far round a fresh key turned him, and how long after he left the ground. */
   turn: { degrees: number; afterS: number } | null;
-  /** The throw off a ledge: its speed, or how much too early (over 0) or too late (under 0) the jump came. */
-  ledge: { speed: number } | { missedS: number } | null;
+  /** The boost off a ledge: its speed and how good it was, or how much too early (over 0) or too late (under 0) the jump came. */
+  ledge: { speed: number; perfect: boolean } | { missedS: number } | null;
 };
 
 export const NO_READOUT: LabReadout = { jump: null, bounce: null, slide: null, turn: null, ledge: null };
@@ -28,7 +28,7 @@ export function newestMove(before: LabReadout, after: LabReadout): LabMove | nul
   return move === "jump" && after.jump && after.jump.bounces > 0 ? "bounce" : move;
 }
 
-/** A jump this long after he stands on the top was meant for the throw. */
+/** A jump this long after he came onto the top was meant for the boost. */
 const LEDGE_LATE_S = 0.35;
 
 /** Reads jumps, bounces and slides out of the movement's events, once per frame. */
@@ -64,8 +64,8 @@ export class LabMeter {
           this.jumpX = event.x;
           this.jumpZ = event.z;
           this.bounces = 0;
-          if (event.boosted) this.readout = { ...this.readout, ledge: { speed: event.speed } };
-          else if (event.t - this.ledgeAt < LEDGE_LATE_S) this.readout = { ...this.readout, ledge: { missedS: this.ledgeAt - event.t } };
+          if (event.boosted) this.readout = { ...this.readout, ledge: { speed: event.speed, perfect: event.quality === 1 } };
+          else if (event.t - this.ledgeAt < LEDGE_LATE_S) this.readout = { ...this.readout, ledge: { missedS: Math.min(-0.01, this.ledgeAt + MOVE.ledgeLateS - event.t) } };
           this.ledgeAt = NaN;
           break;
         case "overEnded":

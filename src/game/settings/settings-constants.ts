@@ -62,15 +62,15 @@ export function getPhoneTabs(hasKeys: boolean): MenuTabOption[] {
 }
 
 export const BINDING_ROWS: BindingDefinition[] = [
-  { key: "moveForward", label: "Move forward", hint: "Jog; with sprint you run. On the wheel: quick turns in the air" },
+  { key: "moveForward", label: "Move forward", hint: "Jog; with sprint you run. On the wheel: in a jump your speed turns to where you look" },
   { key: "moveBackward", label: "Move backward", hint: "A little slower than forward" },
   { key: "moveLeft", label: "Move left", hint: "Sideways to the left" },
   { key: "moveRight", label: "Move right", hint: "Sideways to the right" },
-  { key: "sprint", label: "Sprint", hint: "Hold to run; takes you over low cover", held: true },
+  { key: "sprint", label: "Sprint", hint: "Hold to run", held: true },
   { key: "walkModifier", label: "Walk", hint: "Press to walk, again to jog" },
   { key: "crouch", label: "Crouch (hold)", hint: "Low while the key is down. While you sprint: slide", held: true },
   { key: "crouchToggle", label: "Crouch (toggle)", hint: "One press down, one press up. While you sprint: slide" },
-  { key: "jump", label: "Jump", hint: "Also over low cover and off walls" },
+  { key: "jump", label: "Jump", hint: "Also over and onto blocks and off walls. Again just as you come onto the top: a boost" },
   { key: "toggleView", label: "Change view", hint: "First person or third person" },
   { key: "peekLeft", label: "Peek left", hint: "Lean left", held: true },
   { key: "peekRight", label: "Peek right", hint: "Lean right", held: true },
@@ -78,7 +78,7 @@ export const BINDING_ROWS: BindingDefinition[] = [
   { key: "equipSniper", label: "Sidearm", hint: "Take it in your hands" },
   { key: "unarm", label: "Empty hands", hint: "Puts the guns away; you run faster" },
   { key: "reload", label: "Reload", hint: "Starts by itself when the gun is empty" },
-  { key: "zoom", label: "Change zoom", hint: "While you aim with a scope that has two. The wheel does it too, unless it has other work" },
+  { key: "zoom", label: "Change zoom", hint: "While you aim with a scope that has two. The wheel always does it too" },
   { key: "melee", label: "Melee", hint: "A quick punch, also with a gun. With empty hands left click does the same, and right click hits harder" },
   { key: "inspect", label: "Inspect gun", hint: "Look at it from all sides; you can shoot at any time" },
   { key: "reset", label: "Reset targets", hint: "All targets stand again with full health. In a challenge: start over" },

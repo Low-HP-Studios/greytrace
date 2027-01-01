@@ -91,7 +91,9 @@ function playRun(world, name, { x, y, z, yaw = 0 }, ticks, keys, found) {
   };
   const tick = () => {
     // A key that was not down before is a fresh one: in the air it turns him.
-    input.movePresses = (input.moveX && input.moveX !== keysWere[0]) || (input.moveY && input.moveY !== keysWere[1]) ? 1 : 0;
+    const fresh = (input.moveX && input.moveX !== keysWere[0]) || (input.moveY && input.moveY !== keysWere[1]) ? 1 : 0;
+    // Every third run is played with a stick, where it is a flick.
+    [input.movePresses, input.flicks] = found.runs % 3 === 2 ? [0, fresh] : [fresh, 0];
     keysWere = [input.moveX, input.moveY];
     const oldX = state.x;
     const oldZ = state.z;
@@ -103,8 +105,8 @@ function playRun(world, name, { x, y, z, yaw = 0 }, ticks, keys, found) {
     found.ticks += 1;
     found.top = Math.max(found.top, state.y);
     if (!Number.isFinite(state.x + state.y + state.z + state.vx + state.vy + state.vz)) say("not a number");
-    // The fastest slide, also for a player who set his speeds up by 40%.
-    const top = Math.max(MOVE.slideTop, MOVE.sprint * MOVE.handsFree * input.sprintScale + MOVE.boostOver) + 0.5;
+    // The fastest slide, also for a player who set his speeds up by 40%, and the fastest throw.
+    const top = Math.max(MOVE.slideTop, MOVE.ledgeTop, MOVE.sprint * MOVE.handsFree * input.sprintScale + MOVE.boostOver) + 0.5;
     const v = Math.hypot(state.vx, state.vz);
     if (v > top) say("too fast");
     // No tick takes him further than his own speed does and the bit by which a block lets him out.

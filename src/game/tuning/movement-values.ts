@@ -108,7 +108,9 @@ const BOOST_ROOM = MOVE.boostOver - MOVE.boost;
 const RISE_PER_M = MOVE.overRisePerM / MOVE.overRiseBase;
 const CLIMB_END = MOVE.climbTo / MOVE.climbFrom;
 const TURN_FULL = MOVE.airTurnFullS / MOVE.airTurnS;
-const WHEEL_FULL = MOVE.wheelTurnFullS / MOVE.wheelTurnS;
+const SWING_FULL = MOVE.swingFullS / MOVE.swingS;
+const LEDGE_LATE = MOVE.ledgeLateS / MOVE.ledgeS;
+const PERFECT_LATE = MOVE.ledgePerfectLateS / MOVE.ledgePerfectS;
 const KICK_LATE_S = MOVE.kickEndS - MOVE.beatS;
 
 export const MOVEMENT_TAB: TuningTab = {
@@ -360,23 +362,27 @@ export const MOVEMENT_TAB: TuningTab = {
           },
         },
         one("airTurnCost", 100, {
-          name: "It costs", hint: "Speed lost for a quarter turn, by key or wheel. It never adds any.", ...PERCENT, min: 0, max: 50,
+          name: "It costs", hint: "Speed lost for a quarter turn by a key. It never adds any.", ...PERCENT, min: 0, max: 50,
         }),
-        one("wheelTurn", 100, {
-          name: "Wheel turns you", hint: "Forward on the wheel: how far the first notch of a jump turns you toward your keys. 0: not at all.",
-          ...PERCENT, min: 0, max: 100,
+        one("wheelSwing", 1, {
+          name: "Wheel turns you", hint: "Forward on the wheel: how far the first notch of a jump swings your speed toward where you look. 0: not at all.",
+          unit: "°", min: 0, max: 120, step: 5,
         }),
-        one("wheelTurnNext", 100, {
-          name: "Every next notch", hint: "How strong it is, of the one before. Lower: many notches do less.",
+        one("flickSwing", 1, {
+          name: "A flick of the stick", hint: "The same for a controller and a finger: one fresh push ahead or to the side.",
+          unit: "°", min: 0, max: 180, step: 5,
+        }),
+        one("swingNext", 100, {
+          name: "What is left after it", hint: "How strong the next notch or flick of the same jump is, of the one before. Lower: many notches do less.",
           ...PERCENT, min: 0, max: 100,
         }),
         {
-          key: "move2.wheelTurnS", name: "The wheel works for", hint: "After leaving the ground. In full for the first half, then less and less.",
-          unit: "ms", min: 100, max: 800, step: 20, code: inCode("wheelTurnS", "wheelTurnFullS"),
-          get: () => live.wheelTurnS * 1000,
+          key: "move2.swingS", name: "Wheel and flick work for", hint: "After leaving the ground. In full for the first half, then less and less.",
+          unit: "ms", min: 100, max: 1000, step: 20, code: inCode("swingS", "swingFullS"),
+          get: () => live.swingS * 1000,
           set: (value) => {
-            live.wheelTurnS = value / 1000;
-            live.wheelTurnFullS = live.wheelTurnS * WHEEL_FULL;
+            live.swingS = value / 1000;
+            live.swingFullS = live.swingS * SWING_FULL;
           },
         },
         one("wheelHoldS", 1000, {
@@ -410,10 +416,6 @@ export const MOVEMENT_TAB: TuningTab = {
       id: "move2.over",
       name: "Over low things",
       values: [
-        one("autoHigh", 1, {
-          name: "By itself in a sprint", hint: "Things up to this height you run over without a key.",
-          unit: "m", min: 0.3, max: 1.2, step: 0.05,
-        }),
         one("overMax", 1, {
           name: "With a jump", hint: "The highest top one jump takes you over or onto, over your feet at that moment.",
           unit: "m", min: 1.2, max: 1.8, step: 0.05,
@@ -432,14 +434,33 @@ export const MOVEMENT_TAB: TuningTab = {
           ...PERCENT, min: 30, max: 100,
         }),
         one("ledgeBoost", 1, {
-          name: "Throw off a ledge", hint: "Jump again as you come onto the top: this much faster than your sprint. 0: no throw.",
-          unit: "m/s", min: 0, max: 5, step: 0.1, ...since(0),
-          live: () => speed(Math.min(sprint() + live.ledgeBoost, Math.max(live.slideTop, sprint() + live.boostOver))),
+          name: "Ledge boost, good", hint: "Jump again as you come onto the top: this much faster than your sprint. 0: no boost at all.",
+          unit: "m/s", min: 0, max: 8, step: 0.1, ...since(0),
+          live: () => speed(Math.min(sprint() + live.ledgeBoost, live.ledgeTop)),
         }),
-        one("ledgeS", 1000, {
-          name: "Time for it", hint: "How long before you stand on the top the jump may come. Higher: easier.",
-          unit: "ms", min: 50, max: 300, step: 10,
+        one("ledgePerfect", 1, {
+          name: "Ledge boost, perfect", hint: "The same for a press in the very moment.",
+          unit: "m/s", min: 0, max: 10, step: 0.1,
+          live: () => speed(Math.min(sprint() + live.ledgePerfect, live.ledgeTop)),
         }),
+        {
+          key: "move2.ledgeS", name: "Time for a good one", hint: "How long before you come onto the top the jump may come, and a little less after it. Higher: easier.",
+          unit: "ms", min: 60, max: 300, step: 10, code: inCode("ledgeS", "ledgeLateS"),
+          get: () => live.ledgeS * 1000,
+          set: (value) => {
+            live.ledgeS = value / 1000;
+            live.ledgeLateS = live.ledgeS * LEDGE_LATE;
+          },
+        },
+        {
+          key: "move2.ledgePerfectS", name: "Time for a perfect one", hint: "From so long before you come onto the top to about as long after it.",
+          unit: "ms", min: 10, max: 120, step: 5, code: inCode("ledgePerfectS", "ledgePerfectLateS"),
+          get: () => live.ledgePerfectS * 1000,
+          set: (value) => {
+            live.ledgePerfectS = value / 1000;
+            live.ledgePerfectLateS = live.ledgePerfectS * PERFECT_LATE;
+          },
+        },
       ],
     },
     {

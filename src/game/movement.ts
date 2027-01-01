@@ -27,7 +27,17 @@ export const VIEW_TUNING = {
   slideCameraRollDeg: 1.8,
   /** Slide FOV bump (degrees), off while aiming. */
   slideFovBump: 2,
+  /** The same for the boost off a ledge, good and perfect; gone after `boostFovS`. */
+  boostFovBump: 3,
+  perfectFovBump: 6,
+  boostFovS: 0.75,
 } as const;
+
+/** How much wider the picture is so long after a boost (degrees). */
+export function boostFov(thrownS: number, perfect: boolean): number {
+  const left = Math.max(0, 1 - thrownS / VIEW_TUNING.boostFovS);
+  return (perfect ? VIEW_TUNING.perfectFovBump : VIEW_TUNING.boostFovBump) * left * (2 - left) * left;
+}
 
 const SPRINT_FORWARD_THRESHOLD = 0.25;
 const SPRINT_LATERAL_RATIO = 0.8;

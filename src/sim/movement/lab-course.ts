@@ -22,6 +22,7 @@ const RAMP = { minX: -66.5, maxX: OUT.minX };
 const WALL_X = -78;
 const CLIMB = { minZ: 59, maxZ: 62, height: 2.5 };
 const LAST_WALL_Z = 69;
+const FIRST_WALL_Z = 64;
 
 const cover = (rect: Rect, height: number, base = 0): LabBlock =>
   ({ ...rect, minY: base, maxY: base + height, look: "cover", noClimb: false });
@@ -30,7 +31,7 @@ const corner = (minX: number, maxX: number, z: number): LabBlock =>
   ({ minX, maxX, minZ: z, maxZ: z + 0.5, minY: 0, maxY: 2.3, look: "cover", noClimb: true });
 
 export const COURSE_BLOCKS: readonly LabBlock[] = [
-  cover({ ...OUT, minZ: 63.55, maxZ: 64 }, 0.8),
+  cover({ ...OUT, minZ: FIRST_WALL_Z - 0.45, maxZ: FIRST_WALL_Z }, 0.8),
   // The low roof and its sides.
   cover({ ...OUT, minZ: 53, maxZ: 57 }, 0.3, 1.3),
   cover({ minX: OUT.minX - 0.3, maxX: OUT.minX, minZ: 53, maxZ: 57 }, 1.6),
@@ -71,7 +72,7 @@ export const LAB_COURSE = {
   start: START,
   finish: FINISH,
   gates: GATES,
-  /** Times to beat, in seconds: easy, good, and hard (the clean run below takes 12.9). */
+  /** Times to beat, in seconds: easy, good, and hard (the clean run below takes 12.8). */
   goalsS: [22, 17, 14],
   /** Leaving this ends the run. */
   bounds: { minX: -80, maxX: -51, minZ: 13, maxZ: 80 },
@@ -172,14 +173,16 @@ export const runCourse: LabDrive = (state, t, memory) => {
     if (state.z < 46.6) keys.yaw = toward(state, -70.4, 47.6);
     else if (state.z < 51.6) keys.yaw = toward(state, -73.6, 52.4);
     else keys.yaw = state.z < CLIMB.minZ - 2 ? toward(state, -72, CLIMB.maxZ) : 180;
-    keys.jump = state.z > CLIMB.minZ - 1.9 && state.z < CLIMB.minZ - 1.4;
+    keys.jump = (state.z > CLIMB.minZ - 1.9 && state.z < CLIMB.minZ - 1.4) ||
+      (state.y < 0.1 && state.z > LAST_WALL_Z - 2.6 && state.z < LAST_WALL_Z - 1.6);
     return keys;
   }
   if (memory.turn === undefined) {
     if (state.y > DECK - 0.1 && state.z < TURN.maxZ && state.mode !== "air") memory.turn = t;
     const slides = (state.z < 59.5 && state.z > 52.4) || (state.z < GAP.fromZ + 2.7 && state.mode !== "air" && state.z > GAP.fromZ);
     keys.crouch = slides;
-    keys.jump = state.z < GAP.fromZ + 0.35 && state.z > GAP.fromZ - 1;
+    keys.jump = (state.z < GAP.fromZ + 0.35 && state.z > GAP.fromZ - 1) ||
+      (state.z < FIRST_WALL_Z + 2.4 && state.z > FIRST_WALL_Z + 1.4);
     return keys;
   }
   const toWall = state.x - WALL_X - 0.35;

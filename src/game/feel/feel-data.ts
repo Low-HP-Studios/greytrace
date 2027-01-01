@@ -60,7 +60,8 @@ export const FEEL = {
   slideWithoutPush: { strong: 0.15, weak: 0.1, ms: 60 },
   /** Times how good the kick was. */
   wallKick: { strong: 0.45, weak: 0.3, ms: 45 },
-  ledgeThrow: { strong: 0.35, weak: 0.2, ms: 60 },
+  /** A perfect boost; a good one is half of it, as its `quality` says. */
+  ledgeThrow: { strong: 0.6, weak: 0.4, ms: 80 },
   jumpPad: { strong: 0.5, weak: 0.3, ms: 140 },
   /** 3, 2, 1 and Go of a challenge. */
   count: { strong: 0, weak: 0.3, ms: 20 },
@@ -217,7 +218,9 @@ export function moveFeel(event: FeltMove, out: Buzz): boolean {
       share = clamp(event.quality, 0, 1);
       break;
     case "jumped":
-      if (event.boosted) felt = FEEL.ledgeThrow;
+      if (!event.boosted) break;
+      felt = FEEL.ledgeThrow;
+      share = clamp(event.quality, 0, 1);
       break;
     case "padLaunched":
       felt = FEEL.jumpPad;

@@ -87,6 +87,8 @@ export type MovementView = {
   kick: { ageS: number; x: number; z: number; nx: number; nz: number };
   /** Since the last throw off a ledge (seconds, large if never). */
   thrownS: number;
+  /** That throw was perfect, not only good. */
+  thrownPerfect: boolean;
   over: {
     active: boolean;
     /** 0 to 1 while the feet rise, 1 on the way on. */
@@ -121,7 +123,7 @@ const createView = (): MovementView => ({
     edge: { left: 0, right: 0, depth: 0 },
   },
   kick: { ageS: 1e9, x: 0, z: 0, nx: 0, nz: 0 },
-  thrownS: 1e9,
+  thrownS: 1e9, thrownPerfect: false,
   over: {
     active: false, rise: 0, riseS: 0, height: 0, onto: false, yaw: 0, handX: 0, handY: 0, handZ: 0, nx: 0, nz: 0,
     edge: { left: 0, right: 0, depth: 0 }, floorY: 0,
@@ -247,7 +249,7 @@ export class MovementSim {
   /**
    * Where a stick stands, once per frame: right and forward with length 1, and
    * the push from 0 to 1. Any direction key held counts instead of it. `fresh`:
-   * it is a new direction, like a key just pressed, and may turn a jump.
+   * it is a new direction, and a flick of the stick swings a jump (`MOVE.flickSwing`).
    */
   stick(x: number, y: number, push: number, fresh: boolean) {
     const { stickWay } = this;
@@ -386,7 +388,7 @@ export class MovementSim {
 
   private readInput(endMs: number) {
     const { input, settings, held } = this;
-    input.jumpPresses = input.crouchPresses = input.togglePresses = input.movePresses = 0;
+    input.jumpPresses = input.crouchPresses = input.togglePresses = input.movePresses = input.flicks = 0;
     input.wheelNotches = input.wheelX = input.wheelY = 0;
     while (this.queued > 0 && this.queue[0].atMs <= endMs + SNAP_MS) {
       const { button, down, atMs, fresh, tap } = this.take();
@@ -415,7 +417,7 @@ export class MovementSim {
       input.moveX = stickWay.x;
       input.moveY = stickWay.y;
       input.push = stickWay.push;
-      if (stickWay.fresh) input.movePresses += 1;
+      if (stickWay.fresh) input.flicks = 1;
     }
     stickWay.fresh = false;
     input.sprint = held.sprint;
@@ -496,6 +498,7 @@ export class MovementSim {
     this.fillWall();
     this.fillKick();
     view.thrownS = Math.min(1e9, state.t - state.thrownAt);
+    view.thrownPerfect = state.thrownPerfect;
     const { over } = state;
     view.over.active = mode === "over";
     view.over.rise = view.over.active ? Math.min(1, (state.t - over.at) / over.riseS) : 0;
