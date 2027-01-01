@@ -89,8 +89,21 @@ export class MovesRun {
     this.asked = "restart";
   }
 
-  /** Before a tick: whoever waits has no keys. What he holds counts again when the wait is over. */
+  /** A new start that somebody else gives him: he already stands there. */
+  reset() {
+    this.phase = "ready";
+    this.gate = this.falls = 0;
+    this.splitsS = [];
+    this.waitsUntil = -Infinity;
+    this.asked = null;
+  }
+
+  /**
+   * Before a tick: everybody is as fast as the movement is made, whatever he has set. Whoever waits
+   * has no keys; what he holds counts again when the wait is over.
+   */
   beforeTick(state: MoveState, input: MoveInput) {
+    input.walkScale = input.jogScale = input.sprintScale = input.crouchScale = 1;
     if (this.isWaiting(state)) {
       input.moveX = input.moveY = 0;
       input.sprint = input.crouch = input.toggleKey = false;
@@ -100,16 +113,19 @@ export class MovesRun {
     this.remember(state);
   }
 
-  /** After a tick. Says whether he was put somewhere else: then the view has to jump there too. */
-  afterTick(state: MoveState, dt: number): boolean {
+  /** After a tick. If he was put somewhere else it says where he looks there (radians), else null. */
+  afterTick(state: MoveState, dt: number): number | null {
     const placed = this.step(state, dt);
     this.asked = null;
-    return placed;
+    return placed ? (this.map.gates[this.gate].back.yaw * Math.PI) / 180 : null;
   }
 
   private step(state: MoveState, dt: number): boolean {
     if (this.asked === "restart" || (this.asked && this.phase === "finished")) {
-      this.restart(state);
+      this.reset();
+      const { back } = this.map.gates[0];
+      placeState(state, back.x, back.y, back.z);
+      this.say("restarted", 0, 0);
       return true;
     }
     const { gates } = this.map;
@@ -155,16 +171,6 @@ export class MovesRun {
     placeState(state, back.x, back.y, back.z);
     this.waitsUntil = state.t + FALL_WAIT_S;
     this.say("back", this.gate, this.timeAt(state.t), fell);
-  }
-
-  private restart(state: MoveState) {
-    const { back } = this.map.gates[0];
-    this.phase = "ready";
-    this.gate = this.falls = 0;
-    this.splitsS = [];
-    this.waitsUntil = -Infinity;
-    placeState(state, back.x, back.y, back.z);
-    this.say("restarted", 0, 0);
   }
 
   private say(type: MovesEventType, gate: number, timeS: number, fell = false) {

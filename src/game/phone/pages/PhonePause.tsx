@@ -6,7 +6,7 @@ import { useFocusLayer } from "../../input/focus/use-focus-layer";
 import { useDevice } from "../../input/hands";
 import { ASSIST_STRENGTHS } from "../../input/pad/pad-settings";
 import { REPORT_OPEN } from "../../internal";
-import { openGunRack, resumeSession } from "../../session";
+import { openGunRack, playHasGuns, resumeSession } from "../../session";
 import { ChipField } from "../../settings/pad/ChipField";
 import { SettingsModal } from "../../settings/SettingsModal";
 import { DEFAULT_TOUCH_SETTINGS, getButtonHint, TOUCH_LIMITS, type TouchSettings } from "../../settings/touch/touch-settings";
@@ -64,7 +64,7 @@ export function PhonePause(props: PhonePauseProps) {
           <span className="gt-play-label">Resume</span>
         </button>
         {/* The mouse has to be asked for first: with one on the phone, resume and then the rack. */}
-        {device === "mouse" ? null : (
+        {device === "mouse" || !playHasGuns() ? null : (
           <button
             type="button"
             className="gt-btn"

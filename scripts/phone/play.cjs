@@ -2233,6 +2233,16 @@ const scenes = {
             await tapPage(mode);
             await wait(250);
             await look(`play-${mode.toLowerCase().replace(/\W+/g, "-")}`);
+            if (mode.toLowerCase() !== "movement") continue;
+            await tapPage("Maps against the clock");
+            await wait(1500);
+            for (const map of ["Inlet", "Standpipe"]) {
+              await tapPage(map);
+              await wait(700);
+              await look(`movement-${map.toLowerCase()}`);
+            }
+            await tapPage("Back");
+            await wait(300);
           }
           await tapPage("Target range");
         }

@@ -70,6 +70,8 @@ type UsePlayerControllerOptions = {
   collisionRects: readonly CollisionRect[];
   collisionCircles: readonly CollisionCircle[];
   blockingVolumes?: readonly BlockingVolume[];
+  /** What only the camera goes round, beside the blocks: round pipes, as boxes inside them. */
+  cameraVolumes?: readonly BlockingVolume[];
   jumpPads?: readonly JumpPad[];
   worldBounds: WorldBounds;
   spawnPosition: [number, number, number];
@@ -285,6 +287,9 @@ function rayAabbIntersectEnterDistance(
   return tMin;
 }
 
+/** Where he looks after a fall: nearly level (radians). */
+const LEVEL_LOOK = -0.05;
+
 function clipFirstPersonCameraToVolumes(
   origin: THREE.Vector3,
   target: THREE.Vector3,
@@ -350,6 +355,7 @@ export function usePlayerController({
   collisionRects,
   collisionCircles,
   blockingVolumes,
+  cameraVolumes,
   jumpPads,
   worldBounds,
   spawnPosition,
@@ -504,6 +510,24 @@ export function usePlayerController({
     const { x, y, z } = positionRef.current;
     mover.place(x, y, z, yawRef.current, false);
   }, [kept, mover, moveWorld, positionRef, yawRef]);
+  /** Put somewhere else in play: view and body are there at once, nothing glides over. */
+  const standThere = (yawRadians: number, pitchRadians?: number) => {
+    motion.reset();
+    thirdCameraRef.current.reset();
+    turnedRef.current.reset();
+    yawRef.current = yawRadians;
+    targetYawRef.current = yawRadians;
+    bodyYawRef.current = yawRadians;
+    targetBodyYawRef.current = yawRadians;
+    runFacingYawRef.current = yawRadians;
+    if (pitchRadians !== undefined) {
+      pitchRef.current = pitchRadians;
+      targetPitchRef.current = pitchRadians;
+    }
+    recoilPitchRef.current = 0;
+    recoilYawRef.current = 0;
+    recoilSpringRef.current.reset();
+  };
   /** Somebody has the game: the mouse is captured, or a controller or a finger plays. */
   const isInHands = useCallback(() => pointerLockedRef.current || isHeldByHands(getSession()), []);
 
@@ -719,8 +743,8 @@ export function usePlayerController({
   }, [cameraEnabled]);
 
   useEffect(() => {
-    blockingVolumesRef.current = blockingVolumes ?? [];
-  }, [blockingVolumes]);
+    blockingVolumesRef.current = cameraVolumes ? [...blockingVolumes ?? [], ...cameraVolumes] : blockingVolumes ?? [];
+  }, [blockingVolumes, cameraVolumes]);
 
   useEffect(() => {
     const element = gl.domElement;
@@ -1167,6 +1191,8 @@ export function usePlayerController({
     }
     if (stands) mover.stand(nowMs);
     else mover.advance(nowMs, yawRef.current);
+    // A fall on a movement map: he stands at the checkpoint again, and looks along the way in this very picture.
+    if (!stands && sim.placedYaw !== null) standThere(sim.placedYaw, LEVEL_LOOK);
     const { view } = mover;
     positionRef.current.set(view.x, view.y, view.z);
     velocityRef.current.set(view.vx, view.vz).multiplyScalar(stands ? 0 : 1);
@@ -1734,26 +1760,12 @@ export function usePlayerController({
       }
     },
     teleport: (position, yawRadians, pitchRadians) => {
-      motion.reset();
-      thirdCameraRef.current.reset();
-      turnedRef.current.reset();
+      standThere(yawRadians, pitchRadians);
       positionRef.current.copy(position);
       velocityRef.current.set(0, 0);
       desiredPlanarVelocityRef.current.set(0, 0);
       verticalVelocityRef.current = 0;
       groundedRef.current = true;
-      yawRef.current = yawRadians;
-      targetYawRef.current = yawRadians;
-      bodyYawRef.current = yawRadians;
-      targetBodyYawRef.current = yawRadians;
-      runFacingYawRef.current = yawRadians;
-      if (pitchRadians !== undefined) {
-        pitchRef.current = pitchRadians;
-        targetPitchRef.current = pitchRadians;
-      }
-      recoilPitchRef.current = 0;
-      recoilYawRef.current = 0;
-      recoilSpringRef.current.reset();
       planarSpeedRef.current = 0;
       mover.place(position.x, position.y, position.z, yawRadians, true);
     },

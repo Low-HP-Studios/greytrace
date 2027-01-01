@@ -41,7 +41,8 @@ const RAMPS: readonly MoveRamp[] = [
 ];
 
 export const INLET: MovementMap = {
-  id: "inlet", version: 1, name: "Inlet", level: "easy", size: "short",
+  id: "inlet", version: 1, name: "Inlet", idea: "Wide slabs over the water, one idea after the other.",
+  level: "easy", size: "short",
   blocks: BLOCKS, ramps: RAMPS, pipes: [],
   gates: [
     { name: "Start", ...OUT, minZ: 1, maxZ: 9, minY: -0.1, back: { x: 0, y: 0, z: 6, yaw: 0 }, fallY: -1.6 },

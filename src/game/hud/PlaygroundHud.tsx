@@ -29,9 +29,9 @@ import "./playground-hud.css";
  * range which areas are on and the bot settings. Reads the playground store.
  */
 
-type MoveKey = "sprint" | "crouch" | "jump" | "moveLeft" | "moveRight" | "moveForward" | "unarm";
+type MoveKey = "reload" | "reset" | "sprint" | "crouch" | "jump" | "moveLeft" | "moveRight" | "moveForward" | "unarm";
 /** `padText`: the same for a controller, where it is done in another way; `stickText` for a finger too. */
-type HelpMove = { keys: readonly MoveKey[]; text: string; padText?: string; stickText?: string; onlyIn?: WorldId };
+type HelpMove = { keys: readonly MoveKey[]; text: string; padText?: string; stickText?: string; onlyIn?: WorldId; notIn?: WorldId };
 const MOVES: readonly HelpMove[] = [
   { keys: ["sprint", "crouch"], text: "Slide" },
   { keys: ["jump"], text: "Over and onto blocks: always a jump" },
@@ -41,7 +41,9 @@ const MOVES: readonly HelpMove[] = [
     keys: ["moveLeft", "moveRight"], text: "Right after a jump: turn in the air",
     stickText: "In a jump, look round and push the stick anew: you turn with it",
   },
-  { keys: ["unarm"], text: "Empty hands: you run faster", padText: "Hold for empty hands: you run faster" },
+  { keys: ["reload"], text: "Back to the last checkpoint", onlyIn: "moves" },
+  { keys: ["reset"], text: "From the start, with the clock at 0", onlyIn: "moves" },
+  { keys: ["unarm"], text: "Empty hands: you run faster", padText: "Hold for empty hands: you run faster", notIn: "moves" },
   { keys: ["moveForward"], text: "Hold in the air at an end of the pump deck: climb it", onlyIn: "saltern" },
   // The high blocks of the range are closed for it (`noClimb`).
   { keys: ["moveForward"], text: "Hold in the air at a high block: climb it", onlyIn: "movement" },
@@ -56,6 +58,7 @@ const DOT_OFF = "#5b636d";
 const NOTES: Record<WorldId, string> = {
   range: "Doorways behind the firing line lead to the other halls. Entering one turns it on, leaving turns it off. Shoot the switch on the back wall to do it by hand.",
   movement: "Every sign says what to press. The course is on the left of the start: run through the arches, the next one is green.",
+  moves: "Get to the end. Fall, and you are back at the last checkpoint at once, while the clock runs on. Yellow is for your hands and feet.",
   saltern: "Bots walk the whole map and do not shoot back. In the north the pans, in the middle the pumps with the tunnel under them, in the south the sheds and the court.",
 };
 
@@ -81,6 +84,7 @@ export function HelpRows({ keys, keybinds, loadout, world }: HelpProps) {
   if (byTouch) heavy = withKnife ? "Knife: Aim is a big slash down" : "With empty hands, Aim is a heavy punch";
   const zooms = getSightView(getWeapon(loadout.primary), getLoadoutSight(loadout, loadout.primary)).adsZoom;
   const onRange = world === "range";
+  const hasGuns = world !== "moves";
   const forwardWheel = keys.moveForward.find(isWheel);
   const zoomKey = keybinds.zoom;
 
@@ -100,8 +104,8 @@ export function HelpRows({ keys, keybinds, loadout, world }: HelpProps) {
           </div>
         );
       })}
-      {MOVES.filter(({ keys: names, onlyIn }) =>
-        (byPad || names.every((key) => keybinds[key] !== "")) && (!onlyIn || onlyIn === world)
+      {MOVES.filter(({ keys: names, onlyIn, notIn }) =>
+        (byPad || names.every((key) => keybinds[key] !== "")) && (!onlyIn || onlyIn === world) && notIn !== world
       ).map(({ keys: names, text, padText, stickText }) => (
         <div key={text} className="pg-hud__row">
           {names.filter((key) => !byPad || key !== "moveRight").map((key) => (
@@ -120,10 +124,14 @@ export function HelpRows({ keys, keybinds, loadout, world }: HelpProps) {
           </div>
         )
         : null}
-      <div className="pg-hud__row">
-        <ActionPrint action="guns"><span className="pg-hud__key">B</span></ActionPrint>
-        {byTouch ? "Guns: behind the three dots" : "Guns"}
-      </div>
+      {hasGuns
+        ? (
+          <div className="pg-hud__row">
+            <ActionPrint action="guns"><span className="pg-hud__key">B</span></ActionPrint>
+            {byTouch ? "Guns: behind the three dots" : "Guns"}
+          </div>
+        )
+        : null}
       {(device === "mouse" && keybinds.melee === "") || (byTouch && !hasFist)
         ? null
         : (
@@ -147,7 +155,7 @@ export function HelpRows({ keys, keybinds, loadout, world }: HelpProps) {
         <ActionPrint action="aim"><span className="pg-hud__key">Right click</span></ActionPrint>
         {heavy}
       </div>
-      {keybinds.inspect === "" && !byPad
+      {!hasGuns || (keybinds.inspect === "" && !byPad)
         ? null
         : (
           <div className="pg-hud__row">
@@ -155,7 +163,7 @@ export function HelpRows({ keys, keybinds, loadout, world }: HelpProps) {
             Inspect gun
           </div>
         )}
-      {zooms.length > 1
+      {hasGuns && zooms.length > 1
         ? (
           <div className="pg-hud__row">
             <ActionPrint action="zoom">
@@ -165,7 +173,7 @@ export function HelpRows({ keys, keybinds, loadout, world }: HelpProps) {
           </div>
         )
         : null}
-      {world !== "movement"
+      {hasGuns && world !== "movement"
         ? (
           <div className="pg-hud__row">
             <ActionPrint action="botLevel"><span className="pg-hud__key">N</span></ActionPrint>

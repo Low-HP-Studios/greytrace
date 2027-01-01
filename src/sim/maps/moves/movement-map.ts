@@ -40,6 +40,8 @@ export type MovementMap = {
   /** Times and ghosts of another version do not count: up with every change of a block, a gate or a place. */
   version: number;
   name: string;
+  /** In one sentence. */
+  idea: string;
   level: "easy" | "medium" | "hard";
   size: "short" | "long";
   blocks: readonly MapBlock[];

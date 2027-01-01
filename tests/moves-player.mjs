@@ -44,11 +44,11 @@ export function fillInput(input, state, k, before, yaw) {
  *   jump: pressed as the step begins. crouch, w (default true), shift (default true), a, d, wheel: held during it.
  *   gate: index of the checkpoint from which the hand takes it up again after a fall.
  * hand: { press: s, look: degrees, turn: degrees a second }: how far off a press and a look are (spread), how fast the view turns.
- * from, to: only the legs between two checkpoints. tries: gives up after so many falls. shift: { step: s } moves one press alone.
+ * from, to: only the legs between two checkpoints. tries: gives up after so many falls. shift: { step: s } moves one press alone. inputs: gets the keys of every tick.
  * jog: without the sprint. pause: how long he looks before he sets off from a checkpoint.
  */
 export function playMap(map, route, {
-  seed = 1, hand = {}, maxS = 300, from = 0, to = map.gates.length - 1, shift = {}, jog = false, pause = 0, tries = Infinity, rows = null,
+  seed = 1, hand = {}, maxS = 300, from = 0, to = map.gates.length - 1, shift = {}, jog = false, pause = 0, tries = Infinity, rows = null, inputs = null,
 } = {}) {
   const { press = 0, look = 0, turn = 1400 } = hand;
   const random = createRandom(seed);
@@ -128,6 +128,7 @@ export function playMap(map, route, {
     };
     fillInput(input, state, k, before, yaw);
     before = k;
+    inputs?.(input, state.t);
     state.events.count = 0;
     run.beforeTick(state, input);
     stepMovement(world, state, input, DT);

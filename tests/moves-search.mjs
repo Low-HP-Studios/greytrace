@@ -13,6 +13,8 @@ const { gapTo } = await loadModule("/src/sim/movement/world.ts");
 const DT = 1 / HZ;
 const PARTS = 9;
 const LONGEST_S = 5;
+/** More than any leg is long. */
+const FIRST = 100;
 
 /** The moves that make a leg, by what the movement says of them. */
 const MOVE_OF = {
@@ -23,7 +25,7 @@ const MOVE_OF = {
 };
 
 /** One run from a checkpoint, played from a list of parts. `without`: moves that end it. */
-export function playParts(map, gate, parts, without, trace = null, near = map.gates[gate + 1]) {
+export function playParts(map, gate, parts, without, trace = null, near = map.gates[gate + 1], first = null, noKickAt = null) {
   const state = createState();
   const input = createInput();
   input.freeHands = true;
@@ -41,6 +43,7 @@ export function playParts(map, gate, parts, without, trace = null, near = map.ga
   let fresh = true;
   let yaw = back.yaw;
   let nearest = Infinity;
+  let there = !first;
   while (state.t < LONGEST_S) {
     while (state.t >= endsAt && at < parts.length - 1) {
       at += 1;
@@ -61,14 +64,16 @@ export function playParts(map, gate, parts, without, trace = null, near = map.ga
       const event = state.events.items[i];
       const move = MOVE_OF[event.type]?.(event);
       if (!move) continue;
-      if (without.includes(move)) return { done: false, nearest, used };
+      if (without.includes(move) || (noKickAt && /kick/i.test(move) && gapTo(noKickAt, event.x, event.z) < 0.6)) return { done: false, nearest, used };
       used.add(move);
+      there ||= first.includes(move) && gapTo(near, event.x, event.z) < 1;
       trace?.push({ move, t: state.t, x: event.x, y: event.y, z: event.z, v: event.speed, index: event.index, nx: event.nx, nz: event.nz });
     }
     run.afterTick(state, DT);
     if (run.gate > gate) return { done: true, nearest: 0, used, t: state.t };
     if (run.falls > 0 || state.y < fallY) break;
-    nearest = Math.min(nearest, Math.max(0, gapTo(near, state.x, state.z)) + 2 * Math.max(0, goal.minY - 1.5 - state.y));
+    // On the way to `near` first: whoever has made one of these moves counts as nearer than everybody who has not.
+    nearest = Math.min(nearest, (there ? 0 : FIRST) + Math.max(0, gapTo(first && there ? goal : near, state.x, state.z)) + 2 * Math.max(0, goal.minY - 1.5 - state.y));
   }
   return { done: false, nearest, used };
 }
@@ -76,9 +81,11 @@ export function playParts(map, gate, parts, without, trace = null, near = map.ga
 /**
  * tries: runs in the first round; rounds: how often the best are changed a little.
  * near: what the best ones are nearest to, where that is not the next checkpoint itself (a door).
+ * first: the moves he is to make at `near` before the checkpoint counts (a kick off a wall on the way).
+ * noKickAt: a wall nobody may kick off, for a way that is known and harder than the leg itself.
  * Says how many of them got there, and with what.
  */
-export function searchLeg(map, gate, { without = [], tries = 1500, rounds = 12, seed = 1, near } = {}) {
+export function searchLeg(map, gate, { without = [], tries = 1500, rounds = 12, seed = 1, near, first, noKickAt } = {}) {
   const random = createRandom(seed);
   const { back } = map.gates[gate];
   const goal = map.gates[gate + 1];
@@ -101,7 +108,7 @@ export function searchLeg(map, gate, { without = [], tries = 1500, rounds = 12, 
   let runs = 0;
   const ways = new Map();
   const play = (parts) => {
-    const result = playParts(map, gate, parts, without, null, near);
+    const result = playParts(map, gate, parts, without, null, near, first, noKickAt);
     runs += 1;
     if (result.done) {
       const way = [...result.used].filter((move) => move !== "jump").sort().join(" ") || "jump";

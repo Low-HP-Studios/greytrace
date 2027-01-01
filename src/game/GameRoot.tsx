@@ -10,6 +10,7 @@ import {
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { flushSync as flushSyncScene } from "@react-three/fiber";
+import type { MovementMapId } from "../sim/maps/moves/movement-map";
 import { sharedAudioManager } from "./Audio";
 import { padFocus } from "./input/focus/focus-move";
 import { useFocusLayer } from "./input/focus/use-focus-layer";
@@ -121,6 +122,8 @@ const INITIAL_PRACTICE_MAP_READY_STATE: Record<MapId, boolean> = {
   drones: true,
   lab: true,
   saltern: true,
+  inlet: true,
+  standpipe: true,
 };
 
 /** The numbers of the device he plays with. */
@@ -208,15 +211,19 @@ export function GameRoot({
   /** Play was clicked, and what he has just picked is not ready yet: the menu fades out meanwhile. */
   const [leavingMenu, setLeavingMenu] = useState(false);
   /** The page before his first play by touch, and what he then wanted to play. */
-  const [firstPlay, setFirstPlay] = useState<"map" | "challenge" | null>(null);
+  const [firstPlay, setFirstPlay] = useState<"map" | "challenge" | "movement" | null>(null);
   /**
    * The map under way, from the click on Play until he is back in the menu. The one picked under Play can be
    * another: that of a challenge, or a profile imported in the pause menu, whose map waits for the menu.
    */
   const [playedMapId, setPlayedMapId] = useState<MapId | null>(null);
+  // The menu is gone during play: what it showed is kept here.
+  const [menuTab, setMenuTabShown] = useState<MenuTab>("play");
+  /** The movement map shown on their page: it is built there, and gone with the page. */
+  const [movementPick, setMovementPick] = useState<MovementMapId>("inlet");
   const selectedMap = useMemo(
-    () => getPracticeMapById(playedMapId ?? selectedMapId),
-    [playedMapId, selectedMapId],
+    () => getPracticeMapById(playedMapId ?? (menuTab === "movement" ? movementPick : selectedMapId)),
+    [menuTab, movementPick, playedMapId, selectedMapId],
   );
   const characterOverride = useMemo(() => {
     const def = getCharacterById(selectedCharacterId);
@@ -423,8 +430,6 @@ export function GameRoot({
   ]);
   const handleEnterPractice = useCallback(() => enterPractice(selectedMap), [enterPractice, selectedMap]);
 
-  // The menu is gone during play: what it showed is kept here.
-  const [menuTab, setMenuTabShown] = useState<MenuTab>("play");
   const [challengePick, setChallengePick] = useState<ChallengePick>({ challenge: "first-shot", place: "primary" });
   const runUp = useRun().phase !== "idle";
 
@@ -433,6 +438,8 @@ export function GameRoot({
     enterPractice(getPracticeMapById(getChallenge(challengePick.challenge).area));
   }, [challengePick, enterPractice, settings.loadout]);
 
+  const handleStartMovement = useCallback((map: MovementMapId) => enterPractice(getPracticeMapById(map)), [enterPractice]);
+
   // The first time a finger plays, one page comes before it. Should it not have come through, he plays without.
   const isAsked = settings.touch.asked;
   const [FirstPlay, setFirstPlayPage] = useState<FirstPlayPage | null>(null);
@@ -440,7 +447,7 @@ export function GameRoot({
     if (!TOUCH_PLAY || isAsked) return;
     loadPart("firstPlay", () => import("./phone/FirstPlay")).then((page) => setFirstPlayPage(() => page.default)).catch(() => undefined);
   }, [isAsked]);
-  const askFirst = (what: "map" | "challenge", play: () => void) => {
+  const askFirst = (what: "map" | "challenge" | "movement", play: () => void) => {
     if (FirstPlay && !isAsked && whoAsks() === "touch") setFirstPlay(what);
     else play();
   };
@@ -452,6 +459,7 @@ export function GameRoot({
     handleTouchChange({ asked: true });
     setFirstPlay(null);
     if (firstPlay === "challenge") handleStartChallenge();
+    else if (firstPlay === "movement") handleStartMovement(movementPick);
     else handleEnterPractice();
   };
 
@@ -586,6 +594,9 @@ export function GameRoot({
             challengePick={challengePick}
             onChallengePick={setChallengePick}
             onStartChallenge={() => askFirst("challenge", handleStartChallenge)}
+            movementPick={movementPick}
+            onMovementPick={setMovementPick}
+            onStartMovement={(map) => askFirst("movement", () => handleStartMovement(map))}
             onOpenSettings={handleOpenSettingsModal}
             behindSettings={menuSettingsOpen || firstPlay !== null}
             selectedCharacterId={selectedCharacterId}
@@ -633,6 +644,7 @@ export function GameRoot({
         paused={isGameplayPaused}
         pickingGuns={overlay === "guns"}
         isAimingDownSight={isAimingDownSight}
+        guns={selectedMap.world !== "moves"}
       >
         {PhonePause && hasPhonePages && showPauseMenu
           ? (

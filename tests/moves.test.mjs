@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 import { HZ, playMap, worldOf } from "./moves-player.mjs";
 import { INLET_ROUTE, STANDPIPE_ROUTE } from "./moves-routes.mjs";
-import { searchLeg } from "./moves-search.mjs";
+import { playParts, searchLeg } from "./moves-search.mjs";
 import { FAIR_MS, OWN_MOVES, playAtRandom, playHands, pressWindows } from "./moves-sweeps.mjs";
 
 const { MOVEMENT_MAPS, getMovementMap } = await loadModule("/src/sim/maps/moves/index.ts");
@@ -96,11 +96,28 @@ describe("movement maps", () => {
   }
 
   test("Standpipe: no leg without its own move", () => {
-    for (const { leg, without, near } of OWN_MOVES) {
-      const { done, nearest } = searchLeg(STANDPIPE, leg - 1, { without, near, tries: 300, rounds: 6, seed: leg });
-      assert.equal(done, 0, `leg ${leg} without ${without.join(" or ")}`);
+    for (const { leg, ...how } of OWN_MOVES) {
+      const { done, nearest } = searchLeg(STANDPIPE, leg - 1, { ...how, tries: 300, rounds: 6, seed: leg });
+      assert.equal(done, 0, `leg ${leg} without ${how.without.join(" or ")}`);
       assert.ok(nearest > 0.3);
     }
+  });
+});
+
+describe("the last leg of Standpipe", () => {
+  // Found by the search on the first form of its yellow wall: a slide-jump over the thin wall and two kicks, no boost.
+  const part = ([s, yaw, side, crouch, jump]) => ({ s, yaw, w: true, side, crouch: crouch === 1, jump: jump === 1, wheel: false });
+  const WITHOUT_BOOST = [
+    [0.555, -146.5, 0, 0, 0], [1.176, -173.2, 0, 1, 1], [0.02, -132.9, 0, 0, 1], [0.31, -206.5, 1, 1, 0], [0.072, -27, 0, 0, 0],
+    [0.79, -127.8, 0, 1, 1], [0.086, -143.1, 0, 1, 1], [0.02, -124.8, -1, 1, 1], [0.474, -190.5, 0, 0, 1],
+  ].map(part);
+
+  test("its wall is out of reach without the boost", () => {
+    const isWall = ({ minX, maxY }) => minX === 15.6 && maxY === 17;
+    assert.equal(STANDPIPE.blocks.filter(isWall).length, 1);
+    const before = { ...STANDPIPE, blocks: STANDPIPE.blocks.map((block) => (isWall(block) ? { ...block, minZ: -3.6, minY: 11.5 } : block)) };
+    assert.ok(playParts(before, 7, WITHOUT_BOOST, ["boost"]).done, "these keys got there once, so they say something");
+    assert.ok(!playParts(STANDPIPE, 7, WITHOUT_BOOST, ["boost"]).done);
   });
 });
 
@@ -138,13 +155,20 @@ describe("a run on a movement map", () => {
     const input = { moveX: 0, moveY: 1, sprint: true, jumpPresses: 1 };
     state.y = -5;
     again.beforeTick(state, input);
-    assert.ok(again.afterTick(state, 1 / HZ));
+    assert.equal(again.afterTick(state, 1 / HZ), INLET.gates[0].back.yaw * DEG, "and it says where he looks");
     again.beforeTick(state, input);
     assert.deepEqual([input.moveY, input.sprint, input.jumpPresses], [0, false, 0]);
     const later = { moveX: 0, moveY: 1, sprint: true, jumpPresses: 1 };
     state.t += FALL_WAIT_S + 1e-3;
     again.beforeTick(state, later);
     assert.deepEqual([later.moveY, later.sprint, later.jumpPresses], [1, true, 1]);
+  });
+
+  test("nobody is faster than another", () => {
+    const run = new MovesRun(INLET);
+    const input = { sprintScale: 1.4, jogScale: 1.2, walkScale: 1, crouchScale: 0.5 };
+    run.beforeTick({ t: 0 }, input);
+    assert.deepEqual(input, { sprintScale: 1, jogScale: 1, walkScale: 1, crouchScale: 1 });
   });
 
   test("back keeps the clock, again puts it to 0", () => {
@@ -155,6 +179,7 @@ describe("a run on a movement map", () => {
     assert.ok(back.run.timeAt(back.sim.state.t) > 0.3);
     const again = playFrames(INLET, SCRIPT, { fps: 60, seconds: 1.55, asks: [{ at: 1.5, what: "askRestart" }] });
     assert.equal(again.events.at(-1).type, "restarted");
+    assert.equal(playFrames(INLET, SCRIPT, { fps: 60, seconds: 1.5, asks: [{ at: 1.5, what: "askRestart" }] }).sim.placedYaw, 0);
     assert.equal(again.run.phase, "ready");
     assert.equal(again.run.timeAt(again.sim.state.t), 0);
     assert.ok(Math.abs(again.sim.view.z - INLET.gates[0].back.z) < 0.6, "the picture jumps there at once");

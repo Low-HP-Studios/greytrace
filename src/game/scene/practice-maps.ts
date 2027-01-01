@@ -1,6 +1,8 @@
 import type { BlockingVolume, JumpPad, WalkableSurface } from '../map-layout';
-import type { CollisionRect, MapId, TargetState, WorldBounds } from '../types';
+import type { CollisionCircle, CollisionRect, MapId, TargetState, WorldBounds } from '../types';
 import { createDefaultTargets } from '../target-logic';
+import { getMovementMap } from '../../sim/maps/moves';
+import type { MovementMapId } from '../../sim/maps/moves/movement-map';
 import { SALTERN_BOUNDS, salternFloors, SALTERN_SPAWNS } from '../../sim/maps/saltern';
 import { MOVEMENT_MAP_OPEN, SALTERN_OPEN } from '../internal';
 import { getPlayerBounds, getShoreSurfaces } from './beach/beach-layout';
@@ -8,6 +10,7 @@ import { type Land, MOVEMENT_LAND, SALTERN_LAND } from './beach/land';
 import type { GreyboxPropBox } from './greybox-geometry';
 import { HALLS } from './hall/halls';
 import { LAB_ARCH_BOXES, LAB_FRAMES, LAB_SPAWN, LAB_SURFACES, LAB_VOLUMES } from './lab/lab-layout';
+import { movesSurfaces, movesVolumes, pipeBoxes } from './moves/moves-map';
 import {
   createPlaygroundTargets,
   getPlaygroundArea,
@@ -27,7 +30,7 @@ export type OccluderVolume = {
  * world: then only the spawn and the section that is on differ, and going from
  * one to the other builds nothing.
  */
-export type WorldId = 'range' | 'movement' | 'saltern';
+export type WorldId = 'range' | 'movement' | 'saltern' | 'moves';
 
 export type PracticeMapDefinition = {
   id: MapId;
@@ -35,7 +38,7 @@ export type PracticeMapDefinition = {
   label: string;
   description: string;
   supportsStressMode: boolean;
-  /** The flat ground; sea, dunes and palms are worked out from it. None: the range, which is under a roof (scene/hall/). */
+  /** The flat ground; sea, dunes and palms are worked out from it. None: under a roof, as the range (scene/hall/) and the movement maps (scene/moves/). */
   land?: Land;
   worldBounds: WorldBounds;
   playerBounds?: WorldBounds;
@@ -49,6 +52,10 @@ export type PracticeMapDefinition = {
   targets: readonly TargetState[];
   walkableSurfaces?: readonly WalkableSurface[];
   blockingVolumes?: readonly BlockingVolume[];
+  /** Round and as high as the map: nobody gets through, and nobody kicks off it. */
+  circles?: readonly CollisionCircle[];
+  /** Beside the blocks, for the camera alone. */
+  cameraVolumes?: readonly BlockingVolume[];
   /** Thin things without collision (sign frames, arches), for their shade on the sand. */
   frames: readonly GreyboxPropBox[];
   jumpPads?: readonly JumpPad[];
@@ -140,6 +147,32 @@ const SALTERN_PRACTICE_MAP: PracticeMapDefinition = {
   frames: SALTERN_FRAMES,
 };
 
+// ── Movement maps ──────────────────────────────────────────
+// Against the clock and with empty hands: sim/maps/moves/ has all of them, scene/moves/ is their side of the game.
+
+function movesMap(id: MovementMapId): PracticeMapDefinition {
+  const map = getMovementMap(id);
+  const { x, y, z, yaw } = map.gates[0].back;
+  return {
+    id,
+    world: 'moves',
+    label: map.name,
+    description: map.idea,
+    supportsStressMode: false,
+    worldBounds: map.hall,
+    playerBounds: map.hall,
+    collisionRects: [],
+    occluderVolumes: [],
+    playerSpawn: { position: [x, y, z], yaw: (yaw * Math.PI) / 180, pitch: -0.05 },
+    targets: [],
+    walkableSurfaces: movesSurfaces(map),
+    blockingVolumes: movesVolumes(map),
+    circles: map.pipes,
+    cameraVolumes: pipeBoxes(map),
+    frames: [],
+  };
+}
+
 // ── Playground areas ───────────────────────────────────────
 // The bot arena and the drone field are parts of the range map
 // (scene/playground/layout.ts); each also has its own map id that is the same
@@ -163,6 +196,8 @@ export const PRACTICE_MAPS: Record<MapId, PracticeMapDefinition> = {
   // While the movement map is not open (internal.ts), a saved pick of it
   // starts at the range spawn instead.
   lab: MOVEMENT_MAP_OPEN ? MOVEMENT_PRACTICE_MAP : { ...RANGE_PRACTICE_MAP, id: 'lab' },
+  inlet: movesMap('inlet'),
+  standpipe: movesMap('standpipe'),
   saltern: SALTERN_OPEN ? SALTERN_PRACTICE_MAP : { ...RANGE_PRACTICE_MAP, id: 'saltern' },
 };
 

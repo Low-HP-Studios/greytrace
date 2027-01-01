@@ -7,6 +7,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import "./menu/menu.css";
+import type { MovementMapId } from "../sim/maps/moves/movement-map";
 import { type PadHint, PadHints } from "./hud/PadPrint";
 import { padFocus } from "./input/focus/focus-move";
 import { padModel } from "./input/focus/pad-model";
@@ -26,6 +27,7 @@ import {
   isModePlayable,
   type MenuMode,
 } from "./menu/menu-modes";
+import { MovementPage } from "./menu/movement/MovementPage";
 import { StillGun } from "./menu/StillGun";
 import { ClosedPlay } from "./phone/closed-play";
 import { useIsPlayClosed } from "./phone/play-closed";
@@ -46,6 +48,9 @@ type ExperienceMenuOverlayProps = {
   challengePick: ChallengePick;
   onChallengePick: (pick: ChallengePick) => void;
   onStartChallenge: () => void;
+  movementPick: MovementMapId;
+  onMovementPick: (map: MovementMapId) => void;
+  onStartMovement: (map: MovementMapId) => void;
   onOpenSettings: () => void;
   /** The settings window covers it: no key or Tab reaches the menu. */
   behindSettings: boolean;
@@ -62,7 +67,8 @@ type ExperienceMenuOverlayProps = {
   shownKeys: ControlBindings;
 };
 
-export type MenuTab = "play" | "challenges" | "guns" | "character" | "career";
+/** `movement` has no tab of its own: one gets there from Movement under Play, and back to it. */
+export type MenuTab = "movement" | "play" | "challenges" | "guns" | "character" | "career";
 
 const NAV_ITEMS: ReadonlyArray<{ id: MenuTab; label: string }> = [
   { id: "play", label: "Play" },
@@ -77,6 +83,7 @@ const BUILD_VERSION = "0.3.0";
 /** Where a controller begins on each page. */
 const STARTS: Record<MenuTab, string> = {
   play: ".gt-home .gt-play",
+  movement: '.gt-mv [role="radio"][aria-checked="true"]',
   challenges: '.gt-ch [role="radio"][aria-checked="true"]',
   guns: ".gt-gun-row.is-shown",
   character: '.gt-pages-left [aria-checked="true"]',
@@ -236,6 +243,7 @@ function HomePanel({
   onSelectMode,
   onEnter,
   onShowGun,
+  onShowMovement,
 }: {
   modes: readonly MenuMode[];
   mode: MenuMode;
@@ -243,6 +251,7 @@ function HomePanel({
   onSelectMode: (mode: MenuMode) => void;
   onEnter: () => void;
   onShowGun: (slot: GunSlot) => void;
+  onShowMovement: () => void;
 }) {
   const isClosed = useIsPlayClosed();
   return (
@@ -268,6 +277,13 @@ function HomePanel({
             disabled={!isModePlayable(mode)}
           />
         )}
+        {mode.mapId === "lab"
+          ? (
+            <button type="button" className="gt-btn gt-home-maps" onClick={onShowMovement}>
+              Maps against the clock
+            </button>
+          )
+          : null}
       </div>
 
       <div className="gt-home-kit" aria-label="Loadout">
@@ -285,6 +301,9 @@ export function ExperienceMenuOverlay({
   challengePick,
   onChallengePick,
   onStartChallenge,
+  movementPick,
+  onMovementPick,
+  onStartMovement,
   onOpenSettings,
   behindSettings,
   selectedCharacterId,
@@ -345,9 +364,10 @@ export function ExperienceMenuOverlay({
     }
   }, [setActiveTab]);
 
+  const shownTab = activeTab === "movement" ? "play" : activeTab;
   const menuRef = useRef<HTMLDivElement>(null);
   const stepTab = (by: number) => {
-    const index = NAV_ITEMS.findIndex((item) => item.id === activeTab);
+    const index = NAV_ITEMS.findIndex((item) => item.id === shownTab);
     selectTab(NAV_ITEMS[(index + by + NAV_ITEMS.length) % NAV_ITEMS.length].id);
   };
   useFocusLayer({
@@ -395,7 +415,7 @@ export function ExperienceMenuOverlay({
   }, [activeTab, behindSettings, selectTab]);
 
   const handleNavKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
-    const index = NAV_ITEMS.findIndex((item) => item.id === activeTab);
+    const index = NAV_ITEMS.findIndex((item) => item.id === shownTab);
     let next = -1;
     if (event.key === "ArrowRight") next = (index + 1) % NAV_ITEMS.length;
     if (event.key === "ArrowLeft") next = (index - 1 + NAV_ITEMS.length) % NAV_ITEMS.length;
@@ -424,7 +444,7 @@ export function ExperienceMenuOverlay({
           onKeyDown={handleNavKeyDown}
         >
           {NAV_ITEMS.map((item) => {
-            const active = item.id === activeTab;
+            const active = item.id === shownTab;
             return (
               <button
                 key={item.id}
@@ -477,7 +497,7 @@ export function ExperienceMenuOverlay({
         id="gt-menu-panel"
         className={`gt-stage${activeTab === "career" ? " gt-stage--scroll" : ""}`}
         role="tabpanel"
-        aria-labelledby={`gt-tab-${activeTab}`}
+        aria-labelledby={`gt-tab-${shownTab}`}
       >
         {activeTab === "play" ? (
           <HomePanel
@@ -492,6 +512,7 @@ export function ExperienceMenuOverlay({
               padFocus.forgetPages("page-guns");
               selectTab("guns", true);
             }}
+            onShowMovement={() => selectTab("movement")}
           />
         ) : null}
 
@@ -525,6 +546,10 @@ export function ExperienceMenuOverlay({
             onStart={onStartChallenge}
           />
         ) : null}
+
+        {activeTab === "movement"
+          ? <MovementPage pick={movementPick} onPick={onMovementPick} onStart={onStartMovement} onBack={() => selectTab("play", true)} />
+          : null}
 
         {activeTab === "career" ? <CareerPage onShowChallenges={() => selectTab("challenges", true)} /> : null}
       </main>

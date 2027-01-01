@@ -1,0 +1,110 @@
+/* The page of the movement maps (MovementPage.tsx). Most of it is that of the Challenges page (challenges.css). */
+
+.gt-menu--movement .gt-stage {
+  overflow-y: auto;
+}
+
+.gt-home-maps {
+  align-self: flex-start;
+  margin-top: 0.75rem;
+}
+
+.gt-mv .gt-ch-head {
+  align-items: center;
+}
+
+/* Few maps: a row is no higher than it needs. */
+.gt-mv .gt-ch-list {
+  flex: none;
+  grid-auto-rows: minmax(6.5rem, auto);
+}
+
+.gt-mv-kind {
+  min-width: 4rem;
+  justify-items: start;
+}
+
+.gt-mv-kind span {
+  color: rgba(235, 233, 228, 0.7);
+  font-size: 0.92rem;
+}
+
+.gt-mv-medals {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  margin: auto 0 0;
+  padding-top: 1.1rem;
+}
+
+.gt-mv-medals > div {
+  padding: 0.6rem 0.8rem 0.7rem;
+  border: 1px solid var(--gt-line);
+  background: rgba(21, 24, 27, 0.88);
+}
+
+.gt-mv-medals dt {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: rgba(235, 233, 228, 0.8);
+  font-size: 0.85rem;
+}
+
+.gt-mv-medals dt::before {
+  content: '';
+  width: 0.85rem;
+  height: 0.95rem;
+  background: var(--medal);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
+
+.gt-mv-medals dd {
+  margin: 0.35rem 0 0;
+  font-size: 1.9rem;
+}
+
+.gt-mv-medals .is-bronze {
+  --medal: #b8703f;
+}
+
+.gt-mv-medals .is-silver {
+  --medal: #c6ccd0;
+}
+
+.gt-mv-medals .is-gold {
+  --medal: #e9b93a;
+}
+
+/* A phone: the panel is low, so the medals come closer, and on the lowest glass stand in one line each. */
+@media (max-height: 599px) {
+  html[data-phone] .gt-mv-medals {
+    gap: 0.4rem;
+    padding-top: 0;
+  }
+
+  html[data-phone] .gt-mv-medals > div {
+    padding: 0.35rem 0.6rem 0.45rem;
+  }
+
+  html[data-phone] .gt-mv-medals dt {
+    font-size: 0.8rem;
+  }
+}
+
+@media (max-height: 359px) {
+  html[data-phone] .gt-mv-medals > div {
+    padding: 0.2rem 0.5rem 0.3rem;
+  }
+
+  html[data-phone] .gt-mv-medals dd {
+    margin-top: 0.1rem;
+    font-size: 1.35rem;
+  }
+}
+
+@media (max-height: 300px) {
+  html[data-phone] .gt-mv .gt-ch-how {
+    display: none;
+  }
+}

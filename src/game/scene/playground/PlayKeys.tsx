@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { openGunRack } from "../../session";
+import { openGunRack, setPlayHasGuns } from "../../session";
 import { pressBotLevel, pressHelp, setPlayHasBots } from "./play-actions";
 import { getPlaygroundHud, setPlaygroundActive, setPlaygroundSection } from "./playground-store";
 
@@ -7,15 +7,17 @@ import { getPlaygroundHud, setPlaygroundActive, setPlaygroundSection } from "./p
  * The keys of play that are the same on every map: H help, B gun rack, and N for
  * the bot level where there are bots. Also says that play is on, for the HUD.
  */
-export function PlayKeys({ enabled, bots }: {
+export function PlayKeys({ enabled, bots, guns }: {
   /** Gameplay is live (playing, input enabled). */
   enabled: boolean;
   bots: boolean;
+  guns: boolean;
 }) {
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
 
   useEffect(() => setPlayHasBots(bots), [bots]);
+  useEffect(() => setPlayHasGuns(guns), [guns]);
 
   useEffect(() => {
     setPlaygroundActive(enabled);

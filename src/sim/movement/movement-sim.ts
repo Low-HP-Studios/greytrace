@@ -32,8 +32,8 @@ export type MoveSettings = Pick<MoveInput,
 export type TickRules = {
   /** May change the keys of the tick that comes. */
   beforeTick: (state: MoveState, input: MoveInput) => void;
-  /** Says whether it put him somewhere else. */
-  afterTick: (state: MoveState, tickS: number) => boolean;
+  /** Where he looks (radians) if it put him somewhere else, or null. */
+  afterTick: (state: MoveState, tickS: number) => number | null;
 };
 
 /** How far an edge goes on from a place on it, seen by who comes at it, and how deep the block is (metres). */
@@ -190,6 +190,8 @@ export class MovementSim {
   autopilot: ((state: MoveState, input: MoveInput) => boolean) | null = null;
 
   rules: TickRules | null = null;
+  /** In the last `advance` the rules put him somewhere else: this is where he looks there. Else null. */
+  placedYaw: number | null = null;
 
   private readonly input = createInput();
   private readonly before = createDrawn();
@@ -215,6 +217,11 @@ export class MovementSim {
   /** What happened in the ticks of the last `advance`. */
   get events(): EventList {
     return this.state.events;
+  }
+
+  /** The time of the last frame on the clock of the state (seconds). */
+  get nowS(): number {
+    return Number.isNaN(this.originMs) ? this.state.t : (this.lastMs - this.originMs) / 1000;
   }
 
   /**
@@ -350,6 +357,7 @@ export class MovementSim {
   advance(nowMs: number, yaw: number): MovementView {
     const { state } = this;
     state.events.count = 0;
+    this.placedYaw = null;
     if (Number.isNaN(this.originMs)) {
       this.originMs = nowMs - state.t * 1000;
       this.lastMs = nowMs;
@@ -368,6 +376,7 @@ export class MovementSim {
       this.input.yaw = frameMs > 0
         ? lerp(this.lastYaw, yaw, Math.max(0, Math.min(1, (endMs - this.lastMs) / frameMs)))
         : yaw;
+      if (this.placedYaw !== null) this.input.yaw = this.placedYaw;
       if (this.autopilot) {
         const { yaw: looks } = this.input;
         Object.assign(this.input, AS_TUNED);
@@ -378,7 +387,9 @@ export class MovementSim {
       }
       this.rules?.beforeTick(state, this.input);
       stepMovement(this.world, state, this.input, TICK_S);
-      if (this.rules?.afterTick(state, TICK_S)) {
+      const placedYaw = this.rules?.afterTick(state, TICK_S) ?? null;
+      if (placedYaw !== null) {
+        this.placedYaw = placedYaw;
         // No picture on the way there.
         copyDrawn(this.before, state);
         this.placed = true;
@@ -387,7 +398,7 @@ export class MovementSim {
     const { events } = state;
     for (let i = 0; i < events.count; i += 1) events.items[i].atMs = this.originMs + events.items[i].t * 1000;
     this.lastMs = nowMs;
-    this.lastYaw = yaw;
+    this.lastYaw = this.placedYaw ?? yaw;
     this.fillView(nowMs, frameMs);
     return this.view;
   }

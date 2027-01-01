@@ -199,6 +199,7 @@ import { gunAside, gunIsFree, PunchHand, viewNod } from "./runtime/punch-hand";
 import { isReallyInAir, type PunchLook, type PunchSituation, Punches } from "./runtime/punches";
 import { footstepSurfaceAt } from "./beach/beach-layout";
 import { hallStepAt } from "./hall/halls";
+import { takeMovesAction } from "./moves/moves-play";
 import { publishSpread, showCrosshairAhead } from "../hud/spread-readout";
 import { showBoost } from "../hud/boost-events";
 import { publishLoadoutHud } from "../hud/loadout-hud-store";
@@ -470,7 +471,8 @@ const loadGunSounds = (id: LoadedGun["id"], look: GunLook | null) =>
   sharedAudioManager.loadGunSounds(id, look?.sounds ?? null, look?.hitSound ?? null);
 
 /** What his feet sound like there: steps, jumps, landings and slides all ask here. */
-const groundUnder = (world: PracticeMapDefinition["world"], y: number, z: number) => world === "range" ? hallStepAt(y, z) : footstepSurfaceAt(y);
+const groundUnder = (world: PracticeMapDefinition["world"], y: number, z: number) =>
+  world === "moves" ? "concrete" : world === "range" ? hallStepAt(y, z) : footstepSurfaceAt(y);
 
 export const GameplayRuntime = forwardRef<
   GameplayRuntimeHandle,
@@ -1167,6 +1169,7 @@ export const GameplayRuntime = forwardRef<
 
   const handleAction = useCallback(
     (action: string) => {
+      if (takeMovesAction(action)) return;
       const weapon = weaponRef.current;
       if (action === "equipRifle" || action === "equipSniper" || action === "unarm" || action === "otherGun") {
         if (runKeys.current.otherGun()) return;
@@ -1303,8 +1306,9 @@ export const GameplayRuntime = forwardRef<
   const controller = usePlayerController({
     kept,
     collisionRects: practiceMap.collisionRects,
-    collisionCircles: targetBlockers,
+    collisionCircles: practiceMap.circles ?? targetBlockers,
     blockingVolumes: practiceMap.blockingVolumes,
+    cameraVolumes: practiceMap.cameraVolumes,
     jumpPads: practiceMap.jumpPads,
     worldBounds: practiceMap.playerBounds ?? practiceMap.worldBounds,
     spawnPosition,

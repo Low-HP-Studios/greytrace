@@ -52,15 +52,17 @@ const BLOCKS: readonly MapBlock[] = [
   // Leg 7, under the bar and out: 12 m.
   { ...slab(-10.4, -9.6, -HALF, -IN + 1, 12.5, 0.4), use: "bar", noClimb: true }, wall(-10.4, -9.6, -HALF, -IN + 1, 12.5, 17),
   north(-IN, -7.4, 10.8), north(4.3, HALF, 11.2),
-  // Leg 8, the last one: over a thin wall, the boost, and off the yellow wall on the way.
+  // Leg 8, the last one: over a thin wall, the boost, and off the yellow wall on the way. That wall starts
+  // as far off and as high as a boost comes: nearer or lower, a slide-jump reaches it too and does without.
   slab(3.5, HALF, -IN, -8.2, 13.2, 2.6, "touch"), slab(EAST.minX, EAST.maxX, 5.5, HALF, 13.6),
-  { ...wall(HALF - 0.4, HALF, -3.6, 5.5, 11.5, 17), use: "touch" },
+  { ...wall(HALF - 0.4, HALF, -2.5, 5.5, 12.6, 17), use: "touch" },
 ];
 
 const fall = (y: number) => y - 2.2;
 
 export const STANDPIPE: MovementMap = {
-  id: "standpipe", version: 1, name: "Standpipe", level: "hard", size: "short",
+  id: "standpipe", version: 1, name: "Standpipe", idea: "Straight up a shaft. Eight legs, and nothing easier gets past any of them.",
+  level: "hard", size: "short",
   blocks: BLOCKS, ramps: [], pipes: [{ x: 0, z: 0, radius: PIPE }],
   gates: [
     { name: "Start", ...WEST, minZ: 10, maxZ: HALF, minY: -0.1, back: { x: -12.5, y: 0, z: 14.5, yaw: 0 }, fallY: fall(0) },

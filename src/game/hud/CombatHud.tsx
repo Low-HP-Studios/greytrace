@@ -28,6 +28,8 @@ type CombatHudProps = {
   /** The gun menu is open. */
   pickingGuns: boolean;
   isAimingDownSight: boolean;
+  /** The map has guns; else their plates and the word how to get one are not there. */
+  guns: boolean;
   /** The settings window: it sits in the middle of the screen. */
   children?: ReactNode;
 };
@@ -43,6 +45,7 @@ export function CombatHud({
   paused,
   pickingGuns,
   isAimingDownSight,
+  guns,
   children,
 }: CombatHudProps) {
   const { activeWeapon, boltCycle, aimingState } = state;
@@ -90,9 +93,9 @@ export function CombatHud({
         {visible && !paused && panels.stanceSign && !onGlass
           ? <StanceSign walkKey={keybinds.walkModifier} />
           : null}
-        {visible && !paused && !onGlass ? <GunHud keybinds={keybinds} loadout={loadout} /> : null}
+        {guns && visible && !paused && !onGlass ? <GunHud keybinds={keybinds} loadout={loadout} /> : null}
         {/* Mounted for the whole run, also behind a pause: a new start is a new one. */}
-        {visible ? <GunPrompt hidden={paused} menuOpen={pickingGuns} /> : null}
+        {guns && visible ? <GunPrompt hidden={paused} menuOpen={pickingGuns} /> : null}
       </div>
       {visible && !paused ? <KillPulse /> : null}
     </>

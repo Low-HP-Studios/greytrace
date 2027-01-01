@@ -17,10 +17,12 @@ export type WindowMode = "windowed" | "fullscreen";
 export type PictureShape = "screen" | "16:10" | "4:3" | "5:4";
 /**
  * "range" is the range with the default spawn; "bots" and "drones" are the same
- * map spawning in that area. "lab" is the movement map, "saltern" the salt works (practice-maps.ts).
+ * map spawning in that area. "lab" is the movement map, "saltern" the salt works,
+ * "inlet" and "standpipe" the movement maps against the clock (practice-maps.ts).
  */
-export type MapId = "range" | "bots" | "drones" | "lab" | "saltern";
+export type MapId = "range" | "bots" | "drones" | "lab" | "saltern" | "inlet" | "standpipe";
 export const DEFAULT_PRACTICE_MAP_ID: MapId = "range";
+/** What can be picked under Play and is saved. The movement maps have a page of their own (menu/movement/). */
 export const PRACTICE_MAP_IDS: readonly MapId[] = ["range", "bots", "drones", "lab", "saltern"];
 
 export type ExperiencePhase = 'menu' | 'playing';
