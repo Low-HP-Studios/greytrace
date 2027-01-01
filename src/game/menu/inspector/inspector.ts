@@ -19,6 +19,8 @@ import { Shelf } from "./shelf";
 
 /** Guns kept ready: a gun is about 40 MB on the graphics card, a quarter of that on a phone. */
 const MAX_GUNS = isPhone ? 8 : 5;
+/** While a phone shows him, only what he holds: his clothes need the room, and a still picture stands in until a gun is back. */
+const MAX_GUNS_BESIDE_BODY = isPhone ? 0 : MAX_GUNS;
 const MAX_BODIES = 2;
 const MAX_KNIVES = 2;
 
@@ -99,6 +101,7 @@ export class Inspector {
   private async layGun(look: GunLook): Promise<Shown> {
     const mine = ++this.asked;
     const outdated = () => this.closed || mine !== this.asked;
+    this.guns.keep(MAX_GUNS);
     const gun = await this.getGun(look);
     if (outdated()) return "outdated";
     if (!gun) return "missing";
@@ -206,6 +209,7 @@ export class Inspector {
     }
     const keepView = this.view.current?.key.startsWith("body|") ?? false;
     this.view.show(body.subject, keepView);
+    this.guns.keep(MAX_GUNS_BESIDE_BODY);
     // His views go by what he holds and how tall he is.
     if (keepView && (changed || !seen)) this.view.lookAgain();
     return "shown";

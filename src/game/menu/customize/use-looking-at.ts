@@ -43,6 +43,8 @@ function useLookingAt<T extends object>(
   show: (worn: T, look: Partial<T>) => T,
 ): LookingAt<T> {
   const [held, setHeld] = useState<Held<T> | null>(null);
+  // Another gun ends the look for good: back at the first one he sees what it wears.
+  if (held && held.of !== of) setHeld(null);
   const look = useMemo(() => readHeld(held, of, worn), [held, of, worn]);
   const shown = useMemo(() => show(worn, look), [show, worn, look]);
   const looking = isLooking(look);
