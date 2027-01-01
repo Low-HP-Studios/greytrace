@@ -14,7 +14,7 @@ const { getActionKeys } = await loadModule("/src/game/settings/bindings.ts");
 const { DEFAULT_CONTROL_BINDINGS, DEFAULT_SECOND_KEYS } = await loadModule("/src/game/types.ts");
 const { HAND_ALONE } = await loadModule("/src/game/Weapon.ts");
 const { solveArmIK } = await loadModule("/src/game/scene/runtime/arm-ik.ts");
-const { GunDraw, gunAway } = await loadModule("/src/game/scene/runtime/gun-draw.ts");
+const { GunDraw, LATE_MS, gunAway } = await loadModule("/src/game/scene/runtime/gun-draw.ts");
 const { ViewChange } = await loadModule("/src/game/scene/runtime/view-change.ts");
 const { SheathDraw } = await loadModule("/src/game/scene/runtime/sheath-draw.ts");
 const { createKnifeSheath } = await loadModule("/src/game/scene/runtime/knife-sheath.ts");
@@ -217,7 +217,7 @@ describe("a gun from the back or the thigh", () => {
           }
         }
       } else {
-        draw.carry(gun, targets, lowered, comes, own, grip, null, null, leftMs, right, he.skeleton.left, chest, turn, dt / 1000);
+        draw.carry(gun, targets, lowered, comes, own, grip, null, null, change.isOnWay(false) ? Math.max(LATE_MS, leftMs) : leftMs, right, he.skeleton.left, chest, turn, dt / 1000);
         if (step(draw.inHand, draw.anew)) draw.goAlong(gun, targets);
       }
       solveArmIK(he.skeleton.right, targets.rightWrist, targets.rightQuat, pole, 1);

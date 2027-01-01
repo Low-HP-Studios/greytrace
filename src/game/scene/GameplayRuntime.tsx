@@ -161,7 +161,7 @@ import { IK_DEBUG_ENABLED, setIkDebugContext, setIkDebugTransient } from "./runt
 import { beginIkCorrections } from "./runtime/ik-corrections";
 import { ClassicArms } from "./runtime/classic-arms";
 import { FLUNG_OPEN_SECONDS, GripFingers } from "./runtime/grip-fingers";
-import { GunDraw, type Holstered, type HolsterPlace } from "./runtime/gun-draw";
+import { GunDraw, LATE_MS, type Holstered, type HolsterPlace } from "./runtime/gun-draw";
 import { GunLeavings, type LeavingsSituation } from "./runtime/gun-leavings";
 import { isShoulderedStance } from "../weapons/stances";
 import { SightWindow } from "./runtime/sight-glass";
@@ -3286,10 +3286,11 @@ export const GameplayRuntime = forwardRef<
         ) ? nextGrip : null;
         const { lowered, lowerMs, raiseMs } = switchState;
         if (viewChange?.leaves(displayedGun)) gunDraw.setOff();
+        const inTime = comes ? (lowered - 1 + HAND_ALONE) * raiseMs : (1 - lowered) * lowerMs + (next ? HAND_ALONE * raiseMs : 0);
         gunDraw.carry(
           ikWeaponGroup, _gunHandTargets, lowered, comes,
           _holsterPose, ownGrip, next ? _nextHolster : null, next,
-          comes ? (lowered - 1 + HAND_ALONE) * raiseMs : (1 - lowered) * lowerMs + (next ? HAND_ALONE * raiseMs : 0),
+          viewChange?.isOnWay(false) ? Math.max(LATE_MS, inTime) : inTime,
           stanceSkeleton.right, stanceSkeleton.left, _chestFramePos, _chestFrameQuat, clampedDelta,
         );
         // (After V the hand goes on from where it was, and here that is not where the gun would be held.)

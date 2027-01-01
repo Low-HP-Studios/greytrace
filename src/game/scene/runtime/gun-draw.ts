@@ -18,6 +18,9 @@ import type { GunHandTargets } from "./weapon-stance";
  * Once per frame, after the gun is where it is held and the hands know their places on it: `carry` moves both.
  */
 
+/** Just after V the hand may have set off too late to be there in time. It then has at least this long, and the change of the view takes it the rest of the way (ms). */
+export const LATE_MS = 160;
+
 /** In the chest's frame: +x his left, +y up, +z ahead (metres). */
 type At = readonly [number, number, number];
 

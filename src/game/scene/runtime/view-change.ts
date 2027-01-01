@@ -138,6 +138,11 @@ export class ViewChange {
     return this.t < 1 && this.gun !== null && this.gun !== gun;
   }
 
+  /** It is on its way from the other view, or sets off in this frame. */
+  isOnWay(firstPerson: boolean): boolean {
+    return this.gun !== null && (this.t < 1 || firstPerson !== this.firstPerson);
+  }
+
   /** The chest as the body has it, before this view turns it after the arms. */
   readChest(chest: THREE.Object3D | null): void {
     if (chest) this.chestPose.copy(chest.quaternion);
