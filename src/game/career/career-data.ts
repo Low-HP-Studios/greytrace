@@ -133,7 +133,7 @@ export function getRecord(data: CareerData, id: ChallengeId, device: Device = "m
   return record && record.rules === rulesFor(id, device) ? record : null;
 }
 
-/** There were runs, but under older rules: the page says why they are gone. On 31 December 2026 the guns changed. */
+/** There were runs, but under older rules: the page says why they are gone. The last time, on 1 January 2027, the guns had changed. */
 export function wasReset(data: CareerData, id: ChallengeId, device: Device = "mouse"): boolean {
   return countRuns(data.runs[id] ?? null) > 0 && !getRecord(data, id, device);
 }

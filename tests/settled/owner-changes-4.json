@@ -1,0 +1,24 @@
+{
+  "note": "1 January 2027, after a play test with friends. Not a save of his: his words were \"bullet travel is a bit slow can we increase that\" and for the Anvil \"reduce the time to bullet recoil recovery, a bit lesser recoil, shooting again duration can be reduced\"; the numbers were worked out from them. On top of owner-changes-3.json.",
+  "game": "73143e1f (rebuild/j1-guns)",
+  "savedAt": "2027-01-01T00:00:00.000Z",
+  "changed": [
+    {"key": "bulletSpeed.close", "value": 610, "was": 340, "rules": {"bulletSpeed": 610}},
+    {"key": "bulletSpeed.middle", "value": 860, "was": 480, "rules": {"bulletSpeed": 860}},
+    {"key": "bulletSpeed.far", "value": 1350, "was": 800, "rules": {"bulletSpeed": 1350}},
+    {"key": "wren.bulletSpeed", "value": 500, "was": 280, "rules": {"bulletSpeed": 500}},
+    {"key": "hornet.bulletSpeed", "value": 540, "was": 300, "rules": {"bulletSpeed": 540}},
+    {"key": "anvil.bulletSpeed", "value": 580, "was": 320, "rules": {"bulletSpeed": 580}},
+    {"key": "anvil.interval", "value": 330, "was": 399, "rules": {"fireIntervalMs": 330}},
+    {"key": "anvil.up", "value": 35, "was": 45, "rules": {"recoil": [[0, 0, 0], [1, 1.4, 0]]}},
+    {"key": "anvil.return", "value": 280, "was": 420, "rules": {"returnMs": 280}},
+    {"key": "viper.bulletSpeed", "value": 580, "was": 320, "rules": {"bulletSpeed": 580}},
+    {"key": "hush.bulletSpeed", "value": 440, "was": 240, "rules": {"bulletSpeed": 440}},
+    {"key": "breach.bulletSpeed", "value": 470, "was": 260, "rules": {"bulletSpeed": 470}},
+    {"key": "arc.bulletSpeed", "value": 1100, "was": 620, "rules": {"bulletSpeed": 1100}},
+    {"key": "forge.bulletSpeed", "value": 790, "was": 440, "rules": {"bulletSpeed": 790}},
+    {"key": "tally.bulletSpeed", "value": 1280, "was": 760, "rules": {"bulletSpeed": 1280}},
+    {"key": "pike.bulletSpeed", "value": 1500, "was": 900, "rules": {"bulletSpeed": 1500}},
+    {"key": "kestrel.bulletSpeed", "value": 1800, "was": 1100, "rules": {"bulletSpeed": 1800}}
+  ]
+}

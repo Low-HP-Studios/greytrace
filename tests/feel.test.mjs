@@ -39,7 +39,7 @@ function made() {
 test("the 13 guns feel as their rules say", () => {
   // strong, weak, ms, one steady run
   const TABLE = {
-    wren: [0.52, 0.51, 59, false], hornet: [0.24, 0.63, 60, true], anvil: [0.78, 0.4, 86, false],
+    wren: [0.52, 0.51, 59, false], hornet: [0.24, 0.63, 60, true], anvil: [0.75, 0.41, 83, false],
     lancer: [0.34, 0.59, 60, true], viper: [0.41, 0.56, 60, true], hush: [0.36, 0.58, 42, false],
     breach: [1, 0.3, 110, false], arc: [0.41, 0.56, 60, true], forge: [0.5, 0.52, 57, false],
     tally: [0.75, 0.41, 84, false], pike: [0.75, 0.41, 83, false], kestrel: [0.81, 0.38, 89, false],

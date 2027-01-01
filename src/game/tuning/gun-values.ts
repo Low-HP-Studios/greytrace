@@ -533,7 +533,7 @@ const AIM_SPEED_VALUES: Record<GunFamily, TunedValue> = {
   far: aimSpeedValue("far"),
 };
 
-const BULLET_SPEEDS = { min: 150, max: 2000, step: 10 };
+const BULLET_SPEEDS = { min: 150, max: 3000, step: 10 };
 const describeFlight = (speed: number) => `${Math.round((40 - BULLET_INSTANT_METRES) / speed * 1000)} ms to 40 m`;
 const todaysFamilySpeed: Record<GunFamily, number> = {
   close: GUN_FAMILIES.close.bulletSpeed, middle: GUN_FAMILIES.middle.bulletSpeed, far: GUN_FAMILIES.far.bulletSpeed,
