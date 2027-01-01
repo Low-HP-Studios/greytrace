@@ -260,6 +260,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   keybinds: { ...DEFAULT_CONTROL_BINDINGS },
   secondKeys: { ...DEFAULT_SECOND_KEYS },
   characterMotion: DEFAULT_CHARACTER_MOTION,
+  gunHand: "right",
   missRing: true,
   killSound: DEFAULT_KILL_SOUND,
   skinKillSounds: true,
@@ -604,6 +605,7 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
           settings.characterMotion === "new"
         ? settings.characterMotion
         : defaults.settings.characterMotion,
+      gunHand: settings.gunHand === "left" ? "left" : "right",
       missRing: readBoolean(settings.missRing, defaults.settings.missRing),
       killSound: readKillSound(value.killVersion === undefined && settings.killSound === "mallet" ? undefined : settings.killSound),
       skinKillSounds: readBoolean(settings.skinKillSounds, defaults.settings.skinKillSounds),

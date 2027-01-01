@@ -2,7 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { useDevice } from "../../input/hands";
 import { MenuSection } from "../../SettingsPanels";
 import { formatKeyCode } from "../../settings-labels";
-import type { CharacterMotion, GameSettings } from "../../types";
+import type { CharacterMotion, GameSettings, GunHand } from "../../types";
 import { useHasKeys } from "../../phone/has-keys";
 import { type BindingCapture, type BindingKey, isWheel, type KeyMove, type KeyPlace, WHEEL_DOWN, WHEEL_UP } from "../bindings";
 import { FIXED_KEYS, type KeyConflict } from "../key-conflicts";
@@ -11,6 +11,11 @@ import { BINDING_ROWS } from "../settings-constants";
 const CHARACTER_MOTIONS: readonly { value: CharacterMotion; label: string }[] = [
   { value: "new", label: "New" },
   { value: "classic", label: "Classic" },
+];
+
+const GUN_HANDS: readonly { value: GunHand; label: string }[] = [
+  { value: "right", label: "Right" },
+  { value: "left", label: "Left" },
 ];
 
 type ControlsTabProps = {
@@ -47,7 +52,7 @@ export function ControlsTab({
     <div className="menu-sections">
       <MenuSection
         title="Movement"
-        blurb="How bodies move."
+        blurb="How bodies move, and which hand has the gun."
       >
         <div className="field-row">
           <div>
@@ -63,6 +68,27 @@ export function ControlsTab({
                 type="button"
                 className={`chip-btn ${settings.characterMotion === value ? "active" : ""}`}
                 onClick={() => setSettings((prev) => ({ ...prev, characterMotion: value }))}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="field-row">
+          <div>
+            <div className="field-label">Gun hand</div>
+            <div className="field-hint">
+              Which hand holds the gun or the knife, in first and third person. Left turns the whole picture of your hands round; where you aim, hit and lean stays the same.
+            </div>
+          </div>
+          <div className="segmented-row compact" role="group" aria-label="Gun hand">
+            {GUN_HANDS.map(({ value, label }) => (
+              <button
+                key={value}
+                type="button"
+                className={`chip-btn ${settings.gunHand === value ? "active" : ""}`}
+                aria-pressed={settings.gunHand === value}
+                onClick={() => setSettings((prev) => ({ ...prev, gunHand: value }))}
               >
                 {label}
               </button>

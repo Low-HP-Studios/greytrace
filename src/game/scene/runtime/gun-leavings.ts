@@ -6,6 +6,7 @@ import { getWeapon, type WeaponId } from "../../weapons/catalog";
 import { type ReloadFrame, thingOf } from "../../weapons/reload-choreography";
 import type { LoadedGun } from "../WeaponModels";
 import { recordEvent } from "./behaviour-probe";
+import { mirrored, mirrorPoint, mirrorWay } from "./gun-side";
 import type { CaseSurface } from "./shot-fx/casing-flight";
 import { type Case, type CaseKind, clearCasings, stepCasings, throwCase, waitingTouches } from "./shot-fx/casings";
 import { letSmokeOut } from "./shot-fx/gun-smoke";
@@ -105,7 +106,7 @@ export class Spray {
 }
 
 export type LeavingsSituation = {
-  /** The gun in the hands, and the group it hangs in; null: none, or it is not drawn. */
+  /** The gun in the hands, and the group it hangs in, both as worked out (`gun-side.ts`); null: none, or it is not drawn. All else is real. */
   gun: LoadedGun | null;
   held: THREE.Object3D | null;
   muzzle: THREE.Object3D | null;
@@ -213,12 +214,12 @@ export class GunLeavings {
     const { gun, held, world } = now;
     if (!gun?.eject || !held) return;
     held.updateWorldMatrix(true, false);
-    toViewModelPoint(_port.copy(gun.eject).applyMatrix4(held.matrixWorld), now.camera);
+    toViewModelPoint(mirrorPoint(_port.copy(gun.eject).applyMatrix4(held.matrixWorld)), now.camera);
     held.getWorldQuaternion(_turn);
-    _along.copy(AHEAD).applyQuaternion(_turn);
-    _right.copy(RIGHT).applyQuaternion(_turn);
+    mirrorWay(_along.copy(AHEAD).applyQuaternion(_turn));
+    mirrorWay(_right.copy(RIGHT).applyQuaternion(_turn));
     // Half by the gun, half by the world: a gun that lies on its side still throws them up.
-    _up.copy(UP).applyQuaternion(_turn).add(UP).normalize();
+    mirrorWay(_up.copy(UP).applyQuaternion(_turn)).add(UP).normalize();
     const [right, up, ahead] = item.way;
     // With the sight up it goes lower and further to the side, out of what he looks at.
     const { aimed } = now;
@@ -245,9 +246,9 @@ export class GunLeavings {
       if (live && !this.wasThrown[i]) {
         this.wasThrown[i] = true;
         node.updateWorldMatrix(true, false);
-        toViewModelPoint(node.getWorldPosition(_port), now.camera);
+        toViewModelPoint(mirrorPoint(node.getWorldPosition(_port)), now.camera);
         node.getWorldQuaternion(_turn);
-        _along.copy(RIGHT).applyQuaternion(_turn);
+        mirrorWay(_along.copy(RIGHT).applyQuaternion(_turn));
         _way.copy(now.velocity).addScaledVector(_along, CASES.anvil.way[2] * spread(0.25));
         _way.x += (Math.random() - 0.5) * 0.7;
         _way.z += (Math.random() - 0.5) * 0.7;
@@ -270,13 +271,13 @@ export class GunLeavings {
     const left = Math.min(1, (this.smokeUntilMs - nowMs) / 500);
     _right.setFromMatrixColumn(now.camera.matrixWorld, 0);
     // It goes along with him a little; with the sight up it sets off to the side.
-    _way.copy(now.velocity).multiplyScalar(0.55).addScaledVector(_right, 0.9 * now.aimed);
-    muzzle.getWorldPosition(_port);
+    _way.copy(now.velocity).multiplyScalar(0.55).addScaledVector(_right, mirrored(0.9 * now.aimed));
+    mirrorPoint(muzzle.getWorldPosition(_port));
     toViewModelPoint(_port, now.camera);
     letSmokeOut(_port, _way, 0.35 + 0.65 * left, nowMs);
     if (gun.eject) {
       held.updateWorldMatrix(true, false);
-      toViewModelPoint(_port.copy(gun.eject).applyMatrix4(held.matrixWorld), now.camera);
+      toViewModelPoint(mirrorPoint(_port.copy(gun.eject).applyMatrix4(held.matrixWorld)), now.camera);
       letSmokeOut(_port, _way, (0.35 + 0.65 * left) * 0.4 * (1 - now.aimed), nowMs);
     }
   }

@@ -14,6 +14,7 @@ import { TRACER_CAMERA_START_OFFSET } from "../scene-constants";
 import { notifyBulletHit, raycastBulletWorld, resolveShotDamage } from "./ballistics";
 import { recordHit, recordLanding, recordShot } from "./behaviour-probe";
 import { type Bullet, type BulletHost, BulletPool, type BulletShot } from "./bullets";
+import { mirrorPoint } from "./gun-side";
 import { shotVisuals } from "./shot-visuals";
 import { strikeTarget } from "./target-fall";
 import { bulletSurfaceOf } from "./shot-fx/bullet-surface";
@@ -90,7 +91,7 @@ export class Gunfire implements BulletHost {
 
   /** Once per frame, after this frame's shots: the trails that still hang on `muzzle` go with it. Null: no gun is drawn. */
   holdTrails(muzzle: THREE.Object3D | null, camera: THREE.Camera, nowMs: number): void {
-    if (muzzle && shotVisuals.holdsMuzzle(nowMs)) shotVisuals.followMuzzle(muzzle.getWorldPosition(_muzzle), camera, nowMs);
+    if (muzzle && shotVisuals.holdsMuzzle(nowMs)) shotVisuals.followMuzzle(mirrorPoint(muzzle.getWorldPosition(_muzzle)), camera, nowMs);
   }
 
   /** Once per frame, after this frame's shots and after the targets have moved. */

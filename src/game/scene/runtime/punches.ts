@@ -16,6 +16,7 @@ import { getMeleeLook } from "../../weapons/melee-looks";
 import { notifyBulletHit } from "./ballistics";
 import { recordEvent } from "./behaviour-probe";
 import { FistAhead } from "./fist-ahead";
+import { gunSide, mirrored } from "./gun-side";
 import type { Gunfire } from "./gunfire";
 import { belowOf, CLOSES_IN_FROM, MeleeApproach, WAIT_SPREAD } from "./melee-approach";
 import { MeleeHit, type MeleeHitHost } from "./melee-hit";
@@ -252,7 +253,7 @@ export class Punches {
     const { reach } = melee.row;
     this.aim(share);
     // In a challenge every point is a shot's.
-    return hit.find(_eye, _way, melee.view.hand === "left" ? -1 : 1, reach, share, !isRunOn(), belowOf(melee.view.kind === "flying"));
+    return hit.find(_eye, _way, mirrored(melee.view.hand === "left" ? -1 : 1), reach, share, !isRunOn(), belowOf(melee.view.kind === "flying"));
   }
 
   /** Whom he strikes at, at this share of the frame: into `approach`. */
@@ -328,7 +329,7 @@ export class Punches {
       const result = this.gunfire.game.getStore().hit(strike.targetId, damage, nowMs);
       if (result) this.gunfire.wound(hit.target, _way, knife ? view.blow === "slash" || view.blow === "back" ? view.blow : "stab" : "fist", damage, nowMs);
       // The slash back comes from the other side, as a left fist does.
-      const from = knife && view.blow === "back" ? "left" : view.hand;
+      const from = (knife && view.blow === "back" ? "left" : view.hand) === (gunSide.value === 1 ? "left" : "right") ? "left" : "right";
       if (!result?.killed) flinchTarget(handle, strike, _way, from, flinchOf(view), nowMs);
       const head = strike.zone === "head";
       strike.drone = result?.kind === "drone";

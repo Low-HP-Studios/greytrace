@@ -11,6 +11,7 @@ import { normalizeBoneName } from "../CharacterModel";
 import { type ArmChain, resetArmStretch, solveArmIK } from "./arm-ik";
 import { createKnifePose, type KnifeFrame, type KnifePose } from "./knife-pose";
 import { ClawStrikes } from "./claw-strikes";
+import { mirrorPoint } from "./gun-side";
 import { KnifeCarry } from "./knife-carry";
 import { KnifeFan } from "./knife-fan";
 import { KnifeFlow } from "./knife-flow";
@@ -327,7 +328,7 @@ export class KnifeHand {
     frame.dt = dt;
     frame.own = body.own;
     frame.stance = body.stance;
-    frame.aim.subVectors(strike.aim, body.eye).applyQuaternion(_back);
+    mirrorPoint(frame.aim.copy(strike.aim)).sub(body.eye).applyQuaternion(_back);
     frame.meets = strike.meets;
     frame.last = this.shown.hand >= 1 ? this.lastHands : null;
     right.hand.updateWorldMatrix(true, false);

@@ -3,6 +3,7 @@ import { getWeapon, type WeaponId } from "../../weapons/catalog";
 import { OPTICS, zoomStepShare, type OpticId, type Reticle } from "../../weapons/optics";
 import { getSightView } from "../../weapons/sight-choice";
 import type { FirstPersonBody } from "./fp-body";
+import { gunSide } from "./gun-side";
 import { sightLook } from "./sight-look";
 import { viewModelScale } from "./view-model";
 
@@ -82,13 +83,14 @@ const shadeMaterial = new THREE.ShaderMaterial({
 const WINDOW_VERTEX = `${PLACE_VERTEX}
 uniform vec3 uCentre;
 uniform float uRadius;
+uniform float gtGunSide;
 /** On the glass, from its middle, 1 at the edge of a round one; right and up as the shooter sees it. */
 varying vec2 vOnGlass;
 /** From the middle of the screen to the middle of the glass, in the same measure. */
 flat varying vec2 vOff;
 void main() {
   gl_Position = place(position);
-  vOnGlass = (position.xy - uCentre.xy) / uRadius * vec2(-1.0, 1.0);
+  vOnGlass = (position.xy - uCentre.xy) / uRadius * vec2(-gtGunSide, 1.0);
   vec4 middle = place(uCentre);
   vec4 top = place(uCentre + vec3(0.0, uRadius, 0.0));
   vec2 round = vec2(projectionMatrix[1][1] / projectionMatrix[0][0], 1.0);
@@ -206,6 +208,7 @@ function windowMaterial(id: OpticId) {
     name: "sight-window",
     uniforms: {
       gtViewModelScale: viewModelScale,
+      gtGunSide: gunSide,
       uPicture: picture,
       uColor: sightLook.color,
       uSize: scope ? sightLook.scopeSize : sightLook.dotSize,

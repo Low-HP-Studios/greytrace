@@ -317,7 +317,7 @@ export class ThirdCamera {
   }
 
   private findNear(view: ThirdView, volumes: readonly BlockingVolume[]) {
-    const reach = view.arm + FURTHER + view.shoulder + Math.abs(view.side) + 1 +
+    const reach = view.arm + FURTHER + Math.abs(view.shoulder) + Math.abs(view.side) + 1 +
       Math.max(LOOK_AHEAD, view.away ? view.landsS + AFTER_LANDING : 0) * Math.max(Math.hypot(view.velocityX, view.velocityZ), Math.hypot(view.wishX, view.wishZ));
     this.near.length = 0;
     this.walls.length = 0;

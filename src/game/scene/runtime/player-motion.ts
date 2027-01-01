@@ -15,6 +15,7 @@ import { VIEW_TUNING } from "../../movement";
 import { loadCharacterClipSet } from "../character-clip-set";
 import { CHARACTER_YAW_OFFSET } from "../scene-constants";
 import { MAX_SINK } from "./fp-body";
+import { mirrored, mirrorMoves, mirrorPoint } from "./gun-side";
 import { firstFrameTurns, KeptPose } from "./kept-pose";
 import type { MovementView } from "../../../sim/movement/movement-sim";
 import type { MoveWorld } from "../../../sim/movement/world";
@@ -188,6 +189,8 @@ export class PlayerMotion {
   private attached = 0;
   private fresh = true;
   private keysFresh = true;
+  /** Where his twin is, and how he goes and looks: what the body is posed by (`gun-side.ts`). With the gun in the right hand that is himself. */
+  readonly twin = { position: new THREE.Vector3(), velocity: new THREE.Vector2(), yaw: 0 };
   /** Where the camera is in first person, also while it is still on its way there. */
   readonly eyeSpot = new THREE.Vector3();
   private readonly holder = new THREE.Camera();
@@ -273,7 +276,10 @@ export class PlayerMotion {
    * bones alone when the clips are to move them.
    */
   step(playing: boolean, dt: number): void {
-    const { player, frame, eyeShare, parkour } = this;
+    const { player, frame, eyeShare, parkour, twin } = this;
+    mirrorPoint(twin.position.copy(frame.position));
+    twin.velocity.set(mirrored(frame.velocity.x), frame.velocity.y);
+    twin.yaw = mirrored(frame.aimYaw);
     this.stepKeys(dt);
     this.stepPunch(dt);
     if (this.fresh) setEased(this.ownView, frame.firstPerson ? 1 : 0);
@@ -281,7 +287,7 @@ export class PlayerMotion {
     if (this.fresh || !frame.moves) parkour.reset();
     else {
       parkour.step(
-        frame.moves, frame.position, frame.aimYaw, player?.motion.leadFoot ?? 0, this.gunBusy, this.handBusy, dt,
+        mirrorMoves(frame.moves), twin.position, twin.yaw, player?.motion.leadFoot ?? 0, this.gunBusy, this.handBusy, dt,
         this.posing && player ? player.motion.pose.feet : null,
       );
     }
@@ -307,7 +313,7 @@ export class PlayerMotion {
     if (posing) {
       this.pose(player, was, dt);
       const { head } = player.body;
-      this.eye.right = -head.x;
+      this.eye.right = mirrored(-head.x);
       this.eye.height = head.y + player.motion.bow - EYE_BELOW_HEAD;
     }
     if (fresh) setEased(eyeShare, posing ? 1 : 0);
@@ -367,22 +373,22 @@ export class PlayerMotion {
   }
 
   private pose(player: Player, was: boolean, dt: number): void {
-    const { frame, easing, input } = this;
+    const { frame, easing, input, twin } = this;
     const { model, motion } = player;
     const root = model.parent;
     if (root) {
-      const yaw = frame.aimYaw + CHARACTER_YAW_OFFSET;
+      const yaw = twin.yaw + CHARACTER_YAW_OFFSET;
       // The clips may have stood another way: what is left of them keeps its place.
       if (this.handOver === 0) player.left.turn(root.rotation.y - yaw);
-      root.position.copy(frame.position);
+      root.position.copy(twin.position);
       root.position.y += this.bodyRise;
       root.rotation.set(0, yaw, 0);
       root.updateMatrixWorld(true);
     }
     if (!was || this.fresh) motion.reset();
-    const sin = Math.sin(frame.aimYaw);
-    const cos = Math.cos(frame.aimYaw);
-    const { x, y } = frame.velocity;
+    const sin = Math.sin(twin.yaw);
+    const cos = Math.cos(twin.yaw);
+    const { x, y } = twin.velocity;
     input.velocityRight = x * cos - y * sin;
     input.velocityForward = -x * sin - y * cos;
     // A climb and a kick change it at once; the body takes a moment, and the eye with it.
@@ -394,17 +400,17 @@ export class PlayerMotion {
     input.sliding = frame.sliding;
     // How the ground rises on his way: a slide lies along it.
     const { feet } = this;
-    const way = Math.hypot(frame.position.x - feet.x, frame.position.z - feet.z);
+    const way = Math.hypot(twin.position.x - feet.x, twin.position.z - feet.z);
     const rise = frame.position.y - feet.y;
     if (this.fresh || !frame.grounded) input.grade = 0;
     else if (way > LEAST_WAY && Math.abs(rise) < STEP_GRADE * way) input.grade = rise / way;
-    feet.copy(frame.position);
+    feet.copy(twin.position);
     input.crouch = easing.crouch;
-    input.lean = easing.lean;
+    input.lean = mirrored(easing.lean);
     input.sprint = easing.sprint;
     input.aim = easing.aim;
     input.aimPitch = frame.aimPitch;
-    input.aimYaw = frame.aimYaw;
+    input.aimYaw = twin.yaw;
     input.firstPerson = this.ownView.value;
     input.pistol = this.pistolShare.value;
     input.empty = this.emptyShare.value;
@@ -438,7 +444,7 @@ export class PlayerMotion {
     runFrame.running = motion.mode === "move" && frame.grounded && keys.crouch === 0;
     runFrame.speed = Math.hypot(frame.velocity.x, frame.velocity.y);
     runFrame.verticalSpeed = frame.grounded ? 0 : frame.verticalSpeed;
-    runFrame.turnRate = this.turnRate;
+    runFrame.turnRate = mirrored(this.turnRate);
     runFrame.aimPitch = frame.aimPitch;
     run.step(runFrame, dt);
     if (run.off) return null;
@@ -491,7 +497,7 @@ export class PlayerMotion {
       this.feetStand = false;
       return;
     }
-    const { position, velocity } = frame;
+    const { position, velocity } = this.twin;
     const at = position.y + rise;
     const { legs } = player.body;
     const stands = frame.grounded && !frame.sliding;
@@ -503,8 +509,8 @@ export class PlayerMotion {
         _ankle.setFromMatrixPosition(foot.bone.matrixWorld);
         _toe.setFromMatrixPosition(toe.bone.matrixWorld);
         ground = Math.max(
-          walkOnto(world, _ankle.x, _ankle.z, position.y),
-          walkOnto(world, _toe.x + velocity.x * TOE_AHEAD_SECONDS, _toe.z + velocity.y * TOE_AHEAD_SECONDS, position.y),
+          walkOnto(world, mirrored(_ankle.x), _ankle.z, position.y),
+          walkOnto(world, mirrored(_toe.x + velocity.x * TOE_AHEAD_SECONDS), _toe.z + velocity.y * TOE_AHEAD_SECONDS, position.y),
         );
       }
       const from = this.feetStand ? footGround[i] : at;
@@ -550,7 +556,7 @@ export class PlayerMotion {
 
   /** The way the character stood in the motion's last frame. */
   private get standsAt(): number {
-    return this.lastYaw + CHARACTER_YAW_OFFSET;
+    return mirrored(this.lastYaw) + CHARACTER_YAW_OFFSET;
   }
 
   /** The foot that came down in this frame, for its sound. */
@@ -563,9 +569,9 @@ export class PlayerMotion {
     return footfalls[0] ? "left" : "right";
   }
 
-  /** How far the body is out to the right with a long gun, 0 to 1; 0 with a pistol, and while the clips have the body. */
+  /** How far the body is out to the side of the gun with a long one, 0 to 1; 0 with a pistol, and while the clips have the body. */
   get longGunOut(): number {
-    return Math.max(0, this.easing.lean) * this.eyeShare.value * (1 - Math.max(this.pistolShare.value, this.emptyShare.value));
+    return Math.max(0, mirrored(this.easing.lean)) * this.eyeShare.value * (1 - Math.max(this.pistolShare.value, this.emptyShare.value));
   }
 
   /** 0-1: how fast the empty hands swing, for their fingers and the look of the run. */
@@ -583,7 +589,7 @@ export class PlayerMotion {
     const motion = this.posing ? this.player?.motion : null;
     const turn = motion?.sideLean ?? 0;
     const air = (motion?.airLean ?? 0) * AIR_TURN_ROLL * (1 - this.easing.aim);
-    return -this.easing.lean * PEEK_ROLL + air + this.dash * (DASH_ROLL * this.gunBeat.side.value + DASH_TURN_ROLL * turn);
+    return -this.easing.lean * PEEK_ROLL + mirrored(air + this.dash * (DASH_ROLL * this.gunBeat.side.value + DASH_TURN_ROLL * turn));
   }
 
   /**

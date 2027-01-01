@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useThree } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { countProbeRender } from "./runtime/perf-probe";
 import {
@@ -170,6 +170,7 @@ import { muzzleFlashGeometry, muzzleFlashMaterial } from "./runtime/shot-fx/muzz
 import { shotVisuals } from "./runtime/shot-visuals";
 import { PEEK_MAX_PULL, shoulderOutOfView, tipShoulderToReach, turnShouldersInPeek } from "./runtime/peek-shoulders";
 import { PlayerMotion } from "./runtime/player-motion";
+import { GunMirror, mirrorPoint, mirrorVolumes, mirrorWay, realCamera, swapCamera, twinOf } from "./runtime/gun-side";
 import { type KeptPlay, useKeptRef } from "./runtime/kept-play";
 import { requestStillStep, settleStanding, stillStep, usePlayerFrame } from "./runtime/range-frame";
 import { isPhone } from "../phone/phone-profile";
@@ -289,6 +290,7 @@ type GameplayRuntimeProps = {
   sensitivity: GameSettings["sensitivity"];
   keys: ActionKeys;
   characterMotion: GameSettings["characterMotion"];
+  gunHand: GameSettings["gunHand"];
   missRing: boolean;
   fov: number;
   weaponAlignment: WeaponAlignmentOffset;
@@ -384,6 +386,7 @@ const _holsterOffset = new THREE.Vector3();
 const _thighAnchor = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
 const _cameraForward = new THREE.Vector3();
 const _gunHandTargets = createGunHandTargets();
+const _shotEye = new THREE.Vector3();
 const _punchLook: PunchLook = { eye: new THREE.Vector3(), from: new THREE.Vector3(), way: new THREE.Vector3(), firstPerson: true };
 const _punchPlace: GunPlace = { right: 0, up: 0, ahead: 0, yaw: 0, pitch: 0, roll: 0 };
 const _punchBody = { eye: new THREE.Vector3(), yaw: 0, pitch: 0, own: 1, drawn: 1 };
@@ -479,6 +482,7 @@ export const GameplayRuntime = forwardRef<
   sensitivity,
   keys,
   characterMotion,
+  gunHand,
   missRing,
   fov,
   weaponAlignment,
@@ -597,6 +601,8 @@ export const GameplayRuntime = forwardRef<
   const reloadLookRef = useRef(0);
   const audioRef = useRef(sharedAudioManager);
   const controllerRef = useRef<PlayerControllerApi | null>(null);
+  const mirrorGroupRef = useRef<THREE.Group>(null);
+  const mirrorRef = useRef<GunMirror | null>(null);
   const [jumpPadActivatedAt, setJumpPadActivatedAt] = useState<number[]>(
     () => jumpPads.map(() => Number.NEGATIVE_INFINITY),
   );
@@ -1291,7 +1297,8 @@ export const GameplayRuntime = forwardRef<
 
   const targetBlockers = useTargetBlockers(targetStore);
 
-  const controller = usePlayerController({
+  usePlayerFrame(() => mirrorRef.current?.off());
+  const realController = usePlayerController({
     kept,
     collisionRects: practiceMap.collisionRects,
     collisionCircles: targetBlockers,
@@ -1323,7 +1330,9 @@ export const GameplayRuntime = forwardRef<
     motion: playerMotion,
   });
 
-  controllerRef.current = controller;
+  controllerRef.current = realController;
+  // Everything of the player's picture is worked out for his twin if the gun is in the left hand (runtime/gun-side.ts).
+  const controller = gunHand === "left" ? twinOf(realController) : realController;
 
   const resetForMenu = useCallback(() => {
     audioRef.current.stopRange();
@@ -1481,6 +1490,7 @@ export const GameplayRuntime = forwardRef<
 
   usePlayerFrame((_, delta, live) => {
     const clampedDelta = live ? Math.min(delta, 1 / 20) : stillStep.hands;
+    swapCamera(camera, playerMotion.eyeSpot);
     punchHand.undo();
     guardHands.undo(playerMotion.posing);
     knifeHand.undo();
@@ -2747,10 +2757,10 @@ export const GameplayRuntime = forwardRef<
       _punchSituation.inAir = isReallyInAir(mover.view, mover.footing.away);
       _punchSituation.body = mover.sim;
       _punchLook.firstPerson = firstPerson;
-      _punchLook.from.copy(camera.position);
-      camera.getWorldDirection(_punchLook.way);
+      mirrorPoint(_punchLook.from.copy(camera.position));
+      mirrorWay(camera.getWorldDirection(_punchLook.way));
       // Not the camera: after V it is still on its way in.
-      _punchLook.eye.copy(playerMotion.eyeSpot);
+      mirrorPoint(_punchLook.eye.copy(playerMotion.eyeSpot));
       if (bulletHittableMeshesDirtyRef.current && punches.view.active) {
         bulletHittableMeshesRef.current = collectBulletHittables(scene);
         bulletHittableMeshesDirtyRef.current = false;
@@ -2902,7 +2912,7 @@ export const GameplayRuntime = forwardRef<
         nextAnimState === "rifleRunStart" ||
         nextAnimState === "rifleRunStop");
     weapon.setAiming(controller.getAdsLerp());
-    const shots = weapon.update(clampedDelta, nowMs, camera);
+    const shots = weapon.update(clampedDelta, nowMs, realCamera(camera));
     if (firstPerson && reloadFrame.active && isReload(reloadFrame)) {
       camera.rotateZ((RELOAD_VIEW_TIP * reloadFrame.weight - RELOAD_VIEW_JOLT * reloadFrame.jolt) * (1 - controller.getAdsLerp()));
     }
@@ -2991,8 +3001,8 @@ export const GameplayRuntime = forwardRef<
       placeRunGun(held, _runPlace, firstPerson ? 1 : characterModelScale, share);
       if (firstPerson) runWallRef.current.reset();
       else {
-        const { position, velocity } = playerMotion.frame;
-        const volumes = practiceMap.blockingVolumes ?? NO_VOLUMES;
+        const { position, velocity } = playerMotion.twin;
+        const volumes = mirrorVolumes(practiceMap.blockingVolumes ?? NO_VOLUMES);
         const back = runWallRef.current.step(held, displayedGun.muzzle, _runPlace.yaw, controller.getYaw(), position, velocity, volumes, clampedDelta);
         if (back > 0) {
           held.position.copy(runRestRef.current.position);
@@ -3327,8 +3337,9 @@ export const GameplayRuntime = forwardRef<
     _leavings.gun = playerChar?.visible ? displayedGun : null;
     _leavings.held = characterWeaponRef.current;
     _leavings.muzzle = characterMuzzleRef.current;
-    _leavings.camera = camera;
-    _leavings.feet = playerPosition;
+    const drawnBy = realCamera(camera);
+    _leavings.camera = drawnBy;
+    _leavings.feet = realController.getPosition();
     _leavings.velocity.set(sim.state.vx, sim.state.vy, sim.state.vz);
     _leavings.world = sim.world;
     _leavings.reload = reloadFrame;
@@ -3366,10 +3377,11 @@ export const GameplayRuntime = forwardRef<
         shotMuzzle = tempMuzzleRef.current;
         if (cleanShot) shotMuzzle.copy(cleanShot.muzzle);
         else characterMuzzleRef.current.getWorldPosition(shotMuzzle);
+        mirrorPoint(shotMuzzle);
       }
-      gunfire.fire(shot, debugShot || firstPerson ? shot.origin : playerMotion.eyeSpot, shotMuzzle, camera);
+      gunfire.fire(shot, debugShot || firstPerson ? shot.origin : mirrorPoint(_shotEye.copy(playerMotion.eyeSpot)), shotMuzzle, drawnBy);
     }
-    gunfire.holdTrails(displayedGun && playerChar?.visible ? characterMuzzleRef.current : null, camera, nowMs);
+    gunfire.holdTrails(displayedGun && playerChar?.visible ? characterMuzzleRef.current : null, drawnBy, nowMs);
     gunfire.step(nowMs);
     leavings.step(_leavings, live, audio, nowMs);
     if (live) {
@@ -3451,6 +3463,7 @@ export const GameplayRuntime = forwardRef<
     );
 
     shotVisuals.update(nowMs, gunAimT);
+    swapCamera(camera, playerMotion.eyeSpot);
     // Everything above goes by the camera of the aim.
     controller.turnView();
 
@@ -3490,6 +3503,23 @@ export const GameplayRuntime = forwardRef<
     }
   });
 
+  // The picture of his twin, turned round: from here on in every frame, also while the range stands.
+  useFrame(() => mirrorRef.current?.on());
+  useLayoutEffect(() => {
+    const mirror = new GunMirror(mirrorGroupRef.current!);
+    mirrorRef.current = mirror;
+    return () => mirror.letGo();
+  }, []);
+  useLayoutEffect(() => {
+    if (!mirrorRef.current?.take(gunHand, scene)) return;
+    // The other hand: nothing he held or did before goes on from its place, and in the pause it is seen at once.
+    playerMotion.reset();
+    viewChangeRef.current.forget();
+    knife?.trail.clear();
+    settleStanding(true);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- only for another hand
+  }, [gunHand, scene]);
+
   return (
     <>
       {jumpPads.map((pad, index) => (
@@ -3500,6 +3530,7 @@ export const GameplayRuntime = forwardRef<
           activatedAtMs={jumpPadActivatedAt[index] ?? Number.NEGATIVE_INFINITY}
         />
       ))}
+      <group ref={mirrorGroupRef}>
       <group ref={playerCharacterRef}>
         {characterModel ? <primitive object={characterModel} /> : (
           <>
@@ -3582,6 +3613,7 @@ export const GameplayRuntime = forwardRef<
           <primitive object={knife.trail.root} />
         </group>
       ) : null}
+      </group>
 
       <ShotEffects color={targetColor} />
     </>

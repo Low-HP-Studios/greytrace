@@ -21,6 +21,7 @@ import { type RecoilKick, RecoilSpring } from './weapons/recoil-spring';
 import { type KeptPlay, useKeptRef } from './scene/runtime/kept-play';
 import { pressBotLevel, pressHelp } from './scene/playground/play-actions';
 import type { PlayerMotion } from './scene/runtime/player-motion';
+import { mirrored } from './scene/runtime/gun-side';
 import { requestStillStep, stillStep, usePlayerFrame } from './scene/runtime/range-frame';
 import { cameraRoomFor, createThirdView, ThirdCamera } from './scene/runtime/third-camera';
 import { TurnedView } from './scene/runtime/turned-view';
@@ -1509,7 +1510,7 @@ export function usePlayerController({
         behind.fall = footing.fall;
         behind.landsS = footing.landsS;
         behind.floorY = positionRef.current.y + footing.floor;
-        behind.shoulder = shoulder;
+        behind.shoulder = mirrored(shoulder);
         behind.side = leanOffsetX;
         behind.velocityX = velocityRef.current.x;
         behind.velocityZ = velocityRef.current.y;
@@ -1572,7 +1573,7 @@ export function usePlayerController({
       if (slideCameraBlend > 0.001 && viewT > 0.5) {
         // Never through a magnified sight.
         const steady = sightZoomRef.current >= 2 ? 1 - adsT : 1;
-        camera.rotateZ(THREE.MathUtils.DEG2RAD * VIEW_TUNING.slideCameraRollDeg * slideCameraBlend * (viewT - 0.5) * 2 * steady);
+        camera.rotateZ(THREE.MathUtils.DEG2RAD * mirrored(VIEW_TUNING.slideCameraRollDeg) * slideCameraBlend * (viewT - 0.5) * 2 * steady);
       }
     } else if ('isPerspectiveCamera' in camera && camera.isPerspectiveCamera) {
       // Outside play the camera is somebody else's: the body hangs from it.
