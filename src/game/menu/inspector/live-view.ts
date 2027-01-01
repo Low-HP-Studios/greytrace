@@ -11,6 +11,7 @@
 import { isPhone } from "../../phone/phone-profile";
 import * as THREE from "three";
 import { DAY_ENVIRONMENT } from "../../scene/day-environment";
+import { gunSide } from "../../scene/runtime/gun-side";
 import { viewModelArms, viewModelDepth, viewModelScale } from "../../scene/runtime/view-model";
 import { createSkyEnvironment } from "../../scene/sky-environment";
 import { lightPictureScene } from "./menu-scene";
@@ -46,6 +47,8 @@ export type Subject = ViewLimits & {
   height: number;
   /** Radians to each side at rest; 0 for one that moves by itself. */
   sway: number;
+  /** A body: with the gun in the left hand it is drawn turned round, as in play (`gun-side.ts`). */
+  handed?: boolean;
   views: Record<string, ViewPose>;
   /** The view it is shown in first, and that puts everything back. */
   start: string;
@@ -304,7 +307,16 @@ export class LiveView {
     camera.near = Math.max(0.02, distance - 2.2);
     camera.far = distance + 3;
     camera.updateProjectionMatrix();
+    if (!subject.handed || gunSide.value === 1) {
+      this.render(this.scene, camera);
+      return;
+    }
+    const { root } = subject;
+    root.scale.x = -1;
     this.render(this.scene, camera);
+    // Whoever works on his bones finds them as they are.
+    root.scale.x = 1;
+    root.updateMatrixWorld(true);
   }
 
   private render(scene: THREE.Scene, camera: THREE.Camera) {

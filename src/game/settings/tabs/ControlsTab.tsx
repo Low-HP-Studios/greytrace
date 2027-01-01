@@ -78,7 +78,7 @@ export function ControlsTab({
           <div>
             <div className="field-label">Gun hand</div>
             <div className="field-hint">
-              Which hand holds the gun or the knife, in first and third person. Left turns the whole picture of your hands round; where you aim, hit and lean stays the same.
+              Which hand holds the gun or knife, in first and third person. Left shows gun, hands and body as in a mirror. Your aim, your shots and the way you lean stay the same.
             </div>
           </div>
           <div className="segmented-row compact" role="group" aria-label="Gun hand">
