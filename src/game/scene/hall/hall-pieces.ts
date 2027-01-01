@@ -2,7 +2,7 @@ import { MAP_COLORS } from "../map-palette";
 import { BOT_ARENA_VOLUMES, FIRING_LINE_Z, RANGE_DISTANCE_LINES } from "../playground/layout";
 import {
   DOORWAY, DOORWAY_WALLS, FURNITURE, type Furniture, type Hall, HALL_BACK_Z, HALL_HEIGHT, HALL_WALL, HALLS, hallAt, LAMPS, lampLines, lampRows,
-  middleOf, SWITCHES,
+  middleOf, RUN_PIECES, type RunPiece, SWITCHES,
 } from "./halls";
 import { type Box, HallLight, type Vec3 } from "./hall-light";
 import { type BoxOptions, type Face, HallMesh, type Look } from "./hall-mesh";
@@ -374,14 +374,37 @@ function furniture(add: Add, mesh: HallMesh, item: Furniture, index: number) {
   }
 }
 
-/** Blocks that throw a shade: cover, and what stands at the back wall. */
+/** What he runs over and along is made like the cover, with rubber where hands and feet meet it. */
+function runPiece(mesh: HallMesh, { kind, minX, maxX, minZ, maxZ, height }: RunPiece, number: number) {
+  const [min, max]: [Vec3, Vec3] = [[minX, 0, minZ], [maxX, height, maxZ]];
+  cover(mesh, min, max, number);
+  const thin = { part: { min, max }, thin: true, corners: true, color: DARK_STEEL };
+  if (kind === "wall") {
+    // The same rails of rubber in a steel channel as along the walls of the hall.
+    for (const y of [0.62, 1.5]) {
+      for (const [z, out, face] of [[minZ, -1, "z-"], [maxZ, 1, "z+"]] as const) {
+        const rail = (look: Look, deep: number, y0: number, y1: number, color: string) => mesh.box(
+          look, [minX + 0.06, y0, Math.min(z, z + out * deep)], [maxX - 0.06, y1, Math.max(z, z + out * deep)],
+          { ...thin, color, faces: [face, "y+", "y-", "x-", "x+"] },
+        );
+        rail("steel", 0.02, y, y + 0.24, STEEL);
+        rail("rubber", 0.04, y + 0.04, y + 0.2, DARK_STEEL);
+      }
+    }
+    return;
+  }
+  const inset = kind === "block" ? 0.2 : 0.07;
+  mesh.box("rubber", [minX + inset, height - 0.02, minZ + inset], [maxX - inset, height + 0.008, maxZ - inset], { ...thin, faces: ["y+", "x-", "x+", "z-", "z+"] });
+}
+
+/** Blocks that throw a shade: cover, what stands at the back wall, and what he runs over. */
 function shadingBoxes(): Box[] {
   return [
     ...BOT_ARENA_VOLUMES.map(({ center, size }): Box => ({
       min: [center[0] - size[0] / 2, center[1] - size[1] / 2, center[2] - size[2] / 2],
       max: [center[0] + size[0] / 2, center[1] + size[1] / 2, center[2] + size[2] / 2],
     })),
-    ...FURNITURE.map(({ minX, maxX, minZ, maxZ, height }): Box => ({ min: [minX, 0, minZ], max: [maxX, height, maxZ] })),
+    ...[...FURNITURE, ...RUN_PIECES].map(({ minX, maxX, minZ, maxZ, height }): Box => ({ min: [minX, 0, minZ], max: [maxX, height, maxZ] })),
   ];
 }
 
@@ -421,5 +444,6 @@ export function buildHalls(fine = 1) {
   hangingNumbers(add);
   boxes.slice(0, BOT_ARENA_VOLUMES.length).forEach(({ min, max }, index) => cover(mesh, min, max, index + 1));
   FURNITURE.forEach((item, index) => furniture(add, mesh, item, index));
+  RUN_PIECES.forEach((item, index) => runPiece(mesh, item, BOT_ARENA_VOLUMES.length + index + 1));
   return mesh.build();
 }

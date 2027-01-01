@@ -59,16 +59,18 @@ function deadStops(tries, options) {
         }, options);
         if (slides && !findEvent(run, "jumped")?.flag) continue;
         runs += 1;
-        let least = Infinity;
-        for (const row of run.rows) if (row.z <= 1.2 && row.z >= -depth - 0.4) least = Math.min(least, row.v);
+        // Toes that catch the edge get their speed back within two ticks: that is no stop.
+        let slowTicks = 0;
+        for (const row of run.rows) if (row.z <= 1.2 && row.z >= -depth - 0.4 && row.v < 1) slowTicks += 1;
+        const stopped = slowTicks > 2;
         const over = last(run.rows).z <= -depth;
         if (!over) never += 1;
-        if (least < 1) stops += 1;
+        if (stopped) stops += 1;
         if (height <= 1.1) {
           low += 1;
-          if (least < 1) slow += 1;
+          if (stopped) slow += 1;
           // Pressed in the last 20 cm he has to go up first.
-          if (least < 1 && early > 0.2) faults += 1;
+          if (stopped && early > 0.2) faults += 1;
         }
         // Crouch held says "do not climb": only what is up to 2.0 m must work with it.
         if (!over && (height <= 2 || !way.endsWith("held"))) faults += 1;

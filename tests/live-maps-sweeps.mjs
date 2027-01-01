@@ -7,7 +7,7 @@ const { createRandom } = await loadModule("/src/sim/random.ts");
 const { MOVE } = await loadModule("/src/sim/movement/tuning.ts");
 const { createInput, createState, placeState } = await loadModule("/src/sim/movement/state.ts");
 const { stepMovement } = await loadModule("/src/sim/movement/step.ts");
-const { createMoveWorld, gapTo, groundAt, isFree } = await loadModule("/src/sim/movement/world.ts");
+const { createMoveWorld, gapTo, groundAt, isFree, standable } = await loadModule("/src/sim/movement/world.ts");
 const { PRACTICE_MAPS } = await loadModule("/src/game/scene/practice-maps.ts");
 const { TargetStore } = await loadModule("/src/game/targets/target-store.ts");
 
@@ -125,14 +125,19 @@ function playRun(world, name, { x, y, z, yaw = 0 }, ticks, keys, found) {
         // Over one inner wall, on to the next.
         footing = Math.max(footing, box.maxY - 0.1);
       } else if (saltern && state.y > box.maxY - STEP_DEPTH) stepNow = true;
+      // His toes come up over the edge of something open.
+      else if (!box.noClimb && state.y > box.maxY - 0.05 && gap > -0.05) continue;
       else if (state.mode !== "over") say("in a block");
     }
+    // On the way over he is being lifted out of it.
+    if (state.mode === "over") stepNow = false;
     inStep = stepNow ? inStep + DT : 0;
     if (inStep > LONGEST_IN_A_STEP_S) say("in a step");
     for (const circle of world.circles) {
       if (state.y < 1.7 && Math.hypot(state.x - circle.x, state.z - circle.z) < circle.radius * 0.5) say("in a dummy");
     }
-    if (live && onFoot && state.y > 0.01) say("stands on something");
+    // On the ranges only what is there to be run over carries him.
+    if (live && onFoot && state.y > 0.01 && !world.boxes.some((box) => !box.noClimb && standable(box) && Math.abs(box.maxY - state.y) < 0.01 && gapTo(box, state.x, state.z) < MOVE.radius)) say("stands on something");
     for (let i = 0; i < state.events.count; i += 1) {
       const { type } = state.events.items[i];
       found.events[type] = (found.events[type] ?? 0) + 1;

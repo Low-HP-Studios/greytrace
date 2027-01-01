@@ -1,4 +1,4 @@
-// The movement with a stick, and the keys beside it: number for number as before there was one.
+// The movement with a stick, and the keys beside it: number for number as they were settled.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -52,7 +52,7 @@ function play({ fps = 60, seconds, stick, keys = [], settings, onFrame }) {
   return { sim, events, speed: sim.view.speed };
 }
 
-test(`movement: ${RUNS * FRAMES} frames of random keys give the numbers from before there was a stick`, () => {
+test(`movement: ${RUNS * FRAMES} frames of random keys give the settled numbers`, () => {
   assert.equal(SAVED.length, RUNS);
   for (let run = 0; run < RUNS; run += 1) assert.equal(playKeys(run).hash, SAVED[run], `run ${run}`);
 });
@@ -96,7 +96,7 @@ test("movement: a full stick runs, slides and jumps like the keys", () => {
   half.places.forEach(([z], i) => near(z, stick.places[i][0], 1e-9, `half a push, frame ${i}`));
 });
 
-test("movement: a stick turns a jump like a freshly pressed key, at any frame rate", () => {
+test("movement: one flick of a stick turns a jump to where it points, at any frame rate", () => {
   for (const fps of [30, 60, 144, 240]) {
     for (const sweepMs of [0, 40, 80]) {
       const { sim, events } = play({
@@ -105,7 +105,7 @@ test("movement: a stick turns a jump like a freshly pressed key, at any frame ra
         keys: [[0.01, "sprint", true], [1, "jump", true], [1.05, "jump", false]],
       });
       assert.equal(events.filter(({ type }) => type === "airTurned").length, 1, `${fps}, ${sweepMs}`);
-      near(Math.atan2(sim.view.vx, -sim.view.vz) / D, 85, 3, `${fps} frames, ${sweepMs} ms to the side`);
+      near(Math.atan2(sim.view.vx, -sim.view.vz) / D, 90, 1, `${fps} frames, ${sweepMs} ms to the side`);
     }
   }
   const wobble = play({ seconds: 1.45, stick: (s) => [8 * Math.sin(s * 37), 1], keys: [[0.01, "sprint", true], [1, "jump", true]] });

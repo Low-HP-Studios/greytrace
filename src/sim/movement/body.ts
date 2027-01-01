@@ -13,6 +13,9 @@ import {
 /** In the air a ramp's surface may be this far over the feet before the body stands beside it, not on it. */
 const RAMP_LIP = 0.3;
 
+/** A top this little over the falling feet still carries them: off the corner of a stair he comes onto the deck beside it, not into its side. */
+const TOP_LIP = 0.05;
+
 /**
  * Moves the body out of a rectangle it may overlap. A body that did not touch
  * it a tick ago is stopped at its side. One that already did (it just left the
@@ -271,6 +274,15 @@ export function flyOn(
       const floor = world.floors[i];
       if (floor.y <= landing || y > floor.y || oldY < floor.y - RAMP_LIP || !inside(floor, state.x, state.z)) continue;
       landing = floor.y;
+      approach = -state.vy;
+    }
+  }
+  if (state.vy <= 0 && landing === -Infinity) {
+    for (let i = 0; i < boxes.length; i += 1) {
+      const box = boxes[i];
+      if (box.noClimb || y > box.maxY || oldY < box.maxY - TOP_LIP || !standable(box) || !inside(box, state.x, state.z)) continue;
+      if (!hasHeadroom(world, state, box.maxY, heightOf(state))) continue;
+      landing = box.maxY;
       approach = -state.vy;
     }
   }
