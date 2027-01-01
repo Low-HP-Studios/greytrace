@@ -1,6 +1,5 @@
 import { CHARACTER_REGISTRY, ROBOT } from "../characters";
 import { CASE_SHEETS, caseSheetsOf } from "../audio/case-sounds";
-import { killSoundUrls, type KillSoundId } from "../audio/kill-sounds";
 import { markUrl, listOutlines } from "../hud/gun-marks";
 import { getFinishTileUrls, getPictureUrls, getRackPictureUrls } from "../hud/rack/gun-pictures";
 import { OUTFITS, type SuitChoice } from "../suits/catalog";
@@ -22,8 +21,8 @@ const GUN_SOUNDS = `${ASSETS}audio/weapons/`;
  * wears, what the range needs, the pictures of the lists, then gun by gun in the order of the list, the clothes and
  * hair of his body, the collections and the other body.
  */
-export function planFiles(files: FileList, { loadout, characterId, suit, killSound }: {
-  loadout: WeaponLoadout; characterId: string; suit: SuitChoice; killSound: KillSoundId;
+export function planFiles(files: FileList, { loadout, characterId, suit }: {
+  loadout: WeaponLoadout; characterId: string; suit: SuitChoice;
 }): Wanted[] {
   const all = Object.keys(files);
   const plan = new Map<string, Wanted>();
@@ -50,7 +49,6 @@ export function planFiles(files: FileList, { loadout, characterId, suit, killSou
       if (!look) continue;
       add(look.model);
       if (look.sounds) addFolder(look.sounds);
-      if (look.killSound) add(...killSoundUrls(look.killSound, false), ...killSoundUrls(look.killSound, true));
     }
   };
   const bodies = [...CHARACTER_REGISTRY].sort((a, b) => Number(b.id === characterId) - Number(a.id === characterId));
@@ -71,10 +69,9 @@ export function planFiles(files: FileList, { loadout, characterId, suit, killSou
   }
   // The knife he has chosen. Its own sounds come with those of the range.
   const knife = getMeleeLook(loadout.melee);
-  if (knife) add(knife.model, ...killSoundUrls(knife.killSound, false), ...killSoundUrls(knife.killSound, true));
-  // The range: steps, hits, reloads, kills.
-  add(...all.filter((url) => /^\/assets\/(phone\/)?audio\/(?!weapons\/|kills\/)/.test(url)));
-  add(...killSoundUrls(killSound, false), ...killSoundUrls(killSound, true));
+  if (knife) add(knife.model);
+  // The range: steps, hits, reloads.
+  add(...all.filter((url) => /^\/assets\/(phone\/)?audio\/(?!weapons\/)/.test(url)));
   addFolder(`${GUN_SOUNDS}reload/`);
 
   addPictures(getRackPictureUrls((gun) => getLoadoutFinish(loadout, gun)));
@@ -98,7 +95,6 @@ export function planFiles(files: FileList, { loadout, characterId, suit, killSou
     addFolder(`${MODELS}outfits/gt_${letter(id)}_`);
     addFolder(`${MODELS}outfits/`);
   }
-  addFolder(`${ASSETS}audio/kills/`);
   addPictures(guns.flatMap((gun) => getFinishChoices(gun).flatMap(({ id }) => getPictureUrls(gun, id))));
   return [...plan.values()];
 }

@@ -12,7 +12,6 @@ import { Melee, type MeleeSituation, type MeleeView } from "../../melee/melee";
 import { KnifeCount } from "../../melee/knife-state";
 import { getMeleeRow, MELEE, type MeleeBlow, type MeleeRowId, type MeleeWeight, STEP_AIM_DEG, STEP_ENDS_AT, WAITS_AT } from "../../melee/melee-data";
 import type { TargetHitZone } from "../../target-logic";
-import { getMeleeLook } from "../../weapons/melee-looks";
 import { notifyBulletHit } from "./ballistics";
 import { recordEvent } from "./behaviour-probe";
 import { FistAhead } from "./fist-ahead";
@@ -345,13 +344,7 @@ export class Punches {
       else this.audio.playPunch(strike.drone ? "wall" : head ? "head" : "body", view.weight);
       showHit(result?.killed ? "kill" : head ? "head" : "body", damage, strike.targetId);
       feel.punch(view.weight);
-      if (result?.killed) {
-        // The kill sound of a gun's skin belongs to that gun, and a knife has its own.
-        const skin = knife && getMeleeLook(knife)?.killSound;
-        if (skin) this.audio.playKill(head, skin);
-        else this.audio.playKill(head);
-        feel.kill(head);
-      }
+      if (result?.killed) feel.kill(head);
     }
   }
 

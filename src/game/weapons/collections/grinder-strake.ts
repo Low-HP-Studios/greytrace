@@ -6,7 +6,7 @@ export const look: GunLook = {
   line: "New plates, sounds and reload. Shoots exactly like the normal gun.",
   model: "/assets/weapons/strake/gt_wpn_grinder_strake.glb",
   sounds: "/assets/audio/weapons/grinder-strake/",
-  killSound: "squash",
+  hitSound: "squash",
   light: { from: -0.034, to: 0.538, steps: 10 },
   plates: [
     { node: "skin_plate_2", turnDeg: 0, swingDeg: 38, out: 0.001, follows: { part: "part_cover", over: 60 } },

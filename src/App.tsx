@@ -80,8 +80,8 @@ function App() {
     markBootEvent("boot:scene-mount-start");
     setSceneMounted(true);
     if (!isPhone) return;
-    const { settings: { loadout, suit, killSound }, selectedCharacterId } = loadPersistedSettings();
-    void fetchEverything({ loadout, suit, killSound, characterId: selectedCharacterId }).finally(() => setFilesReady(true));
+    const { settings: { loadout, suit }, selectedCharacterId } = loadPersistedSettings();
+    void fetchEverything({ loadout, suit, characterId: selectedCharacterId }).finally(() => setFilesReady(true));
   }, []);
 
   const handleSceneReady = useCallback(() => {

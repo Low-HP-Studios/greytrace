@@ -1,4 +1,4 @@
-"""The Freesound recordings behind hits, kills, walls, cases and steps: how they are cut, and how the takes are written.
+"""The Freesound recordings behind hits, walls, cases and steps: how they are cut, and how the takes are written.
 
 A sheet is one file with several takes in slots of the same length: the game starts one with an offset
 (src/game/audio/take-sheet.ts), so many takes cost one request. FLAC makes the silence in between free.

@@ -177,10 +177,6 @@ export function usePersistedSettings() {
   }, [audioVolumes]);
 
   useEffect(() => {
-    sharedAudioManager.setKillSound(settings.killSound, settings.skinKillSounds);
-  }, [settings.killSound, settings.skinKillSounds]);
-
-  useEffect(() => {
     sharedAudioManager.setVoice(settings.voice ? voiceOf(selectedCharacterId) : null);
   }, [settings.voice, selectedCharacterId]);
 

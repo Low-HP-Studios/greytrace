@@ -1,6 +1,5 @@
 /** This long after the last button sound the context rests: awake it would cost a little for as long as he plays. */
 const REST_AFTER_MS = 5000;
-const PREVIEW_FADE_S = 0.02;
 
 type Out = { context: AudioContext; master: GainNode; ui: GainNode };
 
@@ -10,7 +9,6 @@ type Out = { context: AudioContext; master: GainNode; ui: GainNode };
  */
 export class MenuSounds {
   private out: Out | null = null;
-  private previewed: GainNode | null = null;
   private volumes = { master: 1, ui: 1 };
   private timer: ReturnType<typeof setTimeout> | undefined;
   private resting = false;
@@ -36,26 +34,6 @@ export class MenuSounds {
     });
   }
 
-  /** Something of the range to listen to in the settings, at the range's level instead of that of the buttons. It ends the one before. */
-  preview(level: number, start: (context: AudioContext, output: AudioNode) => void): void {
-    this.run(({ context, master }) => {
-      this.endPreview();
-      const output = this.previewed = context.createGain();
-      output.gain.value = level;
-      output.connect(master);
-      start(context, output);
-    });
-  }
-
-  endPreview(): void {
-    if (!this.previewed || !this.out) return;
-    const { gain } = this.previewed;
-    const now = this.out.context.currentTime;
-    gain.setValueAtTime(gain.value, now);
-    gain.linearRampToValueAtTime(0, now + PREVIEW_FADE_S);
-    this.previewed = null;
-  }
-
   private run(sound: (out: Out) => void): void {
     const out = this.out ??= this.create();
     if (!out) return;
@@ -78,7 +56,6 @@ export class MenuSounds {
     clearTimeout(this.timer);
     void this.out?.context.close();
     this.out = null;
-    this.previewed = null;
   }
 
   private create() {

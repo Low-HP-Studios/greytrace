@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const { GunSoundPlayer } = await loadModule("/src/game/audio/gun-sounds.ts");
-const { KillSoundBank } = await loadModule("/src/game/audio/kill-sounds.ts");
+const { HitSounds } = await loadModule("/src/game/audio/hit-sounds.ts");
 const { getGunLook } = await loadModule("/src/game/weapons/collections/index.ts");
 const STRAKE = getGunLook("arc", "strake").sounds;
 
@@ -110,11 +110,21 @@ describe("one gun, one sound", () => {
     assert.ok(asked.some((url) => url.includes("arc-strake/info.json")));
   });
 
-  test("kill sounds that did not all come are asked for again", async () => {
-    const bank = new KillSoundBank();
-    missing = (url) => url.includes("squash_head_2");
-    assert.equal(await bank.load(makeContext([]), "squash"), false);
+  test("the hits of a skin whose file did not come are the common ones, and it is asked for again", async () => {
+    const hits = new HitSounds();
+    const heard = [];
+    const context = makeContext(heard);
+    missing = (url) => url.includes("hits-squash");
+    await hits.load(context);
+    assert.equal(await hits.loadSkin(context, "squash"), false);
+    hits.hit(context, {}, "body", "squash");
+    assert.ok(heard[0].includes("hits.flac"), heard[0]);
+    await settle();
     missing = () => false;
-    assert.equal(await bank.load(makeContext([]), "squash"), true);
+    const later = makeContext(heard);
+    assert.equal(await hits.loadSkin(later, "squash"), true);
+    hits.forget();
+    hits.hit(later, {}, "head", "squash");
+    assert.ok(heard[1].includes("hits-squash.flac"), heard[1]);
   });
 });

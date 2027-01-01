@@ -64,13 +64,6 @@ export function createDeferredBootPreloadManifest(
     })),
     { id: "audio:hits", label: "Hit sounds", weight: 0.8, bucket: "audio", load: () => audioManager.prepareHits() },
     { id: "audio:steps", label: "Footsteps", weight: 2, bucket: "audio", load: () => audioManager.prepareSteps() },
-    {
-      id: "audio:kill",
-      label: "Kill sound",
-      weight: 1,
-      bucket: "audio",
-      load: () => audioManager.prepareKillSound(),
-    },
   ];
 }
 

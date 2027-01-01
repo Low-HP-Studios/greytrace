@@ -1,5 +1,4 @@
 import { type AudioVolumeSettings, DEFAULT_AUDIO_VOLUMES } from "../Audio";
-import { DEFAULT_KILL_SOUND, readKillSound } from "../audio/kill-sounds";
 import {
   DEFAULT_PRACTICE_MAP_ID,
   DEFAULT_AIM_SENSITIVITY_SETTINGS,
@@ -93,8 +92,6 @@ export const SETTINGS_VERSIONS = {
   sightVersion: 1,
   /** 1: the first settings of a controller, and of play by touch. */
   padVersion: 1,
-  /** 1: the default is Real. Before that it was Mallet, saved by everybody who had not picked anything. */
-  killVersion: 1,
   touchVersion: 1,
 } as const;
 
@@ -261,8 +258,6 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   secondKeys: { ...DEFAULT_SECOND_KEYS },
   characterMotion: DEFAULT_CHARACTER_MOTION,
   missRing: true,
-  killSound: DEFAULT_KILL_SOUND,
-  skinKillSounds: true,
   voice: true,
   fov: DEFAULT_FOV,
   pictureShape: "screen",
@@ -605,8 +600,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         ? settings.characterMotion
         : defaults.settings.characterMotion,
       missRing: readBoolean(settings.missRing, defaults.settings.missRing),
-      killSound: readKillSound(value.killVersion === undefined && settings.killSound === "mallet" ? undefined : settings.killSound),
-      skinKillSounds: readBoolean(settings.skinKillSounds, defaults.settings.skinKillSounds),
       voice: readBoolean(settings.voice, defaults.settings.voice),
       sensitivity: {
         look: readClampedNumber(
@@ -763,8 +756,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         defaults.audioVolumes.footsteps,
       ),
       hit: readClampedNumber(audioVolumes.hit, 0, 1, defaults.audioVolumes.hit),
-      // Hits and kills had one volume before: an old save keeps it for both.
-      kill: readClampedNumber(audioVolumes.kill ?? audioVolumes.hit, 0, 1, defaults.audioVolumes.kill),
       ui: readClampedNumber(audioVolumes.ui, 0, 1, defaults.audioVolumes.ui),
     },
   };

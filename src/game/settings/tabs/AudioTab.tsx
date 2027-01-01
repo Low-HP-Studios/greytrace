@@ -1,14 +1,8 @@
 import type { Dispatch, SetStateAction } from "react";
-import { type AudioVolumeSettings, sharedAudioManager } from "../../Audio";
-import { KILL_SOUNDS, type KillSoundId, type SkinKillSoundId } from "../../audio/kill-sounds";
+import type { AudioVolumeSettings } from "../../Audio";
 import { isPhone } from "../../phone/phone-profile";
 import { MenuSection, SwitchRow, VolumeSlider } from "../../SettingsPanels";
 import type { GameSettings } from "../../types";
-
-const KILL_PREVIEWS = [
-  { label: "Kill", head: false },
-  { label: "Head kill", head: true },
-];
 
 type AudioTabProps = {
   settings: GameSettings;
@@ -23,13 +17,11 @@ export function AudioTab({
   audioVolumes,
   setAudioVolumes,
 }: AudioTabProps) {
-  const { killSound } = settings;
-  const own = killSound !== "classic" && killSound !== "off";
   return (
     <div className="menu-sections">
       <MenuSection
         title="Volume mixer"
-        blurb="Set the mix for weapons, footsteps, hits, kills, and UI."
+        blurb="Set the mix for weapons, footsteps, hits, and UI."
       >
         <VolumeSlider
           label="Master"
@@ -68,15 +60,6 @@ export function AudioTab({
             }))}
         />
         <VolumeSlider
-          label="Kill"
-          value={audioVolumes.kill}
-          onChange={(value) =>
-            setAudioVolumes((prev) => ({
-              ...prev,
-              kill: value,
-            }))}
-        />
-        <VolumeSlider
           label="UI"
           value={audioVolumes.ui}
           onChange={(value) =>
@@ -102,74 +85,6 @@ export function AudioTab({
           )
           : null}
       </MenuSection>
-      <MenuSection
-        title="Kill sound"
-        blurb={`Plays when a target goes down. ${isPhone ? "Tap" : "Click"} one to hear it.`}
-      >
-        <div className="field-row">
-          <div>
-            <div className="field-label">Sound</div>
-            <div className="field-hint">
-              {KILL_SOUNDS.find(({ id }) => id === killSound)?.about}
-            </div>
-          </div>
-          <div className="segmented-row compact">
-            {KILL_SOUNDS.map(({ id, name }) => (
-              <button
-                key={id}
-                type="button"
-                className={`chip-btn ${killSound === id ? "active" : ""}`}
-                aria-pressed={killSound === id}
-                data-own-sound={id === "off" ? undefined : ""}
-                onClick={() => {
-                  setSettings((prev) => ({ ...prev, killSound: id }));
-                  void sharedAudioManager.previewKill(id);
-                }}
-              >
-                {name}
-              </button>
-            ))}
-          </div>
-        </div>
-        {own ? <KillPreviews label="Listen" hint={killSound === "real" ? "A head kill is a little brighter." : "A head kill has one more note."} sound={killSound} /> : null}
-        {killSound !== "off"
-          ? (
-            <SwitchRow
-              label="Skins use their own kill sound"
-              hint="Guns wearing Strake shoot through a tomato, for a head kill through one with a hard shell. All other guns play the sound above."
-              checked={settings.skinKillSounds}
-              onChange={(checked) => setSettings((prev) => ({ ...prev, skinKillSounds: checked }))}
-            />
-          )
-          : null}
-        {killSound !== "off" && settings.skinKillSounds
-          ? <KillPreviews label="Strake" hint="What a gun wearing Strake plays." sound="squash" />
-          : null}
-      </MenuSection>
-    </div>
-  );
-}
-
-function KillPreviews({ label, hint, sound }: { label: string; hint: string; sound: KillSoundId | SkinKillSoundId }) {
-  return (
-    <div className="field-row">
-      <div>
-        <div className="field-label">{label}</div>
-        <div className="field-hint">{hint}</div>
-      </div>
-      <div className="segmented-row compact">
-        {KILL_PREVIEWS.map((preview) => (
-          <button
-            key={preview.label}
-            type="button"
-            className="chip-btn"
-            data-own-sound=""
-            onClick={() => void sharedAudioManager.previewKill(sound, preview.head)}
-          >
-            {preview.label}
-          </button>
-        ))}
-      </div>
     </div>
   );
 }

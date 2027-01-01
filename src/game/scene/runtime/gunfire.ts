@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { FALL_PUSH } from "../../../sim/ragdoll/ragdoll-data";
 import type { AudioManager } from "../../Audio";
-import type { SkinKillSoundId } from "../../audio/kill-sounds";
+import type { SkinHitSoundId } from "../../audio/hit-sounds";
 import { shotLedger } from "../../career/shot-ledger";
 import { feel } from "../../feel/feel";
 import { showHit } from "../../hud/hit-events";
@@ -31,8 +31,8 @@ export type GunfireGame = {
   getStore: () => TargetStore;
   getHandles: () => Map<string, TargetVisualHandle>;
   getAudio: () => AudioManager;
-  /** The kill sound of the look this gun wears, or null. */
-  getSkinKill: (id: Bullet["weaponId"]) => SkinKillSoundId | null;
+  /** What hits of this gun sound like with the look it wears, or null. */
+  getSkinHit: (id: Bullet["weaponId"]) => SkinHitSoundId | null;
 };
 
 const _rest = createRestPlace();
@@ -165,10 +165,9 @@ export class Gunfire implements BulletHost {
     shotVisuals.hitTarget(weaponId, hit, result?.kind === "drone", nowMs);
     if (killed) this.bringDown(hit, weaponId, nowMs);
     const head = hit.zone === "head";
-    audio.playHit(head ? "head" : "body");
-    showHit(killed ? "kill" : head ? "head" : "body", damage, hit.id);
     // The gun that fired it decides, also when another one is in the hands by now.
-    if (killed) audio.playKill(head, this.game.getSkinKill(weaponId));
+    audio.playHit(head ? "head" : "body", this.game.getSkinHit(weaponId));
+    showHit(killed ? "kill" : head ? "head" : "body", damage, hit.id);
     if (killed) feel.kill(head);
     else feel.hit(head);
   }

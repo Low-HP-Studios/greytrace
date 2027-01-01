@@ -5,7 +5,7 @@ import { MOVE } from "../sim/movement/tuning";
 import type { MoveWorld } from "../sim/movement/world";
 import { Footing } from "./footing";
 import { hands } from "./input/hands";
-import { resolveLandingDip, sampleLandingDip } from "./movement";
+import { resolveLandingDip, sampleLandingDip, VIEW_TUNING } from "./movement";
 import type { MovementActionKind, MovementActionState, SlideState } from "./PlayerController";
 import { MovingRecoil } from "./weapons/moving-recoil";
 import type { ActionKeys, BindingKey } from "./settings/bindings";
@@ -68,6 +68,9 @@ export class MovementDriver {
   private slideLeftAtMs = -Infinity;
   private dipDepth = 0;
   private landedAtMs = -Infinity;
+  /** The push of a kick off a wall, a small dip of its own. */
+  private kickDepth = 0;
+  private kickedAtMs = -Infinity;
   private actionKind: MovementActionKind = "none";
   private actionAtMs = 0;
 
@@ -151,7 +154,7 @@ export class MovementDriver {
   place(x: number, y: number, z: number, yaw: number, keepKeys: boolean) {
     this.sim.reset(x, y, z, yaw, keepKeys);
     this.slideLeftAtMs = -Infinity;
-    this.dipDepth = 0;
+    this.dipDepth = this.kickDepth = 0;
     this.actionKind = "none";
     this.fellOut = false;
     this.recoil.reset();
@@ -186,6 +189,8 @@ export class MovementDriver {
         if (event.impact >= LAND_ACTION_MIN_IMPACT) this.startAction("land", event.atMs);
       } else if (event.type === "kicked") {
         this.startAction("wallKick", event.atMs);
+        this.kickDepth = VIEW_TUNING.kickDip * event.quality;
+        this.kickedAtMs = event.atMs;
       } else if (event.type === "fellOut") {
         this.fellOut = true;
       }
@@ -220,9 +225,10 @@ export class MovementDriver {
     this.recoil.step(speed, full, view.grounded, dt);
   }
 
-  /** How far the eye is down from the last landing (m). */
+  /** How far the eye is down from the last landing and the last kick off a wall (m). Only its place, never where he aims. */
   landingDip(nowMs: number): number {
-    return sampleLandingDip(this.dipDepth, (nowMs - this.landedAtMs) / 1000);
+    return sampleLandingDip(this.dipDepth, (nowMs - this.landedAtMs) / 1000) +
+      sampleLandingDip(this.kickDepth, (nowMs - this.kickedAtMs) / 1000);
   }
 
   /** The move the body plays a clip for, where clips move it. Going over things and climbing have none. */

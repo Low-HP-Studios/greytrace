@@ -5,7 +5,7 @@ import type { WorldRaycastHit } from "../scene-constants";
 import { probeDigest, registerProbeSource } from "./behaviour-probe";
 import { bulletMarks, spawnBulletMark } from "./shot-fx/bullet-marks";
 import { bulletSurfaceOf, waterEntry } from "./shot-fx/bullet-surface";
-import { impactParticles, sprayFromBody, sprayFromDrone, sprayFromKill, sprayFromSurface } from "./shot-fx/impact-particles";
+import { impactParticles, sprayFromBody, sprayFromDrone, sprayFromKill, sprayFromShoe, sprayFromSurface } from "./shot-fx/impact-particles";
 import { fxAim, fxTime, restartFxClock, setFxTime } from "./shot-fx/instance-ring";
 import { casings } from "./shot-fx/casings";
 import { gunSmoke } from "./shot-fx/gun-smoke";
@@ -35,6 +35,10 @@ import {
 const pools = [tracers.ring, impactParticles.ring, bulletMarks.ring, casings.ring, gunSmoke.ring];
 
 const UP = new THREE.Vector3(0, 1, 0);
+/** The foot that kicks a wall is this far over his feet (metres). */
+const KICK_HEIGHT = 0.3;
+const _kicked = new THREE.Vector3();
+const _off = new THREE.Vector3();
 const _entry = new THREE.Vector3();
 
 /** Pellets land together: each one throws up less. */
@@ -90,6 +94,10 @@ export const shotVisuals = {
   bringDown(id: WeaponId | null, handle: TargetVisualHandle | undefined, hit: TargetRaycastHit, backMs: number | null, nowMs: number): void {
     sprayFromKill(hit.point, hit.normal, id ? share(id) : PUNCH_SHARE, nowMs);
     if (handle) startLeak(handle, hit.part, hit.point, hit.normal, backMs, nowMs);
+  },
+  /** He kicked himself off a wall: a little dust where the foot was. `feetY`: how high he was. */
+  kickWall({ x, z, nx, nz }: { x: number; z: number; nx: number; nz: number }, feetY: number, nowMs: number): void {
+    sprayFromShoe(_kicked.set(x + nx * 0.03, feetY + KICK_HEIGHT, z + nz * 0.03), _off.set(nx, 0, nz), nowMs);
   },
   /** A fist on something hard: what flies off and no mark. */
   punchWorld(hit: WorldRaycastHit, way: THREE.Vector3, nowMs: number): void {
