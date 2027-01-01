@@ -1,5 +1,5 @@
 /**
- * The small pictures of the Character page: a card with head and chest per outfit, a head per hair style
+ * The small pictures of Customize, for the character: a card with head and chest per outfit, a head per hair style
  * and a close-up per cloth, each kind side by side on one image. The live view's own renderer draws them (`LiveView.stamp`),
  * with a second body that stands still, in the same light and with the same shaders as the big one.
  */

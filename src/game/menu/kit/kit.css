@@ -254,6 +254,11 @@
   font: 550 0.95rem/1 var(--gt-font-ui);
 }
 
+.gt-pick:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .gt-is-worn {
   display: flex;
   align-items: center;

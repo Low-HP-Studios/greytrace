@@ -15,7 +15,8 @@ import { ChoiceRow, ListRow, SentenceBar, Tile } from "../kit/Pieces";
 import { getSheetStyle } from "../suit-pictures";
 import { describeBodyLook, describeBodyWear, getHairCover, isPlain, nameHat, nameOutfit, noteOutfit } from "./describe";
 import type { BodyWear, Wear } from "./looking-at";
-import { CustomizeLayout, getRoomHere, Group, NARROW_GLASS, StageName, Try } from "./Parts";
+import { CustomizeLayout, Group, StageName, Try } from "./Parts";
+import { getRoomHere, NARROW_GLASS } from "./stage-room";
 import { useLookingAtBody } from "./use-looking-at";
 
 const BODIES = CHARACTER_REGISTRY.map(({ id, displayName }) => ({ id, name: displayName }));
@@ -70,10 +71,11 @@ export function CharacterPart({ characterId, suit, hairOf, loadout, onWear }: {
   const hatName = nameHat(shown.outfit);
   const onHair = topic === "hair";
   const body = shown.characterId;
-  const clothes = useMemo<SuitChoice>(() => {
-    const { characterId: _, ...rest } = shown;
-    return rest;
-  }, [shown]);
+  const { outfit, pattern, color, hat, hair, hairColor } = shown;
+  const clothes = useMemo<SuitChoice>(
+    () => ({ outfit, pattern, color, hat, hair, hairColor }),
+    [outfit, pattern, color, hat, hair, hairColor],
+  );
   /** While he looks at hair, a hat is off for as long. */
   const seen = useMemo(() => onHair && clothes.hat ? { ...clothes, hat: false } : clothes, [clothes, onHair]);
 
@@ -135,6 +137,11 @@ export function CharacterPart({ characterId, suit, hairOf, loadout, onWear }: {
     ...(isPlain(id) ? { pattern: worn.pattern, color: worn.color } : {}),
     ...(nameHat(id) ? {} : { hat: worn.hat }),
   });
+  /** The button goes with the topic, so the focus goes to the row. */
+  const showOutfits = () => {
+    setTopic("outfit");
+    document.querySelector<HTMLElement>('.gt-cz-list [data-option="outfit"]')?.focus();
+  };
   const onView = useCallback((next: string | null) => setView(next), []);
 
   /** The last pictures stay until new ones are drawn, unless they show the other body. */
@@ -201,7 +208,7 @@ export function CharacterPart({ characterId, suit, hairOf, loadout, onWear }: {
         ? (
           <p className="gt-cz-none">
             {bareWords} Pick another outfit first.
-            <Try onClick={() => setTopic("outfit")}>Show the outfits</Try>
+            <Try onClick={showOutfits}>Show the outfits</Try>
           </p>
         )
         : topic === "outfit"
@@ -245,11 +252,11 @@ export function CharacterPart({ characterId, suit, hairOf, loadout, onWear }: {
             name={shown.hair === "none" ? "Hair color, not for a shaved head" : "Hair color"}
             className="gt-picks is-swatches"
             options={HAIR_COLORS}
-            current={shown.hairColor}
+            current={shown.hair === "none" ? null : shown.hairColor}
             onPick={({ id }) => pick({ hairColor: id })}
           >
             {(color, rest) => (
-              <ChoiceRow key={color.id} name={color.name} before={<i style={getTipsAndRoots(color)} />} worn={worn.hairColor === color.id} disabled={shown.hair === "none"} {...rest} />
+              <ChoiceRow key={color.id} name={color.name} before={<i style={getTipsAndRoots(color)} />} worn={worn.hair !== "none" && worn.hairColor === color.id} disabled={shown.hair === "none"} {...rest} />
             )}
           </Group>
         )
@@ -258,7 +265,7 @@ export function CharacterPart({ characterId, suit, hairOf, loadout, onWear }: {
             name={plain ? "Color, not for the T-shirt" : "Color"}
             className="gt-picks is-swatches"
             options={SUIT_COLORS}
-            current={shown.color}
+            current={plain ? null : shown.color}
             onPick={({ id }) => pick({ color: id })}
           >
             {(color, rest) => (

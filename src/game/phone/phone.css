@@ -273,12 +273,6 @@ html[data-phone] .gt-menu {
     width: 2.6rem;
   }
 
-  /* The tick says it, the word is for a reader: as on a small window. */
-  html[data-phone] .gt-cz .gt-is-worn {
-    gap: 0;
-    font-size: 0;
-  }
-
   html[data-phone] .gt-facts {
     gap: 0.35rem;
     margin: 0 0 0.3rem;
@@ -643,6 +637,12 @@ html[data-phone] .gt-menu {
 
   html[data-phone] .gt-ch-list {
     gap: 0.4rem;
+  }
+
+  /* They end under the tabs, not in them. */
+  html[data-phone] :is(.gt-cz-list, .gt-cz-side) {
+    margin: -3px;
+    padding: 3px;
   }
 
   /* No room for pictures on the tiles: the large one shows what he taps. */
@@ -1028,6 +1028,16 @@ html[data-phone] .gt-settings-content .range-field input[type='range']::-webkit-
   html[data-phone] .gt-kind {
     padding: 0 0.5rem;
     font-size: 0.95rem;
+  }
+
+  html[data-phone] .gt-menu--customize .gt-stage {
+    padding-top: 0.5rem;
+  }
+
+  /* What slides in them keeps its distance from the tabs and the tiles. */
+  html[data-phone] :is(.gt-cz-list, .gt-cz-side) {
+    margin-block: 0;
+    padding-block: 0;
   }
 
   /* Under the three parts: beside them there is no room for it. */

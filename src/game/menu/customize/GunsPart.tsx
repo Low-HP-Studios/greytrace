@@ -19,7 +19,8 @@ import { ChoiceRow, ListRow, SentenceBar, Tile } from "../kit/Pieces";
 import { StillGun } from "../StillGun";
 import { describeFinish, describeGunLook, describeGunWear, describeKind, getPaints, getSkins, getStandardPaint, nameGun, nameSight } from "./describe";
 import type { Wear } from "./looking-at";
-import { CustomizeLayout, getRoomHere, Group, StageName, Try } from "./Parts";
+import { CustomizeLayout, Group, StageName, Try } from "./Parts";
+import { getRoomHere } from "./stage-room";
 import { useLookingAtGun } from "./use-looking-at";
 
 const BAYS = RACK_BAYS.map((bay) => ({ id: bay.id, name: bay.id === "primary" ? "Main guns" : "Sidearms", guns: listGuns(bay).map((id) => ({ id })) }));
@@ -188,7 +189,8 @@ export function GunsPart({ gun, onGunChange, loadout, onWear }: {
       foot={
         <SentenceBar
           on={`On your ${name}`}
-          worn={describeGunWear(gun, worn)}
+          // Beside what he looks at a phone has one line for it, and the sight has its tick.
+          worn={isLowGlass && isLooking ? getFinish(worn.finish).name : describeGunWear(gun, worn)}
           looking={isLooking ? describeGunLook(look) : null}
           onEquip={equip}
         />

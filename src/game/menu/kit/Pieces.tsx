@@ -49,7 +49,7 @@ export const ListRow = ({ name, note, lit, worn, picture, picked, className = ""
 );
 
 /** What he wears, at the end of a row: in a word and with a tick, for it may be another one than the row that is lit. */
-const WornMark = () => <em className="gt-is-worn">Equipped<TickIcon /></em>;
+const WornMark = () => <em className="gt-is-worn"><span>Equipped</span><TickIcon /></em>;
 
 /** A lower row with a swatch or a sign before its name. */
 export const ChoiceRow = ({ name, before, worn, picked, className = "", ...rest }: PickProps & { before?: ReactNode; worn?: boolean }) => (

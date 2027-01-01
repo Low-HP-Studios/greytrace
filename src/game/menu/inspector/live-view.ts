@@ -215,8 +215,8 @@ export class LiveView {
   }
 
   /**
-   * A view for as long as the page points at something in it. Nothing moves if one sees it already, from
-   * whatever side. `glanceBack` ends it, `stay` keeps it; so does turning, zooming or picking a view.
+   * A view for as long as the page is about something in it. Nothing moves if one sees it already, from
+   * whatever side. `glanceBack` ends it; turning, zooming or picking a view keeps what one sees then.
    */
   glance(name: string) {
     const pose = this.subject?.views[name];
@@ -224,10 +224,6 @@ export class LiveView {
     const before = { name: this.viewName, pose: this.view.save() };
     this.look(name);
     this.before = before;
-  }
-
-  stay() {
-    this.before = null;
   }
 
   glanceBack() {

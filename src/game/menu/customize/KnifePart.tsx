@@ -14,7 +14,8 @@ import { SectionLabel, SentenceBar, Tile } from "../kit/Pieces";
 import { describeMelee, FISTS, FISTS_PICTURE, getMeleeFacts, MELEE_CHOICES } from "../melee-choice";
 import type { Wear } from "./looking-at";
 import { MeleeUse } from "./MeleeUse";
-import { CustomizeLayout, getRoomHere, Group, StageName, Try } from "./Parts";
+import { CustomizeLayout, Group, StageName, Try } from "./Parts";
+import { getRoomHere } from "./stage-room";
 import { useLookingAtHands } from "./use-looking-at";
 
 const ROOM = { left: 1.6, right: 1.6, top: 7.2, bottom: 3.6 };

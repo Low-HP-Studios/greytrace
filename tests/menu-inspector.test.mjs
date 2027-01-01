@@ -1,4 +1,4 @@
-// The Guns and Character pages without a browser: how the 3D view turns and zooms, what it keeps ready
+// Customize without a browser: how the 3D view turns and zooms, what it keeps ready
 // and gives back, that the newest pick wins, what the small pictures go by, and the order of the list of guns.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";

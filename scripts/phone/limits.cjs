@@ -33,8 +33,8 @@ const LIMITS = {
   "MB until the menu": 30,
   "MB in all": 30,
   "textures in play, MB": 60,
-  "textures, Character page, MB": 120,
-  "textures, Guns page, MB": 120,
+  "textures, Customize with the body, MB": 120,
+  "textures, Customize with a gun, MB": 120,
   "textures, all guns and optics opened once, MB": 175,
   "memory of the page, MB": 260,
 };
@@ -288,7 +288,7 @@ const parts = {
     await wait(500);
     await game.tap(".gt-kinds button", "character");
     await wait(6000);
-    say("textures, Character page, MB", await game.textures());
+    say("textures, Customize with the body, MB", await game.textures());
     if (showFiles) console.log(`    ${(await game.page.evaluate(() => window.__textures.list())).join("\n    ")}`);
     await picture("character");
   },
@@ -298,11 +298,11 @@ const parts = {
     await wait(3000);
     await game.tap(".gt-nav button", "customize");
     await wait(5000);
-    say("textures, Guns page, MB", await game.textures());
-    const guns = await game.page.evaluate(() => [...document.querySelectorAll(".gt-gun-row")].map((row) => row.dataset.option));
+    say("textures, Customize with a gun, MB", await game.textures());
+    const guns = await game.page.evaluate(() => [...document.querySelectorAll(".gt-cz-list .gt-row")].map((row) => row.dataset.option));
     let most = 0;
     for (const gun of guns) {
-      await game.tap(`.gt-gun-row[data-option="${gun}"]`);
+      await game.tap(`.gt-cz-list .gt-row[data-option="${gun}"]`);
       await wait(1500);
       most = Math.max(most, await game.textures());
     }

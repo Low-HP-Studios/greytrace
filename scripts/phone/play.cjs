@@ -2223,10 +2223,10 @@ const scenes = {
       check(name, wrong.length === 0, wrong.slice(0, 20).join(" | "));
     };
     try {
-      for (const name of ["Play", "Challenges", "Guns", "Character", "Career"]) {
+      for (const name of ["Play", "Challenges", "Guns", "Knife", "Character", "Career"]) {
         if (name === "Guns") await tapPage("Customize");
         await tapPage(name);
-        await wait(name === "Guns" || name === "Character" ? 3500 : 700);
+        await wait(["Guns", "Knife", "Character"].includes(name) ? 3500 : 700);
         await look(name.toLowerCase());
         if (name === "Play") {
           // The text of every mode, in its two lines on a low glass.
@@ -2237,16 +2237,14 @@ const scenes = {
           }
           await tapPage("Target range");
         }
-        if (name !== "Guns") continue;
-        await tapPage("Numbers");
-        await wait(200);
-        await look("guns-numbers");
-        for (const choice of ["fantail", "fists"]) {
-          await page.evaluate((id) => document.querySelector(`[data-option="${id}"]`).scrollIntoView({ block: "center" }), choice);
+        // What opens with a choice there, and the longest sentences.
+        const choices = { Guns: ["strake", "irons"], Knife: ["fantail"], Character: ["f-swat", "marshal", "cloth", "hair", "hat"] }[name] ?? [];
+        for (const choice of choices) {
+          await page.evaluate((id) => document.querySelector(`.gt-cz [data-option="${id}"]`).scrollIntoView({ block: "center", inline: "center" }), choice);
           await wait(200);
-          await tapPage(choice);
+          await tapPage(`.gt-cz [data-option="${choice}"]`);
           await wait(1800);
-          await look(`guns-${choice}`);
+          await look(`${name.toLowerCase()}-${choice}`);
         }
       }
       await tapPage(".gt-settings-btn");

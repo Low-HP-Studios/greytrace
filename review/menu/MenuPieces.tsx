@@ -59,10 +59,10 @@ export function MenuPieces() {
             <div>
               <SectionLabel>Choice rows</SectionLabel>
               {(["irons", "dot"] as const).map((sight) => (
-                <ChoiceRow key={sight} name={SIGHT_NAMES[sight]} before={<SightIcon sight={sight} />} picked={shown.sight === sight} onClick={() => lookAt({ sight })} />
+                <ChoiceRow key={sight} name={SIGHT_NAMES[sight]} before={<SightIcon sight={sight} />} worn={worn.sight === sight} picked={shown.sight === sight} onClick={() => lookAt({ sight })} />
               ))}
               {(["factory", "regatta"] as const).map((finish) => (
-                <ChoiceRow key={finish} name={getFinish(finish).name} before={<i style={getSwatchBackground(gun, finish)} />} picked={shown.finish === finish} onClick={() => lookAt({ finish })} />
+                <ChoiceRow key={finish} name={getFinish(finish).name} before={<i style={getSwatchBackground(gun, finish)} />} worn={worn.finish === finish} picked={shown.finish === finish} onClick={() => lookAt({ finish })} />
               ))}
             </div>
             <Panel title="A panel" line="What is only to be read."><p>It stands on the wall of the hall.</p></Panel>

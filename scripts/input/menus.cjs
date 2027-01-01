@@ -145,20 +145,26 @@ const scenes = {
           continue;
         }
         await walk("guns");
-        for (let i = 0; i < 4 && await page.evaluate(() => !document.activeElement.closest(".gt-pages-right")); i += 1) await tap("right");
-        for (const [hand, title] of [["fists", "Fists"], ["fantail", "Fantail"]]) {
-          const there = await goTo(`[data-option="${hand}"]`, "down", "right");
+        await click("knife");
+        await wait(1500);
+        const isEquipped = () => page.evaluate(() => document.querySelector(".gt-sentence").classList.contains("is-worn"));
+        for (const [hand, title, side] of [["fantail", "Fantail", "right"], ["fists", "Fists", "left"]]) {
+          await page.evaluate(() => document.querySelector(".gt-cz-tiles [aria-checked='true']").focus());
+          const there = await goTo(`[data-option="${hand}"]`, side);
           await tap("south");
           await wait(1500);
-          const shown = await page.evaluate(() => document.querySelector(".gt-inspect-head h1").innerText);
-          check(`${title} by controller`, there && shown.toLowerCase() === title.toLowerCase(), shown);
+          const shown = await page.evaluate(() => document.querySelector(".gt-cz-name h1").firstChild.data);
+          check(`${title} by controller`, there && shown === title && !await isEquipped(), shown);
           await walk(hand);
-          await goTo(`[data-option="${hand}"]`, "right", "down");
+          check("Equip wears it", await goTo(".gt-sentence button", "down", "right") && (await tap("south"), await wait(200), await isEquipped()));
         }
-        for (const part of ["guns", "knife", "character"]) {
-          await click(part);
-          await wait(part === "character" ? 3500 : 1200);
-          if (part !== "guns") await walk(part);
+        await click("character");
+        await wait(3500);
+        await walk("character");
+        for (const topic of ["cloth", "hair", "hat"]) {
+          await page.evaluate((id) => document.querySelector(`.gt-cz-list [data-option="${id}"]`).click(), topic);
+          await wait(800);
+          await walk(topic);
         }
       }
       const standing = () => page.evaluate(() => document.activeElement?.innerText.trim().split("\n")[0] ?? "");

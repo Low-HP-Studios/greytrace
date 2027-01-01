@@ -446,10 +446,13 @@
     --gap: 1.1rem;
   }
 
-  /* The tick alone: the word would push the name. */
-  .gt-cz .gt-is-worn {
-    gap: 0;
-    font-size: 0;
+  /* The tick alone: the word would push the name, and is for a reader. */
+  .gt-cz .gt-is-worn span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   /* He has up to eight tiles: they take the whole width. */

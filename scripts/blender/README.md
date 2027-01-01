@@ -153,7 +153,7 @@ blender --background --factory-startup --python scripts/blender/make_base_clothe
 5. The light (`light`): the game's sky light knows no shade, and lit the cloth between the legs from the sand as a
    pale patch. How little reaches a point is worked out here and stands in the points' colour (`COLOR_0`), which the
    bodies' shader multiplies by anyway; skin is white there. `export_glb.py` writes only that one colour. Look at the
-   front of the shorts on the Character page after a change, also with a gun in the hand.
+   front of the shorts under Character in Customize after a change, also with a gun in the hand.
 
 All measures are in `base_clothes/specs.py` (room at chest and waist, sleeve length, flare, colors, frames). The
 result is the same bytes every time. `cloth_base_top` and `cloth_base_bottom` are the names the game goes by.

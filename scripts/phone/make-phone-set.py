@@ -55,7 +55,7 @@ NOT_OURS = {OUT / "editor-range.webp"}
 LOSSLESS = "weapons/finishes/"
 QUALITY = 88
 # A knife is on the graphics card twice in the menu, for its page and for play, and small in both: its relief and its
-# roughness are a quarter of the width, or the Character page of a phone goes over its limit (scripts/phone/limits.cjs).
+# roughness are a quarter of the width, or Customize with the body goes over its limit (scripts/phone/limits.cjs).
 QUARTER = ("weapons/melee/", ("_normal", "_orm"))
 
 
