@@ -10,6 +10,8 @@
  * Scenes:
  *   alone    from an empty browser into play and through every button, with fingers only
  *   run      a challenge to its card, and each of its four buttons
+ *   moves    a movement map: its page, what is on the glass there, back to the checkpoint and the start with a finger,
+ *            the pause, the whole way to the card, Again and the next map
  *   held     a held trigger through pause, rack, Go, card, touchcancel, a hidden page, turning
  *            the phone upright and an end that never comes: no shot afterwards
  *   ledge    on the movement map: a run at the block, the way up it and the jump off its edge
@@ -247,7 +249,7 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
     const tapPage = async (find) => {
       const at = await page.evaluate((what) => {
         const all = [...document.querySelectorAll(what.startsWith(".") ? what : "button, [role=tab]")];
-        const element = all.find((one) => (what.startsWith(".") || one.innerText.trim().toLowerCase().startsWith(what.toLowerCase())) && one.getClientRects().length > 0);
+        const element = all.find((one) => (what.startsWith(".") || one.innerText.trim().toLowerCase().startsWith(what.toLowerCase())) && !one.closest("[inert]") && one.getClientRects().length > 0);
         if (!element) return null;
         element.scrollIntoView({ block: "nearest", inline: "nearest" });
         const box = element.getBoundingClientRect();
@@ -274,8 +276,8 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
       };
     });
     /** He plays, with the long gun in his hands: a start is with empty ones (`empty`: leave them so). */
-    const playing = async ({ empty = false } = {}) => {
-      await until(() => document.querySelector(".app-shell.playing.phase-playing") && document.querySelector(".touch-hud [data-place=fire]"));
+    const playing = async ({ empty = false, button = "fire" } = {}) => {
+      await until((place) => document.querySelector(".app-shell.playing.phase-playing") && document.querySelector(`.touch-hud [data-place=${place}]`), button);
       await wait(900);
       if (empty || (await state()).gun !== null) return;
       await tap("longGun");
@@ -618,7 +620,7 @@ const scenes = {
     const game = await start(options);
     const { page, glass, tap, tapPage, press, state, until, width, height } = game;
     try {
-      await tapPage("Movement");
+      await tapPage("Stations");
       await tapPage(".gt-play");
       await game.playing();
       await shoot(game, "start");
@@ -726,6 +728,100 @@ const scenes = {
       await until(() => document.querySelector(".gt-play"), null, 5000);
       check("Main menu", (await state()).session.inMenu !== false && await phase() === "idle", await phase());
       check("the mouse was never asked for", (await state()).mouseAsked === 0);
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
+  async moves(options, check, shoot) {
+    const game = await start(options);
+    const { page, glass, tap, tapPage, state, until, width, height } = game;
+    const playing = () => game.playing({ empty: true, button: "jump" });
+    const run = () => game.inModule("/scene/moves/moves-play.ts", ({ movesPlay, getMovesHud }) => ({
+      map: movesPlay.run?.map.id, phase: movesPlay.run?.phase, gate: movesPlay.run?.gate, timeS: movesPlay.timeS, card: getMovesHud().card,
+    }));
+    const seen = (selector) => page.evaluate((what) => [...document.querySelectorAll(what)].filter((one) => one.checkVisibility({ visibilityProperty: true }) && one.getClientRects().length > 0).map((one) => one.dataset.place ?? one.innerText.trim()), selector);
+    /** From checkpoint to checkpoint without the way between them: this is about the glass, not about the map. */
+    const goTo = async (from, to) => {
+      for (let gate = from; gate <= to; gate += 1) {
+        await game.inModule("/scene/moves/moves-play.ts", ({ movesPlay }, at) => {
+          const { back } = movesPlay.run.map.gates[at];
+          window.__moveDebug.teleport(back.x, back.y, back.z, back.yaw);
+        }, gate);
+        await wait(300);
+      }
+    };
+    try {
+      await tapPage("Movement");
+      await wait(900);
+      await shoot(game, "page");
+      await tapPage(".gt-mv .gt-play");
+      await playing();
+      await shoot(game, "start");
+      const places = await seen(".touch-hud [data-place]");
+      check("no button of a gun on the glass", !places.some((place) => ["fire", "fireLeft", "aim", "melee", "longGun", "sidearm", "guns", "inspect"].includes(place)), places.join(" "));
+      check("the clock waits", (await run()).phase === "ready");
+
+      const [sx, sy] = [width * 0.2, height * 0.68];
+      await glass.down(1, sx, sy);
+      await glass.slide(1, sx, sy - 17 * PER_MM);
+      await until(() => window.__moveDebug.state().z < 0.5);
+      await wait(200);
+      check("the clock runs once he has left the start", (await run()).phase === "running");
+      await glass.up(1);
+      await tap("stick");
+      await goTo(1, 2);
+      await shoot(game, "checkpoint");
+      check("two checkpoints", (await run()).gate === 2, `${(await run()).gate}`);
+      await page.evaluate(() => window.__moveDebug.teleport(4, 4, -58, 0));
+      await wait(200);
+      const before = await state();
+      await tap("reload");
+      await wait(250);
+      const back = await state();
+      check("Checkpoint puts him back, and the clock runs on", Math.abs(back.x + 1) < 0.3 && Math.abs(back.z + 60) < 0.3 && (await run()).phase === "running", `${before.x.toFixed(1)} to ${back.x.toFixed(1)}, ${back.z.toFixed(1)}`);
+      await tap("reset");
+      await wait(250);
+      check("Restart puts him at the start with the clock at 0", (await run()).phase === "ready" && Math.abs((await state()).z - 6) < 0.3);
+
+      await tap("pause");
+      await wait(400);
+      await shoot(game, "pause");
+      const words = await seen("button");
+      check("the pause offers a new run and no end of one", words.some((text) => /^Restart run/i.test(text)) && !words.some((text) => /^End run/i.test(text)), words.join(" | "));
+      await tapPage("Restart run");
+      await wait(500);
+      check("and goes on with it", (await state()).playing && (await run()).phase === "ready");
+
+      await page.evaluate(() => window.__moveDebug.teleport(0, 0, 0, 0));
+      await wait(200);
+      await goTo(1, 5);
+      await until(() => document.querySelector(".mv-card"));
+      await wait(500);
+      await shoot(game, "card");
+      check("the card", (await run()).card);
+      await tapPage("Again");
+      await wait(400);
+      check("Again", (await state()).playing && (await run()).phase === "ready" && !(await run()).card);
+      await page.evaluate(() => window.__moveDebug.teleport(0, 0, 0, 0));
+      await wait(200);
+      await goTo(1, 5);
+      await until(() => document.querySelector(".mv-card"));
+      await wait(500);
+      await tapPage("Next map");
+      await until(() => document.querySelector(".app-shell.phase-playing") && !document.querySelector(".mv-card"));
+      await playing();
+      await shoot(game, "next");
+      check("the next map", (await run()).map === "standpipe", (await run()).map);
+      await tap("pause");
+      await wait(300);
+      await tapPage("Back to menu");
+      await until(() => document.querySelector(".gt-mv"));
+      await wait(600);
+      await tapPage("Inlet");
+      await wait(400);
+      await shoot(game, "page-after");
       check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
     } finally {
       await game.close();
@@ -2223,7 +2319,7 @@ const scenes = {
       check(name, wrong.length === 0, wrong.slice(0, 20).join(" | "));
     };
     try {
-      for (const name of ["Play", "Challenges", "Guns", "Character", "Career"]) {
+      for (const name of ["Play", "Challenges", "Movement", "Guns", "Character", "Career"]) {
         if (name === "Guns") await tapPage("Customize");
         await tapPage(name);
         await wait(name === "Guns" || name === "Character" ? 3500 : 700);
@@ -2234,18 +2330,15 @@ const scenes = {
             await tapPage(mode);
             await wait(250);
             await look(`play-${mode.toLowerCase().replace(/\W+/g, "-")}`);
-            if (mode.toLowerCase() !== "movement") continue;
-            await tapPage("Maps against the clock");
-            await wait(1500);
-            for (const map of ["Inlet", "Standpipe"]) {
-              await tapPage(map);
-              await wait(700);
-              await look(`movement-${map.toLowerCase()}`);
-            }
-            await tapPage("Back");
-            await wait(300);
           }
           await tapPage("Target range");
+        }
+        if (name === "Movement") {
+          for (const map of ["Inlet", "Standpipe", "Stations"]) {
+            await tapPage(map);
+            await wait(700);
+            await look(`movement-${map.toLowerCase()}`);
+          }
         }
         if (name !== "Guns") continue;
         await tapPage("Numbers");
@@ -2899,7 +2992,7 @@ const scenes = {
         }
         await tapPage("Play");
         await wait(300);
-        await tapPage("Movement");
+        await tapPage("Stations");
         await wait(1500);
         await tapPage(".gt-play");
         await game.playing();

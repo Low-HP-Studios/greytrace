@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 // First: the styles of the pages go over those of the frame.
 import { MenuFrame } from "./menu/MenuFrame";
-import type { MovementMapId } from "../sim/maps/moves/movement-map";
 import { CareerPage } from "./career/CareerPage";
 import { type ChallengePick, ChallengesPage } from "./challenges/ChallengesPage";
 import { padFocus } from "./input/focus/focus-move";
@@ -12,7 +11,8 @@ import { holdInspector } from "./menu/inspector/use-inspector";
 import { getListedMenuModes, getModeForMap, isModePlayable, type MenuMode } from "./menu/menu-modes";
 import { getBackdrop } from "./menu/menu-pictures";
 import type { CustomizePart, MenuTab } from "./menu/menu-tabs";
-import { MovementPage } from "./menu/movement/MovementPage";
+import { MovementPage, type MovementPick } from "./menu/movement/MovementPage";
+import type { GhostChoice } from "./moves/ghost-choice";
 import { PlayPage } from "./menu/play/PlayPage";
 import { StorePage } from "./menu/store/StorePage";
 import type { SuitChoice } from "./suits/catalog";
@@ -27,9 +27,11 @@ type ExperienceMenuOverlayProps = {
   challengePick: ChallengePick;
   onChallengePick: (pick: ChallengePick) => void;
   onStartChallenge: () => void;
-  movementPick: MovementMapId;
-  onMovementPick: (map: MovementMapId) => void;
-  onStartMovement: (map: MovementMapId) => void;
+  movementPick: MovementPick;
+  onMovementPick: (pick: MovementPick) => void;
+  onStartMovement: (pick: MovementPick) => void;
+  movesGhost: GhostChoice;
+  onMovesGhost: (ghost: GhostChoice) => void;
   onOpenSettings: () => void;
   /** The settings window covers it: no key or Tab reaches the menu. */
   behindSettings: boolean;
@@ -69,6 +71,8 @@ export function ExperienceMenuOverlay({
   movementPick,
   onMovementPick,
   onStartMovement,
+  movesGhost,
+  onMovesGhost,
   onOpenSettings,
   behindSettings,
   selectedCharacterId,
@@ -132,7 +136,7 @@ export function ExperienceMenuOverlay({
       onTabChange={onTabChange}
       pageId={`page-${page}`}
       start={STARTS[page]}
-      backdrop={getBackdrop(tab, selectedMode.mapId ?? "range", part)}
+      backdrop={getBackdrop(tab, tab === "movement" ? movementPick : selectedMode.mapId ?? "range", part)}
       onOpenSettings={onOpenSettings}
       behindSettings={behindSettings}
       playOpensFullscreen={playOpensFullscreen}
@@ -143,7 +147,17 @@ export function ExperienceMenuOverlay({
         ? <ChallengesPage loadout={loadout} pick={challengePick} onPick={onChallengePick} onStart={onStartChallenge} />
         : null}
 
-      {tab === "movement" ? <MovementPage pick={movementPick} onPick={onMovementPick} onStart={onStartMovement} /> : null}
+      {tab === "movement"
+        ? (
+          <MovementPage
+            pick={movementPick}
+            onPick={onMovementPick}
+            onStart={onStartMovement}
+            ghost={movesGhost}
+            onGhost={onMovesGhost}
+          />
+        )
+        : null}
 
       {tab === "customize"
         ? (

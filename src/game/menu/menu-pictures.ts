@@ -1,3 +1,4 @@
+import { MOVEMENT_MAPS } from "../../sim/maps/moves";
 import type { MapId } from "../types";
 import { loadPicture } from "../hud/rack/preload-pictures";
 import type { CustomizePart, MenuTab } from "./menu-tabs";
@@ -5,6 +6,8 @@ import type { CustomizePart, MenuTab } from "./menu-tabs";
 /** Pictures of the game's own halls, made by scripts/menu/make-menu-pictures.py. What lies dark behind a page is soft already. */
 const FOLDER = "/assets/menu/";
 const PLACES: readonly MapId[] = ["range", "bots", "drones", "lab", "saltern"];
+/** Made by scripts/moves/make-pictures.cjs. */
+const MOVES: readonly MapId[] = MOVEMENT_MAPS.map(({ id }) => id);
 
 const heroOf = (place: MapId) => `${FOLDER}hero-${place}.webp`;
 export const tileOf = (place: MapId) => `${FOLDER}tile-${place}.webp`;
@@ -14,19 +17,18 @@ const BEHIND = {
   customize: `${FOLDER}bench.webp`,
   character: `${FOLDER}board.webp`,
   store: `${FOLDER}locker.webp`,
-  movement: `${FOLDER}board.webp`,
   career: `${FOLDER}board.webp`,
 };
 
-/** What lies behind a page: on Play the place that is picked. */
+/** What lies behind a page: on Play and Movement the place that is picked. */
 export function getBackdrop(tab: MenuTab, place: MapId, part: CustomizePart): string {
-  if (tab === "play") return heroOf(place);
+  if (tab === "play" || tab === "movement") return heroOf(place);
   return BEHIND[tab === "customize" && part === "character" ? "character" : tab];
 }
 
 /** All of them, for the files of a phone. */
 export const MENU_PICTURES: readonly string[] = [
-  ...PLACES.map(heroOf),
+  ...[...PLACES, ...MOVES].map(heroOf),
   ...PLACES.map(tileOf),
   ...new Set(Object.values(BEHIND)),
 ];

@@ -11,7 +11,6 @@ import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { flushSync as flushSyncScene } from "@react-three/fiber";
 import { getNextMap } from "../sim/maps/moves";
-import type { MovementMapId } from "../sim/maps/moves/movement-map";
 import { sharedAudioManager } from "./Audio";
 import { padFocus } from "./input/focus/focus-move";
 import { useFocusLayer } from "./input/focus/use-focus-layer";
@@ -43,6 +42,7 @@ import { ContinueOverlay } from "./hud/ContinueOverlay";
 import { preloadGunMarks } from "./hud/gun-marks";
 import { HitFeedbackAhead } from "./hud/HitFeedback";
 import { MovesHudView } from "./hud/moves/MovesHud";
+import type { GhostChoice } from "./moves/ghost-choice";
 import { restartMoves } from "./scene/moves/moves-play";
 import { RunHud } from "./hud/RunHud";
 import { GunRack } from "./hud/rack/GunRack";
@@ -50,6 +50,7 @@ import { preloadRackPictures } from "./hud/rack/preload-pictures";
 import { WEAPON_SLOT } from "./hud/rack/rack-places";
 import { loadFirstPictures, loadOtherPictures } from "./menu/menu-pictures";
 import type { MenuTab } from "./menu/menu-tabs";
+import type { MovementPick } from "./menu/movement/MovementPage";
 import { PointerRing } from "./menu/pointer/PointerRing";
 import {
   acceptsGameInput,
@@ -226,7 +227,7 @@ export function GameRoot({
   // The menu is gone during play: what it showed is kept here.
   const [menuTab, setMenuTabShown] = useState<MenuTab>("play");
   /** The movement map shown on their page: it is built there, and gone with the page. */
-  const [movementPick, setMovementPick] = useState<MovementMapId>("inlet");
+  const [movementPick, setMovementPick] = useState<MovementPick>("inlet");
   const selectedMap = useMemo(
     () => getPracticeMapById(playedMapId ?? (menuTab === "movement" ? movementPick : selectedMapId)),
     [menuTab, movementPick, playedMapId, selectedMapId],
@@ -451,7 +452,9 @@ export function GameRoot({
     enterPractice(getPracticeMapById(getChallenge(challengePick.challenge).area));
   }, [challengePick, enterPractice, settings.loadout]);
 
-  const handleStartMovement = useCallback((map: MovementMapId) => enterPractice(getPracticeMapById(map)), [enterPractice]);
+  const handleStartMovement = useCallback((pick: MovementPick) => enterPractice(getPracticeMapById(pick)), [enterPractice]);
+
+  const handleMovesGhost = useCallback((movesGhost: GhostChoice) => setSettings((prev) => ({ ...prev, movesGhost })), [setSettings]);
 
   // The first time a finger plays, one page comes before it. Should it not have come through, he plays without.
   const isAsked = settings.touch.asked;
@@ -528,7 +531,7 @@ export function GameRoot({
   }, []);
 
   // From the card of a run: through the menu, which nobody sees, because the dark is there at once.
-  const nextMap = getNextMap(movementPick);
+  const nextMap = getNextMap(movementPick === "lab" ? "inlet" : movementPick);
   const handleNextMap = useCallback(() => {
     flushSyncScene(() => flushSync(() => {
       setMovementPick(nextMap.id);
@@ -632,7 +635,9 @@ export function GameRoot({
             onStartChallenge={() => askFirst("challenge", handleStartChallenge)}
             movementPick={movementPick}
             onMovementPick={setMovementPick}
-            onStartMovement={(map) => askFirst("movement", () => handleStartMovement(map))}
+            onStartMovement={(pick) => askFirst("movement", () => handleStartMovement(pick))}
+            movesGhost={settings.movesGhost}
+            onMovesGhost={handleMovesGhost}
             onOpenSettings={handleOpenSettingsModal}
             behindSettings={menuSettingsOpen || firstPlay !== null}
             selectedCharacterId={selectedCharacterId}

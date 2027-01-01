@@ -2,6 +2,7 @@
  "inlet": {
   "map": 1,
   "rules": 1,
+  "seed": 31,
   "splitsS": [
    3.09,
    4.733,
@@ -14,6 +15,7 @@
  "standpipe": {
   "map": 1,
   "rules": 1,
+  "seed": 8,
   "splitsS": [
    1.171,
    3.388,

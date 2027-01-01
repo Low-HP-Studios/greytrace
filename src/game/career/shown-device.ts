@@ -13,12 +13,12 @@ function hasNumbers(device: Device): boolean {
 
 /**
  * Whose numbers a page shows: first those of the device in use, then what is
- * picked. `devices`: whose there are to pick from.
+ * picked. `devices`: whose there are to pick from. `has`: whether a device has anything to show here.
  */
-export function useShownDevice() {
+export function useShownDevice(has: (device: Device) => boolean = hasNumbers) {
   const inUse = useDevice();
   const [device, setDevice] = useState(inUse);
-  const devices = DEVICES.filter((one) => one === device || one === inUse || hasNumbers(one));
+  const devices = DEVICES.filter((one) => one === device || one === inUse || has(one));
   return { device, devices, setDevice };
 }
 

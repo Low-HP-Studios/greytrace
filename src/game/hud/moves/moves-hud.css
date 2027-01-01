@@ -375,3 +375,14 @@
     font-size: 21px;
   }
 }
+
+/* A small phone: More and Pause come closer. */
+@media (max-height: 500px) and (max-width: 760px) {
+  .app-shell[data-device='touch'] .mv-bar {
+    grid-template-columns: 6.5em auto 9.5em;
+  }
+
+  .app-shell[data-device='touch'] .mv-legs {
+    padding: 0 0.6em;
+  }
+}

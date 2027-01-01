@@ -49,9 +49,9 @@ export const MENU_MODES: readonly MenuMode[] = [
   },
   {
     id: "movement-lab",
-    name: "Movement",
-    summary: "Eighteen short stations teach you to slide, climb and bounce. Then a course against the clock.",
-    short: "Slide and climb",
+    name: "Stations",
+    summary: "Eighteen stations teach you to slide, climb and bounce, one move each.",
+    short: "Learn the moves",
     mapId: "lab",
     // Listed for everybody once the switch in internal.ts says so.
     internal: !MOVEMENT_MAP_OPEN,
