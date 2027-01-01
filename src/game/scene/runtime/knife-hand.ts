@@ -40,6 +40,9 @@ export type LoadedKnife = {
   trail: KnifeTrail & { spins?: number };
 };
 
+/** What the hand asks of a streak: the menu has none that is drawn. */
+type HandTrail = Pick<KnifeTrail, "step" | "clear"> & { spins?: number };
+
 /** Whose hand it is, in this frame. */
 export type KnifeBody = {
   /** The holds of this body and its places before his own eyes. */
@@ -209,7 +212,7 @@ export class KnifeHand {
   private leadLeft = 0;
   private sleeveWas = 0;
   /** The streak that is in the world now. */
-  private trail: KnifeTrail | null = null;
+  private trail: HandTrail | null = null;
   private readonly elbow = new THREE.Vector3();
   /** Which way the elbow went in the last frame, in the frame of his aim. */
   private readonly bent = new THREE.Vector3();
@@ -590,7 +593,7 @@ export class KnifeHand {
    * Last of all: the knife is in the hand as that turned out, or on its own way. `visible`: he is drawn at all. Also without
    * a knife in the picture, with the time of the frame (`nowMs`): the streak has to end.
    */
-  draw({ look, model, trail }: LoadedKnife, body: Readonly<KnifeBody>, visible: boolean): void {
+  draw({ look, model, trail }: Pick<LoadedKnife, "look" | "model"> & { trail: HandTrail }, body: Readonly<KnifeBody>, visible: boolean): void {
     const { shown, out } = this;
     const { root } = model;
     const chain = this.skeleton?.right;

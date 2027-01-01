@@ -339,25 +339,6 @@ html[data-hall]:not([data-phone]) {
   cursor: default;
 }
 
-/* ── Customize ───────────────────────────────────────────── */
-
-.gt-customize {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  height: 100%;
-}
-
-.gt-menu--customize .gt-stage {
-  padding-top: 0.5rem;
-  padding-bottom: 0;
-}
-
-.gt-customize > .gt-kinds {
-  position: relative;
-  z-index: 1;
-  width: fit-content;
-}
-
 /* ── Smaller windows ─────────────────────────────────────── */
 
 @media (max-width: 1100px) {

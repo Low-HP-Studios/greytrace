@@ -1,0 +1,557 @@
+/*
+ * Customize (menu/customize/): a list at the left, one thing large in 3D in the middle with its looks as tiles under it, the
+ * small choices at the right, and the sentence bar over the whole width. Nothing scrolls down to 1366x650 and 800x600;
+ * in a smaller window the two columns do, with a soft bottom edge (career.css).
+ */
+
+.gt-menu--customize .gt-stage {
+  padding-top: 0.5rem;
+  padding-bottom: 0;
+}
+
+.gt-customize {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0.8rem;
+  height: 100%;
+}
+
+/* Over the picture, which reaches up under it. */
+.gt-customize > .gt-kinds {
+  position: relative;
+  z-index: 2;
+  width: fit-content;
+}
+
+.gt-customize-part {
+  min-height: 0;
+}
+
+.gt-cz {
+  --list: 15.5rem;
+  --side: 15.5rem;
+  --gap: 1.6rem;
+  --up: 3.3rem;
+  display: grid;
+  grid-template:
+    'list stage side' minmax(0, 1fr)
+    'list tiles side' auto
+    'foot foot foot' auto / var(--list) minmax(0, 1fr) var(--side);
+  gap: 0.8rem var(--gap);
+  height: 100%;
+}
+
+/* ── The columns ─────────────────────────────────────────── */
+
+.gt-cz-list,
+.gt-cz-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-height: 0;
+  /* Room for the frame of the focus, which `overflow` would cut. */
+  margin: -6px;
+  padding: 6px;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+
+.gt-cz-list {
+  grid-area: list;
+}
+
+.gt-cz-side {
+  grid-area: side;
+}
+
+.gt-cz-list .gt-label:not(:first-child),
+.gt-cz-side .gt-label:not(:first-child) {
+  margin-top: 0.7rem;
+}
+
+.gt-rows {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 0;
+}
+
+/* They share the height there is. */
+.is-guns .gt-rows {
+  flex: 9 1 0;
+}
+
+.is-guns .gt-rows:last-child {
+  flex-grow: 4;
+}
+
+.gt-rows > .gt-row {
+  flex: 1 1 3.9rem;
+  min-height: 1.85rem;
+}
+
+.gt-picks {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-height: 0;
+}
+
+.gt-picks > .gt-pick {
+  flex: 1 1 2.6rem;
+  min-height: 1.85rem;
+}
+
+.gt-picks.is-swatches {
+  gap: 3px;
+}
+
+.gt-facts {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0.4rem 0 0.6rem;
+}
+
+.gt-facts dt {
+  color: var(--gt-soft);
+  font-size: max(12.5px, 0.88rem);
+}
+
+.gt-facts dd {
+  margin: 0.15rem 0 0;
+  font-weight: 650;
+}
+
+.gt-cz-side p,
+.gt-melee-use p {
+  margin: 0;
+  font-size: max(12.5px, 0.92rem);
+  line-height: 1.4;
+}
+
+/* ── The large picture ───────────────────────────────────── */
+
+.gt-inspect {
+  grid-area: stage;
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* A soft light behind the model, or a dark gun is lost in the hall. */
+.gt-inspect-view {
+  position: absolute;
+  inset: calc(-1 * var(--up)) calc(-1 * var(--gap)) 0;
+  cursor: grab;
+  background: radial-gradient(42% 46% at 50% 54%, rgba(176, 190, 198, 0.34) 0%, rgba(140, 154, 162, 0.16) 48%, transparent 100%);
+}
+
+.gt-inspect-view:active {
+  cursor: grabbing;
+}
+
+.gt-menu .gt-inspect-view:focus-visible {
+  outline-offset: -4px;
+}
+
+/* The model fades out beside the columns, so their text is always readable. */
+.gt-live-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  mask-image:
+    linear-gradient(180deg, transparent 0, #000 4%, #000 94%, transparent 100%),
+    linear-gradient(90deg, transparent 0, #000 var(--gap), #000 calc(100% - var(--gap)), transparent 100%);
+  mask-composite: intersect;
+}
+
+.gt-inspect-view.is-hidden .gt-live-canvas {
+  opacity: 0;
+}
+
+.gt-inspect-fallback {
+  position: absolute;
+  inset: 3rem 0;
+  display: grid;
+  place-items: center;
+  color: var(--gt-soft);
+  pointer-events: none;
+}
+
+.gt-cz-name {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.1rem;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+
+/* Near by, what one looks at may lie under its name. */
+.gt-cz:not(.is-character, .is-in-hand) .gt-inspect.is-close .gt-cz-name {
+  opacity: 0.25;
+}
+
+.gt-cz-name h1 {
+  flex: none;
+  margin: 0;
+  font-size: min(5.6rem, 12vh);
+  font-weight: 900;
+  line-height: 0.8;
+  text-shadow: 0 2px 18px rgba(10, 19, 23, 0.6);
+}
+
+.gt-cz-name h1 span {
+  display: block;
+  margin-top: 0.5em;
+  color: #d3dde0;
+  font-size: 0.3em;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.gt-cz-name h1 .is-lit {
+  color: #9fd8cf;
+}
+
+.gt-cz-name > div {
+  display: grid;
+  gap: 0.35rem;
+  max-width: 22rem;
+  text-align: right;
+}
+
+.gt-cz-name p {
+  margin: 0;
+  color: #d3dde0;
+  font-size: max(12.5px, 0.95rem);
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+/* Beside him, not over the gun in his hands. */
+.is-character .gt-cz-name > div {
+  max-width: 15rem;
+}
+
+.gt-cz-name p + p {
+  color: var(--gt-soft);
+}
+
+/* What one can try stands in the middle, how one turns it beside that. */
+.gt-tries {
+  position: relative;
+  grid-row: 3;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.8rem;
+  pointer-events: none;
+}
+
+.gt-tries > div[role='group'] {
+  grid-column: 2;
+  display: flex;
+  gap: 0.45rem;
+  pointer-events: auto;
+}
+
+.gt-tries > p {
+  margin: 0;
+  color: var(--gt-soft);
+  font-size: max(12.5px, 0.84rem);
+  line-height: 1.25;
+}
+
+.gt-tries .pad-hints {
+  gap: 0.7em;
+  flex-wrap: nowrap;
+  color: #d3dde0;
+}
+
+.gt-tries .pad-print {
+  margin-right: 0.15em;
+}
+
+/* ── Still pictures (StillGun.tsx) ───────────────────────── */
+
+.gt-still {
+  position: relative;
+  display: block;
+  width: min(94cqw, calc(84cqh * var(--ratio) / (1 + var(--over))));
+  margin-top: calc(var(--over) * 30cqh);
+}
+
+.gt-still img {
+  position: absolute;
+}
+
+.gt-row .gt-still {
+  width: min(5.9rem, calc(2.1rem * var(--ratio) / (1 + var(--over))));
+  margin-top: 0;
+  justify-self: center;
+}
+
+/* So he sees at once that the sidearms are small. */
+.gt-still.is-large {
+  width: 82%;
+  margin-top: 0;
+}
+
+.gt-still.is-large.is-sidearm {
+  width: 46%;
+}
+
+.gt-still-melee {
+  width: 74%;
+}
+
+/* The tile's picture stands in for his body until that is there: no hard edge through head and chest. */
+.gt-still-melee.is-fists {
+  width: 46%;
+  mask-image: linear-gradient(180deg, transparent 0, #000 34%, #000 58%, transparent 100%);
+}
+
+.gt-melee-picture {
+  max-width: 94cqw;
+  max-height: 96cqh;
+}
+
+.gt-melee-picture.is-fists {
+  height: 156cqh;
+  max-height: none;
+  align-self: start;
+}
+
+.gt-card:has(.is-fists) {
+  padding-top: 0;
+}
+
+/* ── The tiles ───────────────────────────────────────────── */
+
+.gt-cz-tiles {
+  grid-area: tiles;
+  position: relative;
+  min-width: 0;
+}
+
+.gt-cards {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 0.55rem;
+  height: 8.2rem;
+}
+
+/* A sheet of pictures (suit-pictures.ts) with one of them in the window. */
+.gt-card-picture i {
+  display: block;
+}
+
+.gt-card-picture :is(.is-outfit, .is-hatOn, .is-hatOff) {
+  align-self: start;
+  height: 168cqh;
+  aspect-ratio: 5 / 6;
+}
+
+.gt-card-picture .is-hair {
+  height: 104cqh;
+  aspect-ratio: 1;
+}
+
+/* His sleeve is at the right of it: what one wants to see is the front. */
+.gt-card-picture .is-cloth {
+  width: 124cqw;
+  aspect-ratio: 14 / 9;
+  justify-self: start;
+}
+
+.is-cloth .gt-card,
+.is-hair .gt-card {
+  padding-top: 0;
+}
+
+.is-cloth .gt-card-picture {
+  margin: 0 -0.75rem 0.45rem;
+}
+
+/* With eight of them there is no room for the word. */
+.is-hair .gt-card {
+  padding-right: 0.5rem;
+  padding-left: 0.5rem;
+}
+
+.gt-cz-none {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  justify-content: center;
+  gap: 0.8rem 1.4rem;
+  height: 8.2rem;
+  margin: 0;
+  background: rgba(19, 31, 36, 0.72);
+}
+
+/* ── How one uses a knife or his fists ───────────────────── */
+
+.gt-melee-use {
+  display: grid;
+  gap: 1rem;
+}
+
+.gt-melee-use ul {
+  display: grid;
+  gap: 0.85rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gt-melee-use li {
+  display: grid;
+  gap: 0.3rem;
+  font-size: max(12.5px, 0.92rem);
+  line-height: 1.35;
+}
+
+.gt-melee-caps {
+  display: flex;
+  gap: 0.35rem;
+}
+
+/* ── The foot ────────────────────────────────────────────── */
+
+.gt-cz > .gt-sentence {
+  grid-area: foot;
+  grid-template-columns: var(--list) minmax(0, 1fr) var(--side);
+  gap: var(--gap);
+  margin: 0 calc(-1 * var(--gt-pad-x));
+  padding: 0 var(--gt-pad-x);
+}
+
+/* ── Smaller windows ─────────────────────────────────────── */
+
+@media (max-width: 1160px) {
+  .gt-cz {
+    --list: 13rem;
+    --side: 13rem;
+    --gap: 1.1rem;
+  }
+
+  .gt-tries > p {
+    display: none;
+  }
+
+  .gt-tries {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .gt-tries > div[role='group'] {
+    grid-column: 1;
+  }
+
+  .gt-tries .pad-hints {
+    grid-row: 2;
+  }
+}
+
+/* The names stay, the small guns beside them go. */
+@media (max-width: 960px) {
+  .gt-cz {
+    --list: 11.5rem;
+    --side: 11.5rem;
+    --gap: 0.8rem;
+  }
+
+  .is-guns .gt-row {
+    grid-template-columns: 1fr;
+    padding-left: 0.7rem;
+  }
+
+  .is-guns .gt-row .gt-still {
+    display: none;
+  }
+
+  .gt-cz-name > div {
+    display: none;
+  }
+
+  .gt-tries > div[role='group'] {
+    gap: 0.3rem;
+  }
+
+  .gt-tries .gt-plain {
+    padding: 0 0.65rem;
+    font-size: 0.9rem;
+  }
+
+  .gt-pick {
+    gap: 0.5rem;
+    padding: 0 0.6rem;
+  }
+
+  .gt-pick i {
+    width: 2.2rem;
+    margin-left: -0.6rem;
+  }
+}
+
+/* A low window: the name of a gun and what it wears stand side by side. */
+@media (max-height: 800px) {
+  .is-guns .gt-row {
+    grid-template-columns: 4.9rem 1fr;
+  }
+
+  .is-guns .gt-row .gt-still {
+    width: min(4.7rem, calc(1.65rem * var(--ratio) / (1 + var(--over))));
+  }
+
+  .is-guns .gt-row > span:last-child {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.4rem;
+  }
+
+  .gt-cz > .gt-sentence {
+    height: 4.6rem;
+  }
+
+  .gt-cz > .gt-sentence :is(.gt-play, .gt-done) {
+    height: 3.4rem;
+  }
+}
+
+@media (max-height: 800px) and (max-width: 960px) {
+  .is-guns .gt-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-height: 680px) {
+  .gt-cz {
+    row-gap: 0.55rem;
+  }
+
+  .gt-cards,
+  .gt-cz-none {
+    height: 6.6rem;
+  }
+
+  .gt-melee-use ul {
+    gap: 0.5rem;
+  }
+
+  .gt-melee-use {
+    gap: 0.6rem;
+  }
+}

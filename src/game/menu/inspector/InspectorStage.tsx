@@ -16,38 +16,44 @@ const TURN_KEYS: Record<string, readonly [yaw: number, tilt: number]> = {
 const ZOOM_KEYS: Record<string, number> = { "+": 1.3, "=": 1.3, "-": 1 / 1.3, _: 1 / 1.3 };
 
 /**
- * The live 3D picture with its views under it, the same on both pages. It reaches under the page's panels:
- * `getRoom` says how far, in rem at the top and bottom. The first view is the one that puts everything back.
+ * The live 3D picture in the middle of Customize, with what one can try under it. It reaches up under the tabs and a little
+ * under the columns beside it: `getRoom` says how far, in rem. `front` is the view that puts everything back.
  */
-export function InspectorStage({ inspector, status, label, views, getRoom, fallback, extra, children }: {
+export function InspectorStage({ inspector, status, label, front, getRoom, onView, fallback, tries, children }: {
   inspector: Inspector | null | undefined;
   status: StageStatus;
   label: string;
-  views: readonly { id: string; name: string }[];
+  front: string;
   getRoom: () => Room;
+  /** The view he looks from, null once he has turned it by hand. Keep it stable. */
+  onView?: (view: string | null) => void;
   /** Stands in while the model is late or missing. */
   fallback: ReactNode;
-  extra?: ReactNode;
+  tries: ReactNode;
+  /** The name over it. */
   children?: ReactNode;
 }) {
   const host = useRef<HTMLDivElement>(null);
-  const roomRef = useRef(getRoom);
-  const [view, setView] = useState<string | null>(views[0].id);
+  const latestRoom = useRef(getRoom);
   const [close, setClose] = useState(false);
 
+  useEffect(() => {
+    latestRoom.current = getRoom;
+  });
   useEffect(() => {
     if (!inspector || !host.current) return;
     const live = inspector.view;
     const place = () => {
-      const room = roomRef.current();
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      live.setRoom({ ...room, top: room.top * rem, bottom: room.bottom * rem });
+      const { left, right, top, bottom } = latestRoom.current();
+      live.setRoom({ left: left * rem, right: right * rem, top: top * rem, bottom: bottom * rem });
     };
     place();
-    // Back in its first view, as the buttons are. Listened to only then: it may still show the other page's model.
+    // Back in its first view. Listened to only then: it may still show the other page's model.
     live.attach(host.current);
+    onView?.(front);
     live.onView = (next, near) => {
-      setView(next);
+      onView?.(next);
       setClose(near);
     };
     const watch = new ResizeObserver(place);
@@ -57,10 +63,9 @@ export function InspectorStage({ inspector, status, label, views, getRoom, fallb
       live.onView = null;
       live.attach(null);
     };
-  }, [inspector]);
+  }, [inspector, front, onView]);
 
   // The right stick turns what stands here.
-  const front = views[0].id;
   useEffect(() => {
     if (!inspector) return;
     const model = { view: inspector.view, front: () => inspector.view.look(front) };
@@ -72,6 +77,9 @@ export function InspectorStage({ inspector, status, label, views, getRoom, fallb
 
   const byPad = useDevice() === "pad";
   const hidden = status !== "shown";
+  const hint = inspector === null
+    ? "The 3D view could not start."
+    : isPhone ? "Drag to turn, two fingers to zoom" : "Drag to turn, scroll to zoom";
   return (
     <section className={`gt-inspect${close && !hidden ? " is-close" : ""}`} aria-label={label}>
       <div
@@ -88,43 +96,18 @@ export function InspectorStage({ inspector, status, label, views, getRoom, fallb
           if (!live) return;
           if (turn) live.turnBy(...turn);
           else if (zoom) live.zoomBy(zoom);
-          else if (event.key === "0") live.look(views[0].id);
+          else if (event.key === "0") live.look(front);
           else return;
           event.preventDefault();
         }}
       />
       {hidden ? <div className="gt-inspect-fallback">{fallback}</div> : null}
       {children}
-      <div className="gt-inspect-bar">
-        {inspector === null ? null : (
-          <div className="gt-view-row">
-            <div role="group" aria-label="View">
-              {views.map(({ id, name }) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={id === view}
-                  className={`gt-view${id === view ? " is-on" : ""}`}
-                  onClick={() => inspector?.view.look(id)}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-            {extra}
-          </div>
-        )}
+      <div className="gt-tries">
         {inspector !== null && byPad
-          ? (
-            <PadHints
-              hints={[
-                { pictures: ["rightStick"], text: "Turn" },
-                { pictures: ["l2", "r2"], text: "Zoom" },
-                { pictures: ["r3"], text: views[0].name },
-              ]}
-            />
-          )
-          : <p>{inspector === null ? "The 3D view could not start." : isPhone ? "Drag to turn, two fingers to zoom" : "Drag to turn, scroll to zoom"}</p>}
+          ? <PadHints hints={[{ pictures: ["rightStick"], text: "Turn" }, { pictures: ["l2", "r2"], text: "Zoom" }]} />
+          : <p>{hint}</p>}
+        <div role="group" aria-label="Try it">{tries}</div>
       </div>
     </section>
   );

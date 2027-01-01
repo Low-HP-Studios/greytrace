@@ -1,8 +1,9 @@
 /**
- * The one live 3D view of the menu and everything that is ready to be shown in it. It is made when the Guns
- * or the Character page is opened for the first time and goes, with all it holds on the graphics card, when
+ * The one live 3D view of the menu and everything that is ready to be shown in it. It is made when Customize
+ * is opened for the first time and goes, with all it holds on the graphics card, when
  * play starts. The newest pick always wins.
  */
+import type { KnifeCue } from "../../audio/knife-sounds";
 import { isPhone } from "../../phone/phone-profile";
 import { setHasPicture, showFirst } from "../../phone/picture-first";
 import { whenIdle } from "../../scene/gun-readiness";
@@ -171,17 +172,25 @@ export class Inspector {
     if (gun?.loaded.id === id) gun.work();
   }
 
-  /** His fists box the air, one move more with each click. */
-  workFists() {
-    this.bodies.items().find(({ fists }) => fists === this.view.current)?.box();
+  shootGun(id: WeaponId, shots: number, apartMs: number) {
+    const gun = this.guns.items().find(({ subject }) => subject === this.view.current);
+    if (gun?.loaded.id === id) gun.shoot(shots, apartMs);
   }
 
-  /** The body in its clothes, with a gun, a knife or nothing in its hands; with "fists" it is seen from near by. */
-  showBody(look: BodyLook, held: InHand): Promise<Shown> {
-    return showFirst(this.standBody(look, held));
+  /**
+   * What the key for a look does in play without a gun: his fists box the air, a knife goes through his tricks, one move more
+   * with each click. `rested`: he has stopped.
+   */
+  play(rested?: () => void, onCue?: (cue: KnifeCue) => void) {
+    this.bodies.items().find(({ fists }) => fists === this.view.current)?.play(rested, onCue);
   }
 
-  private async standBody(look: BodyLook, held: InHand): Promise<Shown> {
+  /** The body in its clothes, with a gun, a knife or nothing in its hands; with "fists", or `near`, it is seen from near by. */
+  showBody(look: BodyLook, held: InHand, near = held === "fists"): Promise<Shown> {
+    return showFirst(this.standBody(look, held, near));
+  }
+
+  private async standBody(look: BodyLook, held: InHand, near: boolean): Promise<Shown> {
     const mine = ++this.asked;
     const outdated = () => this.closed || mine !== this.asked;
     const wanted = typeof held === "string" ? null : held;
@@ -203,7 +212,7 @@ export class Inspector {
     const changed = body.held !== thing;
     if (thing && thing !== "fists") this.takeFromHands(thing, body);
     body.hold(thing);
-    if (held === "fists") {
+    if (near) {
       this.view.show(body.fists);
       return "shown";
     }
@@ -215,7 +224,7 @@ export class Inspector {
     return "shown";
   }
 
-  /** The cards of the Character page (image URLs); null: keep what is there. Ask once the body is shown: they use its shaders. */
+  /** The tiles of his clothes and hair (image URLs); null: keep what is there. Ask once the body is shown: they use its shaders. */
   getOutfitCards(look: BodyLook) {
     return this.pictures.get(describeOutfitCards(look));
   }

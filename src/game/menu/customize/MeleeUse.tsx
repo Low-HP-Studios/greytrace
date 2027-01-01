@@ -1,59 +1,12 @@
-import type { CSSProperties, ReactNode } from "react";
-import { loadGlbAsset } from "../AssetLoader";
-import { KeyPrint } from "../hud/KeyPrint";
-import { ActionPrint } from "../hud/PadPrint";
-import { useDevice } from "../input/hands";
-import { useFistButton } from "../input/touch/use-fist-button";
-import { useHasKeys } from "../phone/has-keys";
-import { isPhone } from "../phone/phone-profile";
-import type { ControlBindings } from "../types";
-import { getMeleeLook, type MeleeLook } from "../weapons/melee-looks";
-import { Tiles } from "./Choices";
-import { FISTS, FISTS_PICTURE, MELEE_CHOICES } from "./melee-choice";
-
-/**
- * Choosing what is in the player's hands without a gun (melee-choice.ts): a tile for each, and how he uses the one chosen.
- */
-
-const getTileStyle = ({ id }: { id: string }): CSSProperties => {
-  const look = getMeleeLook(id);
-  return {
-    backgroundImage: `url("${look?.picture ?? FISTS_PICTURE}")`,
-    backgroundPosition: "center",
-    backgroundRepeat: "no-repeat",
-    backgroundSize: look ? "contain" : "cover",
-  };
-};
-
-export function EmptyHandTiles({ current, onPick }: { current: MeleeLook | null; onPick: (id: string) => void }) {
-  return (
-    <div
-      className="gt-empty-hand"
-      // As with the guns: on a phone it is unpacked from the touch on.
-      onPointerDown={isPhone
-        ? ({ target }) => {
-          const look = getMeleeLook((target as Element).closest<HTMLElement>("[data-option]")?.dataset.option);
-          if (look) void loadGlbAsset(look.model);
-        }
-        : undefined}
-    >
-      <Tiles
-        name="Empty hands"
-        kind="melee"
-        options={MELEE_CHOICES}
-        current={current?.id ?? FISTS.id}
-        // One knife shows its whole length; with more of them all stand in one row.
-        isWide={({ id }) => id !== FISTS.id && MELEE_CHOICES.length < 3}
-        getStyle={getTileStyle}
-        onPick={({ id }) => onPick(id)}
-      />
-    </div>
-  );
-}
-
-export const StillMelee = ({ look }: { look: MeleeLook | null }) => (
-  <img className={`gt-still-melee${look ? "" : " is-fists"}`} src={look?.picture ?? FISTS_PICTURE} alt="" draggable={false} />
-);
+import type { ReactNode } from "react";
+import { KeyPrint } from "../../hud/KeyPrint";
+import { ActionPrint } from "../../hud/PadPrint";
+import { useDevice } from "../../input/hands";
+import { useFistButton } from "../../input/touch/use-fist-button";
+import { useHasKeys } from "../../phone/has-keys";
+import type { ControlBindings } from "../../types";
+import type { MeleeLook } from "../../weapons/melee-looks";
+import { SectionLabel } from "../kit/Pieces";
 
 const Cap = ({ code, print }: { code: string; print?: string }) => <span className="gt-key"><KeyPrint code={code} print={print} /></span>;
 
@@ -103,7 +56,7 @@ export function MeleeUse({ look, keys }: { look: MeleeLook | null; keys: Control
   else if (device === "pad") withGun = <ActionPrint action="melee">{null}</ActionPrint>;
   return (
     <section className="gt-melee-use">
-      <h2>How to use {look ? "it" : "them"}</h2>
+      <SectionLabel>How to use {look ? "it" : "them"}</SectionLabel>
       <ul>
         {rows.map(({ id, caps, text }) => (
           <li key={id}>
@@ -112,7 +65,7 @@ export function MeleeUse({ look, keys }: { look: MeleeLook | null; keys: Control
           </li>
         ))}
       </ul>
-      <p className="gt-pages-line">
+      <p className="gt-soft">
         {withGun
           ? <>With a gun in your hand, {withGun} is a punch with your left{look ? ", and the knife stays away" : ""}.</>
           : look ? "It hits as hard as your fists. Its quick strikes are a little slower." : null}

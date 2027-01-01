@@ -32,22 +32,31 @@ type PickProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "name"> & { name:
 const getPick = (picked: boolean) => ({ type: "button" as const, role: "radio", "aria-checked": picked, tabIndex: picked ? 0 : -1 });
 
 /** A row of a list: a picture, a name and a line under it. `lit`: the line names a collection. */
-export const ListRow = ({ name, note, lit, picture, picked, className = "", ...rest }: PickProps & { note?: string; lit?: boolean; picture?: ReactNode }) => (
+export const ListRow = ({ name, note, lit, worn, picture, picked, className = "", ...rest }: PickProps & {
+  note?: string;
+  lit?: boolean;
+  worn?: boolean;
+  picture?: ReactNode;
+}) => (
   <button {...getPick(picked)} className={`gt-row${picture ? "" : " is-text"} ${className}`.trimEnd()} {...rest}>
     {picture}
     <span>
       <b>{name}</b>
       {note ? <small className={lit ? "is-lit" : undefined}>{note}</small> : null}
     </span>
+    {worn ? <WornMark /> : null}
   </button>
 );
 
-/** A lower row with a swatch or a sign before its name; the picked one has the tick. */
-export const ChoiceRow = ({ name, before, picked, className = "", ...rest }: PickProps & { before?: ReactNode }) => (
+/** What he wears, at the end of a row: in a word and with a tick, for it may be another one than the row that is lit. */
+const WornMark = () => <em className="gt-is-worn">Equipped<TickIcon /></em>;
+
+/** A lower row with a swatch or a sign before its name. */
+export const ChoiceRow = ({ name, before, worn, picked, className = "", ...rest }: PickProps & { before?: ReactNode; worn?: boolean }) => (
   <button {...getPick(picked)} className={`gt-pick ${className}`.trimEnd()} {...rest}>
     {before}
     <span>{name}</span>
-    {picked ? <TickIcon /> : null}
+    {worn ? <WornMark /> : null}
   </button>
 );
 

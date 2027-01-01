@@ -190,11 +190,11 @@ export function GameRoot({
     stressCount,
     audioVolumes,
     selectedCharacterId,
-    handleCharacterSelect,
     selectedMapId,
     setSelectedMapId,
     handleLoadoutChange,
-    handleSuitChange,
+    getFirstHair,
+    handleWear,
   } = saved;
   const { actionKeys, shownKeys } = useKeys(settings);
   const appShellRef = useRef<HTMLDivElement | null>(null);
@@ -532,7 +532,8 @@ export function GameRoot({
 
     const handleClick = (event: MouseEvent) => {
       const button = resolveUiAudioButton(event.target);
-      if (!button || !isUiAudioButtonEnabled(button)) {
+      // One that lets a sound of play be heard has no click over it.
+      if (!button || !isUiAudioButtonEnabled(button) || button.dataset.ownSound !== undefined) {
         return;
       }
 
@@ -599,13 +600,12 @@ export function GameRoot({
             onOpenSettings={handleOpenSettingsModal}
             behindSettings={menuSettingsOpen || firstPlay !== null}
             selectedCharacterId={selectedCharacterId}
-            onCharacterSelect={handleCharacterSelect}
             suit={settings.suit}
-            onSuitChange={handleSuitChange}
+            hairOf={getFirstHair}
+            onWear={handleWear}
             selectedMapId={selectedMapId}
             onMapSelect={setSelectedMapId}
             loadout={settings.loadout}
-            onLoadoutChange={handleLoadoutChange}
             playOpensFullscreen={settings.windowMode === "fullscreen"}
             shownKeys={shownKeys}
           />

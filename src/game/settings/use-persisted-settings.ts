@@ -10,7 +10,6 @@ import type {
   StressModeCount,
 } from "../types";
 import type { Wear } from "../menu/customize/looking-at";
-import type { SuitChoice } from "../suits/catalog";
 import { FIRST_HAIR, type HairId } from "../suits/hair-catalog";
 import type { WeaponLoadout } from "../weapons/catalog";
 import {
@@ -69,13 +68,6 @@ export function usePersistedSettings() {
 
   const handleLoadoutChange = useCallback((next: WeaponLoadout) => {
     setSettings((prev) => ({ ...prev, loadout: next }));
-  }, []);
-
-  const handleSuitChange = useCallback((next: SuitChoice) => {
-    setSettings((prev) => {
-      if (next.hair !== prev.suit.hair) hairIsPicked.current = true;
-      return { ...prev, suit: next };
-    });
   }, []);
 
   /** Equip: whatever he looked at is worn from now on, in one go and so with one save. */
@@ -206,11 +198,9 @@ export function usePersistedSettings() {
     audioVolumes,
     setAudioVolumes,
     selectedCharacterId,
-    handleCharacterSelect,
     selectedMapId,
     setSelectedMapId,
     handleLoadoutChange,
-    handleSuitChange,
     getFirstHair,
     handleWear,
     settingsProfileJson,

@@ -8,6 +8,7 @@ import { MeleeSounds, SWING_LANDS_MS } from './audio/melee-sounds';
 import type { FistCue } from './melee/fist-show';
 import type { MeleeLookId } from './weapons/melee-looks';
 import { MenuSounds } from './audio/menu-sounds';
+import { PreviewSounds } from './audio/preview-sounds';
 import { RangeHold } from './audio/range-hold';
 import { type Foot, type StepSurface, SurfaceStepPlayer } from './audio/surface-steps';
 import { onGameFreeze } from './game-clock';
@@ -97,6 +98,8 @@ export class AudioManager {
   private hold: RangeHold | null = null;
   private held = false;
   private readonly menuSounds = new MenuSounds(createAudioContext);
+  /** The sounds of play that are tried under Customize. */
+  readonly previews = new PreviewSounds(this.menuSounds);
   private masterGain: GainNode | null = null;
   private gunGain: GainNode | null = null;
   private footstepGain: GainNode | null = null;
@@ -1116,7 +1119,7 @@ export class AudioManager {
   }
 
   private applyVolumeSettings() {
-    this.menuSounds.setVolumes(this.volumes.master, this.volumes.ui);
+    this.menuSounds.setVolumes(this.volumes.master, this.volumes.ui, this.volumes.gunshot, this.volumes.hit);
     if (
       !this.masterGain ||
       !this.gunGain ||

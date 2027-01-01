@@ -1,5 +1,5 @@
 /**
- * The live 3D picture of the Guns and Character pages: one canvas, one renderer and one scene in the
+ * The live 3D picture of Customize: one canvas, one renderer and one scene in the
  * light of the range. A page gives it a place (`attach`), the inspector a model to show (`show`).
  *
  * - The canvas lies under the whole page and `setRoom` says what its panels cover; the model stands in
@@ -83,6 +83,9 @@ export class LiveView {
   private viewName: string | null = null;
   /** Where a glance goes back to. */
   private before: { name: string | null; pose: ViewPose } | null = null;
+  /** Views it still goes to by itself, and how long it has been under way (ms). */
+  private stops: readonly (readonly [atMs: number, view: string])[] = [];
+  private tourMs = 0;
   private swaying = false;
   private swayShare = 0;
   private swayTime = 0;
@@ -177,6 +180,21 @@ export class LiveView {
     this.lookFrom(view, null);
   }
 
+  /** One view after the other, each so long after the start. Whoever turns it, or picks another view, ends that. */
+  tour(stops: readonly (readonly [atMs: number, view: string])[]) {
+    this.tourMs = 0;
+    this.stops = stops;
+  }
+
+  private goOn(dt: number) {
+    if (this.stops.length === 0) return;
+    this.tourMs += dt * 1000;
+    const [[atMs, view], ...rest] = this.stops;
+    if (this.tourMs < atMs) return;
+    this.look(view);
+    this.stops = rest;
+  }
+
   /** The view it is in, once more: what it looks at has moved. Nothing after a turn or a zoom by hand. */
   lookAgain() {
     if (this.viewName) this.look(this.viewName);
@@ -189,6 +207,7 @@ export class LiveView {
 
   private lookAt(name: string | null, pose: ViewPose, from: number | null) {
     this.before = null;
+    this.stops = [];
     this.view.look(pose, from);
     this.viewName = name;
     this.swaying = name === this.subject!.start;
@@ -232,6 +251,7 @@ export class LiveView {
 
   private byHand() {
     this.before = null;
+    this.stops = [];
     this.viewName = null;
     this.swaying = false;
     this.onView?.(null, this.view.to.zoom > CLOSE_FROM);
@@ -275,6 +295,7 @@ export class LiveView {
   private step(dt: number, now: number) {
     const { subject, view, turn, shift } = this;
     if (!subject) return;
+    this.goOn(dt);
     this.moving = view.step(dt);
     this.swayShare += ((this.swaying && !view.still ? 1 : 0) - this.swayShare) * (1 - Math.exp(-SWAY_EASE * dt));
     this.swayTime += dt;

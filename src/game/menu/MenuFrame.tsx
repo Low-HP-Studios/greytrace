@@ -113,8 +113,8 @@ export function MenuFrame({ tab, onTabChange, pageId, start, backdrop, account, 
       },
       menu: onOpenSettings,
       r3: () => padModel.current?.front(),
-      // "Work the action", on the page that has it.
-      north: () => menuRef.current?.querySelector<HTMLElement>(".gt-view.is-act")?.click(),
+      // Inspect, on the page that has it.
+      north: () => menuRef.current?.querySelector<HTMLElement>(".gt-plain.is-first")?.click(),
     },
   }, true);
   useEffect(() => () => padFocus.forgetPages(), []);

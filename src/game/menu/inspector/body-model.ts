@@ -2,13 +2,14 @@
  * The player's body of the menu's 3D view: his clothes, our own motion, and nothing or a carried gun in
  * his hands, held by the same code as in play. Holds and motion are the game's; only the stance is chosen here.
  */
+import type { KnifeCue } from "../../audio/knife-sounds";
 import * as THREE from "three";
 import { HumanBody } from "../../anim/human-body";
 import { HumanMotion, type HumanMotionInput } from "../../anim/human-motion";
 import { PunchMotion } from "../../anim/punch";
 import { loadGlbAsset } from "../../AssetLoader";
 import { FistShow, type FistShowSituation } from "../../melee/fist-show";
-import { KnifeCount, KnifeState } from "../../melee/knife-state";
+import { KnifeCount, type KnifeSituation, KnifeState } from "../../melee/knife-state";
 import { Melee } from "../../melee/melee";
 import { getCharacterById } from "../../characters";
 import { loadCharacterClipSet } from "../../scene/character-clip-set";
@@ -63,8 +64,8 @@ export type MenuBody = {
   /** Puts a gun in his hands, a knife in the right one, or both fists up. */
   hold: (thing: Held) => void;
   readonly held: Held;
-  /** With his fists up: what the key for a look does in play, a round of boxing or the next move of it. */
-  box: () => void;
+  /** What the key for a look does in play: a round of boxing or the next move of it, or the next trick of a knife, whose sounds go to `onCue`. `rested`: he has stopped. */
+  play: (rested?: () => void, onCue?: (cue: KnifeCue) => void) => void;
   dispose: () => void;
 };
 
@@ -82,7 +83,11 @@ const SETTLE_S = 10;
 
 /** His eye is so far under the joint of his head (metres), and the hands are where they stay after so many steps. */
 const EYE_UNDER_HEAD = 0.085;
-const KNIFE_SETTLES = 40;
+const KNIFE_SETTLES = 90;
+/** He has done nothing with his knife for so long (ms): whoever asked for a trick has seen it. */
+const RESTS_MS = 2500;
+/** No streak here: it is drawn by the camera of play. */
+const NO_TRAIL = { step: () => undefined, clear: () => undefined };
 
 /** Nobody is here, and nothing else to do. */
 const ALONE: FistShowSituation = { bare: true, empty: true, busy: false, strike: { active: false } };
@@ -166,23 +171,34 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
   let lastNow = 0;
   // As in play, seen from outside.
   const stance = Object.assign(createGuardBody(), { yaw: input.aimYaw, own: 0, scale: model.scale.x });
-  /** With a knife both hands are where the game has them at rest, as others see him. */
+  /** With a knife both hands are where the game has them, as others see him. */
+  /** What he does with it: he draws it once, and then only what is asked for. */
+  const tricks = new KnifeState();
   const knifeHand = new KnifeHand();
   const knifeGuard = new PunchMotion().cue;
   const { view: nothing, row } = new Melee();
   const knifeBody = Object.assign(createKnifeBody(), {
-    doing: { ...new KnifeState().view, doing: "held" as const, ms: SETTLE_S * 1000 }, strike: nothing, row, count: new KnifeCount(), firstPerson: false, own: 0, scale: stance.scale,
+    doing: tricks.view, strike: nothing, row, count: new KnifeCount(), firstPerson: false, own: 0, scale: stance.scale,
   });
   knifeBody.turn.setFromAxisAngle(new THREE.Vector3(0, 1, 0), input.aimYaw);
   stance.turn.copy(knifeBody.turn);
   let knifeMs = 0;
+  const doing: KnifeSituation = { model: "there", empty: true, busy: false, strike: nothing };
+  let onRest: (() => void) | null = null;
+  let onCue: ((cue: KnifeCue) => void) | null = null;
 
   const raiseKnife = ({ look: worn }: MenuKnife, dt: number) => {
     const holds = getMeleeHolds(worn.id, look.characterId);
     const rest = worn.rest[look.characterId];
     if (!holds || !rest) return;
     knifeMs += dt * 1000;
-    Object.assign(knifeBody, { holds, rest, dt, nowMs: knifeMs });
+    tricks.step(doing, knifeMs);
+    const { view: now } = tricks;
+    if (onRest && now.doing === "held" && now.ms > RESTS_MS) {
+      onRest();
+      onRest = null;
+    }
+    Object.assign(knifeBody, { doing: now, holds, rest, dt, nowMs: knifeMs });
     stance.dt = dt;
     stance.nowMs = knifeMs;
     const { head } = human;
@@ -196,15 +212,10 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
     knifeHand.reach(knifeBody, null);
   };
 
-  /** The knife is laid into the hand as the made hold has the two. */
-  const carryKnife = (carried: MenuKnife, dt: number) => {
-    const hold = getMeleeHolds(carried.look.id, look.characterId)?.reverse;
-    if (!hold) return;
-    model.updateMatrixWorld(true);
-    const place = carried.takeUp();
-    place.quaternion.copy(hold.turn).invert().premultiply(handBone.getWorldQuaternion(anchor.quaternion));
-    place.position.copy(hold.wrist).applyQuaternion(place.quaternion).negate().add(handBone.getWorldPosition(anchor.position));
-    carried.subject.step?.(dt, 0);
+  /** The knife goes where the hand has it, or where it turns round a finger. */
+  const carryKnife = (carried: MenuKnife) => {
+    knifeHand.draw({ look: carried.look, model: carried.model, trail: NO_TRAIL }, knifeBody, true);
+    if (onCue) for (const cue of knifeHand.out.sounds) onCue(cue);
   };
 
   /** One step of him, standing unturned in the world. `handDt`: seconds for the smoothing of the hand code. */
@@ -229,7 +240,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       const [left, right] = held === "fists" ? guardHands.closed : OPEN;
       fingers.setFists(left, right, handDt);
       fingers.loose(0, 0, 1, handDt, knife ? knifeHand.fingers : null);
-      if (knife) carryKnife(knife, dt);
+      if (knife) carryKnife(knife);
       return;
     }
     const gun = armed.loaded;
@@ -283,6 +294,15 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
     });
   };
   placeViews();
+  const nearViews: Subject["views"] = {};
+  /** From near by: his fists, or a knife and both hands that play with it. */
+  const placeNearViews = () => Object.assign(nearViews, {
+    front: knife
+      ? { yaw: FACES_CAMERA + 0.5, tilt: 0.08, zoom: 1.75, focus: [0, headAt.y - 0.2, 0.2] }
+      : { yaw: FACES_CAMERA + 0.5, tilt: 0.05, zoom: 1 },
+    back: { yaw: FACES_CAMERA + Math.PI + 0.5, tilt: 0.05, zoom: 1 },
+  });
+  placeNearViews();
 
   const wear = async ({ suit }: BodyLook) => {
     const { clothes: dressed, hair } = clothes.suit.wearApart(suit, view.renderer);
@@ -332,11 +352,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       maxZoom: 4,
       sway: 0,
       start: "front",
-      views: {
-        front: { yaw: FACES_CAMERA + 0.5, tilt: 0.05, zoom: 1 },
-        back: { yaw: FACES_CAMERA + Math.PI + 0.5, tilt: 0.05, zoom: 1 },
-        close: { yaw: FACES_CAMERA + 0.75, tilt: 0.12, zoom: 2.2, focus: [0, headAt.y - 0.19, 0.22] },
-      },
+      views: nearViews,
       step: stand,
     },
     wear,
@@ -351,6 +367,8 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       const gun = armed = thing && thing !== "fists" && "loaded" in thing ? thing : null;
       guns.slotA = gun?.loaded ?? null;
       placeViews();
+      placeNearViews();
+      onRest = onCue = null;
       input.empty = gun ? 0 : 1;
       input.pistol = input.aim = input.aimPitch = 0;
       input.punch = thing === "fists" ? guard : null;
@@ -385,7 +403,14 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       stand(0, 0, SETTLE_S);
       parent?.add(root);
     },
-    box: () => show.ask(lastNow),
+    play: (rested, cue) => {
+      if (held === "fists") show.ask(lastNow);
+      else if (knife) {
+        tricks.ask();
+        onRest = rested ?? null;
+        onCue = cue ?? null;
+      }
+    },
     dispose: free,
   };
 }
