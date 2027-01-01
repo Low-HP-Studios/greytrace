@@ -65,7 +65,7 @@ async function pack({ data, width, height, bytes }) {
 
 /** In the page: one drone from the front, alone. Drawn over black and over white, which gives what one sees through. */
 function cutDrone(size) {
-  const { gl, scene, camera, seen } = window.__picture;
+  const { gl, scene, camera, listTargetsInPicture } = window.__picture;
   const drones = scene.getObjectByName("playground-drones");
   const above = new Set();
   for (let node = drones; node; node = node.parent) above.add(node);
@@ -83,7 +83,7 @@ function cutDrone(size) {
   hide(scene);
   const { background } = scene;
   const before = background.clone();
-  const { at } = seen().find(({ id }) => id === "drone1");
+  const { at } = listTargetsInPicture().find(({ id }) => id === "drone1");
   camera.position.set(at[0] + 0.5, at[1] - 0.25, at[2] + 2.6);
   camera.lookAt(...at);
   camera.fov = 20;
@@ -149,7 +149,7 @@ async function takePlace(browser, address, place, { map, hero, tile, wanted }) {
     const want = wanted?.[kind];
     if (want) {
       await page.waitForFunction(({ count, from, to, metres }) =>
-        window.__picture.seen().filter((one) => !one.hidden && one.x > from && one.x < to && one.metres < metres).length >= count, { timeout: LONGEST_WAIT_MS }, want)
+        window.__picture.listTargetsInPicture().filter((one) => !one.hidden && one.x > from && one.x < to && one.metres < metres).length >= count, { timeout: LONGEST_WAIT_MS }, want)
         .catch(() => console.warn(`${place}, ${kind}: fewer targets than wanted are in the picture.`));
     }
     const data = await page.screenshot({ encoding: "base64" });

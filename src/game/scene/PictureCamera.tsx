@@ -40,7 +40,7 @@ export function PictureCamera({ registry, blocks }: {
         aim: (next: PictureShot | null) => {
           shot.current = next;
         },
-        seen: (): SeenTarget[] => [...registry.current.values()].map(({ targetId, root, middle }) => {
+        listTargetsInPicture: (): SeenTarget[] => [...registry.current.values()].map(({ targetId, root, middle }) => {
           at.copy(middle ?? root.getWorldPosition(at).setY(at.y + 1.1));
           ray.origin.copy(camera.position);
           ray.direction.subVectors(at, ray.origin).normalize();
