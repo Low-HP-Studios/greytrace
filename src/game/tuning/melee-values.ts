@@ -60,7 +60,7 @@ const knifeValues = (id: KnifeRowId): TunedValue[] => {
   ];
 };
 
-type FistField = "fist" | "forgives" | "below" | "waitMs" | "stepIn" | "heavyStepIn" | "viewPush";
+type FistField = "fist" | "forgives" | "below" | "sweep" | "waitMs" | "stepIn" | "heavyStepIn" | "viewPush";
 /** One of the numbers that hold for every punch. */
 const fistValue = (field: FistField, scale: number, about: About): TunedValue =>
   valueOf<FistField>(MELEE, field, `melee.${field}`, "MELEE", scale, about);
@@ -96,6 +96,9 @@ export const MELEE_TAB: TuningTab = {
         }),
         fistValue("below", 100, {
           ...NOT_YET, name: "In the air: below the aim", hint: "A punch in a jump also takes somebody this far under your crosshair.", unit: "cm", min: 0, max: 80, step: 5,
+        }),
+        fistValue("sweep", 1, {
+          ...NOT_YET, name: "Knife: beside the aim", hint: "On the ground a knife goes across and also takes somebody this far to either side of your crosshair.", unit: "°", min: 0, max: 20, step: 1,
         }),
       ],
     },

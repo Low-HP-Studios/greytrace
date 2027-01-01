@@ -152,6 +152,21 @@ describe("what a fist meets", () => {
       }
     });
 
+    test(`a blade that goes across also takes who stands a little beside the aim, and a fist does not, ${name} body`, async () => {
+      const range = await createRange({ file });
+      await range.addBody("t", v3(0, 0, -0.75));
+      const eye = v3(0, EYE, 0);
+      const sweep = (MELEE.sweep * Math.PI) / 180;
+      for (const side of [-1, 1]) {
+        const beside = (degrees) => v3(0, 0, -1).applyAxisAngle(v3(0, 1, 0), (side * degrees * Math.PI) / 180);
+        const clear = [...Array(80).keys()].find((degrees) => range.hit.find(eye, beside(degrees), 1, punch.reach, 1) === null);
+        assert.equal(range.hit.find(eye, beside(clear), 1, punch.reach, 1, true, 0, sweep), "target", `${clear} degrees`);
+        assert.equal(range.hit.find(eye, beside(clear + MELEE.sweep + 4), 1, punch.reach, 1, true, 0, sweep), null);
+        // For a challenge it looks for walls only.
+        assert.equal(range.hit.find(eye, beside(clear), 1, punch.reach, 1, false, 0, sweep), null);
+      }
+    });
+
     test(`just inside the reach it hits, just outside it does not, ${name} body`, async () => {
       for (const { reach } of [punch, flying]) {
         const range = await createRange({ file });

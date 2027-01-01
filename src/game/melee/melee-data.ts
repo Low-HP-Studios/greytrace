@@ -57,6 +57,8 @@ export const MELEE = {
   forgives: 0.09,
   /** In the air it also takes somebody this far below the aim (metres). */
   below: 0.35,
+  /** A knife on the ground goes all the way across: it also takes somebody so far to either side of the aim (degrees). */
+  sweep: 18,
   /** While he closes in on somebody the fist stays drawn back for up to this long, and lands as he gets there (ms). */
   waitMs: 130,
   /** He really goes this far toward somebody who is just too far away, in a light and in a heavy one (metres). 0: never. */
@@ -75,7 +77,7 @@ export const MELEE = {
    */
   knife: { landMs: 280, openMs: 30, wholeMs: 820, nextMs: 800 },
   knifeHeavy: { landMs: 420, openMs: 40, wholeMs: 1150, nextMs: 1150 },
-} satisfies Record<"fist" | "forgives" | "below" | "waitMs" | "stepIn" | "heavyStepIn" | "viewPush", number> & Record<FistRowId, MeleeRow> & Record<KnifeRowId, MeleeTimes>;
+} satisfies Record<"fist" | "forgives" | "below" | "sweep" | "waitMs" | "stepIn" | "heavyStepIn" | "viewPush", number> & Record<FistRowId, MeleeRow> & Record<KnifeRowId, MeleeTimes>;
 
 /** The times of a knife and the rest of a fist. */
 const knifeRow = (fist: "punch" | "heavy", knife: KnifeRowId): Readonly<MeleeRow> => ({

@@ -145,14 +145,14 @@ export const CLAW_BLOWS: Record<MeleeBlow, ClawBlow> = {
   hook: {
     before: [
       { ms: 150, at: [0.2, 0.02, -0.4], seen: [0.24, 0.12, -0.12], along: [-0.3, 0.85, -0.45], claw: [-0.6, -0.35, -0.7], arm: [0.5, -0.8, 0.3], pole: [1, -0.1, 0.1] },
-      { ms: 240, at: [0.245, 0.09, -0.4], seen: [0.26, 0.26, -0.06], along: [-0.2, 0.9, -0.35], claw: [-0.5, -0.4, -0.75], arm: [0.55, -0.75, 0.35], pole: [1, 0.1, 0] },
-      { ms: 315, at: [0.255, 0.125, -0.4], seen: [0.18, 0.32, -0.16], along: [-0.3, 0.8, -0.55], claw: [0, -0.55, -0.85], arm: [0.75, -0.3, 0.6], pole: [1, 0.3, 0] },
+      { ms: 240, at: [0.265, 0.1, -0.4], seen: [0.26, 0.26, -0.06], along: [-0.2, 0.9, -0.35], claw: [-0.5, -0.4, -0.75], arm: [0.55, -0.75, 0.35], pole: [1, 0.1, 0] },
+      { ms: 315, at: [0.29, 0.14, -0.4], seen: [0.18, 0.32, -0.16], along: [-0.3, 0.8, -0.55], claw: [0, -0.55, -0.85], arm: [0.75, -0.3, 0.6], pole: [1, 0.3, 0] },
     ],
     hit: { at: [0, 0, 0], seen: [0, 0, 0], along: [-0.5, 0.35, -0.8], claw: [0.05, -0.9, -0.43], arm: [0.72, 0.05, 0.68], pole: [1, 0.25, 0.1], others: [[-0.54, 0.32, -0.78], [0.06, -0.91, -0.41]] },
     after: [
-      { ms: 70, at: [-0.19, -0.135, 0.05], seen: [-0.2, -0.3, 0.1], along: [-0.8, -0.05, -0.55], claw: [0.15, -0.35, -0.9], arm: [0.75, -0.35, 0.6], pole: [0.95, -0.2, 0.1] },
-      { ms: 145, at: [-0.285, -0.14, 0.05], seen: [-0.38, -0.46, 0.24], along: [-0.86, 0.1, -0.5], claw: [0.3, 0.72, -0.5], arm: [0.8, -0.35, 0.45], pole: [0.8, -0.55, 0] },
-      { ms: 330, at: [-0.3, -0.15, 0.055], seen: [-0.42, -0.5, 0.3], along: [-0.87, 0.06, -0.5], claw: [0.25, 0.8, -0.4], arm: [0.8, -0.35, 0.45], pole: [0.75, -0.6, 0] },
+      { ms: 70, at: [-0.2, -0.14, 0.05], seen: [-0.2, -0.3, 0.1], along: [-0.8, -0.05, -0.55], claw: [0.15, -0.35, -0.9], arm: [0.75, -0.35, 0.6], pole: [0.95, -0.2, 0.1] },
+      { ms: 145, at: [-0.285, -0.15, 0.05], seen: [-0.38, -0.46, 0.24], along: [-0.86, 0.1, -0.5], claw: [0.3, 0.72, -0.5], arm: [0.8, -0.35, 0.45], pole: [0.8, -0.55, 0] },
+      { ms: 330, at: [-0.3, -0.16, 0.055], seen: [-0.42, -0.5, 0.3], along: [-0.87, 0.06, -0.5], claw: [0.25, 0.8, -0.4], arm: [0.8, -0.35, 0.45], pole: [0.75, -0.6, 0] },
     ],
     leaves: 145, home: [340, 700], bows: { out: [0, 0, 0], home: [0, -0.02, 0.02] }, opens: 1, sinks: 0.045, ring: { from: 50, to: 235, turns: 1 },
     left: [
@@ -228,6 +228,8 @@ const MEETS: Place = [0, -0.0688, 0.1115];
 const OWN_REACH = 0.55;
 /** ... and only so much of the way to a place left of the middle or above it: further, his elbow comes into the picture. */
 const OWN_OFF = 0.3;
+/** To the right so far at once (metres) and from there by that share: the blade crosses him anyway, and the hand stays in the picture. */
+const OWN_RIGHT = 0.06;
 const SEEN_AIR: Record<MeleeBlow, Place> = {
   slash: [-0.02, -0.12, -0.76], back: [0.02, -0.14, -0.76], stab: [0, -0.12, -0.76], hook: [0, -0.16, -0.78], flying: [0, -0.18, -0.82], talon: [0, -0.22, -0.8],
 };
@@ -504,6 +506,7 @@ export class ClawStrikes {
     _target.copy(frame.aim).multiplyScalar(OWN_REACH / Math.max(0.1, frame.aim.length()));
     const drawn = lerp(1, Math.max(viewModelScale.value, 1e-3), own);
     if (_target.x < 0) _target.x *= OWN_OFF;
+    else if (_target.x > OWN_RIGHT) _target.x = OWN_RIGHT + (_target.x - OWN_RIGHT) * OWN_OFF;
     if (_target.y > 0) _target.y *= OWN_OFF;
     const lands = struck !== "none" && this.landedMs < 0;
     if (lands) this.highest.own = Math.max(_target.y, OVER_HIM.own);

@@ -305,6 +305,29 @@ describe("he can follow the hand", () => {
     }
   });
 
+  test("both hands go a long way over the picture, and the big slash the furthest", async () => {
+    for (const id of Object.keys(FIGHTERS)) {
+      const went = {};
+      for (const [blow, before, weight] of [["slash", 0, "light"], ["back", 1, "light"], ["stab", 2, "light"], ["hook", 0, "heavy"]]) {
+        const { he, now } = await ready(id, 1, 60, before, false, "none");
+        he.aim.y = he.body.eye.y;
+        const way = { right: 0, left: 0, xs: [] };
+        let last = null;
+        he.strike(weight, now, 60, weight === "heavy" ? MELEE.knifeHeavy.wholeMs : MELEE.knife.wholeMs, () => {
+          const at = { right: he.joint("hand").lerp(he.on([0, 0, 0]), 0.6), left: he.joint("hand", "left") };
+          for (const side of ["right", "left"]) if (last) way[side] += at[side].distanceTo(last[side]);
+          way.xs.push(onPicture(at.right)[0]);
+          last = at;
+        });
+        went[blow] = { ...way, across: Math.max(...way.xs) - Math.min(...way.xs) };
+        const what = `${id}, ${blow}: ${way.right.toFixed(2)} m, the left hand ${way.left.toFixed(2)} m, ${Math.round(went[blow].across * 100)}% of the picture`;
+        assert.ok(way.right > 1.1 && way.left > 0.55, what);
+        assert.ok(went[blow].across > (blow === "stab" ? 0.55 : 0.7), what);
+      }
+      for (const blow of ["slash", "back", "stab"]) assert.ok(went.hook.right > went[blow].right + 0.05, `${id}: the big one ${went.hook.right.toFixed(2)} m, ${blow} ${went[blow].right.toFixed(2)} m`);
+    }
+  });
+
   test("pressed again, the next one goes on from where the hand is: it never rests in between", async () => {
     const { he, now } = await ready("m-noedge", 1, 60, 0, false, "none");
     const rest = he.joint("hand");

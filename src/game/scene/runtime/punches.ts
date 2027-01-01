@@ -252,7 +252,7 @@ export class Punches {
     const { reach } = melee.row;
     this.aim(share);
     // In a challenge every point is a shot's.
-    return hit.find(_eye, _way, melee.view.hand === "left" ? -1 : 1, reach, share, !isRunOn(), belowOf(melee.view.kind === "flying"));
+    return hit.find(_eye, _way, melee.view.hand === "left" ? -1 : 1, reach, share, !isRunOn(), belowOf(melee.view.kind === "flying"), sweepOf(melee.view));
   }
 
   /** Whom he strikes at, at this share of the frame: into `approach`. */
@@ -374,6 +374,9 @@ export class Punches {
     else shown.aim.copy(this.now.eye).addScaledVector(_way, row.reach);
   }
 }
+
+/** A blade goes across the picture and takes whoever stands a little beside his aim, a fist does not (radians to either side). */
+const sweepOf = ({ kind, item }: MeleeView) => (kind === "punch" && item !== "fists" ? THREE.MathUtils.degToRad(MELEE.sweep) : 0);
 
 /** How much more than from a light fist a target gives way. */
 const flinchOf = ({ kind, weight }: MeleeView) =>
