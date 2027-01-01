@@ -668,7 +668,7 @@ const scenes = {
           check("the strongest aim assist of the run is named", result.help === "strong", result.help);
           check("with the mouse beside it: not saved", result.notSaved === "Not saved: two devices." && board.last.length === saved, String(result.notSaved));
         } else {
-          check("saved on the controller's board", result.notSaved === null && board?.last.length === saved + 1 && board.rules === 2002, JSON.stringify(board?.rules));
+          check("saved on the controller's board", result.notSaved === null && board?.last.length === saved + 1 && board.rules === 3002, JSON.stringify(board?.rules));
           check("with the strength of the aim assist", Object.values(board?.guns ?? {})[0]?.best.help === "standard" && result.device === "pad");
         }
         check("the mouse's board is untouched", !(await store("greytrace.career.v1"))?.runs?.["first-shot"]);

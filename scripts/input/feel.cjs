@@ -392,6 +392,9 @@ const scenes = {
       await pad.tap("south");
       await page.waitForFunction(() => document.querySelector(".app-shell.playing.phase-playing"), { timeout: 20_000 });
       await wait(1500);
+      check("with empty hands it is loose", (await right()).now === "loose");
+      await pad.tap("north");
+      await wait(1300);
       check("in play the gun has its pressure point", (await right()).now === "wall");
       await pad.set("r2");
       await wait(500);
