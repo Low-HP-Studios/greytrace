@@ -1380,6 +1380,7 @@ export const GameplayRuntime = forwardRef<
     knifeState.reset();
     knifeHand.reset();
     sheathDraw.reset();
+    gunDraw.reset();
     _knifeBody.stance.reset();
     playerMotion.punch.reset();
     shotVisuals.clear(gameNow());
@@ -1464,6 +1465,7 @@ export const GameplayRuntime = forwardRef<
     gunfire,
     jumpPads,
     guardHands,
+    gunDraw,
     knifeHand,
     sheathDraw,
     knifeState,

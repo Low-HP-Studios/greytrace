@@ -13,7 +13,8 @@ const { StanceTracker } = await loadModule("/src/game/hud/stance.ts");
 const camera = new THREE.PerspectiveCamera();
 camera.updateMatrixWorld();
 const FRAME_MS = 1000 / 60;
-let now = 100_000;
+// Far ahead of the clock of the process: the gun system asks that one in between, and on a busy computer it gets past a minute or two.
+let now = 10_000_000;
 let writes = 0;
 subscribeLoadoutHud(() => { writes += 1; });
 
