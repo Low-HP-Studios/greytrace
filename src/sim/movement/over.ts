@@ -298,6 +298,10 @@ export function throwLate(world: MoveWorld, state: MoveState): boolean {
   return true;
 }
 
+/** The press that is meant for the throw: on the way over, or in the air just before a short one began. */
+const pressFor = (state: MoveState) =>
+  state.over.pressAt === NEVER && state.jumpFresh && within(state, state.jumpAt, MOVE.ledgeS) ? state.jumpAt : state.over.pressAt;
+
 /** He is up: throws him if jump was pressed in time for it, else a late press may still do it. */
 function comeUp(world: MoveWorld, state: MoveState, height: number, pressAt: number): boolean {
   if (!throwsFrom(height)) return false;
@@ -376,14 +380,14 @@ export function endOver(world: MoveWorld, state: MoveState): boolean {
   // Over a thin one he is up as soon as the rise is through, and goes on from there.
   if (!over.onto && !over.isUp) {
     over.isUp = true;
-    const { pressAt } = over;
+    const pressAt = pressFor(state);
     if (throwsFrom(height) && pressAt !== NEVER && within(state, pressAt, MOVE.ledgeS) && canJump(world, state)) leaveTop(world, state);
     if (comeUp(world, state, height, pressAt)) return true;
   }
   if (!isThere(over, over.gone, over.v)) return false;
   leaveTop(world, state);
   if (!over.onto) return false;
-  if (comeUp(world, state, height, over.pressAt)) return true;
+  if (comeUp(world, state, height, pressFor(state))) return true;
   if (state.wantCrouch && speedOf(state) >= MOVE.slideLandShare * state.jogV) startSlide(state, true);
   return false;
 }

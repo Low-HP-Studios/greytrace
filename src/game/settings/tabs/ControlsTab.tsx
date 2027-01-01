@@ -96,6 +96,27 @@ export function ControlsTab({
             ))}
           </div>
         </div>
+        <div className="field-row">
+          <div>
+            <div className="field-label">Boost timing</div>
+            <div className="field-hint">
+              Jump again just as you come onto a ledge and you get a boost. Two arcs around the crosshair close in to show when: press as they meet and turn gold. Off: you only see how good a boost was.
+            </div>
+          </div>
+          <div className="segmented-row compact" role="group" aria-label="Boost timing">
+            {[true, false].map((on) => (
+              <button
+                key={String(on)}
+                type="button"
+                className={`chip-btn ${settings.boostTiming === on ? "active" : ""}`}
+                aria-pressed={settings.boostTiming === on}
+                onClick={() => setSettings((prev) => ({ ...prev, boostTiming: on }))}
+              >
+                {on ? "On" : "Off"}
+              </button>
+            ))}
+          </div>
+        </div>
       </MenuSection>
       <MenuSection title="On the range" blurb="What shooting the switches does.">
         <ChallengePlatesField />

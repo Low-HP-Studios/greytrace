@@ -1,11 +1,13 @@
-const listeners = new Set<(perfect: boolean) => void>();
+import type { BoostGrade } from "./boost-timing";
 
-/** Shows on the HUD that the boost off a ledge came, good or perfect; the game loop calls it once per boost. */
-export function showBoost(perfect: boolean) {
-  for (const listener of listeners) listener(perfect);
+const listeners = new Set<(grade: BoostGrade) => void>();
+
+/** Says on the HUD what came of a press for the boost off a ledge; the game loop calls it once per press. */
+export function showBoost(grade: BoostGrade) {
+  for (const listener of listeners) listener(grade);
 }
 
-export function subscribeBoosts(listener: (perfect: boolean) => void) {
+export function subscribeBoosts(listener: (grade: BoostGrade) => void) {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);

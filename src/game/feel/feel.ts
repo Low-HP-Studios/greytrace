@@ -41,6 +41,8 @@ export type Feel = {
   cue(key: Readonly<CueKey>): void;
   /** Every event of the movement; only some are felt. */
   moved(event: Readonly<FeltMove>): void;
+  /** Now a jump is a perfect boost. */
+  ledgeMoment(): void;
   /** One of his bullets struck somebody, or killed him. */
   hit(head: boolean): void;
   kill(head: boolean): void;
@@ -76,6 +78,9 @@ export const feel: Feel = {
   },
   moved: (event) => {
     if (isFelt()) player.moved(event, gameNow());
+  },
+  ledgeMoment: () => {
+    if (isFelt()) player.ledgeMoment(gameNow());
   },
   hit: () => {
     if (isFelt()) player.hit(gameNow());

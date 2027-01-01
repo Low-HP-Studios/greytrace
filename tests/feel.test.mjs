@@ -252,6 +252,19 @@ test("the wall is where the game fires until a real controller says otherwise", 
   }
 });
 
+test("the moment for the boost is a tick, far under the throw it leads to, and goes with the movement", () => {
+  const { ledgeMoment, ledgeThrow } = FEEL;
+  assert.ok(ledgeMoment.strong === 0 && ledgeMoment.weak < ledgeThrow.weak && ledgeMoment.ms < ledgeThrow.ms);
+  for (const movement of [true, false]) {
+    const player = new FeelPlayer({ ...ALL_ON, felt: { ...ALL_ON.felt, movement } });
+    const out = player.pad = made();
+    player.ledgeMoment(0);
+    for (let now = 0; now < 100; now += 5) player.step(now, false);
+    assert.equal(Math.max(...out.list.map(({ weak }) => weak)), movement ? ledgeMoment.weak : 0);
+    assert.equal(out.list.at(-1).weak, 0);
+  }
+});
+
 test("a number changed on the way counts at once", () => {
   const { trigger } = FEEL;
   const player = new FeelPlayer(ALL_ON);

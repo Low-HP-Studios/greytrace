@@ -13,7 +13,7 @@
  *   end      End run with a finger, in the count and in the run with a thumb on the stick, and how far it is from the buttons
  *   held     a held trigger through pause, rack, Go, card, touchcancel, a hidden page, turning
  *            the phone upright and an end that never comes: no shot afterwards
- *   ledge    on the movement map: a run at the block, the way up it and the jump off its edge
+ *   ledge    on the movement map: a run at the block, the way up it and the jump off its edge, as the sign round the crosshair turns gold
  *   bar      a phone's browser with its bars, 257 points high (an iPhone's 331): Play is reached, and play has the whole glass
  *   flip     a pinch in the menu does not zoom; turned to its other side in play, the phone has its buttons beside the camera
  *   first    the page before the first play, asked once: by Play and by the start of a challenge, and a phone that says no
@@ -623,12 +623,10 @@ const scenes = {
       await tapPage(".gt-play");
       await game.playing();
       await shoot(game, "start");
-      const seen = (what) => page.waitForFunction((name) => window.__hands.seen[name], { polling: "raf", timeout: 5000 }, what);
-      await page.evaluate(async () => {
-        const end = "/game/input/hands.ts";
-        const loaded = performance.getEntriesByType("resource").map(({ name }) => name).find((name) => name.split("?")[0].endsWith(end));
-        window.__hands = (await import(loaded)).hands;
-      });
+      const gold = () => page.waitForFunction(() => {
+        const sign = document.querySelector(".center-stack > .boost-sign");
+        return sign?.style.visibility === "visible" && sign.dataset.stage === "perfect";
+      }, { polling: "raf", timeout: 5000 });
       const [sx, sy] = [width * 0.2, height * 0.68];
       let best = null;
       for (let tries = 0; tries < 5 && !best; tries += 1) {
@@ -639,7 +637,7 @@ const scenes = {
         // The stick held ahead: he climbs instead of kicking off.
         await page.waitForFunction(() => window.__moveDebug.state().z < 33.6, { polling: "raf", timeout: 6000 });
         await tap("jump", 60);
-        const isOpen = await seen("throwOpen").then(() => true, () => false);
+        const isOpen = await gold().then(() => true, () => false);
         if (!isOpen) { await glass.up(1); await tap("stick"); continue; }
         await press(2, "jump");
         const speeds = [];
@@ -651,6 +649,7 @@ const scenes = {
         if (Math.max(...speeds) > 9 && now.z < 25) best = { speed: Math.max(...speeds), z: now.z };
         await glass.tapAt(sx, sy);
       }
+      check("the sign says when, and a tap on it is at least good", best !== null && best.speed > 11, best ? best.speed.toFixed(2) : "");
       check("thrown off the edge, over the gap", best !== null, best ? `${best.speed.toFixed(2)} m/s, to z ${best.z.toFixed(1)}` : "never");
       await wait(500);
       await tap("pause");

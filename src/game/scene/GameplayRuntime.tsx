@@ -203,6 +203,7 @@ import { footstepSurfaceAt } from "./beach/beach-layout";
 import { hallStepAt } from "./hall/halls";
 import { publishSpread, showCrosshairAhead } from "../hud/spread-readout";
 import { showBoost } from "../hud/boost-events";
+import { boostTiming, countBoost, drawBoostSign } from "../hud/boost-sign";
 import { publishLoadoutHud } from "../hud/loadout-hud-store";
 import { publishSlideWait } from "../hud/slide-wait";
 import { StanceTracker } from "../hud/stance";
@@ -296,6 +297,8 @@ type GameplayRuntimeProps = {
   characterMotion: GameSettings["characterMotion"];
   gunHand: GameSettings["gunHand"];
   missRing: boolean;
+  /** The arcs that say when to jump again for a boost. */
+  boostSign: boolean;
   fov: number;
   weaponAlignment: WeaponAlignmentOffset;
   movement: MovementProfileSettings;
@@ -496,6 +499,7 @@ export const GameplayRuntime = forwardRef<
   characterMotion,
   gunHand,
   missRing,
+  boostSign,
   fov,
   weaponAlignment,
   movement,
@@ -1682,11 +1686,20 @@ export const GameplayRuntime = forwardRef<
         shotVisuals.kickWall(mover.view.kick, event.y, nowMs);
       } else if (event.type === "jumped" && event.boosted) {
         audio.playLedgeThrow();
-        if (!adsActive) showBoost(event.quality === 1);
+        countBoost();
+        if (!adsActive) showBoost(event.quality === 1 ? "perfect" : "good");
       } else if (event.type === "jumped") audio.playJump(groundUnder(practiceMap.world, event.y, playerPosition.z));
       feel.moved(event);
     }
     if (presentation.phase === "playing" && live && acceptsGameInput(getSession())) publishSlideWait(mover.view.slideReady);
+    if (live) {
+      boostTiming.step(
+        nowMs, mover.sim, boostSign && !adsActive && presentation.phase === "playing" && acceptsGameInput(getSession()),
+      );
+      drawBoostSign();
+      if (boostTiming.missed) showBoost(boostTiming.missed);
+      if (boostTiming.struck) feel.ledgeMoment();
+    }
     if (mover.fellOut) controller.teleport(spawnPositionVector, spawnYaw, spawnPitch);
     if (landed) {
       audio.playLanding(groundUnder(practiceMap.world, playerPosition.y, playerPosition.z));
