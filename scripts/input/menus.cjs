@@ -62,8 +62,8 @@ async function walkOver({ padFocus }) {
     layer: layer.id,
     start: nameOf(first),
     count: reached.size,
-    // One that shows its own button, like Close in a low window, needs no way to it.
-    missing: all.filter((control) => !reached.has(control) && !control.querySelector(".pad-print")).map(nameOf),
+    // One that shows its own button, like Close in a low window, needs no way to it. The sights of the gun menu have the top button.
+    missing: all.filter((control) => !reached.has(control) && !control.matches(".gt-rack-sight") && !control.querySelector(".pad-print")).map(nameOf),
     trapped: [...reached].filter((control) => !home.has(control)).map(nameOf),
     covered: [...covered],
   };
@@ -189,6 +189,10 @@ const scenes = {
       await tap("view");
       await wait(400);
       await walk("rack");
+      const sightOf = () => page.evaluate(() => document.activeElement.closest(".gt-rack-gun").querySelector(".gt-rack-sight.is-on").dataset.sight);
+      const before = await sightOf();
+      await tap("north");
+      check("the top button changes the sight of the gun he stands on, and the menu stays", await sightOf() !== before && (await game.state()).session.gunPickerOpen, `${before} to ${await sightOf()}`);
       await tap("east");
       await wait(300);
       await tap("menu");

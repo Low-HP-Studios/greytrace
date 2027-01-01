@@ -505,8 +505,7 @@ const scenes = {
       const hud = () => page.evaluate(() => { const { helpOpen, botDifficulty } = window.__playground.hud(); return { helpOpen, botDifficulty }; });
       const hold = () => holdHelp(game);
       const first = await hud();
-      check("the closed label says the button and that it is held", (await label(game)).at(-1) === "D-pad right | Hold: help", (await label(game)).at(-1));
-      await shoot(game, "melee-help-closed");
+      check("closed, nothing of the help is in the picture", (await label(game)).length === 0);
       await pad.tap("right", 60);
       const tapped = await hud();
       check("a tap steps the bot level and opens nothing", tapped.botDifficulty !== first.botDifficulty && !tapped.helpOpen, `${first.botDifficulty} to ${tapped.botDifficulty}`);
@@ -703,6 +702,9 @@ const scenes = {
       await wait(1500);
       const at = await state();
       check("a finger on Play starts it", at.playing && at.device === "touch");
+      await page.keyboard.press("1");
+      await wait(1200);
+      const armed = await state();
       // The real layer (phone/play.cjs plays it) would write over the calls in every frame.
       await game.inModule("/input/poll.ts", ({ setTouchLayer }) => setTouchLayer(null));
       await inHands("hands.stick(0, 1, 1, false)");
@@ -724,7 +726,7 @@ const scenes = {
       check("aim raises the sight and the tilt turns", aiming.aim.ads && aiming.aim.yaw > turned.aim.yaw + 0.02, `${(aiming.aim.yaw - turned.aim.yaw).toFixed(3)}`);
       await inHands('hands.tilt(0, 0); hands.press("touch", "fire", 0)');
       await wait(200);
-      check("a finger fires", (await state()).ammo[0] < at.ammo[0]);
+      check("a finger fires", (await state()).ammo[0] < armed.ammo[0]);
       await page.evaluate(() => {
         Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
         document.dispatchEvent(new Event("visibilitychange"));
