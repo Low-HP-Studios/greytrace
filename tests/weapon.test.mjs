@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const { getSwitchMs, WeaponSystem } = await loadModule("/src/game/Weapon.ts");
+const { holdGameTime } = await loadModule("/src/game/game-clock.ts");
 const { getWeapon, WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
 
 const START_MS = 100_000;
@@ -406,7 +407,9 @@ test("the hands count as armed until the gun is away, and again once one is draw
   const range = holdTwo();
   const armed = () => {
     range.state();
-    return range.weapon.isArmed();
+    // It asks the game's own clock, which in a long run of all tests is past this one.
+    holdGameTime(range.now);
+    try { return range.weapon.isArmed(); } finally { holdGameTime(null); }
   };
   range.press(3);
   range.run(100);
