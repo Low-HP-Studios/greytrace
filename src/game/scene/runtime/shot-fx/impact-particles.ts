@@ -336,9 +336,9 @@ const SURFACE_SPRAYS: Record<BulletSurface, readonly Spray[]> = {
 
 /** A whole body falls into water: a column, a crown of drops round it, and mist over it. Larger and slower than a bullet's. */
 const SPLASH_SPRAY: readonly Spray[] = [
-  spray(PUFF, 9, "#eaf6f5", { opacity: 0.85, size: [0.16, 0.5], length: 1, speed: 5.2, cone: 0.16, lift: 0.9, fall: 9, drag: 1.2, life: 0.9, glow: 0 }),
+  spray(PUFF, 9, "#eaf6f5", { opacity: 0.85, size: [0.16, 0.5], length: 1, speed: 9, cone: 0.1, lift: 0.9, fall: 9, drag: 1.2, life: 0.9, glow: 0 }),
   spray(PUFF, 12, "#d3e6e4", { opacity: 0.7, size: [0.12, 0.42], length: 1, speed: 3.4, cone: 0.95, rim: 0.7, lift: 1.1, fall: 9, drag: 1.4, life: 0.75, glow: 0 }),
-  spray(BIT, 34, "#ffffff", { opacity: 1, size: [0.05, 0.022], length: 1.5, speed: 5.4, cone: 0.6, lift: 1.2, fall: 9, drag: 0.5, life: 1.1, glow: 0 }),
+  spray(BIT, 34, "#ffffff", { opacity: 1, size: [0.05, 0.022], length: 1.5, speed: 8, cone: 0.42, lift: 1.2, fall: 9, drag: 0.5, life: 1.1, glow: 0 }),
   spray(MIST, 4, "#c9dedc", { opacity: 0.35, size: [0.4, 1.3], length: 1, speed: 1.1, cone: 0.8, lift: 0.9, fall: 0.4, drag: 2, life: 1.3, glow: 0 }),
 ];
 

@@ -35,9 +35,11 @@ type Mesh = HallMesh<Look>;
 
 const HIT_AS: Partial<Record<Look, number>> = { yellow: GREYBOX_SURFACE.painted };
 
+/** The sides of the slabs. */
+export const SIDE_COLOR = "#858d8c";
 const COLORS = {
-  top: "#98a09f", side: "#858d8c", under: "#6d7475", block: "#6f797c", yellow: "#e3a51f",
-  hallPale: "#7f8888", hallDark: "#2b3236", shaft: "#59646a", band: "#1a1f22", steel: "#2c3336", pier: "#4a5254", roof: "#232a2d", pipe: "#39454a",
+  top: "#98a09f", side: SIDE_COLOR, under: "#6d7475", block: "#6f797c", yellow: "#e3a51f",
+  hallPale: "#7f8888", hallDark: "#2b3236", shaft: "#5b6567", band: "#1a1f22", steel: "#2c3336", pier: "#4a5254", roof: "#232a2d", pipe: "#39454a",
 } as const;
 
 /** Under this line (metres over the water) the walls of a hall are pale, over it dark. */

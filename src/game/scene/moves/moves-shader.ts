@@ -7,7 +7,7 @@ import { MAP_COLORS } from "../map-palette";
 import { sceneryTime } from "../scenery-time";
 import { addDetailUniforms, DETAIL_GLSL } from "../surface-detail";
 import { roofLamps, TEAL, WALL_LAMPS, wallRows } from "./moves-light";
-import { MOVES_LOOK, PALE_HIGH, SLIDES } from "./moves-pieces";
+import { MOVES_LOOK, PALE_HIGH, SIDE_COLOR, SLIDES } from "./moves-pieces";
 import { EDGE, isShaft, WALL_GAP } from "./moves-shape";
 
 /**
@@ -55,7 +55,7 @@ const PARS = /* glsl */ `
       return uLamp * (vec3(0.055) + streak(from, 0.065, wide) * 1.7 * there);
     }
     float pale = 1.0 - smoothstep(-0.5, 0.5, (at.y - uHeights.y) / max(wide, 0.1));
-    vec3 wall = uLamp * mix(0.018, 0.1, pale) + uAccent * streak(at.y - uHeights.z + ${f(TEAL.underRoof)}, 0.035, wide) * 1.4;
+    vec3 wall = uLamp * mix(0.018, 0.085, pale) + uAccent * streak(at.y - uHeights.z + ${f(TEAL.underRoof)}, 0.035, wide) * 1.4;
     if (r.y <= 0.0) return wall;
     float ty = (uLamps.w - p.y) / r.y;
     vec3 up = p + r * ty;
@@ -154,6 +154,7 @@ const FRAGMENT = /* glsl */ `
   uniform float uFine;
   uniform float uGates[${MOST_GATES}];
   uniform float uFeet;
+  uniform vec3 uSide;
   ${PARS}
   ${DETAIL_GLSL}
 
@@ -250,6 +251,8 @@ const FRAGMENT = /* glsl */ `
       } else if (look == L_SIDE || look == L_TOUCH || look == L_BLOCK || look == L_HALL) {
         float top = vFace.w - vFace.y;
         bool isHall = look == L_HALL;
+        // Concrete under its yellow band, the same as the sides beside it.
+        if (look == L_TOUCH) color = uSide;
         // Cast in forms: joints between the sheets and the holes of what held them together.
         vec2 sheet = isHall ? vec2(2.5, 1.25) : vec2(2.0, 1.2);
         vec2 joint = (0.5 - abs(fract(vMetre / sheet) - 0.5)) * sheet;
@@ -271,7 +274,7 @@ const FRAGMENT = /* glsl */ `
         gloss = (look == L_BLOCK ? 0.2 : 0.1) + wet * 0.4;
         blur = 0.2;
         if (look == L_TOUCH) {
-          color = mix(vTint.rgb * 0.0 + vec3(0.27, 0.3, 0.3) * stone * (1.0 - line * 0.45), vTint.rgb * (1.0 + cloud * 0.5 - wear.x * 0.15), overlap(top, 0.0, 0.5, px.y));
+          color = mix(color, vTint.rgb * (1.0 + cloud * 0.5 - wear.x * 0.15), overlap(top, 0.0, 0.5, px.y));
           paint = overlap(top, 0.0, 0.5, px.y) * 0.4;
         } else if (look == L_SIDE && marks == 1) {
           // The lip one sees from the far side of a gap.
@@ -431,9 +434,12 @@ const WATER_FRAGMENT = /* glsl */ `
         seen = mix(seen, vec3(0.05, 0.055, 0.058), body * 0.85);
       }
     } else {
-      seen = lampsSeen(vPos, normalize(ray), 0.03) * pool.a;
+      // No walls in it, only what shines: so it is darker than a mirror, and stays water to the far end.
+      seen = lampsSeen(vPos, normalize(ray), 0.02) * pool.a * vec3(0.72, 0.9, 0.9);
+      fresnel *= 0.62;
     }
     vec3 deep = uDeep * (0.25 + pool.r * 0.9) * (0.9 + (texture2D(uNoise, vPos.xz * 0.05 - uTime * 0.004).r - 0.5) * 0.5) + uAccent * pool.b * 0.05;
+    deep *= 1.0 + (slope.x + slope.y * 0.6) * 9.0;
     vec3 color = mix(deep, seen, fresnel);
     color = mix(color, vec3(0.62, 0.72, 0.71) * (0.3 + pool.r * 0.6), clamp(foam, 0.0, 1.0) * 0.8);
     color = throughHaze(color, metres, 0.75);
@@ -498,6 +504,7 @@ export function createMovesMaterial(map: MovementMap, state: MovesState, light: 
     uFine: mirror ? { value: 0 } : state.fine,
     uGates: state.gates,
     uFeet: state.feet,
+    uSide: { value: new THREE.Color(SIDE_COLOR) },
   };
   addDetailUniforms(uniforms);
   return new THREE.ShaderMaterial({
