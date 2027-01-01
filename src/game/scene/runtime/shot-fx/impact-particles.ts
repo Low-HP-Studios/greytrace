@@ -123,8 +123,9 @@ const vertexShader = /* glsl */ `
     gl_Position = projectionMatrix * view;
     if (fxShape.x < 0.5 || isMist || isSplash) {
       // Dust is a volume: nearer in depth by its size, so it does not end in a
-      // straight line where it meets the wall it came from.
-      vec4 nearer = projectionMatrix * vec4(view.xyz * (1.0 - min(0.5, min(size, isCoolant && isMist ? 0.08 : 0.3) / max(0.1, length(view.xyz)))), 1.0);
+      // straight line where it meets the wall it came from. The mist of a hit
+      // goes further back instead, or one who runs away from you runs into it and is hidden.
+      vec4 nearer = projectionMatrix * vec4(view.xyz * (1.0 - min(0.5, min(size, isCoolant && isMist ? mix(-0.1, -1.3, t) : 0.3) / max(0.1, length(view.xyz)))), 1.0);
       gl_Position.z = nearer.z / nearer.w * gl_Position.w;
     }
 
@@ -353,7 +354,7 @@ const HEAD_FLASH = spray(PUFF, 1, "#d8f4ff", { opacity: 1, size: [0.05, 0.075], 
 type Bleeding = { wound: readonly Spray[]; exit: readonly Spray[]; heavy: number };
 const BODY_SPRAYS: Record<"head" | "body" | "leg", Bleeding> = {
   head: { wound: [...wound(20, 4.4, 1.3), BODY_SPARKS, HEAD_FLASH], exit: exit(5, 8, 4, 1.15), heavy: 4 },
-  body: { wound: [...wound(14, 3.6, 1), BODY_SPARKS], exit: exit(4, 6, 3.4, 1), heavy: 3 },
+  body: { wound: [...wound(15, 3.8, 1.2), BODY_SPARKS], exit: exit(4, 6, 3.4, 1), heavy: 3 },
   leg: { wound: [...wound(10, 3, 0.85), BODY_SPARKS], exit: exit(2, 4, 3, 0.8), heavy: 2 },
 };
 /** The bullet that kills opens it up: this comes on top. */
