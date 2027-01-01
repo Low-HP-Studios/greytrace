@@ -776,6 +776,13 @@ html {
   font-weight: 500;
 }
 
+/* No room for it beside both buttons. */
+@media (max-width: 1279px) {
+  .gt-settings-run small {
+    display: none;
+  }
+}
+
 .gt-settings-main {
   display: flex;
   flex-direction: column;

@@ -258,7 +258,7 @@ function CardButtons({ onMenu }: { onMenu: () => void }) {
 
 function RunKeys({ keys: { reset, reload } }: { keys: ActionKeys }) {
   // On the reload key it would only reload (PlayerController.ts), and B and H do the other things of this row.
-  const again = reset.find((code) => !reload.includes(code) && code !== "KeyB" && code !== "KeyH");
+  const again = reset.find((code) => !reload.includes(code) && code !== "KeyB" && code !== "KeyH" && code !== "Backspace");
   return (
     <div className="run-keys">
       {again ? <Key code={again} text="Again" /> : <span>Restart: Esc menu</span>}
