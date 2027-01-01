@@ -158,6 +158,9 @@ const handMs = (id: WeaponId) => HAND_MS[isShoulderedStance(getWeaponStance(id))
 export const getDrawMs = (id: WeaponId): number => getWeapon(id).equipMs + handMs(id).reach;
 /** Out of the hands to its place on the body. */
 export const getAwayMs = (id: WeaponId): number => handMs(id).away;
+/** From one gun to the next, or to or from empty hands (null), until the next one can fire (ms). */
+export const getSwitchMs = (from: WeaponId | null, to: WeaponId | null): number =>
+  (from ? getAwayMs(from) : 0) + (to ? getDrawMs(to) : 0) - (from && to ? STRAIGHT_ON_MS : 0);
 /** In each of the two this much of the time, at the holster's end, the hand is without the gun: on its way to it or off it. */
 export const HAND_ALONE = 0.4;
 const RESERVE_MAGAZINES = 8;
@@ -599,7 +602,7 @@ export class WeaponSystem {
     } else {
       const held = shown ? this.getSlotById(shown).weaponId : null;
       this.switchLowerMs = held ? getAwayMs(held) : 0;
-      this.switchRaiseMs = wanted?.weaponId ? getDrawMs(wanted.weaponId) - (held ? STRAIGHT_ON_MS : 0) : 0;
+      this.switchRaiseMs = getSwitchMs(held, wanted?.weaponId ?? null) - this.switchLowerMs;
       this.switchSwapAtMs = nowMs + (1 - lowered) * this.switchLowerMs;
     }
     this.switchActive = true;

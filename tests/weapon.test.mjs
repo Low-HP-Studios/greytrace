@@ -3,7 +3,7 @@ import { test } from "node:test";
 import * as THREE from "three";
 import { loadModule } from "../scripts/load-module.mjs";
 
-const { WeaponSystem } = await loadModule("/src/game/Weapon.ts");
+const { getSwitchMs, WeaponSystem } = await loadModule("/src/game/Weapon.ts");
 const { getWeapon, WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
 
 const START_MS = 100_000;
@@ -227,7 +227,7 @@ test("the last gun key wins, whatever the time between the presses", () => {
 
 test("the gun in the hands never jumps, and is only swapped when it is down", () => {
   const FPS = 240;
-  const fastest = 1000 / FPS / 200;
+  const fastest = 1000 / FPS / 180;
   for (const keys of [[2, 1], [2, 3], [3, 1], [3, 2], [2, 1, 2], [3, 1, 3], [2, 3, 1], [2, 1, 3, 2]]) {
     for (let gapMs = 25; gapMs <= 600; gapMs += 25) {
       const range = holdTwo("forge", FPS);
@@ -275,13 +275,21 @@ test("a gun that was only on its way down is back as fast as it left", () => {
 test("a whole switch takes the time to put one gun away and draw the other", () => {
   const range = holdTwo();
   range.press(2);
-  assert.equal(range.state().remainingMs, 200 + getWeapon("wren").equipMs);
+  assert.equal(range.state().remainingMs, getSwitchMs("forge", "wren"));
   range.run(LONGEST_SWITCH_MS);
   range.press(3);
-  assert.equal(range.state().remainingMs, 200);
+  assert.equal(range.state().remainingMs, getSwitchMs("wren", null));
   range.run(LONGEST_SWITCH_MS);
   range.press(1);
-  assert.equal(range.state().remainingMs, getWeapon("forge").equipMs);
+  assert.equal(range.state().remainingMs, getSwitchMs(null, "forge"));
+});
+
+test("what a switch takes: the hand goes to the gun's place on the body and back", () => {
+  const times = {
+    "forge wren": ["forge", "wren", 470], "wren forge": ["wren", "forge", 660], "hands forge": [null, "forge", 540],
+    "forge hands": ["forge", null, 240], "hands wren": [null, "wren", 290], "wren hands": ["wren", null, 180],
+  };
+  for (const [name, [from, to, ms]] of Object.entries(times)) assert.equal(getSwitchMs(from, to), ms, name);
 });
 
 test("the key of the gun already in hand changes nothing, also in a reload", () => {
@@ -364,7 +372,7 @@ test("a gun just drawn is not held up by the other gun's last shot", () => {
   click(range);
   range.run(50);
   range.press(2);
-  range.run(200 + getWeapon("wren").equipMs + 20);
+  range.run(getSwitchMs("kestrel", "wren") + 20);
   range.settledOn(2);
   click(range);
   range.run(20);
