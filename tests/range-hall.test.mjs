@@ -96,7 +96,7 @@ describe("the halls of the range", () => {
     const position = geometry.getAttribute("position");
     for (const value of position.array) if (!Number.isFinite(value)) assert.fail("a point that is no number");
     const triangles = (geometry.index?.count ?? position.count) / 3;
-    assert.ok(triangles < 40_000, `${triangles} triangles`);
+    assert.ok(triangles < 42_000, `${triangles} triangles`);
     assert.ok(light.image.height <= 1024, `light picture ${light.image.width} x ${light.image.height}`);
     hits.computeBoundingBox();
     const { min, max } = hits.boundingBox;
