@@ -198,6 +198,7 @@ import { isReallyInAir, type PunchLook, type PunchSituation, Punches } from "./r
 import { footstepSurfaceAt } from "./beach/beach-layout";
 import { hallStepAt } from "./hall/halls";
 import { publishSpread, showCrosshairAhead } from "../hud/spread-readout";
+import { showBoost } from "../hud/boost-events";
 import { publishLoadoutHud } from "../hud/loadout-hud-store";
 import { publishSlideWait } from "../hud/slide-wait";
 import { StanceTracker } from "../hud/stance";
@@ -1630,8 +1631,10 @@ export const GameplayRuntime = forwardRef<
       else if (event.type === "kicked") {
         audio.playWallKick(event.quality);
         shotVisuals.kickWall(mover.view.kick, event.y, nowMs);
-      } else if (event.type === "jumped" && event.boosted) audio.playLedgeThrow();
-      else if (event.type === "jumped") audio.playJump(groundUnder(practiceMap.world, event.y, playerPosition.z));
+      } else if (event.type === "jumped" && event.boosted) {
+        audio.playLedgeThrow();
+        if (!adsActive) showBoost(event.quality === 1);
+      } else if (event.type === "jumped") audio.playJump(groundUnder(practiceMap.world, event.y, playerPosition.z));
       feel.moved(event);
     }
     if (presentation.phase === "playing" && live && acceptsGameInput(getSession())) publishSlideWait(mover.view.slideReady);

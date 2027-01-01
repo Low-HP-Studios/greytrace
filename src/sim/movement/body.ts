@@ -1,5 +1,5 @@
-import { canGoOnSliding, goOnSliding, leaveGround, startSlide } from "./slide";
-import { gravityAt } from "./over";
+import { canGoOnSliding, clearToggle, goOnSliding, leaveGround, startSlide } from "./slide";
+import { gravityAt, landHigh } from "./over";
 import {
   hasHeadroom, heightOf, NEVER, SAME, say, since, speedOf, within, type MoveInput, type MoveState,
 } from "./state";
@@ -12,6 +12,9 @@ import {
 
 /** In the air a ramp's surface may be this far over the feet before the body stands beside it, not on it. */
 const RAMP_LIP = 0.3;
+
+/** A top this little over the falling feet still carries them: off the corner of a stair he comes onto the deck beside it, not into its side. */
+const TOP_LIP = 0.05;
 
 /**
  * Moves the body out of a rectangle it may overlap. A body that did not touch
@@ -136,6 +139,7 @@ export function loseBlockedSpeed(state: MoveState, oldX: number, oldZ: number, d
     state.faceX = state.vx / had;
     state.faceZ = state.vz / had;
     state.turnUntil = NEVER;
+    state.turnCost = 0;
   }
   state.vx = vx;
   state.vz = vz;
@@ -157,18 +161,18 @@ function tryPad(world: MoveWorld, state: MoveState, input: MoveInput): boolean {
   state.slide.leftAt = NEVER;
   state.wall.box = -1;
   state.usedCount = 0;
-  state.jumped = true;
+  state.jumped = state.climbs = true;
   state.tired = false;
   leaveGround(state);
   say(state, "padLaunched").index = index;
   return true;
 }
 
-function land(state: MoveState, impact: number) {
+function land(world: MoveWorld, state: MoveState, input: MoveInput, impact: number) {
+  const up = state.climbs ? state.y - state.lastGroundY : 0;
   state.vy = 0;
   state.mode = "ground";
   state.landedAt = state.groundedAt = state.t;
-  state.landedFromJump = state.jumped;
   state.jumped = false;
   state.usedCount = 0;
   state.wall.box = -1;
@@ -177,6 +181,10 @@ function land(state: MoveState, impact: number) {
   state.tired = true;
   state.lastGroundY = state.y;
   say(state, "landed").impact = impact;
+  if (landHigh(world, state, up)) {
+    clearToggle(state, input);
+    return;
+  }
   if (state.wantCrouch && impact >= MOVE.slideLandImpact && speedOf(state) >= MOVE.slideLandShare * state.jogV) {
     if (canGoOnSliding(state)) goOnSliding(state);
     else startSlide(state, true);
@@ -193,7 +201,7 @@ export function followGround(
     state.vy = 0;
     state.lastGroundY = state.y;
     leaveGround(state);
-    state.jumped = false;
+    state.jumped = state.climbs = false;
     say(state, "leftGround");
     return;
   }
@@ -269,11 +277,20 @@ export function flyOn(
       approach = -state.vy;
     }
   }
+  if (state.vy <= 0 && landing === -Infinity) {
+    for (let i = 0; i < boxes.length; i += 1) {
+      const box = boxes[i];
+      if (box.noClimb || y > box.maxY || oldY < box.maxY - TOP_LIP || !standable(box) || !inside(box, state.x, state.z)) continue;
+      if (!hasHeadroom(world, state, box.maxY, heightOf(state))) continue;
+      landing = box.maxY;
+      approach = -state.vy;
+    }
+  }
   if (landing > -Infinity) {
     state.y = landing;
     state.freeVx = state.vx;
     state.freeVz = state.vz;
-    if (!tryPad(world, state, input)) land(state, approach);
+    if (!tryPad(world, state, input)) land(world, state, input, approach);
     return;
   }
 

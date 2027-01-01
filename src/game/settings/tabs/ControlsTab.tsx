@@ -4,7 +4,7 @@ import { MenuSection } from "../../SettingsPanels";
 import { formatKeyCode } from "../../settings-labels";
 import type { CharacterMotion, GameSettings } from "../../types";
 import { useHasKeys } from "../../phone/has-keys";
-import { type BindingCapture, type BindingKey, isWheel, type KeyMove, type KeyPlace, WHEEL_DOWN, WHEEL_UP } from "../bindings";
+import { type BindingCapture, type BindingKey, isWheel, type KeyMove, type KeyPlace } from "../bindings";
 import { FIXED_KEYS, type KeyConflict } from "../key-conflicts";
 import { BINDING_ROWS } from "../settings-constants";
 
@@ -153,7 +153,7 @@ export function ControlsTab({
           <span className="keybind-hint">These stay as they are:</span>
           <span className="pill-chip">Left mouse button: fire</span>
           <span className="pill-chip">Right mouse button: aim</span>
-          <span className="pill-chip">{tellWheel(both, keybinds.zoom || secondKeys.zoom)}</span>
+          <span className="pill-chip">{tellWheel(both)}</span>
           {FIXED_KEYS.map((key) => (
             <span key={key.code} className="pill-chip">{formatKeyCode(key.code)}: {key.label.toLowerCase()}</span>
           ))}
@@ -168,11 +168,8 @@ const nameOf = (key: BindingKey) => BINDING_ROWS.find((row) => row.key === key)?
 const tellMove = ({ code, from, left }: KeyMove) =>
   `${formatKeyCode(code)} was on ${nameOf(from)}, which has ${left === "" ? "no key" : formatKeyCode(left)} now.`;
 
-/** The player's own keys on the wheel come before the zoom. */
-function tellWheel(codes: readonly string[], zoomKey: string): string {
-  const up = codes.includes(WHEEL_UP);
-  const down = codes.includes(WHEEL_DOWN);
-  if (up && down) return zoomKey ? "Mouse wheel: your two keys, no zoom" : "Mouse wheel: your two keys. For the zoom, give Change zoom a key";
-  if (up || down) return `${up ? "Wheel down" : "Wheel up"}: next zoom while you aim with the Kestrel`;
-  return "Mouse wheel: 4x or 8x while you aim with the Kestrel";
+/** A scope with two zooms has the wheel while it is up; else the player's own keys on it count. */
+function tellWheel(codes: readonly string[]): string {
+  const zoom = "4x or 8x while you aim with the Kestrel";
+  return codes.some(isWheel) ? `Mouse wheel: your keys, and ${zoom}` : `Mouse wheel: ${zoom}`;
 }

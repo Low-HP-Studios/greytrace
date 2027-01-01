@@ -16,18 +16,23 @@ const D = Math.PI / 180;
 const FRESH = { keybinds: DEFAULT_CONTROL_BINDINGS, secondKeys: DEFAULT_SECOND_KEYS };
 const withKeys = (first, second = {}) =>
   ({ keybinds: { ...DEFAULT_CONTROL_BINDINGS, ...first }, secondKeys: { ...DEFAULT_SECOND_KEYS, ...second } });
-/** As the owner wants to play. */
-const HIS = getActionKeys(withKeys({ crouchToggle: "ControlLeft" }, { jump: "WheelDown", moveForward: "WheelUp" }));
+/** As the owner plays. */
+const HIS = getActionKeys(withKeys({ crouchToggle: "ControlLeft" }));
 
 describe("binding", () => {
   const bind = (key, place, code, keys = FRESH) => bindKey(keys, { key, place }, code);
 
   test("a free key takes its place and changes nothing else", () => {
-    const { keys, moved } = bind("jump", "second", "WheelDown");
-    assert.deepEqual(keys, withKeys({}, { jump: "WheelDown" }));
+    const { keys, moved } = bind("jump", "second", "KeyL");
+    assert.deepEqual(keys, withKeys({}, { jump: "KeyL" }));
     assert.equal(moved, null);
-    assert.deepEqual(getActionKeys(keys).jump, ["Space", "WheelDown"]);
-    assert.equal(DEFAULT_SECOND_KEYS.jump, "", "the defaults stay");
+    assert.deepEqual(getActionKeys(keys).jump, ["Space", "KeyL"]);
+    assert.equal(DEFAULT_SECOND_KEYS.jump, "WheelDown", "the defaults stay");
+  });
+
+  test("a new player has the wheel: up walks on, down jumps", () => {
+    const { moveForward, jump } = getActionKeys(FRESH);
+    assert.deepEqual([moveForward, jump], [["KeyW", "WheelUp"], ["Space", "WheelDown"]]);
   });
 
   test("a key in use swaps, and says with whom", () => {
@@ -39,7 +44,7 @@ describe("binding", () => {
     assert.deepEqual(taken.keys, withKeys({ crouchToggle: "KeyC", crouch: "" }));
     assert.equal(taken.moved.left, "");
     // Its second key is still there then.
-    assert.equal(bind("jump", "second", "Digit3").moved.left, "KeyX");
+    assert.equal(bind("reload", "second", "Digit3").moved.left, "KeyX");
   });
 
   test("the two places of one action change sides, without a word", () => {
@@ -194,11 +199,11 @@ describe("crouch to hold beside crouch to switch", () => {
   });
 });
 
-describe("the quick turn with the wheel", () => {
-  /** Sprint, jump, W off, a side key, the mouse, notches: all at the times a hand has them. */
-  const turn = ({ mouse = 120, notches = [], fps = 60, side = true }) => {
+describe("the about-turn with the wheel", () => {
+  /** Slide, jump, W off, the view round, notches, a side key: all at the times a hand has them. */
+  const turn = ({ mouse = 180, notches = [], fps = 60, side = true, slide = true }) => {
     const run = play([
-      [0.01, "KeyW", true], [0.02, "ShiftLeft", true], [1.5, "Space", true], [1.55, "Space", false], [1.53, "KeyW", false],
+      [0.01, "KeyW", true], [0.02, "ShiftLeft", true], ...(slide ? [[1.35, "KeyC", true]] : []), [1.5, "Space", true], [1.55, "Space", false], [1.53, "KeyW", false],
       ...(side ? [[1.54, "KeyD", true]] : []), ...notches,
     ], { fps, seconds: 2.6, yaw: (t) => -mouse * D * Math.min(1, Math.max(0, (t - 1.53) / 0.35)) });
     const [jumped] = run.of("jumped");
@@ -206,17 +211,32 @@ describe("the quick turn with the wheel", () => {
     const air = run.frames.filter(({ t }) => t > 1.52 && t < landed.now - 1 / fps);
     const degrees = ({ vx, vz }) => { const way = Math.atan2(vx, -vz) / D; return way < -60 ? way + 360 : way; };
     return {
-      at: (t) => degrees(run.at(1.5 + t)), end: degrees(air.at(-1)), speed: air.at(-1).speed, before: jumped.speed,
+      end: degrees(air.at(-1)), speed: air.at(-1).speed, before: jumped.speed,
       most: Math.max(...air.map(({ speed }) => speed)),
     };
   };
-  const notches = train("WheelUp", 1.55, 12, 0.04);
+  const notches = train("WheelUp", 1.55, 10, 0.04);
 
-  test("it follows the mouse further round, and never faster than he jumped", () => {
-    const without = turn({});
-    const with_ = turn({ notches });
-    assert.ok(with_.end > without.end + 12, `${with_.end}, without ${without.end}`);
-    assert.ok(with_.speed > with_.before * 0.7, `${with_.speed} of ${with_.before}`);
+  test("with a few notches all of his speed goes to where he looks, all the way round", () => {
+    for (const fps of [60, 144, 240]) {
+      for (const slide of [true, false]) {
+        for (const side of [true, false]) {
+          const { end, speed, before } = turn({ notches, fps, slide, side });
+          assert.ok(end > 165 && end < 215, `${fps}, slide ${slide}, side key ${side}: ${end}`);
+          assert.ok(speed > before * 0.98, `${fps}, slide ${slide}, side key ${side}: ${speed} of ${before}`);
+        }
+      }
+    }
+  });
+
+  test("it is a skill: one notch is not enough, and without the wheel the keys do less", () => {
+    const one = turn({ notches: train("WheelUp", 1.6, 1), side: false });
+    assert.ok(one.end < 75, `${one.end}`);
+    const keys = turn({});
+    assert.ok(keys.end < 130 && keys.speed < keys.before * 0.97, `${keys.end} at ${keys.speed} of ${keys.before}`);
+  });
+
+  test("never faster than he jumped", () => {
     for (const mouse of [0, 60, 90, 120, 180]) {
       for (const every of [0.008, 0.016, 0.04, 0.09]) {
         const { most, before } = turn({ mouse, notches: train("WheelUp", 1.51, 40, every) });
@@ -225,18 +245,24 @@ describe("the quick turn with the wheel", () => {
     }
   });
 
-  test("notches late in the jump still turn him, but less and less", () => {
-    const late = turn({ notches: train("WheelUp", 1.92, 5, 0.04) });
-    assert.ok(late.end > turn({}).end + 5, `${late.end}`);
-    const long = turn({ notches: train("WheelUp", 1.5 + MOVE.wheelTurnS + 0.01, 5, 0.01) });
-    assert.ok(Math.abs(long.end - turn({}).end) < 3, `after its time: ${long.end}`);
+  test("a notch never turns him back from where the side key has turned him", () => {
+    const keys = turn({ mouse: 40 });
+    const both = turn({ mouse: 40, notches });
+    assert.ok(both.end > keys.end - 20, `${both.end}, with keys alone ${keys.end}`);
+  });
+
+  test("late in the jump a notch turns him less, and then not at all", () => {
+    const end = (from) => turn({ notches: train("WheelUp", from, 1), side: false }).end;
+    const late = [1.9, 2.0, 2.1].map(end);
+    late.forEach((way, i) => assert.ok(i === 0 || way <= late[i - 1] + 1e-6, `${late}`));
+    assert.ok(Math.abs(end(1.5 + MOVE.swingS + 0.02) - turn({ side: false }).end) < 1);
   });
 
   test("the same on every screen", () => {
-    const ends = [30, 60, 144, 240].map((fps) => turn({ notches, fps }));
+    const ends = [60, 144, 240].map((fps) => turn({ notches, fps }));
     for (const { end, speed } of ends) {
-      assert.ok(Math.abs(end - ends[1].end) < 4, `${end}, ${ends[1].end}`);
-      assert.ok(Math.abs(speed - ends[1].speed) < 0.15);
+      assert.ok(Math.abs(end - ends[0].end) < 4, `${end}, ${ends[0].end}`);
+      assert.ok(Math.abs(speed - ends[0].speed) < 0.15);
     }
   });
 

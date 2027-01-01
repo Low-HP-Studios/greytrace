@@ -233,7 +233,7 @@ test("toes that catch an edge on the way up do not cost the jump its speed", () 
     const state = createState();
     const input = createInput();
     placeState(state, 0, y, 0.36);
-    Object.assign(state, { mode: "air", vy: 5, vz: -11, jumped: true, airCap: 11, crouched: true, wantCrouch: true });
+    Object.assign(state, { mode: "air", vy: 5, vz: -11, jumped: true, climbs: true, airCap: 11, crouched: true, wantCrouch: true });
     Object.assign(input, { moveY: 1, sprint: true, crouch: true });
     let hit = false;
     for (let tick = 0; tick < 24; tick += 1) {
@@ -298,7 +298,7 @@ test("let out beside a low top, nobody is thrown round its corner", () => {
 });
 
 /** Keys at random; what may never happen stops the test with the run and the tick. */
-function playAtRandom(world, runs, place, { fastest = MOVE.slideTop, longestOnWall = 1.6 } = {}) {
+function playAtRandom(world, runs, place, { fastest = Math.max(MOVE.slideTop, MOVE.ledgeTop), longestOnWall = 1.6 } = {}) {
   let played = 0;
   for (let run = 0; run < runs; run += 1) {
     const random = createRandom(1000 + run);
@@ -366,7 +366,7 @@ test("random play keeps the rules at both ends of every slider of the tuning men
     for (const changed of ends) {
       book.apply(book.cleanAll(changed));
       const limits = {
-        fastest: Math.max(MOVE.slideTop, MOVE.sprint * MOVE.handsFree + MOVE.boostOver),
+        fastest: Math.max(MOVE.slideTop, MOVE.ledgeTop, MOVE.sprint * MOVE.handsFree + MOVE.boostOver),
         longestOnWall: 0.2 + MOVE.kickEndS + MOVE.reachWaitS + MOVE.climbFeet / MOVE.climbTo + 0.3,
       };
       assert.ok(playAtRandom(LAB_WORLD, 60, place, limits) > 40);

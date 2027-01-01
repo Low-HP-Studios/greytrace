@@ -36,7 +36,7 @@ import {
   type MovementTier,
   type WorldBounds,
 } from './types';
-import { resolveDesiredPlanarVelocity, VIEW_TUNING } from './movement';
+import { resolveDesiredPlanarVelocity, boostFov, VIEW_TUNING } from './movement';
 
 type PlayerAction =
   | 'unarm'
@@ -858,21 +858,18 @@ export function usePlayerController({
       const notches = wheel.step(event, event.timeStamp);
       if (notches === 0) return;
       const code = notches < 0 ? WHEEL_UP : WHEEL_DOWN;
+      // Up at the eye, a sight with several zooms has the wheel: up is closer, down is wider.
+      const steps = getZoomSteps();
+      if (steps > 1) {
+        adsZoomIndexRef.current = THREE.MathUtils.clamp(adsZoomIndexRef.current - notches, 0, steps - 1);
+        return;
+      }
       if (isBound(code)) {
-        // What the player has put there comes first, also while he aims.
         const atMs = gameTimeOf(event);
         for (let i = 0; i < Math.abs(notches); i += 1) mover.tap(code, actionKeysRef.current, atMs, gameNow());
         pressAction(code);
         return;
       }
-      // One way alone goes through all of them: with the other one bound there would be no way back.
-      if (isBound(notches < 0 ? WHEEL_DOWN : WHEEL_UP)) {
-        nextZoom();
-        return;
-      }
-      // Scroll up → zoom in, scroll down → zoom out
-      const steps = getZoomSteps();
-      if (steps > 1) adsZoomIndexRef.current = THREE.MathUtils.clamp(adsZoomIndexRef.current - notches, 0, steps - 1);
     };
     // The same for the page behind the gun rack: Ctrl may still be held from play.
     const keepPageSize = (event: WheelEvent) => {
@@ -1538,7 +1535,7 @@ export function usePlayerController({
       if ('isPerspectiveCamera' in camera && camera.isPerspectiveCamera) {
         hipFovRef.current = THREE.MathUtils.damp(
           hipFovRef.current,
-          fovRef.current + (adsRef.current ? 0 : VIEW_TUNING.slideFovBump * slideCameraBlend),
+          fovRef.current + (adsRef.current ? 0 : VIEW_TUNING.slideFovBump * slideCameraBlend + boostFov(view.thrownS, view.thrownPerfect)),
           14,
           delta,
         );

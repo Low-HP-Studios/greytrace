@@ -1,7 +1,7 @@
 import type { BlockingVolume } from "../../map-layout";
 import { TARGET_HEALTH, type TargetState } from "../../types";
 import {
-  DOORWAY, DOORWAY_WALLS, FURNITURE, getHall, HALL_BACK_Z, HALL_HEIGHT, HALL_WALL, type HallId, HALLS, SWITCHES, switchPlace,
+  DOORWAY, DOORWAY_WALLS, FURNITURE, getHall, HALL_BACK_Z, HALL_HEIGHT, HALL_WALL, type HallId, HALLS, RUN_PIECES, SWITCHES, switchPlace,
 } from "../hall/halls";
 import { MAP_COLORS } from "../map-palette";
 
@@ -105,7 +105,7 @@ export function getPlaygroundArea(id: PlaygroundAreaId): PlaygroundArea {
 
 export type Rect = { minX: number; maxX: number; minZ: number; maxZ: number };
 
-type BoxStyle = Pick<BlockingVolume, "material" | "color" | "trim" | "noClimb" | "noAutoOver">;
+type BoxStyle = Pick<BlockingVolume, "material" | "color" | "trim" | "noClimb">;
 
 /** A blocking box from its footprint, height and base. */
 function box(
@@ -124,7 +124,6 @@ function box(
     color: style.color,
     trim: style.trim,
     noClimb: style.noClimb,
-    noAutoOver: style.noAutoOver,
   };
 }
 
@@ -188,7 +187,11 @@ const ROOF_VOLUMES: readonly BlockingVolume[] = HALLS.map(({ minX, maxX, minZ })
   wall(minX, maxX, minZ, HALL_BACK_Z, 0.3, HALL_HEIGHT));
 
 const FURNITURE_VOLUMES: readonly BlockingVolume[] = FURNITURE.map(({ minX, maxX, minZ, maxZ, height }) =>
-  box(minX, maxX, minZ, maxZ, height, { material: "fixture", noClimb: true, noAutoOver: true }));
+  box(minX, maxX, minZ, maxZ, height, { material: "fixture", noClimb: true }));
+
+/** The wall is for a kick only, rails and block are for the feet. */
+export const RUN_VOLUMES: readonly BlockingVolume[] = RUN_PIECES.map(({ kind, minX, maxX, minZ, maxZ, height }) =>
+  box(minX, maxX, minZ, maxZ, height, { noClimb: kind === "wall" }));
 
 const laneOf = (id: HallId): Rect => {
   const { minX, maxX, minZ } = getHall(id);
@@ -446,6 +449,7 @@ export const PLAYGROUND_BLOCKING_VOLUMES: readonly BlockingVolume[] = [
   ...ROOF_VOLUMES,
   ...BOT_ARENA_VOLUMES,
   ...FURNITURE_VOLUMES,
+  ...RUN_VOLUMES,
 ];
 
 // ── Bot and drone target entries ─────────────────────────────

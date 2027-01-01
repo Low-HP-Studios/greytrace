@@ -79,8 +79,9 @@ export const SETTINGS_VERSIONS = {
    * 3: inspect has a key.
    * 4: two places for every key, crouch on hold and on toggle are two actions, and the two for empty hands are one.
    * 5: melee has a key.
+   * 6: the wheel goes forward (up) and jumps (down), where it was free.
    */
-  keybindsVersion: 5,
+  keybindsVersion: 6,
   /** 1: the ADS multipliers count on top of the zoom (weapons/ads.ts). */
   aimVersion: 1,
   /**
@@ -172,21 +173,34 @@ function giveMeleeKey(saved: Record<string, unknown>, { keybinds, secondKeys }: 
   return { keybinds: { ...keybinds, melee }, secondKeys };
 }
 
+/** Saves from before 6: each way of the wheel gets its work if it has none yet and the action has a place for it. */
+function giveWheel({ keybinds, secondKeys }: ReadKeys, version: unknown): ReadKeys {
+  if (typeof version === "number" && version >= 6) return { keybinds, secondKeys };
+  const next = { keybinds: { ...keybinds }, secondKeys: { ...secondKeys } };
+  for (const action of ["moveForward", "jump"] as const) {
+    const code = DEFAULT_SECOND_KEYS[action];
+    const isTaken = [next.keybinds, next.secondKeys].some((keys) => Object.values(keys).includes(code));
+    if (!isTaken && next.secondKeys[action] === "") next.secondKeys[action] = code;
+  }
+  return next;
+}
+
 type ReadKeys = Pick<GameSettings, "keybinds" | "secondKeys">;
 
 /** Both places of every action. A save without second keys is an old one, whatever version it names. */
 function readKeys(settings: Record<string, unknown>, version: unknown): ReadKeys {
   const saved = isRecord(settings.keybinds) ? settings.keybinds : {};
   if (isRecord(settings.secondKeys)) {
-    return giveMeleeKey(saved, {
+    return giveWheel(giveMeleeKey(saved, {
       keybinds: readPlaces(saved, DEFAULT_CONTROL_BINDINGS),
-      secondKeys: readPlaces(settings.secondKeys, DEFAULT_SECOND_KEYS),
-    });
+      // A key that a save does not name is no key there: the wheel is given below, where it is free.
+      secondKeys: readPlaces(settings.secondKeys, { ...DEFAULT_SECOND_KEYS, moveForward: "", jump: "" }),
+    }), version);
   }
   // An old save never meant "" but for the two actions that could have no key.
   const written = Object.fromEntries(Object.entries(saved).filter(([, code]) => code !== ""));
   const keybinds = readPlaces(written, DEFAULT_CONTROL_BINDINGS);
-  const secondKeys = { ...DEFAULT_SECOND_KEYS };
+  const secondKeys = { ...DEFAULT_SECOND_KEYS, moveForward: "", jump: "" };
   keybinds.walkModifier = migrateWalkBinding(keybinds.walkModifier, saved, version);
   keybinds.inspect = migrateInspectBinding(saved, keybinds.walkModifier, version);
   keybinds.peekLeft = readString(saved.peekLeft, readString(saved.shoulderLeft, keybinds.peekLeft));
@@ -200,7 +214,7 @@ function readKeys(settings: Record<string, unknown>, version: unknown): ReadKeys
     keybinds.crouchToggle = keybinds.crouch;
     keybinds.crouch = "";
   }
-  return giveMeleeKey(saved, { keybinds, secondKeys });
+  return giveWheel(giveMeleeKey(saved, { keybinds, secondKeys }), undefined);
 }
 
 /** Before aimVersion 1: default multiplier and ADS field of view per setting. */

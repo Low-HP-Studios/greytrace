@@ -101,7 +101,7 @@ export const DEFAULT_CONTROL_BINDINGS: ControlBindings = {
 };
 
 export const DEFAULT_SECOND_KEYS: ControlBindings = {
-  moveForward: '',
+  moveForward: 'WheelUp',
   moveBackward: '',
   moveLeft: '',
   moveRight: '',
@@ -109,7 +109,7 @@ export const DEFAULT_SECOND_KEYS: ControlBindings = {
   walkModifier: '',
   crouch: '',
   crouchToggle: '',
-  jump: '',
+  jump: 'WheelDown',
   unarm: 'KeyX',
   reload: '',
   inspect: '',

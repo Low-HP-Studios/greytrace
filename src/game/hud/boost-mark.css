@@ -1,0 +1,88 @@
+@import './hud-base.css';
+
+.boost-mark {
+  position: absolute;
+  left: 50%;
+  /* Clear of the crosshair and its ring, over the line where a target stands. */
+  top: calc(50% + max(44px, 7.5vh));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  visibility: hidden;
+  pointer-events: none;
+  color: var(--gt-chalk);
+  font-family: var(--gt-font-ui);
+  font-stretch: 88%;
+  font-size: max(15px, calc(1.15 * var(--gt-u)));
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  line-height: 1;
+  text-shadow: 0 0 2px rgba(8, 9, 12, 0.95), 0 0 3px rgba(8, 9, 12, 0.8), 0 1px 5px rgba(8, 9, 12, 0.55);
+}
+
+.boost-mark.is-perfect {
+  color: #ffc94d;
+  font-size: max(17px, calc(1.35 * var(--gt-u)));
+}
+
+.boost-mark svg {
+  width: 1.3em;
+  height: 1.1em;
+  overflow: visible;
+}
+
+.boost-mark path {
+  fill: none;
+  stroke-width: 3.4;
+  stroke: currentColor;
+}
+
+.boost-mark .edge path {
+  stroke: rgba(8, 9, 12, 0.8);
+  stroke-width: 6.4;
+}
+
+.boost-mark.is-good .is-second {
+  display: none;
+}
+
+.boost-streaks {
+  position: fixed;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.boost-streaks svg {
+  width: 100%;
+  height: 100%;
+}
+
+.boost-streaks path {
+  fill: #fff;
+  stroke: rgba(8, 9, 12, 0.35);
+  stroke-width: 1;
+}
+
+/* Looking round while the aim stays: there is no crosshair to stand under. */
+.center-stack[data-away] .boost-mark {
+  display: none;
+}
+
+/* Not zero: the browser would skip drawing it. */
+.boost-ahead {
+  position: absolute;
+  inset: 0;
+}
+
+.boost-ahead > div {
+  opacity: 0.01;
+  visibility: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boost-streaks {
+    display: none;
+  }
+}

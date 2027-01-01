@@ -221,3 +221,18 @@ describe("in the browser's storage", () => {
     assert.deepEqual(loadPersistedSettings(), createDefaultPersistedSettings());
   });
 });
+
+test("an old save gets the wheel where it is free, once", () => {
+  const read = (secondKeys, keybindsVersion = 5, keybinds = {}) => {
+    const { settings } = parsePersistedSettings({ keybindsVersion, settings: { keybinds, secondKeys } });
+    return [settings.secondKeys.moveForward, settings.secondKeys.jump];
+  };
+  assert.deepEqual(read({}), ["WheelUp", "WheelDown"]);
+  assert.deepEqual(read({ reload: "WheelDown" }), ["WheelUp", ""], "his own key on the wheel stays");
+  assert.deepEqual(read({ moveForward: "ArrowUp" }), ["ArrowUp", "WheelDown"], "his own second key stays");
+  assert.deepEqual(read({}, 5, { jump: "WheelUp" }), ["", "WheelDown"]);
+  // Taken away since then, it stays away.
+  assert.deepEqual(read({ moveForward: "", jump: "" }, 6), ["", ""]);
+  const older = parsePersistedSettings({ settings: { keybinds: { jump: "Space" } } }).settings;
+  assert.deepEqual([older.secondKeys.moveForward, older.secondKeys.jump], ["WheelUp", "WheelDown"]);
+});
