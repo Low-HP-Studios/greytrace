@@ -7,11 +7,13 @@ import { getLoadoutSight } from "../../weapons/sight-choice";
 import type { MapId } from "../../types";
 import { cutPicture } from "../inspector/place-view";
 import { useInspector } from "../inspector/use-inspector";
-import { MAN_FROM, PICTURE_AT, PLAY_PLACES } from "./play-places";
+import { MAN_FROM, PLAY_PLACES } from "./play-places";
 
+/** Whoever presses Play at once does not pay for him, ms. */
+const HEAD_START_MS = 500;
 /** The light of another place comes up in the middle of the change of pictures (hall.css), ms. */
 const LIGHT_AFTER_MS = 130;
-/** So many frames after a change he stands as he should: where he breathes no longer than that. */
+/** So long after a change he stands as he should: where he stands still it is no longer drawn then. */
 const SETTLES_MS = 400;
 
 const isStill = () => isPhone || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -37,9 +39,10 @@ export function Figure({ place, characterId, suit, loadout, canLoad }: {
   useEffect(() => {
     if (!canLoad) return;
     let wanted = true;
-    void whenIdle().then(() => wanted && setQuiet(true));
+    const timer = window.setTimeout(() => void whenIdle().then(() => wanted && setQuiet(true)), HEAD_START_MS);
     return () => {
       wanted = false;
+      window.clearTimeout(timer);
     };
   }, [canLoad]);
 
@@ -49,7 +52,9 @@ export function Figure({ place, characterId, suit, loadout, canLoad }: {
     if (!inspector || !strip || !box) return;
     const { view } = inspector;
     const lay = () => {
-      const { inBox, ...cut } = cutPicture({ width: box.clientWidth, height: box.clientHeight }, PICTURE_AT.x, PICTURE_AT.y, MAN_FROM);
+      // Which part of the picture is seen is said in the styles (hall.css, phone.css).
+      const [x, y] = getComputedStyle(box.firstElementChild!).backgroundPosition.split(" ").map((share) => parseFloat(share) / 100);
+      const { inBox, ...cut } = cutPicture({ width: box.clientWidth, height: box.clientHeight }, x, y, MAN_FROM);
       strip.style.left = `${inBox}px`;
       view.place.setCut(cut);
     };
@@ -72,6 +77,8 @@ export function Figure({ place, characterId, suit, loadout, canLoad }: {
       if (stoodRef.current) await new Promise((resolve) => { timer = window.setTimeout(resolve, LIGHT_AFTER_MS); });
       if (over) return;
       const result = await inspector.standIn(PLAY_PLACES[place], { characterId, suit }, { id, finish, sight });
+      // He has left the page meanwhile, and nobody else has asked for the view.
+      if (over && result === "shown" && !host.current) view.clear();
       if (over || result === "outdated") return;
       stoodRef.current = true;
       setShown(result === "shown" ? inspector : null);
@@ -87,7 +94,13 @@ export function Figure({ place, characterId, suit, loadout, canLoad }: {
     };
   }, [inspector, place, characterId, suit, id, finish, sight]);
 
-  useEffect(() => inspector ? () => inspector.view.attach(null) : undefined, [inspector]);
+  useEffect(() => inspector
+    ? () => {
+      // The next page must not show him in this picture.
+      inspector.view.attach(null);
+      inspector.view.clear();
+    }
+    : undefined, [inspector]);
 
   return <div ref={host} className={`gt-figure${inspector && shown === inspector ? " is-there" : ""}`} />;
 }

@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { loadModule } from "../scripts/load-module.mjs";
 import { readPlaySources } from "../scripts/menu/play-picture-sources.mjs";
 
-const { MAN_FROM, PICTURE_AT, PICTURE_SHAPE, PLAY_PLACES } = await loadModule("/src/game/menu/play/play-places.ts");
+const { MAN_FROM, PICTURE_SHAPE, PLAY_PLACES } = await loadModule("/src/game/menu/play/play-places.ts");
 const { cutPicture } = await loadModule("/src/game/menu/inspector/place-view.ts");
 const { getListedMenuModes, isModePlayable } = await loadModule("/src/game/menu/menu-modes.ts");
 const { createRandom } = await loadModule("/src/sim/random.ts");
@@ -53,10 +53,13 @@ describe("the pictures of the Play page", () => {
   });
 
   it("show their best part in every window, and he is drawn into that part", async () => {
-    const css = await readFile(new URL("src/game/menu/hall.css", ROOT), "utf8");
-    assert.match(css, new RegExp(`\\.gt-hall\\.is-play i \\{\\s*background-position: ${PICTURE_AT.x * 100}% ${PICTURE_AT.y * 100}%;`));
+    // For every window, and for the lowest of a phone.
+    const [every, low] = await Promise.all(["menu/hall.css", "phone/phone.css"].map(async (file) =>
+      /\.gt-hall\.is-play i \{\s*background-position: (\d+)% (\d+)%;/.exec(await readFile(new URL(`src/game/${file}`, ROOT), "utf8"))
+        .slice(1).map((share) => share / 100)));
     for (const box of BOXES) {
-      const cut = cutPicture(box, PICTURE_AT.x, PICTURE_AT.y, MAN_FROM);
+      const [x, y] = box.height < 240 ? low : every;
+      const cut = cutPicture(box, x, y, MAN_FROM);
       const height = cut.pictureWidth / PICTURE_SHAPE;
       assert.ok(cut.pictureWidth >= box.width && height >= box.height);
       assert.ok(Math.abs(cut.pictureWidth - box.width) < 1e-9 || Math.abs(height - box.height) < 1e-9);
@@ -64,11 +67,12 @@ describe("the pictures of the Play page", () => {
       assert.ok(cut.top >= 0 && cut.top + cut.height <= height + 1e-9);
       // The canvas reaches the right edge, and the same point of the picture lies under both.
       assert.ok(Math.abs(cut.inBox + cut.width - box.width) < 1e-9);
-      assert.ok(Math.abs(cut.left - cut.inBox - (cut.pictureWidth - box.width) * PICTURE_AT.x) < 1e-9);
+      assert.ok(Math.abs(cut.left - cut.inBox - (cut.pictureWidth - box.width) * x) < 1e-9);
       // Head and gun are in the window.
       for (const point of [[0, 1.78, 0], [0, 1.4, -0.85]]) {
-        const [x] = see(places[0][1], point);
-        assert.ok(x * cut.pictureWidth > cut.left && x * cut.pictureWidth < cut.left + cut.width, `${box.width} x ${box.height}`);
+        const [right, down] = see(places[0][1], point);
+        assert.ok(right * cut.pictureWidth > cut.left && right * cut.pictureWidth < cut.left + cut.width, `${box.width} x ${box.height}`);
+        assert.ok(down * height > cut.top && down * height < cut.top + cut.height, `${box.width} x ${box.height}`);
       }
     }
   });

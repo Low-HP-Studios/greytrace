@@ -86,7 +86,7 @@ html[data-hall]:not([data-phone]) {
   will-change: transform;
 }
 
-/* PICTURE_AT in play/play-places.ts: the man is drawn into the same part of the picture. */
+/* In shares: the man is drawn into the same part of the picture (play/Figure.tsx). */
 .gt-hall.is-play i {
   background-position: 90% 88%;
 }

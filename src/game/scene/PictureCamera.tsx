@@ -5,15 +5,10 @@ import type { PictureShot } from "../menu/play/play-places";
 import type { TargetVisualHandle } from "../target-logic";
 import type { BlockingVolume } from "../map-layout";
 
-/** Dev server only, with `?picture`: for scripts/menu/make-play-pictures.cjs. */
-export const PICTURE_CAMERA = import.meta.env.DEV &&
-  typeof window !== "undefined" &&
-  new URLSearchParams(window.location.search).has("picture");
-
 /** Where a target stands in the picture: 0 to 1 from its left and top, how far away, and whether a block hides it. */
 export type SeenTarget = { id: string; at: readonly number[]; x: number; y: number; metres: number; hidden: boolean };
 
-export function aimPictureCamera(camera: THREE.PerspectiveCamera, { at, yaw, pitch, fov }: PictureShot) {
+function aimPictureCamera(camera: THREE.PerspectiveCamera, { at, yaw, pitch, fov }: PictureShot) {
   camera.position.fromArray(at);
   camera.rotation.set(pitch, yaw, 0, "YXZ");
   camera.fov = fov;

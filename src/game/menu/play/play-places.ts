@@ -7,8 +7,6 @@ import type { MapId } from "../../types";
 
 /** Width by height of every picture here. */
 export const PICTURE_SHAPE = 2;
-/** Which part of a large one stays in a window of another shape, as shares of `background-position` (--picture-at in hall.css). */
-export const PICTURE_AT = { x: 0.9, y: 0.88 };
 /** He and his shadow are to the right of this share of its width. */
 export const MAN_FROM = 0.6;
 

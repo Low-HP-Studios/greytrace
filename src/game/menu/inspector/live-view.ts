@@ -161,9 +161,7 @@ export class LiveView {
 
   /** `keepView`: what is shown now is seen from where the one before was. `place`: in whose picture he stands. */
   show(subject: Subject, keepView = false, place: PlayPlace | null = null) {
-    const leaves = this.place.active && !place;
-    this.place.set(place);
-    if (leaves) this.placeCamera();
+    this.stand(place);
     if (this.subject === subject) return;
     this.shift.clear();
     this.subject = subject;
@@ -175,6 +173,12 @@ export class LiveView {
     Object.assign(camera, { left: -half, right: half, top: half, bottom: -half * 1.4, near: 0.1, far: 12 });
     camera.updateProjectionMatrix();
     if (!keepView) this.startOver();
+    this.placeCamera();
+  }
+
+  private stand(place: PlayPlace | null) {
+    if (place === null && !this.place.active) return;
+    this.place.set(place);
     this.placeCamera();
   }
 
@@ -191,6 +195,7 @@ export class LiveView {
   clear() {
     this.shift.clear();
     this.subject = null;
+    this.stand(null);
   }
 
   look(view: string) {
@@ -282,6 +287,7 @@ export class LiveView {
     const { camera, width, height, room, place } = this;
     // It cuts the picture itself, in each frame.
     if (place.active) return;
+    camera.fov = FOV;
     camera.aspect = width / height;
     camera.setViewOffset(width, height, (room.right - room.left) / 2, (room.bottom - room.top) / 2, width, height);
   }
