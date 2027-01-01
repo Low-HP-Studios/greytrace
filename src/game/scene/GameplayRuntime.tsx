@@ -1410,8 +1410,12 @@ export const GameplayRuntime = forwardRef<
     });
     weaponRef.current.setActiveSlot("slotA");
     showGunsAhead();
-    lastWeaponEquippedRef.current = true;
-    weaponEquippedCallbackRef.current(true);
+    // Every start is with empty hands (hud/GunPrompt.tsx says how to get a gun); a challenge gives its own (`readyGuns`).
+    weaponRef.current.unarm(gameNow());
+    weaponRef.current.finishSwitch(gameNow());
+    showGunsAhead();
+    lastWeaponEquippedRef.current = false;
+    weaponEquippedCallbackRef.current(false);
     setJumpPadActivatedAt(jumpPads.map(() => Number.NEGATIVE_INFINITY));
   }, [
     leavings,
@@ -1465,9 +1469,12 @@ export const GameplayRuntime = forwardRef<
       fistShow.reset();
       handleTriggerCancel();
       switchGun((weapon, nowMs) => {
+        const wasEmpty = weapon.getSwitchState(nowMs).toSlot === null;
         weapon.equipSlotWithWeapon("slotA", loadoutRef.current.primary, { infiniteReserveAmmo: true });
         weapon.equipSlotWithWeapon("slotB", loadoutRef.current.sidearm, { infiniteReserveAmmo: true });
         weapon.setActiveSlot(slot, nowMs);
+        // A challenge never begins with empty hands.
+        if (wasEmpty) weapon.finishSwitch(nowMs);
         return true;
       });
     },

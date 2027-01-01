@@ -1,5 +1,6 @@
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { PadPicturePrint } from "../../hud/PadPrint";
+import { type HelpProps, HelpRows } from "../../hud/PlaygroundHud";
 import { ASSIST_NAMES } from "../../input/device-words";
 import { useFocusLayer } from "../../input/focus/use-focus-layer";
 import { useDevice } from "../../input/hands";
@@ -24,12 +25,13 @@ import "./phone-pages.css";
 const ASSISTS = ASSIST_STRENGTHS.map((value) => ({ value, label: ASSIST_NAMES[value] }));
 const percent = (part: number) => Math.round(part * 100);
 
-type PhonePauseProps = Omit<ComponentProps<typeof SettingsModal>, "isPauseMenu" | "onClose" | "resumeKey">;
+type PhonePauseProps = Omit<ComponentProps<typeof SettingsModal>, "isPauseMenu" | "onClose" | "resumeKey"> & { help: HelpProps };
 
 export function PhonePause(props: PhonePauseProps) {
-  const { state, saved, mapLabel, onResume, onReturnToLobby, run } = props;
+  const { state, saved, mapLabel, onResume, onReturnToLobby, run, help } = props;
   const { settings: { touch, pad, windowMode }, setSettings, audioVolumes, setAudioVolumes } = saved;
   const [allSettings, setAllSettings] = useState(false);
+  const [showsHelp, setShowsHelp] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const device = useDevice();
   // As he paused: a finger after a key would else move the button away from under itself.
@@ -71,7 +73,7 @@ export function PhonePause(props: PhonePauseProps) {
               openGunRack();
             }}
           >
-            Gun rack
+            Guns
           </button>
         )}
         <button
@@ -84,6 +86,13 @@ export function PhonePause(props: PhonePauseProps) {
         >
           All settings
         </button>
+        {run
+          ? null
+          : (
+            <button type="button" className="gt-btn" aria-pressed={showsHelp} onClick={() => setShowsHelp(!showsHelp)}>
+              {showsHelp ? "Hide help" : "Help"}
+            </button>
+          )}
         {run
           ? (
             <>
@@ -98,6 +107,7 @@ export function PhonePause(props: PhonePauseProps) {
       </div>
 
       <section className={`gt-pp-quick gt-settings-content${REPORT_OPEN ? " has-report" : ""}`} aria-label="Quick settings">
+        {showsHelp && !run ? <div className="gt-pp-help"><HelpRows {...help} /></div> : null}
         {device === "pad"
           ? (
             <>

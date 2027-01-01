@@ -86,9 +86,18 @@ export const SWITCHES = {
   cabinet: { height: 0.78, depth: 0.42 },
 } as const;
 
-/** The plates of a hall side by side, by x. */
-export function switchPlace(hall: Hall, index: number, count: number): number {
-  return middleOf(hall) + (index - (count - 1) / 2) * SWITCHES.gap;
+/** The plates on the board of each hall. The last two are about its challenge and stand apart from the others. */
+export const SWITCH_COUNT: Record<HallId, number> = { range: 3, bots: 5, drones: 3 };
+const APART = 0.5;
+/** The cabinet under them has whole doors only. */
+const DOOR_WIDTH = 0.6;
+/** From the first plate to the last, in steps of `gap`. */
+const switchSpan = (hall: Hall) => SWITCH_COUNT[hall.id] - 1 + APART;
+
+/** The plates of a hall side by side, by x: the last one first, because one reads them with the range behind him. */
+export function switchPlace(hall: Hall, index: number): number {
+  const step = SWITCH_COUNT[hall.id] - 1 - index;
+  return middleOf(hall) + (step + (step > 1 ? APART : 0) - switchSpan(hall) / 2) * SWITCHES.gap;
 }
 
 export type FurnitureKind = "cabinet" | "bench" | "lockers" | "shelf" | "table";
@@ -107,9 +116,8 @@ function against(hall: Hall, kind: FurnitureKind, at: number, width: number): Fu
 }
 
 export const FURNITURE: readonly Furniture[] = HALLS.flatMap((hall) => {
-  const plates = hall.id === "bots" ? 4 : 2;
   const near = [
-    against(hall, "cabinet", 0, plates === 4 ? 4.8 : 2.4),
+    against(hall, "cabinet", 0, Math.round((switchSpan(hall) * SWITCHES.gap + 1.3) / DOOR_WIDTH) * DOOR_WIDTH),
     against(hall, "bench", -9.6, 3.2),
     against(hall, "bench", 9.6, 3.2),
     against(hall, "lockers", -14.6, 3.6),

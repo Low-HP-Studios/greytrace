@@ -3,8 +3,8 @@ import type { WeaponSlotId } from "../../Weapon";
 import type { WeaponId, WeaponLoadout } from "../../weapons/catalog";
 
 /**
- * The only list of the rack's places. A gun's place on the wall is the place of
- * its key on the keyboard, so hands learn both at once: a gun that changes its
+ * The only list of the places in the gun menu. The long guns lie as their keys
+ * lie on the keyboard, so hands learn both at once: a gun that changes its
  * job may move here once, before release, and never again.
  */
 export type RackPlace = { code: string; gun: WeaponId };
@@ -48,8 +48,12 @@ export const RACK_BAYS: readonly RackBay[] = [
   },
 ];
 
+/** As the gun menu shows them: the sidearms on the left, then the long guns, one kind in a column. */
+export const RACK_COLUMNS: readonly { id: RackBay["id"]; head: string; places: readonly RackPlace[] }[] =
+  [...RACK_BAYS].reverse().flatMap(({ id, heads, places }) =>
+    heads.map((head, column) => ({ id, head, places: places.filter((_, i) => i % heads.length === column) })));
+
 export const RACK_KEY = "KeyB";
-export const UNDO_KEY = "KeyU";
 /** The next sight on the gun looked at. In play the player has his camera on it. */
 export const SIGHT_KEY = "KeyV";
 
@@ -69,12 +73,12 @@ export const getGunInHand = (loadout: WeaponLoadout, slot: WeaponSlotId | null) 
 
 /**
  * The player's own keys for the two carried guns, the first one is shown. One the
- * rack uses itself (a gun's letter, B, U or V) cannot do both, and the mouse has its
+ * rack uses itself (a gun's letter, B or V) cannot do both, and the mouse has its
  * own work there: with no key left 1 or 2 takes over, whichever the other gun leaves free.
  */
 export function getSlotKeys({ equipRifle, equipSniper }: Pick<ActionKeys, "equipRifle" | "equipSniper">): Record<LoadoutSlot, readonly string[]> {
   const isFree = (code: string) =>
-    !isMouseKey(code) && code !== RACK_KEY && code !== UNDO_KEY && code !== SIGHT_KEY && !GUN_BY_KEY.has(code);
+    !isMouseKey(code) && code !== RACK_KEY && code !== SIGHT_KEY && !GUN_BY_KEY.has(code);
   const rifle = equipRifle.filter(isFree);
   const primary = rifle.length > 0 ? rifle : [equipSniper.includes("Digit1") ? "Digit2" : "Digit1"];
   const sniper = equipSniper.filter((code) => isFree(code) && !primary.includes(code));

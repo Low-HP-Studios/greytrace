@@ -37,7 +37,7 @@ export const HAND_ACTIONS: Record<HandAction, ActionInfo> = {
   view: { name: "Camera", key: "toggleView" },
   inspect: { name: "Look at the gun", key: "inspect" },
   reset: { name: "Reset targets, run again", key: "reset" },
-  guns: { name: "Gun rack", fixedKey: "KeyB" },
+  guns: { name: "Guns", fixedKey: "KeyB" },
   pause: { name: "Pause", fixedKey: "Escape" },
   help: { name: "Help", fixedKey: "KeyH" },
   botLevel: { name: "Bot level", padName: "Bot level (hold: help)", fixedKey: "KeyN" },

@@ -1,5 +1,5 @@
 import { dispatchRun, isRunCardUp, isRunUp } from "../../challenges/run-store";
-import { togglePlaygroundHelp } from "./playground-store";
+import { getPlaygroundHud, setPlaygroundHelp } from "./playground-store";
 import { stepBotDifficulty } from "./sections";
 
 /** What H and N do in play, for the keys and for whatever else the player holds. */
@@ -13,7 +13,7 @@ export function setPlayHasBots(bots: boolean) {
 export function pressHelp() {
   // From the card of a challenge it leads to free practice.
   if (isRunCardUp()) dispatchRun({ type: "end" });
-  else if (!isRunUp()) togglePlaygroundHelp();
+  else if (!isRunUp()) setPlaygroundHelp(!getPlaygroundHud().helpOpen);
 }
 
 export function pressBotLevel() {

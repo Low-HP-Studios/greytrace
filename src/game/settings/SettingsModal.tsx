@@ -20,6 +20,7 @@ import { GraphicsTab } from "./tabs/GraphicsTab";
 import { ImportsTab } from "./tabs/ImportsTab";
 import { SensitivityTab } from "./tabs/SensitivityTab";
 import { TouchTab } from "./tabs/TouchTab";
+import { setPlaygroundHelp } from "../scene/playground/playground-store";
 import type { PersistedSettingsState } from "./use-persisted-settings";
 import type { SettingsModalState } from "./use-settings-modal-state";
 
@@ -360,7 +361,19 @@ export function SettingsModal({
                       <button type="button" className="gt-btn gt-btn--quiet" onClick={run.onEnd}>End run</button>
                     </div>
                   )
-                  : null}
+                  : (
+                    // The list over the range, as H shows it; a challenge has none.
+                    <button
+                      type="button"
+                      className="gt-btn"
+                      onClick={() => {
+                        setPlaygroundHelp(true);
+                        onResume();
+                      }}
+                    >
+                      {hasKeys && device === "mouse" ? "Help (H)" : "Help"}
+                    </button>
+                  )}
                 <button
                   type="button"
                   className="gt-btn gt-btn--quiet"

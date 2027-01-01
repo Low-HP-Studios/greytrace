@@ -1,0 +1,43 @@
+@import './hud-base.css';
+
+/* Under the crosshair, and clear of it: he may box or throw himself about before he wants a gun. */
+.gun-prompt {
+  position: absolute;
+  top: 64%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  margin: 0;
+  padding: 0.5em 0.95em;
+  border: 0;
+  border-radius: 0;
+  background: var(--gt-hud-ground);
+  color: var(--gt-chalk);
+  font: 600 max(15px, calc(1.45 * var(--gt-u))) / 1.3 var(--gt-font-ui);
+  font-stretch: 90%;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  animation: gun-prompt-in 0.35s 0.5s ease-out backwards;
+}
+
+.gun-prompt kbd {
+  min-width: 1.5em;
+  padding: 0.08em 0.3em;
+  background: var(--gt-chalk);
+  color: var(--gt-graphite-950);
+  font: 700 1em / 1.3 var(--gt-font-ui);
+  text-align: center;
+}
+
+button.gun-prompt {
+  min-height: 48px;
+  padding-inline: 1.3em;
+  pointer-events: auto;
+}
+
+@keyframes gun-prompt-in {
+  from {
+    opacity: 0;
+  }
+}

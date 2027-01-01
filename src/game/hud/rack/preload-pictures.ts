@@ -1,6 +1,5 @@
-import { getLoadoutFinish, type WeaponId, type WeaponLoadout } from "../../weapons/catalog";
-import { getFinishChoices } from "../../weapons/collections";
-import { getPictureUrls, getRackPictureUrls } from "./gun-pictures";
+import { getLoadoutFinish, type WeaponLoadout } from "../../weapons/catalog";
+import { getRackPictureUrls } from "./gun-pictures";
 
 /** Kept, so the browser neither fetches nor decodes them again. */
 const images = new Map<string, HTMLImageElement>();
@@ -24,11 +23,4 @@ export function loadPicture(url: string): Promise<boolean> {
 /** What the rack shows at first: every gun in its finish, and all finish tiles. */
 export async function preloadRackPictures(loadout: WeaponLoadout) {
   await Promise.all(getRackPictureUrls((id) => getLoadoutFinish(loadout, id)).map(loadPicture));
-}
-
-/** The gun in every finish, for when the player changes it. */
-export function preloadFinishPictures(gun: WeaponId) {
-  for (const finish of getFinishChoices(gun)) {
-    for (const url of getPictureUrls(gun, finish.id)) void loadPicture(url);
-  }
 }
