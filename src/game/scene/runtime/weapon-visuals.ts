@@ -6,12 +6,9 @@ import {
 import type { CharacterWeaponAttach } from "../../characters";
 import type { WeaponAlignmentOffset } from "../../types";
 import {
-  CLIP_STOCK_LENGTH,
-  CLIP_GRIP_TURN_DEG,
-  gripTurnQuaternion,
+  HELD_STOCK_LENGTH,
   isShoulderedStance,
   STANCE_PROFILES,
-  type WeaponStance,
 } from "../../weapons/stances";
 import type { LoadedGun } from "../WeaponModels";
 import { easeInOutCubic } from "./locomotion";
@@ -51,35 +48,10 @@ export type HandAttachPose = {
   quaternion: THREE.Quaternion;
 };
 
-/**
- * The character's base grip (the attach frame), plus the same hand turned on
- * the grip (about the grip centre, the group origin) as the rifle clips hold
- * the shouldered guns (`clip`), and as each stance's hand holds its guns
- * (`grips`, stances.ts gripTurn).
- */
+/** How the character's right hand holds every gun (the attach frame), and where a heavy one hangs at his hip. */
 export type WeaponHandAttach = HandAttachPose & {
-  clip: HandAttachPose;
-  grips: Record<WeaponStance, HandAttachPose>;
   heavyHip: readonly [number, number];
 };
-
-/** Where the clip's right hand holds a gun of this stance (placing the gun from the hand). */
-export function clipHandAttach(attach: WeaponHandAttach, stance: WeaponStance): HandAttachPose {
-  return isShoulderedStance(stance) ? attach.clip : attach;
-}
-
-/** How the right hand holds a gun of this stance (the hand target on the gun). */
-export function stanceHandAttach(attach: WeaponHandAttach, stance: WeaponStance): HandAttachPose {
-  return attach.grips[stance];
-}
-
-/** The base grip turned by `turn` ([rise, roll] degrees): the gun in the hand frame is base * T^-1. */
-function turnedAttach(position: THREE.Vector3, quaternion: THREE.Quaternion, turn: readonly [number, number]): HandAttachPose {
-  return {
-    position: position.clone(),
-    quaternion: quaternion.clone().multiply(gripTurnQuaternion(turn).invert()),
-  };
-}
 
 /**
  * Builds the hand-bone-local weapon pose from a character's attach frame: the
@@ -108,19 +80,10 @@ export function createWeaponHandAttach(
   const rotation = handBasis.multiply(groupBasis.transpose());
   const position = new THREE.Vector3(...attach.grip);
   const quaternion = new THREE.Quaternion().setFromRotationMatrix(rotation);
-  const grips = {} as Record<WeaponStance, HandAttachPose>;
-  for (const stance of Object.keys(STANCE_PROFILES) as WeaponStance[]) {
-    const turn = STANCE_PROFILES[stance].gripTurn;
-    grips[stance] = turn[0] === 0 && turn[1] === 0
-      ? { position, quaternion }
-      : turnedAttach(position, quaternion, turn);
-  }
   return {
     position,
     quaternion,
-    clip: turnedAttach(position, quaternion, CLIP_GRIP_TURN_DEG),
     heavyHip: attach.heavyHip ?? [0, 0],
-    grips,
   };
 }
 
@@ -213,7 +176,7 @@ const BACK_SLING_LEAN = new THREE.Quaternion().setFromAxisAngle(
 /**
  * Builds the back-bone-local poses of the holstered guns from the bone's
  * rest orientation (its inverse bind matrix), so the slung guns follow the
- * torso through every clip.
+ * torso in every pose.
  */
 export function createBackWeaponAttach(
   model: THREE.Object3D,
@@ -272,7 +235,7 @@ const THIGH_HOLSTER = {
 
 /**
  * Builds the thigh-bone-local pose of a holstered pistol from the bone's
- * rest orientation, like the back sling, so it rides the thigh in every clip.
+ * rest orientation, like the back sling, so it rides the thigh in every pose.
  */
 export function createThighHolsterAttach(
   model: THREE.Object3D,
@@ -374,9 +337,9 @@ export type WeaponStancePlacement = {
 const _stanceOffset = new THREE.Vector3();
 
 /**
- * Third-person gun pose per stance. Shouldered guns follow the clip's rifle
+ * Third-person gun pose per stance. Shouldered guns follow the right
  * hand, slid along the barrel so the butt meets the shoulder for this gun's
- * length (the clips assume CLIP_STOCK_LENGTH), heavy guns dropped to the hip;
+ * length (the motion goes by HELD_STOCK_LENGTH), heavy guns dropped to the hip;
  * pistols take the chest-held pose. A weapon switch carries the gun towards
  * its holster.
  */
@@ -399,7 +362,7 @@ function placeStanceWeapon(
       target,
       anchor,
       alignment,
-      handAttach && clipHandAttach(handAttach, gun.stance),
+      handAttach,
       handScale,
       switchPoseBlend,
       holsterDirection,
@@ -407,7 +370,7 @@ function placeStanceWeapon(
     if (isShoulderedStance(gun.stance)) {
       const tweak = gun.stanceTweak;
       // Barrel is the weapon group's +X.
-      target.translateX(gun.rig.stockBack - CLIP_STOCK_LENGTH + (tweak?.along ?? 0));
+      target.translateX(gun.rig.stockBack - HELD_STOCK_LENGTH + (tweak?.along ?? 0));
       const profile = STANCE_PROFILES[gun.stance];
       const heavyHip = gun.stance === "heavy" ? handAttach?.heavyHip : undefined;
       const out = heavyHip?.[0] ?? 0;
@@ -531,7 +494,7 @@ export function updateCharacterWeaponMesh(
       _tempWeaponGroup,
       anchor,
       alignment,
-      handAttach && gun ? clipHandAttach(handAttach, gun.stance) : handAttach,
+      handAttach,
       handScale,
       switchPoseBlend,
       holsterDirection,
@@ -559,7 +522,7 @@ export function updateCharacterWeaponMesh(
       weaponGroup,
       anchor,
       alignment,
-      handAttach && gun ? clipHandAttach(handAttach, gun.stance) : handAttach,
+      handAttach,
       handScale,
       switchPoseBlend,
       holsterDirection,

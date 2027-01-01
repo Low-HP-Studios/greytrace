@@ -5,17 +5,17 @@ import { smoothDamp } from "./smooth";
 
 /**
  * Two-bone arm IK for the gt_rig bodies (Mixamo-style bone names: Arm ->
- * ForeArm -> Hand). Runs after the animation mixer and before rendering: it
+ * ForeArm -> Hand). Runs after the body's motion and before rendering: it
  * rewrites the three bones' local rotations so the wrist lands on a target and
- * the hand takes a target orientation. Finger bones keep the clip's curl.
+ * the hand takes a target orientation. Finger bones are left alone.
  *
- * The elbow hinge follows make_anims.py: each arm bone keeps the hinge axis it
+ * Each arm bone keeps the hinge axis it
  * has in the rest pose (the plane of the rest bend, or a back-and-down pole
- * for a straight rest arm), so the upper arm's roll matches the clips. Half of
- * the wrist twist goes into the forearm, as in the clips.
+ * for a straight rest arm), which sets the upper arm's roll. Half of
+ * the wrist twist goes into the forearm.
  */
 
-/** make_anims.py lh_on_rifle: wrist -> palm contact along the fingers and out of the palm. */
+/** Wrist -> palm contact along the fingers and out of the palm. */
 export const PALM_CONTACT_ALONG_FINGERS = 0.075;
 export const PALM_CONTACT_OFF_PALM = 0.02;
 
@@ -51,7 +51,7 @@ export type ArmSide = "Left" | "Right";
 
 export type ArmChain = {
   side: ArmSide;
-  /** make_anims.py `sg`: +1 for the left arm, -1 for the right. */
+  /** +1 for the left arm, -1 for the right. */
   sign: number;
   upper: THREE.Bone;
   fore: THREE.Bone;
@@ -183,7 +183,7 @@ export function createArmChain(
   const foreHinge = hinge.clone().applyQuaternion(foreInverse);
   foreHinge.addScaledVector(foreAxis, -foreHinge.dot(foreAxis)).normalize();
 
-  // Palm frame, as Body.hand in make_anims.py: d from the wrist to the middle
+  // Palm frame: d from the wrist to the middle
   // knuckle, lateral from the pinky to the index knuckle, n out of the palm.
   const sign = side === "Left" ? 1 : -1;
   let palmBasisT: THREE.Matrix4 | null = null;
@@ -233,7 +233,7 @@ const _pd = new THREE.Vector3();
 const _pn = new THREE.Vector3();
 const _pl = new THREE.Vector3();
 
-/** make_anims.py Body.hand_frame: orthonormal [d, lateral, n] with n kept off d. */
+/** Orthonormal [d, lateral, n] with n kept off d. */
 function palmBasis(d: THREE.Vector3, n: THREE.Vector3, sign: number, out: THREE.Matrix4) {
   _pd.copy(d).normalize();
   _pn.copy(n).addScaledVector(_pd, -n.dot(_pd)).normalize();
@@ -326,7 +326,7 @@ function swingClavicle(chain: ArmChain, target: THREE.Vector3, maxSwing: number)
   return swing;
 }
 
-/** The arm is not solved this frame: the next solve starts from the clip's forearm. */
+/** The arm is not solved this frame: the next solve starts from the forearm as it is. */
 export function releaseArm(chain: ArmChain) {
   chain.twist.last = Number.NaN;
   chain.twist.strained = 0;
@@ -352,13 +352,13 @@ function axisTwist(q: THREE.Quaternion, axis: THREE.Vector3) {
   return wrapAngle(2 * Math.atan2(q.x * axis.x + q.y * axis.y + q.z * axis.z, q.w));
 }
 
-/** The forearm's share of a wrist twist (`wrapped`), continuous over the wrap. `clipRoll`: the clip's own forearm roll. */
-function forearmRoll(chain: ArmChain, wrapped: number, clipRoll: number) {
+/** The forearm's share of a wrist twist (`wrapped`), continuous over the wrap. `ownRoll`: the roll the forearm has. */
+function forearmRoll(chain: ArmChain, wrapped: number, ownRoll: number) {
   const { twist } = chain;
   const full = Math.PI * 2;
-  // Nearest to last frame's twist; on the first solve, to the clip's forearm.
+  // Nearest to last frame's twist; on the first solve, to the forearm as it is.
   const near = Number.isNaN(twist.last)
-    ? wrapped * 0.5 + wrapAngle(clipRoll - wrapped * 0.5)
+    ? wrapped * 0.5 + wrapAngle(ownRoll - wrapped * 0.5)
     : twist.last * 0.5;
   let unwrapped = wrapped + full * Math.round((near * 2 - wrapped) / full);
   const limit = twist.strained > TWIST_REST_SECONDS ? TWIST_REST_LIMIT : TWIST_WRAP_LIMIT;
@@ -382,9 +382,9 @@ function softReach(distance: number, reach: number) {
 
 /**
  * Poses one arm so the wrist reaches `wrist` and the hand bone takes the world
- * rotation `handQuat`, blended over the current (clip) pose by `weight`. The
+ * rotation `handQuat`, blended over the current pose by `weight`. The
  * elbow bends towards `pole` (a world direction); `keepElbow` (0-1) keeps the
- * clip's own elbow plane instead. The character's world matrices must be
+ * elbow plane it has instead. The character's world matrices must be
  * current; the arm's are updated here. Returns how far the wrist falls short.
  * No allocations.
  */
@@ -443,7 +443,7 @@ export function solveArmIK(
   _wrist.setFromMatrixPosition(hand.matrixWorld);
   _handGoal.slerpQuaternions(_handNow, handQuat, w);
 
-  // Current elbow plane (the clip's bend direction).
+  // Current elbow plane (the bend direction it has).
   _axis.subVectors(_wrist, _shoulder);
   if (_axis.lengthSq() > 1e-10) _axis.normalize();
   _bendDir.subVectors(_elbow, _shoulder);
@@ -454,7 +454,7 @@ export function solveArmIK(
   if (_poleDir.lengthSq() > 1e-10) _poleDir.normalize();
   if (bendLength > 1e-4) {
     _bendDir.multiplyScalar(1 / bendLength);
-    // Weight 0 (or keepElbow 1) keeps the clip's elbow exactly.
+    // Weight 0 (or keepElbow 1) keeps the elbow exactly.
     _poleDir.lerp(_bendDir, 1 - w * (1 - THREE.MathUtils.clamp(keepElbow, 0, 1)));
   }
 

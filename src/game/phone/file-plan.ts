@@ -57,9 +57,9 @@ export function planFiles(files: FileList, { loadout, characterId, suit }: {
   add(`${ASSETS}weapons/weapons.json`, `${ASSETS}weapons/finishes/zones.json`);
   const guns = [...PRIMARY_WEAPON_IDS, ...SIDEARM_WEAPON_IDS];
   const carried = [loadout.primary, loadout.sidearm];
-  add(bodies[0].modelUrl, bodies[0].animationUrl ?? "");
+  add(bodies[0].modelUrl);
   // Dummies and bots.
-  add(ROBOT.modelUrl, ...ROBOT.farModelUrls, ROBOT.animationUrl);
+  add(ROBOT.modelUrl, ...ROBOT.farModelUrls);
   const { files: worn } = OUTFITS.find(({ id }) => id === suit.outfit) ?? OUTFITS[0];
   if (worn) add(`${MODELS}outfits/gt_${letter(bodies[0].id)}_outfit_${worn}.glb`, `${MODELS}outfits/${worn}.webp`);
   addFolder(`${MODELS}hair/gt_${letter(bodies[0].id)}_hair_${suit.hair}`);
@@ -84,13 +84,13 @@ export function planFiles(files: FileList, { loadout, characterId, suit }: {
     addGun(gun, false);
     addPictures(getFinishTileUrls(gun));
   }
-  for (const [index, { id, modelUrl, animationUrl }] of bodies.entries()) {
+  for (const [index, { id, modelUrl }] of bodies.entries()) {
     // The other body comes last.
     if (index > 0) {
       add(...MELEE_LOOKS.map(({ model }) => model));
       for (const gun of guns) addGun(gun, true);
     }
-    add(modelUrl, animationUrl ?? "");
+    add(modelUrl);
     addFolder(`${MODELS}hair/gt_${letter(id)}_`);
     addFolder(`${MODELS}outfits/gt_${letter(id)}_`);
     addFolder(`${MODELS}outfits/`);

@@ -2,7 +2,6 @@ import { loadGlbAsset, type PreloadManifestEntry } from "./AssetLoader";
 import { ROBOT } from "./characters";
 import type { AudioBufferKey, AudioManager } from "./Audio";
 import type { PracticeMapDefinition } from "./scene/practice-maps";
-import { loadCharacterClipSet } from "./scene/character-clip-set";
 
 const DEFERRED_AUDIO_KEYS: readonly AudioBufferKey[] = [
   "rifleShot",
@@ -47,13 +46,6 @@ export function createDeferredBootPreloadManifest(
       weight: 6,
       bucket: "asset",
       load: () => loadGlbAsset(ROBOT.modelUrl),
-    },
-    {
-      id: "target:animations",
-      label: "Target animations",
-      weight: 4,
-      bucket: "asset",
-      load: () => loadCharacterClipSet(ROBOT.animationUrl),
     },
     ...DEFERRED_AUDIO_KEYS.map((key) => ({
       id: `audio:${key}`,

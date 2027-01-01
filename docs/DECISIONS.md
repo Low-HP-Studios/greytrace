@@ -281,3 +281,10 @@ no registered body had loaded them since the GLB bodies and clip sets shipped.
 This replaces the 2026-02-27 decision to use FBX for the model and animations. Characters are
 GLB only now, and new motion comes from `scripts/blender/make_anims.py`. The files are still
 in the git history; removing them there means rewriting it, which is a separate decision.
+
+## 2027-01-01 - One motion: the animation clips and "Character motion: Classic" removed
+
+The owner asked for the old things to go. The player, dummies and bots only move by our own code
+(`src/game/anim/`) now. Gone are the setting, the two clip files (3.4 MB), the script that made them
+(`make_anims.py`), the clip player and all that joined the two kinds of motion. Old saves with
+"Classic" load and have the one motion. Everything is in the git history before this date.

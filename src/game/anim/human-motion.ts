@@ -463,7 +463,6 @@ export class HumanMotion {
     this.keepKneesSoft();
     this.lastRise = input.verticalSpeed;
     this.fresh = false;
-    this.body.setPistol(input.pistol > 0.5);
     this.body.free = input.empty;
     this.body.apply(this.pose);
   }

@@ -11,7 +11,7 @@ const whole = (value: number) => String(Math.round(value));
 const ROWS: Row[] = [
   { label: "Foot slide per step", hint: "How far the touching part of the sole moves over the ground while planted; mean, and the worst step",
     value: (r) => r.speedMps > 0 ? `${one(r.feet.slideCm)} cm, worst ${one(r.feet.worstSlideCm)}` : `${one(r.feet.slideCm)} cm` },
-  { label: "Slide across the travel", hint: "The sideways part of it: diagonals played with a straight clip show here",
+  { label: "Slide across the travel", hint: "The sideways part of it: a diagonal stepped as if it were straight shows here",
     value: (r) => r.speedMps > 0 ? `${one(r.feet.acrossCm)} cm` : null },
   { label: "Skim", hint: "Moved close to the ground just before landing and after lift-off, or by a foot that never plants",
     value: (r) => r.speedMps > 0 ? `${one(r.feet.skimCm)} cm` : null },

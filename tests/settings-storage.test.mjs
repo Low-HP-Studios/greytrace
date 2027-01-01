@@ -20,7 +20,6 @@ test("a save from before the newer settings keeps its values and gets their defa
   assert.equal(settings.fov, 70);
   assert.deepEqual([settings.keybinds.crouch, settings.keybinds.crouchToggle], ["", "KeyC"]);
   assert.deepEqual(settings.loadout, { primary: "breach", sidearm: "anvil", finishes: {}, sights: {} });
-  assert.equal(settings.characterMotion, "new");
   assert.equal(settings.targetColor, "red");
   assert.equal(settings.windowMode, "fullscreen");
 });
@@ -31,6 +30,14 @@ test("the knife is kept, and anything unknown is the bare fists", () => {
   // One that is no longer in the game: whoever had it has the one that took its place.
   assert.equal(read("rigger").melee, "fantail");
   for (const melee of [undefined, "fists", "spoon", null, 3, "__proto__"]) assert.ok(!("melee" in read(melee)));
+});
+
+test("a save with the older animations has the motion everybody has, and keeps all the rest", () => {
+  for (const characterMotion of ["classic", "new"]) {
+    const settings = parse({ characterMotion, fov: 70, gunHand: "left" });
+    assert.ok(!("characterMotion" in settings));
+    assert.deepEqual(settings, parse({ fov: 70, gunHand: "left" }));
+  }
 });
 
 test("a save from before the new movement keeps its keys, crouch mode and speeds", () => {
@@ -50,9 +57,8 @@ test("a save from before the new movement keeps its keys, crouch mode and speeds
   });
 });
 
-test("character motion, target colour and window mode are kept, unknown values are not", () => {
+test("target colour and window mode are kept, unknown values are not", () => {
   for (const [key, kept, other] of [
-    ["characterMotion", "classic", "new"],
     ["targetColor", "purple", "red"],
     ["windowMode", "windowed", "fullscreen"],
   ]) {
@@ -199,7 +205,7 @@ describe("in the browser's storage", () => {
 
   test("what is saved comes back the same, and migrates only once", () => {
     const saved = createDefaultPersistedSettings();
-    Object.assign(saved.settings, { characterMotion: "classic", targetColor: "blue", windowMode: "windowed" });
+    Object.assign(saved.settings, { targetColor: "blue", windowMode: "windowed" });
     saved.settings.sensitivity.rifleAds = 1.4;
     saved.settings.loadout = { primary: "kestrel", sidearm: "hornet", finishes: { kestrel: "windrow" }, sights: { kestrel: "irons" } };
     savePersistedSettings(saved);

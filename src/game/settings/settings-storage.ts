@@ -2,7 +2,6 @@ import { type AudioVolumeSettings, DEFAULT_AUDIO_VOLUMES } from "../Audio";
 import {
   DEFAULT_PRACTICE_MAP_ID,
   DEFAULT_AIM_SENSITIVITY_SETTINGS,
-  DEFAULT_CHARACTER_MOTION,
   DEFAULT_CONTROL_BINDINGS,
   DEFAULT_CROSSHAIR_SETTINGS,
   DEFAULT_HUD_OVERLAY_TOGGLES,
@@ -270,7 +269,6 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   sensitivity: { ...DEFAULT_AIM_SENSITIVITY_SETTINGS },
   keybinds: { ...DEFAULT_CONTROL_BINDINGS },
   secondKeys: { ...DEFAULT_SECOND_KEYS },
-  characterMotion: DEFAULT_CHARACTER_MOTION,
   gunHand: "right",
   missRing: true,
   voice: true,
@@ -609,11 +607,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         settings.targetColor,
         defaults.settings.targetColor,
       ),
-      // Saves from before this setting get the default, the new motion.
-      characterMotion: settings.characterMotion === "classic" ||
-          settings.characterMotion === "new"
-        ? settings.characterMotion
-        : defaults.settings.characterMotion,
       gunHand: settings.gunHand === "left" ? "left" : "right",
       missRing: readBoolean(settings.missRing, defaults.settings.missRing),
       voice: readBoolean(settings.voice, defaults.settings.voice),

@@ -24,7 +24,7 @@ import { ikCorrections } from "./ik-corrections";
 import type { RibRoom } from "./rib-room";
 import type { RunCarry } from "../../anim/run-carry";
 import { smoothDamp } from "./smooth";
-import { stanceHandAttach, type WeaponHandAttach } from "./weapon-visuals";
+import type { WeaponHandAttach } from "./weapon-visuals";
 
 /**
  * Per-weapon stances on the gt_rig bodies: the bones the stance code needs,
@@ -294,7 +294,7 @@ export function restStance(): void {
   }
 }
 
-// ── Pistol: the support hand (make_anims.py lh_on_pistol) ──
+// ── Pistol: the support hand ──
 
 /** Grip centre -> support palm contact: towards the gun's left, along the bore, down (metres). */
 /** Pistols: the support palm cups the grip as on main (true) instead of supportGripPalm. */
@@ -420,14 +420,13 @@ const _n = new THREE.Vector3();
 const _across = new THREE.Vector3();
 const _attachInverse = new THREE.Quaternion();
 /**
- * Left palm under a handguard (make_anims.py lh_on_rifle): facing up, turned
+ * Left palm under a handguard: facing up, turned
  * `roll` towards the gun's right (negative: its left, the fingers wrapping up
  * its right side), fingers across and `forward` towards the muzzle.
  */
 type UnderPalm = { roll: number; forward: number };
 /**
- * A shouldered gun's handguard: make_anims.py HANDGUARD_PALM_ROLL and
- * HANDGUARD_FINGERS_FWD, so the forearm rising from a low elbow meets a nearly
+ * A shouldered gun's handguard: turned so that the forearm rising from a low elbow meets a nearly
  * straight wrist.
  */
 const SHOULDERED_PALM: UnderPalm = { roll: THREE.MathUtils.degToRad(-15), forward: THREE.MathUtils.degToRad(38) };
@@ -793,10 +792,9 @@ export function computeGunHandTargets(
   const made = skeleton.grips?.guns[gun.id];
   if (made) return computeMadeTargets(made, skeleton, gun, weaponGroup, scale, reload, out);
   // Right: the inverse of placeWeaponInHand.
-  const grasp = stanceHandAttach(handAttach, gun.stance);
-  _attachInverse.copy(grasp.quaternion).invert();
+  _attachInverse.copy(handAttach.quaternion).invert();
   out.rightQuat.copy(weaponGroup.quaternion).multiply(_attachInverse);
-  out.rightWrist.copy(grasp.position).multiplyScalar(scale)
+  out.rightWrist.copy(handAttach.position).multiplyScalar(scale)
     .applyQuaternion(out.rightQuat).negate().add(weaponGroup.position);
   const profile = STANCE_PROFILES[gun.stance];
   if (profile.gripRise !== 0 && skeleton.right) {
@@ -825,9 +823,8 @@ export function computeGunHandTargets(
   }
 
   out.rightPivot.copy(weaponGroup.position);
-  // The strong hand stays exactly in the clip's grip: turning it on the grip
-  // to ease the wrist left the gun outside the palm (the clips' fingers are
-  // posed round the grip as the clips hold it). The elbow pole still lines
+  // The strong hand is not turned on the grip to ease the wrist: that would
+  // leave the gun outside the palm. The elbow pole still lines
   // the forearm up with the hand (comfortPole).
   out.rightComfort = false;
   out.leftComfort = false;
@@ -1116,11 +1113,10 @@ const _toShoulder = new THREE.Vector3();
 const _swing = new THREE.Quaternion();
 
 /**
- * Third person, last resort for the support hand: while the clips cross-fade
- * (just after a weapon switch) the clip's right hand can hold a long gun
- * where its fore grip is out of the left arm's reach even after sliding it
+ * Third person, last resort for the support hand: the right hand of
+ * the motion can hold a long gun where its fore grip is out of the left arm's reach even after sliding it
  * back. Swing the gun about the grip, muzzle towards the left shoulder, until
- * the left hand reaches (at most `maxAngle`). A no-op in the settled clips.
+ * the left hand reaches (at most `maxAngle`). A no-op where it reaches.
  */
 export function swingGunToReach(
   skeleton: StanceSkeleton,
@@ -1176,7 +1172,7 @@ function reachExcess(chain: ArmChain, wrist: THREE.Vector3) {
 }
 
 /**
- * First person, ADS: the gun is fixed on the eye, so if a strafe clip or a
+ * First person, ADS: the gun is fixed on the eye, so if a
  * peek leaves the support hand's grip out of reach, the hidden chest (Spine2)
  * turns about the vertical, bringing that shoulder forward. Run before the
  * arms are solved.
@@ -1214,7 +1210,7 @@ export function turnChestForReach(skeleton: StanceSkeleton, targets: GunHandTarg
     turned *= _leftHolds.now;
   }
   if (turned !== 0) _chestTurn.sign = Math.sign(turned);
-  // Smoothed over time (the search above runs from the clip's chest every frame).
+  // Smoothed over time (the search above runs from the motion's chest every frame).
   _chestTurn.value = smoothDamp(_chestTurn.value, turned, _chestTurn.rate, 0, CHEST_TURN_TIME, _stanceDt);
   if (Math.abs(_chestTurn.value) > 1e-5) rotateChest(chest, _chestTurn.value);
   ikCorrections.chestTurn = THREE.MathUtils.radToDeg(_chestTurn.value);

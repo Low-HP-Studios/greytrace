@@ -223,7 +223,6 @@ export function GameRoot({
     return {
       id: def.id,
       modelUrl: def.modelUrl,
-      animationUrl: def.animationUrl,
       weaponAttach: def.weaponAttach,
     };
   }, [selectedCharacterId]);
