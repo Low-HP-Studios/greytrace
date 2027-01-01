@@ -83,7 +83,7 @@ export type LookInspect = {
 export type GunLook = {
   /** The finish it is chosen by. */
   finish: FinishId;
-  /** What is new on this gun, for the Guns page: not every gun of a collection has the same. */
+  /** What is new on this gun, for Customize: not every gun of a collection has the same. */
   line: string;
   model: string;
   /** Folder of its sounds; null: the gun's own. */

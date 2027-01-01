@@ -34,7 +34,7 @@ import { getChallenge } from "./challenges/challenges";
 import type { ChallengePick } from "./challenges/ChallengesPage";
 import { startRun } from "./challenges/next-run";
 import { dispatchRun, getRun, useRun } from "./challenges/run-store";
-import { ExperienceMenuOverlay, type MenuTab } from "./ExperienceMenuOverlay";
+import { ExperienceMenuOverlay } from "./ExperienceMenuOverlay";
 import { CombatHud } from "./hud/CombatHud";
 import { useCombatHudState } from "./hud/combat-hud-state";
 import { ContinueOverlay } from "./hud/ContinueOverlay";
@@ -44,6 +44,10 @@ import { RunHud } from "./hud/RunHud";
 import { GunRack } from "./hud/rack/GunRack";
 import { preloadRackPictures } from "./hud/rack/preload-pictures";
 import { WEAPON_SLOT } from "./hud/rack/rack-places";
+import { AccountCorner } from "./menu/account/AccountCorner";
+import { loadFirstPictures, loadOtherPictures } from "./menu/menu-pictures";
+import type { MenuTab } from "./menu/menu-tabs";
+import { PointerRing } from "./menu/pointer/PointerRing";
 import {
   acceptsGameInput,
   attachSessionListeners,
@@ -186,11 +190,11 @@ export function GameRoot({
     hudPanels,
     audioVolumes,
     selectedCharacterId,
-    handleCharacterSelect,
     selectedMapId,
     setSelectedMapId,
     handleLoadoutChange,
-    handleSuitChange,
+    getFirstHair,
+    handleWear,
   } = saved;
   const { actionKeys, shownKeys } = useKeys(settings);
   const appShellRef = useRef<HTMLDivElement | null>(null);
@@ -239,6 +243,13 @@ export function GameRoot({
     phoneFiles?.setPlaying(phase === "playing");
     if (phase === "menu") phoneFiles?.tryAgain();
   }, [phase]);
+
+  // The menu's pictures: the first page's while the loading screen is up, the others once the range is there.
+  const [firstPlace] = useState(selectedMapId);
+  useEffect(() => void loadFirstPictures(firstPlace), [firstPlace]);
+  useEffect(() => {
+    if (deferredAssetsEnabled) void loadOtherPictures();
+  }, [deferredAssetsEnabled]);
 
   // In the menu already, so the rack is complete at the first B.
   useEffect(() => {
@@ -520,7 +531,8 @@ export function GameRoot({
 
     const handleClick = (event: MouseEvent) => {
       const button = resolveUiAudioButton(event.target);
-      if (!button || !isUiAudioButtonEnabled(button)) {
+      // One that lets a sound of play be heard has no click over it.
+      if (!button || !isUiAudioButtonEnabled(button) || button.dataset.ownSound !== undefined) {
         return;
       }
 
@@ -577,7 +589,9 @@ export function GameRoot({
         ? (
           <ExperienceMenuOverlay
             tab={menuTab}
+            deferredAssetsEnabled={deferredAssetsEnabled}
             onTabChange={setMenuTabShown}
+            account={<AccountCorner settingsJson={saved.settingsProfileJson} onSettings={saved.takeProfile} />}
             onEnterPractice={() => askFirst("map", handleEnterPractice)}
             challengePick={challengePick}
             onChallengePick={setChallengePick}
@@ -585,18 +599,19 @@ export function GameRoot({
             onOpenSettings={handleOpenSettingsModal}
             behindSettings={menuSettingsOpen || firstPlay !== null}
             selectedCharacterId={selectedCharacterId}
-            onCharacterSelect={handleCharacterSelect}
             suit={settings.suit}
-            onSuitChange={handleSuitChange}
+            hairOf={getFirstHair}
+            onWear={handleWear}
             selectedMapId={selectedMapId}
             onMapSelect={setSelectedMapId}
             loadout={settings.loadout}
-            onLoadoutChange={handleLoadoutChange}
             playOpensFullscreen={settings.windowMode === "fullscreen"}
             shownKeys={shownKeys}
           />
         )
         : null}
+
+      {isPhone ? null : <PointerRing active={phase === "menu" ? !booting : overlay === "pause" || overlay === "guns"} />}
 
       {FirstPlay && firstPlay !== null
         ? <FirstPlay touch={settings.touch} onChange={handleTouchChange} onPlay={handleFirstPlay} onBack={handleFirstPlayBack} />

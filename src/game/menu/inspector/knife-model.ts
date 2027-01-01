@@ -7,7 +7,7 @@ import { loadGlbAsset } from "../../AssetLoader";
 import { createHurry, uploadTextures } from "../../scene/gun-readiness";
 import { compileAhead } from "../../scene/runtime/compile-ahead";
 import { createKnifeSheath, type KnifeSheath } from "../../scene/runtime/knife-sheath";
-import { createMeleeModel } from "../../scene/runtime/melee-model";
+import { createMeleeModel, type MeleeModel } from "../../scene/runtime/melee-model";
 import { clapFan, FAN_OPEN, getMeleeLook, type MeleeLook, type MeleeLookId, readLights } from "../../weapons/melee-looks";
 import type { LiveView, Subject } from "./live-view";
 import { createOwnCopies } from "./menu-scene";
@@ -15,7 +15,8 @@ import { createOwnCopies } from "./menu-scene";
 export type MenuKnife = {
   look: MeleeLook;
   subject: Subject;
-  /** Three hits and a kill, as its bars show them. */
+  model: MeleeModel;
+  /** Seen from all sides, with three hits and a kill as its bars show them. */
   work: () => void;
   /** Lying in the page: seen from its right side, the tip to the right. */
   layDown: () => void;
@@ -30,6 +31,8 @@ export type MenuKnife = {
 const BAR_MS = 1100;
 /** Shown by hand it is quicker, about as fast as he can hit. */
 const HIT_MS = 480;
+/** The way round it (ms): near by while the kill lights all of it. */
+const LOOK_ROUND = [[0, "left"], [1100, "close"], [3400, "right"]] as const;
 
 /** Null: a file is missing, or nobody wants it any more. */
 export async function createMenuKnife(id: MeleeLookId, view: LiveView, stopped: () => boolean): Promise<MenuKnife | null> {
@@ -95,13 +98,14 @@ export async function createMenuKnife(id: MeleeLookId, view: LiveView, stopped: 
 
   const made: MenuKnife = {
     look,
+    model,
     subject: {
       key: `knife|${id}`,
       root,
       box,
       // It is a third of a sidearm: shown large, or its bars are lost.
-      width: length * 1.45,
-      height: Math.max(height * 2.4, 0.14),
+      width: length * 1.3,
+      height: height * 1.35,
       tilt: [-1.2, 1.35],
       maxZoom: 6,
       sway: THREE.MathUtils.degToRad(14),
@@ -117,6 +121,7 @@ export async function createMenuKnife(id: MeleeLookId, view: LiveView, stopped: 
     },
     work: () => {
       worked = 0;
+      view.tour(LOOK_ROUND);
     },
     layDown: () => {
       model.root.position.set(0, 0, 0);

@@ -10,6 +10,7 @@ import { canLockLandscape, isUpright, lockLandscape, onTurn, useIsUpright } from
 import { attachSecondFinger } from "./second-finger";
 import { createScreenLight } from "./wake-lock";
 import "./phone.css";
+import "./phone-menu.css";
 
 /** What the page around the game does on a phone. Loaded only there (App.tsx, GameRoot.tsx). */
 

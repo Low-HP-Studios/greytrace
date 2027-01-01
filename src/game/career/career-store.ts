@@ -28,7 +28,7 @@ import {
  * frame loop, see CareerCounter.tsx.
  */
 
-/** Whose numbers they are and where they lie. Each device has its own: nobody aims the same with all of them. */
+/** Whose numbers they are, where they lie, and how a file with them alone was called (menu/account/save-file.ts still reads those). Each device has its own: nobody aims the same with all of them. */
 export type CareerPlace = Readonly<{ device: Device; key: string; brokenKey: string; fileName: string }>;
 
 export const CAREER_PLACES: Readonly<Record<Device, CareerPlace>> = {
@@ -163,17 +163,6 @@ export class CareerStore {
     return JSON.stringify(withDelta(this.saved, this.delta, this.place.device), null, 1);
   }
 
-  /** `greytrace-career-2026-12-25.json` */
-  exportName(): string {
-    return `${this.place.fileName}-${this.today()}.json`;
-  }
-
-  /** What is in a file, before it takes the place of anything; null when it is no career. */
-  readFile(text: string): CareerData | null {
-    const reading = readCareer(text, this.today());
-    return reading.state === "ok" ? reading.data : null;
-  }
-
   /** In place of all numbers there are. False when the browser refused it: then nothing changed. */
   replaceWith(data: CareerData): boolean {
     try {
@@ -261,6 +250,10 @@ export const careerOf = (device: Device): CareerStore =>
 export function saveCareers() {
   for (const device of DEVICES) careers[device]?.save();
 }
+
+/** He has played, or finished a run. */
+export const hasNumbersIn = ({ seconds, guns, runs }: CareerData): boolean =>
+  seconds > 0 || Object.keys(runs).length > 0 || Object.keys(guns).length > 0;
 
 /** This browser has numbers of that device. */
 export function hasCareer(device: Device): boolean {

@@ -1,4 +1,4 @@
-// The Guns and Character pages without a browser: how the 3D view turns and zooms, what it keeps ready
+// Customize without a browser: how the 3D view turns and zooms, what it keeps ready
 // and gives back, that the newest pick wins, what the small pictures go by, and the order of the list of guns.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -133,6 +133,29 @@ describe("what the menu keeps ready", () => {
     for (const name of ["a", "b", "c", "d"]) await shelf.get(name, async () => createItem(name, gone));
     assert.deepEqual(gone, ["b", "c"]);
     assert.deepEqual(shelf.items().map(({ name }) => name), ["a", "d"]);
+  });
+
+  test("it can keep less for a while", async () => {
+    const gone = [];
+    const shelf = new Shelf(3, ({ name }) => name === "b");
+    for (const name of ["a", "b", "c"]) await shelf.get(name, async () => createItem(name, gone));
+    shelf.keep(1);
+    assert.deepEqual(gone, ["a", "c"]);
+    shelf.keep(3);
+    await shelf.get("d", async () => createItem("d", gone));
+    assert.deepEqual(shelf.items().map(({ name }) => name), ["b", "d"]);
+  });
+
+  test("what came after the tidying goes, too, once it is there", async () => {
+    const gone = [];
+    const shelf = new Shelf(3, () => false);
+    const late = createWait();
+    void shelf.get("a", () => late.promise);
+    shelf.keep(0);
+    const settled = shelf.settled().then(() => shelf.keep(0));
+    late.done(createItem("a", gone));
+    await settled;
+    assert.deepEqual(gone, ["a"]);
   });
 
   test("what was missing is asked for again", async () => {

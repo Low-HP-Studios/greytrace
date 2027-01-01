@@ -8,8 +8,8 @@ import type {
   HudOverlayToggles,
   MapId,
 } from "../types";
-import type { SuitChoice } from "../suits/catalog";
-import { FIRST_HAIR } from "../suits/hair-catalog";
+import type { Wear } from "../menu/customize/looking-at";
+import { FIRST_HAIR, type HairId } from "../suits/hair-catalog";
 import type { WeaponLoadout } from "../weapons/catalog";
 import {
   isNewPlayer,
@@ -51,24 +51,33 @@ export function usePersistedSettings() {
     persistedSettings.selectedMapId,
   );
 
+  /** The hair a body brings with it, or null once he has picked some. */
+  const getFirstHair = useCallback((characterId: string): HairId | null =>
+    hairIsPicked.current ? null : FIRST_HAIR[characterId.startsWith("f-") ? "f" : "m"], []);
+
   const handleCharacterSelect = useCallback((characterId: string) => {
     const id = normalizePlayableCharacterId(characterId);
     setSelectedCharacterId(id);
-    if (hairIsPicked.current) return;
-    const hair = FIRST_HAIR[id.startsWith("f-") ? "f" : "m"];
-    setSettings((prev) => (prev.suit.hair === hair ? prev : { ...prev, suit: { ...prev.suit, hair } }));
-  }, []);
+    const hair = getFirstHair(id);
+    if (hair) setSettings((prev) => (prev.suit.hair === hair ? prev : { ...prev, suit: { ...prev.suit, hair } }));
+  }, [getFirstHair]);
 
   const handleLoadoutChange = useCallback((next: WeaponLoadout) => {
     setSettings((prev) => ({ ...prev, loadout: next }));
   }, []);
 
-  const handleSuitChange = useCallback((next: SuitChoice) => {
-    setSettings((prev) => {
-      if (next.hair !== prev.suit.hair) hairIsPicked.current = true;
-      return { ...prev, suit: next };
-    });
-  }, []);
+  /** Equip: whatever he looked at is worn from now on, in one go and so with one save. */
+  const handleWear = useCallback(({ loadout, characterId, suit }: Wear) => {
+    // The body first: hair he looked at goes over the one it brings.
+    if (characterId !== undefined) handleCharacterSelect(characterId);
+    if (suit?.hair !== undefined) hairIsPicked.current = true;
+    if (!loadout && !suit) return;
+    setSettings((prev) => ({
+      ...prev,
+      loadout: loadout ?? prev.loadout,
+      suit: suit ? { ...prev.suit, ...suit } : prev.suit,
+    }));
+  }, [handleCharacterSelect]);
 
   const profile = useMemo<PersistedSettings>(
     () => ({
@@ -181,14 +190,15 @@ export function usePersistedSettings() {
     audioVolumes,
     setAudioVolumes,
     selectedCharacterId,
-    handleCharacterSelect,
     selectedMapId,
     setSelectedMapId,
     handleLoadoutChange,
-    handleSuitChange,
+    getFirstHair,
+    handleWear,
     settingsProfileJson,
     handleCopySettingsProfile,
     importSettingsProfile,
+    takeProfile,
   };
 }
 

@@ -97,7 +97,14 @@ const isPlaying = () => document.querySelector(".app-shell.playing.phase-playing
 
 const scenes = {
   walk: async (options, check, shoot) => {
-    const game = await start({ ...options, storage: { "greytrace.fullscreen-prompt.v1": "" } });
+    const game = await start({
+      ...options,
+      // Some time played, or there is nothing to start over with.
+      storage: {
+        "greytrace.fullscreen-prompt.v1": "",
+        "greytrace.career.controller.v1": JSON.stringify({ version: 1, since: "2026-12-01", seconds: 900, guns: {}, days: {}, runs: {} }),
+      },
+    });
     try {
       const { page, pad, wait, until } = game;
       const tap = async (name) => { await pad.tap(name, 70); await wait(120); };
@@ -124,10 +131,23 @@ const scenes = {
         }
         return standsOn(selector);
       };
+      /** What opens over a page or in it: every control, and back leads to the button that opened it. */
+      const openAndBack = async (name, button, opened, ...ways) => {
+        check(`${name}: he gets to its button`, await goTo(button, ...ways));
+        await tap("south");
+        await wait(300);
+        await walk(name);
+        await tap("east");
+        await wait(200);
+        const isGone = await page.evaluate((selector) => !document.querySelector(selector), opened);
+        check(`${name}: back leads to its button`, isGone && await standsOn(button), await page.evaluate(() => document.activeElement?.className));
+      };
       await pad.connect();
       await wait(300);
       await tap("up");
       await walk("play");
+      await openAndBack("account", ".gt-account-btn", ".gt-account-board", "up", "right");
+      await goTo(".gt-play", "down", "left", "up");
       // Every page leaves its place to the next one in that very moment, or he comes back to a tab instead of to Play.
       await game.inModule("/focus/focus-move.ts", readAtOnce);
       for (const there of ["r1", "l1"]) {
@@ -137,20 +157,35 @@ const scenes = {
         await wait(300);
         check(`back from the page on ${there} he stands on Play`, await standsOn(".gt-play"), await page.evaluate(() => document.activeElement?.id));
       }
-      for (const name of ["challenges", "guns", "character", "career"]) {
+      for (const name of ["challenges", "customize", "store", "career"]) {
         await tap("r1");
-        await wait(name === "character" ? 3500 : 1200);
-        await walk(name);
-        if (name !== "guns") continue;
-        for (let i = 0; i < 4 && await page.evaluate(() => !document.activeElement.closest(".gt-pages-right")); i += 1) await tap("right");
-        for (const [hand, title] of [["fists", "Fists"], ["fantail", "Fantail"]]) {
-          const there = await goTo(`[data-option="${hand}"]`, "down", "right");
+        await wait(1200);
+        if (name !== "customize") {
+          await walk(name);
+          if (name === "challenges") await openAndBack("guns for a run", ".gt-ch-gun", ".gt-ch-guns", "down", "right");
+          continue;
+        }
+        await walk("guns");
+        await click("knife");
+        await wait(1500);
+        const isEquipped = () => page.evaluate(() => document.querySelector(".gt-sentence").classList.contains("is-worn"));
+        for (const [hand, title, side] of [["fantail", "Fantail", "right"], ["fists", "Fists", "left"]]) {
+          await page.evaluate(() => document.querySelector(".gt-cz-tiles [aria-checked='true']").focus());
+          const there = await goTo(`[data-option="${hand}"]`, side);
           await tap("south");
           await wait(1500);
-          const shown = await page.evaluate(() => document.querySelector(".gt-inspect-head h1").innerText);
-          check(`${title} by controller`, there && shown.toLowerCase() === title.toLowerCase(), shown);
+          const shown = await page.evaluate(() => document.querySelector(".gt-cz-name h1").firstChild.data);
+          check(`${title} by controller`, there && shown === title && !await isEquipped(), shown);
           await walk(hand);
-          await goTo(`[data-option="${hand}"]`, "right", "down");
+          check("Equip wears it", await goTo(".gt-sentence button", "down", "right") && (await tap("south"), await wait(200), await isEquipped()));
+        }
+        await click("character");
+        await wait(3500);
+        await walk("character");
+        for (const topic of ["cloth", "hair", "hat"]) {
+          await page.evaluate((id) => document.querySelector(`.gt-cz-list [data-option="${id}"]`).click(), topic);
+          await wait(800);
+          await walk(topic);
         }
       }
       const standing = () => page.evaluate(() => document.activeElement?.innerText.trim().split("\n")[0] ?? "");
@@ -239,8 +274,8 @@ const scenes = {
       await wait(300);
       await tap("down");
       await tap("south");
-      await tap("right");
-      await tap("down");
+      // Start stands under the list.
+      for (let i = 0; i < 6 && !await page.evaluate(() => document.activeElement?.matches(".gt-play")); i += 1) await tap("down");
       await tap("south");
       await underWay();
       await pad.set("r2");

@@ -207,7 +207,7 @@ const isCount = (value: unknown): value is number => Number.isSafeInteger(value)
 const isCounts = (value: unknown, length: number): value is number[] =>
   Array.isArray(value) && value.length === length && value.every(isCount) && value[1] <= value[0];
 
-function isDay(value: string): boolean {
+export function isDay(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T12:00:00`);
   return !Number.isNaN(date.getTime()) && dayOf(date) === value;

@@ -2253,6 +2253,8 @@ const scenes = {
         places.forEach(([one, a, wholeA], at) => {
           for (const [other, b, wholeB] of places.slice(at + 1)) {
             if (one.contains(other) || other.contains(one)) continue;
+            // The board of the account lies over the page.
+            if (one.closest(".gt-account-board") !== other.closest(".gt-account-board")) continue;
             const [x, y] = [Math.max(a.left, b.left) - Math.min(a.right, b.right), Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom)];
             // Wider ones have tabs and rows of choices that touch.
             if (Math.max(x, y) >= (innerWidth < 844 ? 7.5 : -1.5)) continue;
@@ -2289,10 +2291,19 @@ const scenes = {
       check(name, wrong.length === 0, wrong.slice(0, 20).join(" | "));
     };
     try {
-      for (const name of ["Play", "Challenges", "Guns", "Character", "Career"]) {
+      for (const name of ["Play", "Challenges", "Guns", "Knife", "Character", "Store", "Career"]) {
+        if (name === "Guns") await tapPage("Customize");
         await tapPage(name);
-        await wait(name === "Guns" || name === "Character" ? 3500 : 700);
+        await wait(["Guns", "Knife", "Character"].includes(name) ? 3500 : 700);
         await look(name.toLowerCase());
+        // What opens there, by the button that opens and closes it.
+        for (const [what, button] of { Play: [["account", ".gt-account-btn"]], Challenges: [["guns for a run", ".gt-ch-gun"]] }[name] ?? []) {
+          await tapPage(button);
+          await wait(300);
+          await look(what);
+          await tapPage(what === "account" ? button : '.gt-ch-guns [aria-checked="true"]');
+          await wait(300);
+        }
         if (name === "Play") {
           // The text of every mode, in its two lines on a low glass.
           for (const mode of await page.evaluate(() => [...document.querySelectorAll(".gt-mode-option-name")].map((one) => one.innerText)).then((all) => all.slice(1))) {
@@ -2302,16 +2313,14 @@ const scenes = {
           }
           await tapPage("Target range");
         }
-        if (name !== "Guns") continue;
-        await tapPage("Numbers");
-        await wait(200);
-        await look("guns-numbers");
-        for (const choice of ["fantail", "fists"]) {
-          await page.evaluate((id) => document.querySelector(`[data-option="${id}"]`).scrollIntoView({ block: "center" }), choice);
+        // What opens with a choice there, and the longest sentences.
+        const choices = { Guns: ["strake", "irons"], Knife: ["fantail"], Character: ["f-swat", "marshal", "cloth", "hair", "hat"] }[name] ?? [];
+        for (const choice of choices) {
+          await page.evaluate((id) => document.querySelector(`.gt-cz [data-option="${id}"]`).scrollIntoView({ block: "center", inline: "center" }), choice);
           await wait(200);
-          await tapPage(choice);
+          await tapPage(`.gt-cz [data-option="${choice}"]`);
           await wait(1800);
-          await look(`guns-${choice}`);
+          await look(`${name.toLowerCase()}-${choice}`);
         }
       }
       await tapPage(".gt-settings-btn");
@@ -2400,6 +2409,7 @@ const scenes = {
       }
     };
     try {
+      await tapPage("Customize");
       await tapPage("Guns");
       await wait(3500);
       await shoot(game, "guns-before-pinch");
@@ -2946,6 +2956,7 @@ const scenes = {
         await wait(1500);
         await shoot(game, "menu");
         for (const name of ["Challenges", "Guns", "Character", "Career"]) {
+          if (name === "Guns") await tapPage("Customize");
           await tapPage(name);
           await wait(1800);
           await shoot(game, name.toLowerCase());

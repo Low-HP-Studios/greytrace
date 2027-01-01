@@ -13,7 +13,7 @@ const { GUN_RELOADS, getPlan } = await loadModule("/src/game/weapons/reloads/ind
 const { MAG } = await loadModule("/src/game/weapons/reloads/plan.ts");
 const { createReloadFrame, evaluatePlan } = await loadModule("/src/game/weapons/reload-choreography.ts");
 const { getMoments, GunLookMotion } = await loadModule("/src/game/scene/runtime/gun-look.ts");
-const { getPictureLayers, getSwatchBackground } = await loadModule("/src/game/hud/rack/gun-pictures.ts");
+const { getPictureLayers } = await loadModule("/src/game/hud/rack/gun-pictures.ts");
 const { parsePersistedSettings } = await loadModule("/src/game/settings/settings-storage.ts");
 
 const PUBLIC = new URL("../public/", import.meta.url);
@@ -73,8 +73,7 @@ test("a look is found by the name of its file, and by nothing else", () => {
 test("its files are there: model, pictures and sounds", () => {
   for (const { finish, id, look } of looks) {
     const pictures = getPictureLayers(id, finish).map(({ url }) => url);
-    const [, tile] = /url\("(.+)"\)/.exec(getSwatchBackground(id, finish).backgroundImage);
-    for (const address of [look.model, tile, ...pictures]) assert.ok(existsSync(file(address)), address);
+    for (const address of [look.model, ...pictures]) assert.ok(existsSync(file(address)), address);
     const folder = file(look.sounds);
     const { extras } = JSON.parse(readFileSync(new URL("info.json", folder), "utf8"));
     const reload = JSON.parse(readFileSync(new URL("reload.json", folder), "utf8"));
