@@ -6,27 +6,23 @@ import { shareCharacterSkeletons } from "./skeleton-share";
 /**
  * Animation level of detail for the practice targets.
  *
- * Every target plays an idle clip on its own skinned character. Stepping all
- * of them every frame costs the mixer, the bone matrices and a bone texture
- * upload per target, for motion nobody can see at 40 m. Far or off-screen
- * targets step their mixer every few frames instead (with the summed delta,
- * so the clip keeps its speed); between steps the character's bones are
- * frozen: their world matrices and the skinning texture are left as they are.
- * Near, dying or fading targets always step every frame.
+ * Posing every target in every frame costs the motion, the bone matrices and a
+ * bone texture upload per target, for movement nobody can see at 40 m. Small or
+ * off-screen targets are posed at a lower rate instead (with the summed delta, so
+ * nobody moves slower): by the size on screen and by time, so a scope brings the
+ * full rate back and a fast screen does not pose what a slow one cannot show.
+ * Between steps the character's bones are frozen: their world matrices and the
+ * skinning texture are left as they are.
  *
  * The frozen pose is the drawn pose, so raycasts against the bones still match
  * what the player sees.
- *
- * With our own motion (target-motion.ts) the rate goes by the size on screen and
- * by time instead (`stepMotionLod`): a scope brings the full rate back, and a
- * fast screen does not pose what a slow one cannot show.
  */
 export type TargetAnimLod = {
-  /** Summed delta since the last mixer step. */
+  /** Summed delta since the last step. */
   pending: number;
-  /** Frames since the last step. */
-  skipped: number;
-  /** Spreads the stepping of equal-distance targets over different frames. */
+  /** The next call steps, whatever the rate. */
+  due: boolean;
+  /** Spreads the stepping of equally large targets over different frames. */
   phase: number;
   /** True between steps: bones keep their last world matrices. */
   frozen: boolean;
@@ -35,7 +31,7 @@ export type TargetAnimLod = {
   /** Times the bones got new world matrices (tells whether a skeleton has uploaded the last ones). */
   poses: number;
   attached: THREE.Object3D | null;
-  /** Seconds until our own motion is due again. */
+  /** Seconds until the motion is due again. */
   wait: number;
   /** Puts a new pose on the bones just before they are drawn; taken once. */
   pose: (() => void) | null;
@@ -43,16 +39,9 @@ export type TargetAnimLod = {
   posed: (() => void) | null;
 };
 
-const NEAR_DISTANCE_M = 14;
-const MID_DISTANCE_M = 32;
-const FAR_DISTANCE_M = 55;
-const OFFSCREEN_INTERVAL = 8;
 /** Bounding radius used for the visibility test (a standing character). */
 const TARGET_RADIUS_M = 1.4;
 const TARGET_CENTER_Y_M = 0.9;
-
-/** More frames than any interval: the next call steps. */
-const STEP_NEXT = 1_000_000;
 
 let lodPhaseCounter = 0;
 
@@ -61,7 +50,7 @@ export function createTargetAnimLod(): TargetAnimLod {
   return {
     pending: 0,
     // The first call always steps (and uploads a real pose).
-    skipped: STEP_NEXT,
+    due: true,
     phase: lodPhaseCounter,
     frozen: false,
     still: false,
@@ -75,7 +64,7 @@ export function createTargetAnimLod(): TargetAnimLod {
 
 /** After the pose was replaced outright (a respawn): draw no frame of the old one. */
 export function forceTargetAnimStep(lod: TargetAnimLod) {
-  lod.skipped = STEP_NEXT;
+  lod.due = true;
 }
 
 function isShown(object: THREE.Object3D): boolean {
@@ -154,14 +143,12 @@ const _frustum = new THREE.Frustum();
 const _viewProjection = new THREE.Matrix4();
 let frustumCamera: THREE.Camera | null = null;
 let frustumFrame = -1;
-let lodFrame = 0;
 
 /** Call once per frame before the targets step (cheap; caches the frustum). */
 export function beginTargetAnimLodFrame(camera: THREE.Camera, frame: number) {
   if (frustumCamera === camera && frustumFrame === frame) return;
   frustumCamera = camera;
   frustumFrame = frame;
-  lodFrame += 1;
   _viewProjection.multiplyMatrices(
     camera.projectionMatrix,
     camera.matrixWorldInverse,
@@ -175,12 +162,11 @@ export function beginTargetAnimLodFrame(camera: THREE.Camera, frame: number) {
  */
 export function resetTargetAnimLods(entries: ReadonlyArray<{ id: string; lod: TargetAnimLod }>) {
   [...entries].sort((a, b) => (a.id < b.id ? -1 : 1)).forEach(({ lod }, index) => {
-    lod.skipped = STEP_NEXT;
+    lod.due = true;
     lod.pending = 0;
     lod.frozen = false;
     lod.phase = index + 1;
   });
-  lodFrame = 0;
   frustumFrame = -1;
   frustumCamera = null;
 }
@@ -194,45 +180,8 @@ function placeSphere(root: THREE.Object3D, camera: THREE.Camera): number {
   return distance;
 }
 
-function intervalFor(distance: number, onScreen: boolean) {
-  if (!onScreen) return OFFSCREEN_INTERVAL;
-  if (distance < NEAR_DISTANCE_M) return 1;
-  if (distance < MID_DISTANCE_M) return 2;
-  if (distance < FAR_DISTANCE_M) return 3;
-  return 4;
-}
-
 /**
- * Returns the delta to step the mixer with this frame (0: skip and keep the
- * bones frozen). `full` forces a step every frame (dying, fading in).
- */
-export function stepTargetAnimLod(
-  lod: TargetAnimLod,
-  root: THREE.Object3D,
-  camera: THREE.Camera,
-  delta: number,
-  full: boolean,
-): number {
-  lod.pending += delta;
-  let interval = 1;
-  if (!full) {
-    const distance = placeSphere(root, camera);
-    interval = intervalFor(distance, _frustum.intersectsSphere(_sphere));
-  }
-  lod.skipped += 1;
-  if (interval > 1 && lod.skipped < interval && (lodFrame + lod.phase) % interval !== 0) {
-    lod.frozen = true;
-    return 0;
-  }
-  const step = lod.pending;
-  lod.pending = 0;
-  lod.skipped = 0;
-  lod.frozen = false;
-  return step;
-}
-
-/**
- * Our own motion's rates: a share of the screen's height the body fills (without
+ * The rates: a share of the screen's height the body fills (without
  * a zoom about 16 m and 40 m away), and the seconds between two poses.
  */
 const LARGE_SHARE = 0.12;
@@ -247,8 +196,8 @@ const LONGEST_FRAME_SECONDS = 0.1;
 const GOLDEN = 0.618034;
 
 /**
- * As `stepTargetAnimLod`, for our own motion: returns the seconds to step it by
- * in this frame, or 0. `still`: it only stands there.
+ * The seconds to step the motion by in this frame, or 0: skip, and keep the bones
+ * frozen. `still`: it only stands there.
  */
 export function stepMotionLod(
   lod: TargetAnimLod,
@@ -269,7 +218,7 @@ export function stepMotionLod(
       : share > SMALL_SHARE ? Math.max(MIDDLE_SECONDS, frame * 2) : Math.max(SMALL_SECONDS, frame * 3);
     if (still) period *= STILL_FACTOR;
   }
-  const forced = lod.skipped >= STEP_NEXT;
+  const forced = lod.due;
   lod.wait = Math.min(lod.wait, period) - frame;
   // Half a frame early is nearer than half a frame late.
   if (!forced && lod.wait > frame / 2) {
@@ -280,7 +229,7 @@ export function stepMotionLod(
   lod.wait = forced ? period * ((lod.phase * GOLDEN) % 1) : Math.max(lod.wait, -period) + period;
   const step = lod.pending;
   lod.pending = 0;
-  lod.skipped = 0;
+  lod.due = false;
   lod.frozen = false;
   return step;
 }

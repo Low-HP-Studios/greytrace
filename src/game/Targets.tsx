@@ -5,7 +5,7 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { gameNow } from "./game-clock";
 import { type TargetStore, useTargetCast, useTargets } from "./targets/target-store";
 import type { FallWorld } from "../sim/ragdoll/ragdoll";
-import type { CharacterMotion, TargetColor, TargetState } from "./types";
+import type { TargetColor, TargetState } from "./types";
 import { useCharacterReadiness, useSkeletonRelease } from "./scene/use-character-readiness";
 import { HitboxDebugOverlay } from "./scene/HitboxDebug";
 import { HITBOX_DEBUG_ENABLED, hitboxDebugMotion } from "./scene/hitbox-debug";
@@ -17,16 +17,14 @@ import {
   createTargetAnimLod,
   forceTargetAnimStep,
   stepMotionLod,
-  stepTargetAnimLod,
 } from "./scene/runtime/target-anim-lod";
 import { useActorFrame, useRangeFrame } from "./scene/runtime/range-frame";
-import { FlinchBones, TargetFlinch } from "./scene/runtime/target-flinch";
+import { TargetFlinch } from "./scene/runtime/target-flinch";
 import { TargetFall } from "./scene/runtime/target-fall";
 import { DummyMotion } from "./scene/runtime/target-motion";
 import {
   findProbeBone,
   findProbeJoints,
-  probeClips,
   probeMatrix,
   probePosition,
   probeTurns,
@@ -54,8 +52,6 @@ type TargetsProps = {
   loadCharacterAsset?: boolean;
   onReadyChange?: (ready: boolean) => void;
   visualRegistryRef?: TargetVisualRegistryRef;
-  /** The setting "Character motion". */
-  motion: CharacterMotion;
   /**
    * The range dummies are on (playground target lanes). Off: not updated,
    * not drawn, and (hidden root) not hit. Default on.
@@ -146,7 +142,6 @@ const TargetDummy = memo(function TargetDummy({
   reveal,
   characterAsset,
   visualRegistryRef,
-  motion,
   active,
   ground,
 }: {
@@ -155,15 +150,11 @@ const TargetDummy = memo(function TargetDummy({
   reveal: number;
   characterAsset: TargetCharacterAsset;
   visualRegistryRef?: TargetVisualRegistryRef;
-  motion: CharacterMotion;
   active: boolean;
   ground: FallWorld;
 }) {
   const [x, baseY, z] = target.position;
-  const characterMixerRef = useRef<THREE.AnimationMixer | null>(null);
-  const idleActionRef = useRef<THREE.AnimationAction | null>(null);
   const groupRef = useRef<THREE.Group>(null);
-  const debugActionRef = useRef<{ name: string; action: THREE.AnimationAction } | null>(null);
   const previousDisabledRef = useRef(target.disabled);
   const characterInstance = useMemo(
     () => (characterAsset.model
@@ -173,7 +164,7 @@ const TargetDummy = memo(function TargetDummy({
   );
   useSkeletonRelease(characterInstance);
   useTargetSignals(characterInstance, target);
-  // Perf: far and off-screen targets animate at a lower rate (target-anim-lod.ts).
+  // Perf: far and off-screen targets move at a lower rate (target-anim-lod.ts).
   const camera = useThree((state) => state.camera);
   const animLodRef = useRef(createTargetAnimLod());
   useEffect(() => {
@@ -181,45 +172,20 @@ const TargetDummy = memo(function TargetDummy({
   }, [characterInstance]);
 
   const [flinch] = useState(() => new TargetFlinch());
-  /** Our own motion (runtime/target-motion.ts), or null: the idle clip. */
-  const ownMotion = useMemo(
-    () => (motion === "new" && characterInstance && characterAsset.idleClip
-      ? new DummyMotion(characterInstance, characterAsset.idleClip, motionOffset(target.id), animLodRef.current, flinch)
+  const motion = useMemo(
+    () => (characterInstance
+      ? new DummyMotion(characterInstance, motionOffset(target.id), animLodRef.current, flinch)
       : null),
-    [characterAsset.idleClip, characterInstance, flinch, motion, target.id],
+    [characterInstance, flinch, target.id],
   );
-  /** How he falls, with either motion (runtime/target-fall.ts). */
+  /** How he falls (runtime/target-fall.ts). */
   const fall = useMemo(
     () => (characterInstance ? new TargetFall(characterInstance, animLodRef.current) : null),
     [characterInstance],
   );
-  const flinchBones = useMemo(
-    () => (characterInstance && !ownMotion ? new FlinchBones(characterInstance, flinch) : null),
-    [characterInstance, flinch, ownMotion],
-  );
-
   useEffect(() => {
-    if (!characterInstance) return;
-
-    if (characterAsset.idleClip) {
-      const mixer = new THREE.AnimationMixer(characterInstance);
-      const idleAction = mixer.clipAction(characterAsset.idleClip);
-      idleAction.setLoop(THREE.LoopRepeat, Infinity);
-      if (!ownMotion) idleAction.play();
-      idleActionRef.current = idleAction;
-      forceTargetAnimStep(animLodRef.current);
-
-      characterMixerRef.current = mixer;
-
-      return () => {
-        mixer.stopAllAction();
-        characterMixerRef.current = null;
-        idleActionRef.current = null;
-      };
-    }
-
-    return undefined;
-  }, [characterAsset.idleClip, characterInstance, ownMotion]);
+    forceTargetAnimStep(animLodRef.current);
+  }, [motion]);
 
   // Layout effect: he falls in the same commit as the kill, from the bones as they were drawn last.
   useLayoutEffect(() => {
@@ -238,21 +204,10 @@ const TargetDummy = memo(function TargetDummy({
 
     if (wasDisabled) {
       fall.rise();
-      debugActionRef.current?.action.stop();
-      debugActionRef.current = null;
-      const idleAction = idleActionRef.current;
-      if (idleAction && !ownMotion) {
-        idleAction.reset();
-        idleAction.enabled = true;
-        idleAction.setEffectiveTimeScale(1);
-        idleAction.setEffectiveWeight(1);
-        // No fade: with nothing to fade from, the arms would swing down from the rest pose.
-        idleAction.play();
-      }
       // At the lower animation rate the body would stand up a few frames late.
       forceTargetAnimStep(animLodRef.current);
     }
-  }, [baseY, characterInstance, fall, flinch, ground, ownMotion, target.disabled]);
+  }, [baseY, characterInstance, fall, flinch, ground, target.disabled]);
 
   useEffect(() => {
     if (!characterInstance) return;
@@ -308,20 +263,16 @@ const TargetDummy = memo(function TargetDummy({
     const full = target.id === "t5" || target.id === "t20";
     const joints = full && characterInstance ? findProbeJoints(characterInstance) : [];
     return registerProbeSource("dummies", target.id, () => {
-      const mixer = characterMixerRef.current;
-      if (!mixer || !head || !hand) return null;
+      if (!head || !hand) return null;
       return {
         visible: groupRef.current?.visible,
-        mixerTime: mixer.time,
-        clips: probeClips(mixer),
         head: full ? probeMatrix(head.matrixWorld) : probePosition(head),
         hand: full ? probeMatrix(hand.matrixWorld) : null,
         joints: probeTurns(joints),
-        ownMotion: ownMotion !== null,
         wait: animLodRef.current.wait,
       };
     });
-  }, [characterInstance, ownMotion, target.id]);
+  }, [characterInstance, target.id]);
 
   const debugStrafeTimeRef = useRef(0);
 
@@ -333,58 +284,23 @@ const TargetDummy = memo(function TargetDummy({
       return;
     }
     if (HITBOX_DEBUG_ENABLED) {
-      if (!characterMixerRef.current) return false;
-      // Dev hitbox checks need every frame posed, so no animation LOD.
+      // Dev hitbox checks need every frame posed, so no lower rate.
       applyDebugMotion(delta);
-      if (!ownMotion || hitboxDebugMotion.has(target.id)) {
-        characterMixerRef.current.update(delta);
-        return;
-      }
       forceTargetAnimStep(animLodRef.current);
     }
-    const mixer = characterMixerRef.current;
     const root = groupRef.current;
-    if (!mixer || !root) return false;
+    if (!motion || !root) return false;
     if (!live || flinch.on) forceTargetAnimStep(animLodRef.current);
     // eslint-disable-next-line no-restricted-syntax -- real time: only tells frames apart
     beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
-    if (ownMotion) {
-      const step = stepMotionLod(animLodRef.current, root, camera, delta, true);
-      if (step > 0) ownMotion.step(step);
-      return;
-    }
-    const step = stepTargetAnimLod(
-      animLodRef.current,
-      root,
-      camera,
-      delta,
-      reveal < 0.999,
-    );
-    if (step > 0) flinchBones?.step(mixer, step, gameNow());
-  }, [characterInstance, fall, flinchBones, ownMotion]);
+    const step = stepMotionLod(animLodRef.current, root, camera, delta, true);
+    if (step > 0) motion.step(step);
+  }, [characterInstance, fall, motion]);
 
-  /** Dev only (?hitboxes): plays a moving clip and strafes the target. */
+  /** Dev only (?hitboxes): strafes the target. */
   function applyDebugMotion(delta: number) {
     const motion = hitboxDebugMotion.get(target.id);
-    const mixer = characterMixerRef.current;
     const group = groupRef.current;
-    const current = debugActionRef.current;
-    const clipName = motion && !target.disabled ? motion.clip ?? null : null;
-    if (current && current.name !== clipName) {
-      current.action.stop();
-      debugActionRef.current = null;
-      if (!target.disabled && !ownMotion) idleActionRef.current?.reset().play();
-    }
-    if (clipName && !debugActionRef.current && mixer) {
-      const clip = characterAsset.debugClips?.get(clipName);
-      if (clip) {
-        idleActionRef.current?.stop();
-        const action = mixer.clipAction(clip);
-        action.setLoop(THREE.LoopRepeat, Infinity);
-        action.reset().play();
-        debugActionRef.current = { name: clipName, action };
-      }
-    }
     if (!group) return;
     const handle = visualRegistryRef?.current.get(target.id);
     const fromX = group.position.x;
@@ -460,7 +376,6 @@ export function Targets({
   loadCharacterAsset = true,
   onReadyChange,
   visualRegistryRef,
-  motion,
   active = true,
   ground,
 }: TargetsProps) {
@@ -501,7 +416,6 @@ export function Targets({
           reveal={reveal}
           characterAsset={characterAsset}
           visualRegistryRef={visualRegistryRef}
-          motion={motion}
           active={active && (!cast || cast.ids.has(target.id))}
           ground={ground}
         />

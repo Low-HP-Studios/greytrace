@@ -420,7 +420,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
           color={settings.targetColor}
           loadCharacterAsset={deferredAssetsEnabled}
           visualRegistryRef={targetVisualRegistryRef}
-          motion={settings.characterMotion}
           active={playgroundSections.range}
           ground={getFallWorld(RANGE_PRACTICE_MAP)}
         />
@@ -443,7 +442,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         color={settings.targetColor}
         loadCharacterAsset={deferredAssetsEnabled}
         visualRegistryRef={targetVisualRegistryRef}
-        motion={settings.characterMotion}
         active={playgroundSections.bots}
         runtimeRef={runtimeRef}
         ground={getFallWorld(practiceMap)}
