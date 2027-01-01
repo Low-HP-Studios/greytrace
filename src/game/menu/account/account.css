@@ -1,0 +1,114 @@
+/* The corner for who plays, and the white board under it (AccountCorner.tsx). Uses the variables of hall.css. */
+
+.gt-account {
+  position: relative;
+}
+
+.gt-account-btn {
+  padding: 0 0.95rem 0 0.8rem;
+  line-height: 1.12;
+  text-align: left;
+}
+
+.gt-account-btn b {
+  display: block;
+  font-weight: 650;
+}
+
+.gt-account-btn small {
+  color: var(--gt-soft);
+  font-size: max(12.5px, 0.84rem);
+  font-weight: 450;
+}
+
+.gt-account-btn.is-open,
+.gt-account-btn.is-open small {
+  background: var(--gt-lamp);
+  color: var(--gt-roof);
+}
+
+.gt-account-board {
+  position: absolute;
+  top: calc(100% + 0.6rem);
+  right: 0;
+  z-index: 20;
+  width: 25rem;
+  padding: 1.5rem;
+  background: var(--gt-lamp);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  color: var(--gt-roof);
+  animation: gt-fade 120ms ease both;
+}
+
+/* It stands in the same corner. */
+.gt-menu:has(.gt-account-board) .gt-fs-prompt {
+  visibility: hidden;
+}
+
+/* Only so that the next Tab goes on in it. */
+.gt-account-board:focus {
+  outline: 0;
+}
+
+.gt-account-board :focus-visible {
+  outline-color: var(--gt-roof);
+}
+
+.gt-account-board h2 {
+  margin: 0 0 0.9rem;
+  font-size: 2.3rem;
+  font-weight: 900;
+}
+
+.gt-account-board p {
+  margin: 0 0 0.9rem;
+  font-size: 0.97rem;
+  line-height: 1.4;
+}
+
+.gt-account-board b {
+  font-weight: 650;
+}
+
+.gt-account-board p.is-small {
+  margin: 0.9rem 0 0;
+  color: #3c4c54;
+  font-size: max(12.5px, 0.88rem);
+}
+
+.gt-account-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.gt-account-board .gt-plain {
+  padding: 0 0.6rem;
+  background: #d5dfe1;
+  color: var(--gt-roof);
+}
+
+.gt-account-board .gt-plain:hover {
+  background: #bccacd;
+}
+
+.gt-account-board .gt-plain.is-safe {
+  background: var(--gt-roof);
+  color: var(--gt-lamp);
+}
+
+.gt-account-board .gt-plain.is-safe:hover {
+  background: var(--gt-beam);
+}
+
+@media (max-width: 1000px) {
+  .gt-account-btn small {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gt-account-board {
+    animation: none;
+  }
+}

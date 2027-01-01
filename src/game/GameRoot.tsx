@@ -44,6 +44,7 @@ import { RunHud } from "./hud/RunHud";
 import { GunRack } from "./hud/rack/GunRack";
 import { preloadRackPictures } from "./hud/rack/preload-pictures";
 import { WEAPON_SLOT } from "./hud/rack/rack-places";
+import { AccountCorner } from "./menu/account/AccountCorner";
 import { loadFirstPictures, loadOtherPictures } from "./menu/menu-pictures";
 import type { MenuTab } from "./menu/menu-tabs";
 import { PointerRing } from "./menu/pointer/PointerRing";
@@ -592,6 +593,7 @@ export function GameRoot({
           <ExperienceMenuOverlay
             tab={menuTab}
             onTabChange={setMenuTabShown}
+            account={<AccountCorner settingsJson={saved.settingsProfileJson} onSettings={saved.takeProfile} />}
             onEnterPractice={() => askFirst("map", handleEnterPractice)}
             challengePick={challengePick}
             onChallengePick={setChallengePick}

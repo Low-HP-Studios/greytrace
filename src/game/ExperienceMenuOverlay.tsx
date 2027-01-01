@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 // First: the styles of the pages go over those of the frame.
 import { MenuFrame } from "./menu/MenuFrame";
 import { CareerPage } from "./career/CareerPage";
 import { type ChallengePick, ChallengesPage } from "./challenges/ChallengesPage";
 import { padFocus } from "./input/focus/focus-move";
 import { CharacterPage } from "./menu/CharacterPage";
+import { askToLook } from "./menu/customize/ask-to-look";
 import { CustomizePage } from "./menu/customize/CustomizePage";
 import { type GunSlot, GunsPage } from "./menu/GunsPage";
 import { holdInspector } from "./menu/inspector/use-inspector";
@@ -12,15 +13,18 @@ import { getListedMenuModes, getModeForMap, isModePlayable, type MenuMode } from
 import { getBackdrop } from "./menu/menu-pictures";
 import type { CustomizePart, MenuTab } from "./menu/menu-tabs";
 import { PlayPage } from "./menu/play/PlayPage";
-import { StorePage } from "./menu/store/StorePage";
+import { type StorePiece, StorePage } from "./menu/store/StorePage";
 import type { SuitChoice } from "./suits/catalog";
 import type { ControlBindings, MapId } from "./types";
-import type { WeaponLoadout } from "./weapons/catalog";
+import { getWeapon, type WeaponLoadout } from "./weapons/catalog";
+import type { FinishId } from "./weapons/finishes/catalog";
 
 type ExperienceMenuOverlayProps = {
   /** Kept outside: the menu is gone during play, and a run comes back to Challenges. */
   tab: MenuTab;
   onTabChange: (tab: MenuTab) => void;
+  /** The corner for who plays. */
+  account: ReactNode;
   onEnterPractice: () => void;
   challengePick: ChallengePick;
   onChallengePick: (pick: ChallengePick) => void;
@@ -44,8 +48,8 @@ type ExperienceMenuOverlayProps = {
 /** Where a controller begins on each page. */
 const STARTS: Record<Exclude<MenuTab, "customize"> | CustomizePart, string> = {
   play: ".gt-playpage .gt-play",
-  challenges: '.gt-ch [role="radio"][aria-checked="true"]',
-  store: ".gt-store",
+  challenges: '.gt-ch-list [aria-checked="true"]',
+  store: ".gt-locker .gt-play",
   career: '.gt-cr-kinds [role="radio"]',
   guns: ".gt-gun-row.is-shown",
   knife: '.is-melee [aria-checked="true"]',
@@ -56,6 +60,7 @@ const STARTS: Record<Exclude<MenuTab, "customize"> | CustomizePart, string> = {
 export function ExperienceMenuOverlay({
   tab,
   onTabChange,
+  account,
   onEnterPractice,
   challengePick,
   onChallengePick,
@@ -117,6 +122,17 @@ export function ExperienceMenuOverlay({
     document.getElementById("gt-tab-challenges")?.focus();
   };
 
+  /** From the store: he only looks at it, on the gun he has looked at there. */
+  const showUnderCustomize = (finish: FinishId, { gun, melee }: StorePiece) => {
+    if (gun) {
+      askToLook({ gun, look: { finish } });
+      setGunSlot(getWeapon(gun).slot);
+    } else if (melee) askToLook({ look: { melee } });
+    showPart(gun ? "guns" : "knife");
+    onTabChange("customize");
+    document.getElementById("gt-tab-customize")?.focus();
+  };
+
   return (
     <MenuFrame
       tab={tab}
@@ -124,6 +140,7 @@ export function ExperienceMenuOverlay({
       pageId={`page-${page}`}
       start={STARTS[page]}
       backdrop={getBackdrop(tab, selectedMode.mapId ?? "range", part)}
+      account={account}
       onOpenSettings={onOpenSettings}
       behindSettings={behindSettings}
       playOpensFullscreen={playOpensFullscreen}
@@ -131,7 +148,15 @@ export function ExperienceMenuOverlay({
       {tab === "play" ? <PlayPage modes={modes} mode={selectedMode} onSelectMode={handleModeSelect} onEnter={onEnterPractice} /> : null}
 
       {tab === "challenges"
-        ? <ChallengesPage loadout={loadout} pick={challengePick} onPick={onChallengePick} onStart={onStartChallenge} />
+        ? (
+          <ChallengesPage
+            loadout={loadout}
+            onLoadoutChange={onLoadoutChange}
+            pick={challengePick}
+            onPick={onChallengePick}
+            onStart={onStartChallenge}
+          />
+        )
         : null}
 
       {tab === "customize"
@@ -165,7 +190,7 @@ export function ExperienceMenuOverlay({
         )
         : null}
 
-      {tab === "store" ? <StorePage /> : null}
+      {tab === "store" ? <StorePage loadout={loadout} onSee={showUnderCustomize} /> : null}
       {tab === "career" ? <CareerPage onShowChallenges={showChallenges} /> : null}
     </MenuFrame>
   );

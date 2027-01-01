@@ -216,6 +216,7 @@ export function usePersistedSettings() {
     settingsProfileJson,
     handleCopySettingsProfile,
     importSettingsProfile,
+    takeProfile,
   };
 }
 

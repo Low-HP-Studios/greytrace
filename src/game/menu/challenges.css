@@ -1,4 +1,4 @@
-/* The Challenges page (challenges/ChallengesPage.tsx). Uses the variables of menu.css. */
+/* The Challenges page (challenges/ChallengesPage.tsx): the list and Start on the left, the gun's numbers on the right over the hall. */
 
 /* A window too small for the page scrolls it, so Start can always be reached. */
 .gt-menu--challenges .gt-stage {
@@ -7,213 +7,164 @@
 
 .gt-ch {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(22rem, 32vw, 36rem);
-  gap: clamp(1.5rem, 3vw, 4rem);
-  min-height: 100%;
-}
-
-.gt-ch-main {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
+  grid-template-areas:
+    'head head'
+    'list side'
+    'go side';
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 46rem) minmax(19rem, 1fr);
+  column-gap: 2rem;
+  height: 100%;
+  min-height: 35rem;
 }
 
 .gt-ch-head {
+  grid-area: head;
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 0.6rem 1.5rem;
+  gap: 1.5rem;
 }
 
-.gt-ch-main h1 {
-  margin: 0;
-  font-size: clamp(3rem, 8vh, 5.6rem);
-  font-weight: 900;
-}
-
-.gt-ch-main > p {
-  max-width: 46rem;
-  margin: 0.7rem 0 1.4rem;
-  color: rgba(235, 233, 228, 0.75);
-  font-size: 1rem;
-  line-height: 1.5;
-}
+/* ── The list ────────────────────────────────────────────── */
 
 .gt-ch-list {
+  grid-area: list;
   display: grid;
-  flex: 1;
-  grid-auto-rows: 1fr;
-  max-height: 40rem;
-  border: 1px solid var(--gt-line);
-  background: rgba(13, 23, 28, 0.9);
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 0.5rem;
+  max-height: 30rem;
 }
 
 .gt-ch-row {
-  position: relative;
   appearance: none;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-content: center;
   align-items: center;
-  gap: 0.45rem 1.5rem;
-  padding: clamp(0.8rem, 2vh, 1.25rem) 1.4rem;
+  gap: 1.4rem;
+  min-width: 0;
+  padding: 0 1.4rem;
   border: 0;
-  border-top: 1px solid var(--gt-line);
   border-radius: 0;
-  background: transparent;
-  color: rgba(235, 233, 228, 0.7);
+  background: rgba(36, 50, 58, 0.75);
+  color: var(--gt-lamp);
   font-family: var(--gt-font-ui);
   text-align: left;
   cursor: pointer;
-  transition: color 140ms ease, background-color 140ms ease;
-}
-
-.gt-ch-row:first-child {
-  border-top: 0;
-}
-
-.gt-ch-row::before {
-  content: '';
-  position: absolute;
-  inset: -1px auto -1px -1px;
-  width: 3px;
-  background: var(--gt-tracer);
-  transform: scaleY(0);
-  transition: transform 200ms var(--gt-ease);
 }
 
 .gt-ch-row:hover {
-  color: var(--gt-chalk);
+  background: var(--gt-over);
 }
 
-.gt-ch-row.is-picked {
-  background: rgba(255, 91, 20, 0.08);
-  color: var(--gt-chalk);
+.gt-ch-row b {
+  display: block;
+  margin-bottom: 0.3rem;
+  font: 800 1.9rem/1 var(--gt-font-display);
+  text-transform: uppercase;
 }
 
-.gt-ch-row.is-picked::before {
-  transform: none;
-}
-
-.gt-ch-row-name {
-  font-size: clamp(1.9rem, 4.6vh, 2.9rem);
-}
-
-.gt-ch-row-what {
-  grid-column: 1;
-  color: rgba(235, 233, 228, 0.62);
-  font-size: 0.92rem;
-}
-
-.gt-ch-row-best {
-  display: grid;
-  grid-row: 1 / span 2;
-  grid-column: 2;
-  gap: 0.15rem;
-  justify-items: end;
-}
-
-.gt-ch-row-best b {
-  font-size: 2.2rem;
-}
-
-.gt-ch-row-best span {
-  color: var(--gt-steel);
-  font-size: 0.8rem;
-}
-
-/* ── The picked one ──────────────────────────────────────── */
-
-.gt-ch-panel {
-  container-type: inline-size;
-  display: flex;
-  flex-direction: column;
-  align-self: stretch;
-  max-height: 51rem;
-  padding: 1.4rem 1.6rem 1.5rem;
-  border: 1px solid var(--gt-line);
-  border-top: 3px solid var(--gt-tracer);
-  background: rgba(14, 16, 18, 0.92);
-  overflow-y: auto;
-}
-
-.gt-ch-panel h2 {
-  margin: 0.3rem 0 0;
-  /* The longest name is 4.68em wide: 21.3cqi keeps each of them on one line. */
-  font-size: min(clamp(3rem, 9vh, 5.6rem), 21.3cqi);
-  font-weight: 900;
-}
-
-.gt-ch-meta {
-  margin: 0;
-  color: var(--gt-steel);
-  font-size: 0.88rem;
-}
-
-.gt-ch-how {
-  margin: 0.9rem 0 0;
-  padding: 0;
-  list-style: none;
-  color: rgba(235, 233, 228, 0.8);
+.gt-ch-what {
+  display: block;
+  color: #c6d1d5;
   font-size: 0.95rem;
-  line-height: 1.5;
+  line-height: 1.25;
 }
 
-.gt-ch-label {
-  margin: 1.2rem 0 0.45rem;
-  color: var(--gt-steel);
-  font-size: 0.82rem;
-  font-weight: 500;
+/* For a low glass (phone.css). */
+.gt-ch-what.is-short {
+  display: none;
 }
 
-.gt-ch-guns {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.5rem;
+.gt-ch-row em {
+  font: 800 2.3rem/1 var(--gt-font-display);
+  text-align: right;
+  text-transform: uppercase;
+}
+
+.gt-ch-row em.is-none {
+  font-size: 1.5rem;
+}
+
+.gt-ch-row small {
+  display: block;
+  margin-top: 0.1rem;
+  font: 450 max(12.5px, 0.84rem) / 1.2 var(--gt-font-ui);
+  text-transform: none;
+}
+
+.gt-ch-row[aria-checked='true'] {
+  background: var(--gt-lamp);
+  color: var(--gt-roof);
+}
+
+.gt-ch-row[aria-checked='true'] .gt-ch-what {
+  color: #3c4c54;
+}
+
+/* ── Start, and the gun for it ───────────────────────────── */
+
+.gt-ch-go {
+  grid-area: go;
+  display: flex;
+  align-items: stretch;
+  gap: 0.8rem;
+  margin-top: 1.2rem;
 }
 
 .gt-ch-gun {
   appearance: none;
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.2rem 0.6rem;
-  align-items: baseline;
-  padding: 0.55rem 0.8rem 0.7rem;
-  border: 1px solid var(--gt-line);
+  grid-template-columns: 11rem auto;
+  align-items: center;
+  gap: 1rem;
+  padding: 0 1.4rem 0 1rem;
+  border: 0;
   border-radius: 0;
-  background: rgba(21, 24, 27, 0.88);
-  color: rgba(235, 233, 228, 0.75);
+  background: rgba(36, 50, 58, 0.75);
+  color: var(--gt-lamp);
   font-family: var(--gt-font-ui);
   text-align: left;
   cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
 }
 
 .gt-ch-gun:hover {
-  border-color: var(--gt-line-strong);
-  color: var(--gt-chalk);
+  background: var(--gt-over);
 }
 
-.gt-ch-gun.is-picked {
-  border-color: var(--gt-tracer);
-  background: rgba(40, 22, 14, 0.9);
-  color: var(--gt-chalk);
+.gt-ch-gun b {
+  display: block;
+  font: 800 1.7rem/1 var(--gt-font-display);
+  text-transform: uppercase;
 }
 
-.gt-ch-picture {
-  --high: clamp(3.4rem, 9vh, 5.4rem);
-  grid-column: 1 / -1;
-  display: grid;
-  place-items: center;
-  height: var(--high);
+.gt-ch-gun small {
+  display: block;
+  color: var(--gt-soft);
+  font-size: max(12.5px, 0.84rem);
+  white-space: nowrap;
+}
+
+.gt-ch-gun .is-change {
+  color: var(--gt-lamp);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 /* A gun as a picture (StillGun.tsx), with its sight no higher than its place. */
+.gt-ch-picture {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 4.2rem;
+}
+
 .gt-ch-still {
   position: relative;
   display: block;
-  width: min(100%, var(--ratio) * var(--high) / (1 + var(--over)));
+  width: min(100%, calc(100cqh * var(--ratio) / (1 + var(--over))));
   translate: 0 calc(var(--over) * 50%);
 }
 
@@ -221,74 +172,154 @@
   position: absolute;
 }
 
-.gt-ch-gun b {
-  font-size: 1.5rem;
+/* ── His numbers with this gun ───────────────────────────── */
+
+.gt-ch-facts {
+  grid-area: side;
+  align-self: end;
+  justify-self: end;
+  width: 21rem;
+  padding: 1.3rem 1.5rem 1.4rem;
+  background: rgba(19, 31, 36, 0.86);
 }
 
-.gt-ch-gun > span:last-child {
-  color: var(--gt-steel);
-  font-size: 0.78rem;
-}
-
-.gt-ch-last {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-top: auto;
-  padding-top: 1.1rem;
-}
-
-.gt-ch-last .gt-bars {
-  flex: 1;
-  height: clamp(2rem, 7vh, 4rem);
-}
-
-.gt-ch-last p {
+.gt-ch-facts h2 {
   margin: 0;
-  color: var(--gt-steel);
-  font-size: 0.82rem;
-  line-height: 1.45;
-  text-align: right;
+  font-size: 1.9rem;
 }
 
-.gt-ch-last b {
-  color: var(--gt-chalk);
+.gt-ch-facts p {
+  margin: 0.6rem 0 0;
+  color: #d3dde0;
+  font-size: 0.97rem;
+  line-height: 1.35;
+}
+
+.gt-ch-facts .gt-ch-with {
+  margin-top: 0.3rem;
+  color: var(--gt-soft);
+}
+
+.gt-ch-facts .gt-bars {
+  height: 4.2rem;
+  margin-top: 1rem;
+}
+
+.gt-ch-facts .gt-bars i {
+  flex: 1;
+}
+
+.gt-ch-facts dl {
+  display: flex;
+  gap: 1.5rem;
+  margin: 0.9rem 0 0;
+}
+
+.gt-ch-facts dl > div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.gt-ch-facts dt {
+  color: var(--gt-soft);
+  font-size: max(12.5px, 0.84rem);
+}
+
+.gt-ch-facts dd {
+  margin: 0;
+  font: 800 1.9rem/1 var(--gt-font-display);
+}
+
+.gt-ch-facts ul {
+  display: grid;
+  gap: 0.35rem;
+  margin: 1.1rem 0 0;
+  padding: 1rem 0 0;
+  border-top: 1px solid var(--gt-line-strong);
+  list-style: none;
+  color: #c6d1d5;
+  font-size: max(12.5px, 0.9rem);
+  line-height: 1.3;
+}
+
+.gt-ch-facts .gt-ch-problem {
+  color: var(--gt-lamp);
   font-weight: 600;
 }
 
-.gt-ch-panel .gt-play {
-  flex: none;
-  margin-top: 1.2rem;
+/* ── All guns ────────────────────────────────────────────── */
+
+.gt-ch-guns {
+  grid-area: side;
+  align-self: stretch;
+  justify-self: end;
+  width: 21rem;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1.1rem 1rem 1rem;
+  background: rgba(19, 31, 36, 0.94);
+  animation: gt-fade 120ms ease both;
+}
+
+.gt-ch-guns > div {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.gt-ch-guns > div + div {
+  margin-top: 1rem;
+}
+
+.gt-ch-guns .gt-label {
+  margin-bottom: 0.2rem;
+}
+
+.gt-ch-guns .gt-row {
+  background: rgba(36, 50, 58, 0.7);
+}
+
+.gt-ch-guns .gt-row:hover {
+  background: var(--gt-over);
+}
+
+.gt-ch-guns .gt-row[aria-checked='true'] {
+  background: var(--gt-lamp);
+}
+
+.gt-ch-guns .gt-row > span:last-child {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.gt-ch-guns .gt-ch-picture {
+  height: 2rem;
 }
 
 @media (max-width: 1100px) {
-  /* No room for "No runs yet" beside the name of the gun. */
-  .gt-ch-gun {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 760px) {
   .gt-ch {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) 19rem;
+    column-gap: 1.2rem;
+  }
+
+  :is(.gt-ch-facts, .gt-ch-guns) {
+    width: 100%;
+  }
+
+  .gt-ch-go .gt-play.is-go {
+    min-width: 13rem;
+    padding: 0 1.6rem;
+  }
+
+  .gt-ch-gun {
+    grid-template-columns: 7rem auto;
+    gap: 0.7rem;
   }
 }
 
-@media (max-height: 800px) {
-  .gt-ch-panel {
-    padding: 1rem 1.3rem 1.1rem;
-  }
-
-  .gt-ch-label {
-    margin-top: 0.8rem;
-  }
-
-  .gt-ch-last {
-    padding-top: 0.7rem;
-  }
-
-  .gt-ch-panel .gt-play {
-    margin-top: 0.8rem;
+@media (prefers-reduced-motion: reduce) {
+  .gt-ch-guns {
+    animation: none;
   }
 }

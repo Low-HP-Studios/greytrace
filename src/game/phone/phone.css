@@ -235,125 +235,8 @@ html[data-phone] .gt-menu {
     text-align: right;
   }
 
-  /* ── Challenges ──────────────────────────────────────────── */
-
-  /* The list and the panel reach over all of the picture: there it is only a hint of the hall. */
-  html[data-phone] .gt-hall.is-challenges {
-    --shade: linear-gradient(rgba(10, 19, 23, 0.9), rgba(10, 19, 23, 0.9));
-    left: 0;
-  }
-
   html[data-phone] .gt-menu--challenges .gt-stage {
     overflow: hidden;
-  }
-
-  html[data-phone] .gt-ch {
-    grid-template-columns: minmax(0, 1fr) minmax(14rem, 17rem);
-    gap: 1.25rem;
-    height: 100%;
-    min-height: 0;
-  }
-
-  html[data-phone] .gt-ch-main {
-    gap: 0.5rem;
-  }
-
-  html[data-phone] :is(.gt-ch-head h1, .gt-ch-main > p, .gt-ch-label, .gt-ch-last, .gt-ch-how li + li) {
-    display: none;
-  }
-
-  html[data-phone] .gt-ch-list {
-    grid-auto-rows: minmax(3.2rem, 1fr);
-    gap: 0.5rem;
-    min-height: 0;
-    max-height: 24rem;
-    border: 0;
-    background: none;
-    overflow-y: auto;
-    overscroll-behavior-y: contain;
-    scrollbar-width: none;
-  }
-
-  html[data-phone] .gt-ch-row {
-    gap: 0.2rem 1rem;
-    padding: 0.35rem 0.9rem;
-    border: 1px solid var(--gt-line);
-    background: rgba(14, 16, 18, 0.5);
-  }
-
-  html[data-phone] .gt-ch-row.is-picked {
-    border-color: var(--gt-tracer);
-    background: rgba(255, 91, 20, 0.08);
-  }
-
-  html[data-phone] .gt-ch-row::before {
-    display: none;
-  }
-
-  html[data-phone] .gt-ch-row-name {
-    font-size: 1.45rem;
-  }
-
-  html[data-phone] .gt-ch-row-what {
-    font-size: 0.8rem;
-    line-height: 1.2;
-  }
-
-  html[data-phone] .gt-ch-row-best b {
-    font-size: 1.4rem;
-  }
-
-  html[data-phone] .gt-ch-panel {
-    gap: 0.4rem;
-    max-height: none;
-    padding: 0;
-    border: 0;
-    background: none;
-    overflow: hidden;
-  }
-
-  html[data-phone] .gt-ch-panel h2 {
-    margin: 0;
-    font-size: min(2.4rem, 21.3cqi);
-  }
-
-  html[data-phone] .gt-ch-meta {
-    font-size: 0.8rem;
-  }
-
-  html[data-phone] .gt-ch-how {
-    margin: 0;
-    font-size: 0.8rem;
-    line-height: 1.3;
-  }
-
-  html[data-phone] .gt-ch-gun {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.1rem;
-    padding: 0.35rem 0.6rem 0.4rem;
-  }
-
-  html[data-phone] .gt-ch-picture {
-    --high: clamp(1.6rem, 9vh, 3rem);
-  }
-
-  html[data-phone] .gt-ch-gun b {
-    font-size: 1.2rem;
-  }
-
-  html[data-phone] .gt-ch-gun > span:last-child {
-    display: none;
-  }
-
-  html[data-phone] .gt-ch-panel .gt-play {
-    height: clamp(4rem, 20vh, 6rem);
-    min-height: 0;
-    margin-top: auto;
-  }
-
-  /* A place in the list tells it shorter when it is low. */
-  html[data-phone] .gt-ch-row-what.is-short {
-    display: none;
   }
 
   /* ── Guns and Character ──────────────────────────────────── */
@@ -452,64 +335,10 @@ html[data-phone] .gt-menu {
     max-height: none;
   }
 
-  /* ── Career ──────────────────────────────────────────────── */
-
-  html[data-phone] .gt-cr {
-    gap: 0.7rem;
-  }
-
-  html[data-phone] .gt-cr-head {
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 0.5rem 1rem;
-  }
-
-  html[data-phone] .gt-cr-head:has(.gt-cr-question) {
-    flex-wrap: wrap;
-  }
-
-  html[data-phone] .gt-cr-head h1 {
-    font-size: 2.2rem;
-  }
-
-  html[data-phone] .gt-cr-head p {
-    margin: 0;
-    font-size: 0.8rem;
-    line-height: 1.3;
-  }
-
-  html[data-phone] .gt-cr-data .gt-btn {
-    padding: 0 0.7rem;
-    font-size: 0.8rem;
-  }
-
-  html[data-phone] .gt-cr-kind {
-    padding: 0.5rem 0.9rem 0.6rem;
-  }
 }
 
 /* With the bar of a browser. */
 @media (max-height: 359px) {
-  html[data-phone] .gt-ch-row-name {
-    font-size: 1.25rem;
-  }
-
-  html[data-phone] .gt-ch-panel .gt-play-label {
-    font-size: 2.6rem;
-  }
-
-  html[data-phone] .gt-ch-row-what {
-    display: none;
-  }
-
-  html[data-phone] .gt-ch-row-what.is-short {
-    display: block;
-  }
-
-  html[data-phone] .gt-ch-panel:has(.gt-closed) .gt-ch-how,
-  html[data-phone] .gt-ch-panel .gt-closed-line ~ p {
-    display: none;
-  }
 }
 
 /* A browser with all its bars: 257 points on the owner's phone. Play itself then takes the whole glass. */
@@ -527,30 +356,6 @@ html[data-phone] .gt-menu {
     background-position: 50% 42%;
   }
 
-  html[data-phone] .gt-ch-panel {
-    gap: 0.3rem;
-  }
-
-  html[data-phone] .gt-ch-meta {
-    display: none;
-  }
-
-  html[data-phone] .gt-ch-panel h2 {
-    font-size: 1.7rem;
-  }
-
-  html[data-phone] .gt-ch-picture {
-    --high: 1.4rem;
-  }
-
-  html[data-phone] .gt-ch-panel .gt-play {
-    height: 3.4rem;
-  }
-
-  html[data-phone] .gt-ch-list {
-    gap: 0.4rem;
-  }
-
   html[data-phone] .gt-inspect > .gt-inspect-head {
     display: flex;
     flex-direction: row-reverse;
@@ -560,19 +365,6 @@ html[data-phone] .gt-menu {
 
   html[data-phone] .gt-inspect > .gt-inspect-head h1 {
     margin: 0;
-    font-size: 1.7rem;
-  }
-
-  html[data-phone] .gt-cr-kind {
-    grid-template-columns: 1fr auto;
-    align-items: center;
-    gap: 0 0.6rem;
-    min-height: 3.4rem;
-    padding: 0.3rem 0.9rem;
-  }
-
-  html[data-phone] .gt-cr-kind-value {
-    grid-area: 1 / 2 / 3 / 3;
     font-size: 1.7rem;
   }
 
@@ -609,10 +401,6 @@ html[data-phone] .gt-menu {
 
 .gt-closed .gt-btn {
   margin-top: 0.2rem;
-}
-
-.gt-ch-panel .gt-closed {
-  margin-top: auto;
 }
 
 /* ── Settings and pause ──────────────────────────────────── */
@@ -875,16 +663,6 @@ html[data-phone] :is(.is-hair-color, .is-color) .gt-tile i {
   height: 2.4rem;
 }
 
-/* The heads of the table are what one taps to sort it. */
-html[data-phone] .gt-cr-guns thead button {
-  min-width: 2.75rem;
-  min-height: 2.75rem;
-}
-
-html[data-phone] .gt-cr-guns thead th:first-child button {
-  text-align: left;
-}
-
 html[data-phone] .gt-settings-content :is(.range-step-btn, .range-number-shell) {
   min-width: 2.75rem;
   height: 2.75rem;
@@ -980,20 +758,6 @@ html[data-phone] .gt-settings-content .range-field input[type='range']::-webkit-
     padding: 0;
     font-stretch: 75%;
     letter-spacing: -0.01em;
-  }
-
-  html[data-phone] .gt-cr-kinds {
-    gap: 0.5rem;
-    border: 0;
-    background: none;
-  }
-
-  html[data-phone] .gt-cr-kind {
-    border: 1px solid var(--gt-line);
-  }
-
-  html[data-phone] .gt-cr-kind:not(.is-picked) {
-    background: rgba(14, 16, 18, 0.6);
   }
 
   html[data-phone] .gt-settings-content .color-chip-row {

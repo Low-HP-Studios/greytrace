@@ -57,7 +57,7 @@ export function MenuFrame({ tab, onTabChange, pageId, start, backdrop, account, 
   /** Where a controller begins on it. */
   start: string;
   backdrop: string;
-  /** The corner for who plays, left of the two buttons. Nothing stands there as long as there are no accounts. */
+  /** The corner for who plays, left of the two buttons (account/AccountCorner.tsx). */
   account?: ReactNode;
   onOpenSettings: () => void;
   /** The settings window covers it: no key or Tab reaches the menu. */

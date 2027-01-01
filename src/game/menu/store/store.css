@@ -1,0 +1,309 @@
+/* The store (StorePage.tsx): a wall of lockers. Uses the variables of hall.css. */
+
+.gt-menu--store .gt-stage {
+  overflow-y: auto;
+}
+
+.gt-store {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  min-height: 37rem;
+}
+
+.gt-lockers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+
+/* The first one stays the large one, the others stand beside it and go on sideways when there is no more room. */
+.gt-lockers.has-more {
+  grid-template-columns: minmax(36rem, 2.15fr);
+  grid-auto-columns: minmax(15rem, 1fr);
+  grid-auto-flow: column;
+  gap: 0.8rem;
+  overflow-x: auto;
+}
+
+/* ── A locker ────────────────────────────────────────────── */
+
+.gt-locker {
+  --wall: linear-gradient(180deg, #2c3b43, #18242a);
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+  background: var(--wall);
+}
+
+/* The lamp over it. */
+.gt-locker::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  height: 5px;
+  background: #fff;
+  box-shadow: 0 0 8px #fff, 0 4px 40px 10px rgba(225, 243, 255, 0.5);
+}
+
+.gt-locker.is-strake {
+  --wall: radial-gradient(90% 85% at 50% 6%, #2a8f92, #0d4248 44%, #081f23);
+}
+
+.gt-locker.is-large {
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 27rem;
+}
+
+.gt-locker h2 {
+  margin: 0;
+  font-size: 2.35rem;
+  font-weight: 900;
+}
+
+.gt-locker p {
+  margin: 0;
+  line-height: 1.35;
+}
+
+/* ── The wall with all of it ─────────────────────────────── */
+
+/* Slats, as on the wall of an armory. */
+.gt-locker-wall {
+  display: grid;
+  grid-template-rows: repeat(3, minmax(0, 1fr)) minmax(0, 1fr);
+  grid-template-columns: repeat(15, minmax(0, 1fr));
+  gap: 0.3rem;
+  min-height: 0;
+  padding: 1.5rem 1.3rem 1.2rem;
+  background: repeating-linear-gradient(180deg, transparent 0 2.3rem, rgba(4, 22, 25, 0.34) 2.3rem 2.42rem, rgba(150, 226, 222, 0.08) 2.42rem 2.5rem);
+}
+
+.gt-locker-piece {
+  appearance: none;
+  position: relative;
+  grid-column: span 3;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  padding: 0.3rem 0.5rem 0.5rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: #d5ebe9;
+  cursor: pointer;
+}
+
+.gt-locker-piece.is-long {
+  grid-column: span 5;
+}
+
+.gt-locker-piece > span {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+}
+
+.gt-locker-piece b {
+  font: 800 1.2rem/1 var(--gt-font-display);
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.gt-locker-piece:hover {
+  background: rgba(214, 245, 243, 0.12);
+  color: #fff;
+}
+
+.gt-locker-piece[aria-checked='true'] {
+  background: radial-gradient(70% 80% at 50% 45%, rgba(214, 245, 243, 0.34), rgba(214, 245, 243, 0.1));
+  box-shadow: inset 0 0 0 3px var(--gt-lamp);
+  color: #fff;
+}
+
+/* Long guns look longer than short ones, but less than they are, or the short ones would be lost; the sidearms hang nearer. */
+.gt-locker-gun {
+  position: relative;
+  display: block;
+  width: min(calc(97cqw * (0.4 + 0.6 * var(--metres) / 1.17)), calc(98cqh * var(--ratio) / (1 + var(--over))));
+  translate: 0 calc(var(--over) * 50%);
+}
+
+.gt-locker-piece:not(.is-long) .gt-locker-gun {
+  width: min(calc(74cqw * (0.4 + 0.6 * var(--metres) / 0.25)), calc(98cqh * var(--ratio) / (1 + var(--over))));
+}
+
+.gt-locker-gun img {
+  position: absolute;
+}
+
+.gt-locker-knife {
+  max-width: 88cqw;
+  max-height: 92cqh;
+}
+
+:is(.gt-locker-gun, .gt-locker-knife) {
+  filter: brightness(1.18) drop-shadow(0 0.7rem 0.5rem rgba(0, 0, 0, 0.5));
+}
+
+/* ── What it says ────────────────────────────────────────── */
+
+.gt-locker-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 1.1rem 1.25rem 1.25rem;
+  background: rgba(6, 18, 21, 0.86);
+}
+
+.gt-locker.is-large .gt-locker-text {
+  padding: 1.6rem 1.7rem 1.7rem;
+  background: rgba(6, 18, 21, 0.72);
+}
+
+.gt-locker.is-large h2 {
+  font-size: 5.6rem;
+}
+
+.gt-locker-how {
+  width: fit-content;
+  padding: 0.16rem 0.6rem 0.2rem;
+  background: var(--gt-lamp);
+  color: var(--gt-roof);
+  font-size: max(12.5px, 0.95rem);
+  font-weight: 700;
+}
+
+.gt-locker :is(h2 + .gt-locker-how, .gt-locker-how + p) {
+  margin-top: 0.7rem;
+}
+
+.gt-locker-line {
+  font-size: 1.16rem;
+}
+
+.gt-locker ul {
+  display: grid;
+  gap: 0.8rem;
+  margin: 1.2rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: #c6d1d5;
+  font-size: max(12.5px, 0.97rem);
+  line-height: 1.3;
+}
+
+.gt-locker li b {
+  display: block;
+  margin-bottom: 0.15rem;
+  color: var(--gt-lamp);
+  font: 800 1.35rem/1 var(--gt-font-display);
+  text-transform: uppercase;
+}
+
+/* The lit line of Strake cuts it off from what he looks at. */
+.gt-locker-shown::before {
+  content: '';
+  display: block;
+  height: 4px;
+  margin-bottom: 1rem;
+  background: repeating-linear-gradient(90deg, var(--gt-lime) 0 1.1rem, transparent 1.1rem 1.35rem);
+  box-shadow: 0 0 14px rgba(201, 242, 74, 0.45);
+}
+
+.gt-locker-shown h3 {
+  margin: 0 0 0.35rem;
+  font-size: 2rem;
+}
+
+.gt-locker-shown p {
+  /* The longest one has four lines, so nothing above it moves. */
+  min-height: 5.4em;
+  color: #d3dde0;
+  font-size: max(12.5px, 0.97rem);
+}
+
+.gt-locker-shown .gt-play {
+  margin-top: 1rem;
+}
+
+/* ── One gun upright ─────────────────────────────────────── */
+
+.gt-locker-hook {
+  container-type: size;
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.gt-locker-hook .gt-locker-gun {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(92cqh, calc(74cqw * var(--ratio)));
+  translate: -50% -50%;
+  rotate: -82deg;
+}
+
+/* ── The large one with others beside it: what it says stands under the wall ── */
+
+.has-more .gt-locker.is-large {
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.has-more .is-large .gt-locker-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  padding: 1.1rem 1.3rem 1.25rem;
+}
+
+.has-more .is-large h2 {
+  font-size: 4.4rem;
+}
+
+.has-more .is-large :is(ul, .gt-locker-shown::before) {
+  display: none;
+}
+
+.has-more .is-large .gt-locker-shown p {
+  min-height: 4.05em;
+}
+
+@media (max-width: 1100px) {
+  .gt-store {
+    min-height: 33rem;
+  }
+
+  .gt-locker.is-large {
+    grid-template-columns: minmax(0, 1fr) 17rem;
+  }
+
+  .gt-locker.is-large h2 {
+    font-size: 4rem;
+  }
+
+  .gt-locker.is-large .gt-locker-text {
+    padding: 1.3rem 1.2rem 1.2rem;
+  }
+
+  .gt-locker .gt-play-label {
+    font-size: 1.5rem;
+  }
+
+  /* What is special is told by the piece he looks at. */
+  .gt-locker ul {
+    display: none;
+  }
+
+  .gt-locker-shown p {
+    min-height: 8.1em;
+  }
+}
