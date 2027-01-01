@@ -593,6 +593,11 @@ const scenes = {
         await page.evaluate((selector) => document.querySelector(selector).click(), button);
         await wait(500);
       }
+      // The page of the maps starts on the picked one; Start is under the list.
+      await pad.connect();
+      await wait(300);
+      const onStart = () => page.evaluate(() => /^start/i.test(document.activeElement?.innerText ?? ""));
+      for (let i = 0; i < 6 && !await onStart(); i += 1) await pad.tap("down");
       await lab.play();
       const hud = () => page.evaluate(() => { const { helpOpen, botDifficulty } = window.__playground.hud(); return { helpOpen, botDifficulty }; });
       const first = await hud();

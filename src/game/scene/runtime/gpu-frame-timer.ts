@@ -41,6 +41,8 @@ export class GpuFrameTimer {
   private readonly queries: WebGLQuery[] = [];
 
   private sampling = false;
+  /** Between `beginFrame` and `endFrame`. What is drawn unseen between two frames must open no query: nothing would end it. */
+  private inFrame = false;
   private waiting = false;
   /** The sample's timed frame, or -1 for the frame before them that only counts draws. */
   private frame = 0;
@@ -87,9 +89,11 @@ export class GpuFrameTimer {
     }
     this.draws = 0;
     this.piece = 0;
+    this.inFrame = true;
   }
 
   private beforeDraw() {
+    if (!this.inFrame) return;
     if (this.frame >= 0 && this.ext && this.draws % this.drawsPerPiece === 0 && this.piece < PIECES) {
       if (this.piece > 0) this.gl.endQuery(this.ext.TIME_ELAPSED_EXT);
       this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, this.query(this.frame, this.piece));
@@ -104,6 +108,7 @@ export class GpuFrameTimer {
   }
 
   endFrame() {
+    this.inFrame = false;
     if (!this.sampling || !this.ext) return;
     if (this.piece > 0) this.gl.endQuery(this.ext.TIME_ELAPSED_EXT);
     if (this.frame < 0) {
