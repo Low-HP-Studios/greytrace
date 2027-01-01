@@ -26,7 +26,8 @@ import {
   registerProbeSource,
 } from "./runtime/behaviour-probe";
 import { type AudioVolumeSettings, sharedAudioManager } from "../Audio";
-import { isTriggerClosed, runKeys } from "../challenges/run-store";
+import { getRun, isTriggerClosed, runKeys } from "../challenges/run-store";
+import { WEAPON_SLOT } from "../hud/rack/rack-places";
 import {
   type PlayerControllerApi,
   type RunFacingPhase,
@@ -1410,12 +1411,15 @@ export const GameplayRuntime = forwardRef<
     });
     weaponRef.current.setActiveSlot("slotA");
     showGunsAhead();
-    // Every start is with empty hands (hud/GunPrompt.tsx says how to get a gun); a challenge gives its own (`readyGuns`).
-    weaponRef.current.unarm(gameNow());
+    // Every start is with empty hands (hud/GunPrompt.tsx says how to get a gun), only a challenge begins with its own.
+    const { phase, gun } = getRun();
+    const inRun = phase === "countdown" && gun !== null;
+    if (inRun) weaponRef.current.setActiveSlot(WEAPON_SLOT[getWeapon(gun).slot]);
+    else weaponRef.current.unarm(gameNow());
     weaponRef.current.finishSwitch(gameNow());
     showGunsAhead();
-    lastWeaponEquippedRef.current = false;
-    weaponEquippedCallbackRef.current(false);
+    lastWeaponEquippedRef.current = inRun;
+    weaponEquippedCallbackRef.current(inRun);
     setJumpPadActivatedAt(jumpPads.map(() => Number.NEGATIVE_INFINITY));
   }, [
     leavings,
