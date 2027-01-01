@@ -2,7 +2,7 @@
 @import '../run-hud.css';
 
 .mv-hud {
-  --mv-ground: rgba(10, 19, 23, 0.8);
+  --mv-ground: rgba(10, 19, 23, 0.88);
   --mv-ahead: #5fe6cf;
   --mv-behind: #ffc56b;
   position: fixed;

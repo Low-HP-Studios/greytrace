@@ -15,11 +15,12 @@ const SPLASH_LIFT = 0.03;
  * A mesh can say what it is made of (`userData.bulletSurface`); the merged map
  * boxes carry it per corner, the same attribute that picks their look: cast
  * concrete, or painted panels, which are sheet metal under the paint. Whatever
- * lies under the water of a pan is water: the bullet met that first.
+ * lies under the water of a pan is water: the bullet met that first. A map with
+ * its water somewhere else says so (`userData.waterY`).
  */
 export function bulletSurfaceOf(hit: WorldRaycastHit): BulletSurface {
-  if (hit.point.y < WATER_LEVEL - UNDER_WATER) return "water";
   const object = hit.object as THREE.Mesh | undefined;
+  if (hit.point.y < ((object?.userData.waterY as number | undefined) ?? WATER_LEVEL) - UNDER_WATER) return "water";
   const named = object?.userData.bulletSurface as BulletSurface | undefined;
   if (named) return named;
   const surface = object?.geometry?.getAttribute("surface");

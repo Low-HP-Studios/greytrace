@@ -13,6 +13,7 @@ import type { KeptPlay } from "../runtime/kept-play";
 import { useRangeFrame } from "../runtime/range-frame";
 import type { GameplayRuntimeHandle } from "../runtime/types";
 import { type GateNote, movesPlay, type MovesResult, NO_MOVES, setMovesHud } from "./moves-play";
+import { splashes } from "./moves-splash";
 
 /** He sees himself come through the finish before the card covers it. */
 const CARD_AFTER_MS = 700;
@@ -61,6 +62,7 @@ export function MovesController({ kept, map, runtimeRef, phase }: {
     return () => {
       movesPlay.run = null;
       movesPlay.timeS = 0;
+      splashes.clear();
       if (joinedRef.current) joinedRef.current.rules = null;
       joinedRef.current = null;
       setMovesHud(NO_MOVES);
@@ -74,12 +76,19 @@ export function MovesController({ kept, map, runtimeRef, phase }: {
     if (phase === "menu") run.reset();
   }, [phase, run]);
 
+  /** Where he was in the frame before: a fall has put him back already when this hears of it. */
+  const lastRef = useRef({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 });
+
   useRangeFrame(() => {
     const sim = runtimeRef.current?.getMover()?.sim;
     if (!sim || movesPlay.run !== run) return;
     sim.rules = run;
     joinedRef.current = sim;
     movesPlay.timeS = run.timeAt(sim.nowS);
+    const { x, y, z, vx, vy, vz } = sim.state;
+    const { current: last } = lastRef;
+    for (const { type, fell } of run.events) if (type === "back" && fell) splashes.fell(last, -last.vy, map.waterY);
+    Object.assign(last, { x, y, z, vx, vy, vz });
     if (run.phase === "running" && hands.device !== notes.device) notes.mixed = true;
     const cardDue = notes.result !== null && !notes.card && gameNow() >= notes.cardAt;
     if (run.events.length === 0 && !cardDue) return;

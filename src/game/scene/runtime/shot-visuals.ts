@@ -5,7 +5,7 @@ import type { WorldRaycastHit } from "../scene-constants";
 import { probeDigest, registerProbeSource } from "./behaviour-probe";
 import { bulletMarks, spawnBulletMark } from "./shot-fx/bullet-marks";
 import { bulletSurfaceOf, waterEntry } from "./shot-fx/bullet-surface";
-import { impactParticles, impactSpots, sprayFromBody, sprayFromDrone, sprayFromKill, sprayFromShoe, sprayFromSurface } from "./shot-fx/impact-particles";
+import { impactParticles, impactSpots, sprayFromBody, sprayFromDrone, sprayFromKill, sprayFromShoe, sprayFromSplash, sprayFromSurface } from "./shot-fx/impact-particles";
 import { fxAim, fxTime, restartFxClock, setFxTime } from "./shot-fx/instance-ring";
 import { casings } from "./shot-fx/casings";
 import { gunSmoke } from "./shot-fx/gun-smoke";
@@ -102,6 +102,10 @@ export const shotVisuals = {
   /** He kicked himself off a wall: a little dust where the foot was. `feetY`: how high he was. */
   kickWall({ x, z, nx, nz }: { x: number; z: number; nx: number; nz: number }, feetY: number, nowMs: number): void {
     sprayFromShoe(_kicked.set(x + nx * 0.03, feetY + KICK_HEIGHT, z + nz * 0.03), _off.set(nx, 0, nz), nowMs);
+  },
+  /** Somebody falls into the water at `at`. */
+  fallIn(at: THREE.Vector3, nowMs: number): void {
+    sprayFromSplash(at, UP, nowMs);
   },
   /** A fist on something hard: what flies off and no mark. */
   punchWorld(hit: WorldRaycastHit, way: THREE.Vector3, nowMs: number): void {
