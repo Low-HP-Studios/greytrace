@@ -152,7 +152,6 @@ function PracticeLoadingOverlay({ mapLabel }: { mapLabel: string }) {
 }
 
 const phonePages = () => import("./phone/pages");
-const PhoneRack = isPhone ? lazyPart("pages", phonePages, (pages) => pages.PhoneRack) : null;
 const PhonePause = isPhone ? lazyPart("pages", phonePages, (pages) => pages.PhonePause) : null;
 const PhonePlay = isPhone ? lazyPart("phone", () => import("./phone/PhoneShell"), (shell) => shell.PhonePlay) : null;
 
@@ -614,24 +613,13 @@ export function GameRoot({
       {hudAhead && phase === "menu" ? <HitFeedbackAhead crosshair={settings.crosshair} /> : null}
       {hudAhead || phase === "playing"
         ? (
-          PhoneRack && hasPhonePages
-            ? (
-              <PhoneRack
-                open={overlay === "guns"}
-                loadout={settings.loadout}
-                onLoadoutChange={handleLoadoutChange}
-                onClose={resumeSession}
-              />
-            )
-            : (
-              <GunRack
-                open={overlay === "guns"}
-                loadout={settings.loadout}
-                keys={actionKeys}
-                onLoadoutChange={handleLoadoutChange}
-                onClose={resumeSession}
-              />
-            )
+          <GunRack
+            open={overlay === "guns"}
+            loadout={settings.loadout}
+            keys={actionKeys}
+            onLoadoutChange={handleLoadoutChange}
+            onClose={resumeSession}
+          />
         )
         : null}
 
@@ -640,7 +628,6 @@ export function GameRoot({
         crosshair={settings.crosshair}
         panels={hudPanels}
         keybinds={shownKeys}
-        keys={actionKeys}
         loadout={settings.loadout}
         visible={phase === "playing"}
         paused={isGameplayPaused}
@@ -657,6 +644,7 @@ export function GameRoot({
               onResume={resumeSession}
               onReturnToLobby={handleQuitToMenu}
               run={runUp ? { onRestart: handleRestartRun, onEnd: handleEndRun } : null}
+              help={{ keys: actionKeys, keybinds: shownKeys, loadout: settings.loadout, world: selectedMap.world }}
             />
           )
           : showSettingsModal

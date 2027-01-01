@@ -26,7 +26,8 @@ import {
   registerProbeSource,
 } from "./runtime/behaviour-probe";
 import { type AudioVolumeSettings, sharedAudioManager } from "../Audio";
-import { isTriggerClosed, runKeys } from "../challenges/run-store";
+import { getRun, isTriggerClosed, runKeys } from "../challenges/run-store";
+import { WEAPON_SLOT } from "../hud/rack/rack-places";
 import {
   type PlayerControllerApi,
   type RunFacingPhase,
@@ -1410,8 +1411,15 @@ export const GameplayRuntime = forwardRef<
     });
     weaponRef.current.setActiveSlot("slotA");
     showGunsAhead();
-    lastWeaponEquippedRef.current = true;
-    weaponEquippedCallbackRef.current(true);
+    // Every start is with empty hands (hud/GunPrompt.tsx says how to get a gun), only a challenge begins with its own.
+    const { phase, gun } = getRun();
+    const inRun = phase === "countdown" && gun !== null;
+    if (inRun) weaponRef.current.setActiveSlot(WEAPON_SLOT[getWeapon(gun).slot]);
+    else weaponRef.current.unarm(gameNow());
+    weaponRef.current.finishSwitch(gameNow());
+    showGunsAhead();
+    lastWeaponEquippedRef.current = inRun;
+    weaponEquippedCallbackRef.current(inRun);
     setJumpPadActivatedAt(jumpPads.map(() => Number.NEGATIVE_INFINITY));
   }, [
     leavings,
@@ -1465,9 +1473,12 @@ export const GameplayRuntime = forwardRef<
       fistShow.reset();
       handleTriggerCancel();
       switchGun((weapon, nowMs) => {
+        const wasEmpty = weapon.getSwitchState(nowMs).toSlot === null;
         weapon.equipSlotWithWeapon("slotA", loadoutRef.current.primary, { infiniteReserveAmmo: true });
         weapon.equipSlotWithWeapon("slotB", loadoutRef.current.sidearm, { infiniteReserveAmmo: true });
         weapon.setActiveSlot(slot, nowMs);
+        // A challenge never begins with empty hands.
+        if (wasEmpty) weapon.finishSwitch(nowMs);
         return true;
       });
     },

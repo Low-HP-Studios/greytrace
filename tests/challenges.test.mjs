@@ -240,3 +240,24 @@ describe("score and advice", () => {
     }
   });
 });
+
+test("the start plates can be turned off; that is kept, beside the speed and level of the bots", async () => {
+  const { cycleBotSpeed, getPlaygroundHud, setChallengePlates } = await loadModule("/src/game/scene/playground/playground-store.ts");
+  const kept = new Map();
+  const before = globalThis.localStorage;
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true, writable: true, value: { getItem: (key) => kept.get(key) ?? null, setItem: (key, text) => kept.set(key, text) },
+  });
+  try {
+    assert.equal(getPlaygroundHud().challengePlates, true);
+    setChallengePlates(false);
+    const speed = cycleBotSpeed();
+    assert.equal(getPlaygroundHud().challengePlates, false);
+    assert.deepEqual(JSON.parse(kept.get("greytrace.playground.v1")), { challengePlates: false, botSpeed: speed });
+    setChallengePlates(true);
+    assert.equal(JSON.parse(kept.get("greytrace.playground.v1")).challengePlates, true);
+    while (cycleBotSpeed() !== "normal");
+  } finally {
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, writable: true, value: before });
+  }
+});

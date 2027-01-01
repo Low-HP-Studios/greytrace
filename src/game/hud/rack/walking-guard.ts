@@ -1,6 +1,6 @@
 import type { ActionKeys } from "../../settings/bindings";
 
-/** Letters do nothing for this long after the rack opened. */
+/** The keys that walk do nothing for this long after the menu opened. */
 const DEAF_MS = 200;
 
 /** The keys that walk. */
@@ -8,11 +8,12 @@ export const getWalkKeys = ({ moveForward, moveBackward, moveLeft, moveRight }: 
   [...moveForward, ...moveBackward, ...moveLeft, ...moveRight];
 
 /**
- * W, A, S and D pick guns in the rack, so a player who opened it by mistake
- * and walks on must not change what he carries. Two rules:
- * - no letter counts in the first moments;
- * - if he was walking when it opened, the walking keys do not count until he
- *   has let go of all of them for a moment. The other letters do.
+ * W, A, S and D pick guns in the menu, so a player who opened it by mistake
+ * and walks on must not change what he carries. Two rules for these four:
+ * - they do not count in the first moments;
+ * - if he was walking when it opened, they do not count until he has let go
+ *   of all of them for a moment.
+ * The other letters count at once: B and then the gun's key is one quick move.
  */
 export class WalkingGuard {
   private readonly held = new Set<string>();
@@ -27,16 +28,14 @@ export class WalkingGuard {
     this.walking = !this.hasStopped(nowMs);
   }
 
-  /** The key went down; also hears it while the rack is closed. Returns whether it may pick a gun. */
+  /** The key went down; also hears it while the menu is closed. Returns whether it may pick a gun. */
   press(code: string, nowMs: number): boolean {
     const walkKey = this.isWalkKey(code);
     if (this.hasStopped(nowMs)) this.walking = false;
-    if (walkKey) this.held.add(code);
-    if (nowMs - this.openedAtMs < DEAF_MS) {
-      if (walkKey) this.walking = true;
-      return false;
-    }
-    return !(walkKey && this.walking);
+    if (!walkKey) return true;
+    this.held.add(code);
+    if (nowMs - this.openedAtMs < DEAF_MS) this.walking = true;
+    return !this.walking;
   }
 
   private hasStopped(nowMs: number) {

@@ -32,7 +32,7 @@
  *            and by what the game did, so it may run beside other scripts and with --cpu 5
  *   editor   the player's own layout: from the pause and from the settings of the menu, move, size, opacity, add,
  *            remove, undo, reset, try it, and what of it is there after loading again. How long a drag takes to show
- *   rack     the gun rack and the pause with fingers only: slide, hold, take, undo, sight, finish, settings, back
+ *   rack     the gun menu and the pause with fingers only: the first prompt, sight, take, beside it, settings, help, back
  *   sliders  a finger on a slider that slides the list, in the pause and in the settings: the number stays. A
  *            finger along the line and a tap set it
  *   rate     how many pictures a second on made-up screens that change their rate: all equally long, the same speed of
@@ -95,8 +95,8 @@ const SMALL_EDGES = {
   740: { left: 0, top: 0, right: 0, bottom: 0 },
   667: { left: 0, top: 0, right: 0, bottom: 0 },
 };
-/** Out of the gun rack: a phone's own, and the large one of a tablet. */
-const RACK_DONE = ".gt-pr-head .gt-btn--accent, .gt-rack-done";
+/** Out of the gun menu without a gun. */
+const RACK_DONE = ".gt-rack-done";
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 /** A sensor that turns the phone as `window.__phone` says, and its question. The page finds them before its first line. */
@@ -273,8 +273,13 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
         mouseAsked: window.__pad.mouseAsked, text: document.body.innerText,
       };
     });
-    const playing = async () => {
+    /** He plays, with the long gun in his hands: a start is with empty ones (`empty`: leave them so). */
+    const playing = async ({ empty = false } = {}) => {
       await until(() => document.querySelector(".app-shell.playing.phase-playing") && document.querySelector(".touch-hud [data-place=fire]"));
+      await wait(900);
+      if (empty || (await state()).gun !== null) return;
+      await tap("longGun");
+      await until(() => window.__behaviour.sample().values.player.weapon.weaponRaised);
       await wait(900);
     };
     const inModule = (address, use, arg = null) => page.evaluate(async (end, source, value) => {
@@ -2169,7 +2174,7 @@ const scenes = {
           // Beside the glass without a way to it. What lies behind a window is not meant.
           const isOut = (box.left < left - 0.5 || box.right > innerWidth - right + 0.5) && !slidesOn(element, "x") ||
             (box.top < top - 0.5 || box.bottom > innerHeight - bottom + 0.5) && !slidesOn(element, "y");
-          const behind = document.querySelector(".gt-pp, .gt-settings, .gt-first, .gt-pr.is-open");
+          const behind = document.querySelector(".gt-pp, .gt-settings, .gt-first, .gt-rack.is-open");
           if (isOut && (!behind || behind.contains(element))) {
             found.add(`off the glass ${Math.round(box.left)},${Math.round(box.top)} to ${Math.round(box.right)},${Math.round(box.bottom)}: ${say(element)}`);
           }
@@ -2258,15 +2263,13 @@ const scenes = {
       await wait(300);
       await look("first");
       await tapPage(".gt-first .gt-play");
-      await game.playing();
-      await game.tap("more");
-      await game.tap("guns");
+      await game.playing({ empty: true });
+      await look("prompt");
+      await tapPage(".gun-prompt");
       await wait(900);
       await look("rack");
-      await tapPage("Kestrel");
+      await tapPage('.gt-rack-take[data-gun="kestrel"]');
       await wait(1500);
-      await look("rack-kestrel");
-      await tapPage("Back to play");
       await wait(400);
       await game.tap("pause");
       await wait(500);
@@ -2295,24 +2298,17 @@ const scenes = {
     const game = await start(options);
     const { page, cdp, glass, tap, tapPage, state, until } = game;
     const rack = () => page.evaluate(() => {
-      const row = document.querySelector(".gt-pr-row");
-      const button = (gun) => {
-        const box = document.querySelector(`[data-gun="${gun}"]`).getBoundingClientRect();
-        return [box.x + box.width / 2, box.y + box.height / 2];
-      };
-      const all = [...document.querySelectorAll(".gt-pr-gun")];
-      const [from, to] = [row.getBoundingClientRect().left, row.getBoundingClientRect().right];
+      const menu = document.querySelector(".gt-rack");
+      const all = [...menu.querySelectorAll(".gt-rack-gun")];
+      const { left, top, right, bottom } = menu.querySelector(".gt-rack-panel").getBoundingClientRect();
       return {
-        slid: row.scrollLeft,
-        hand: all.find((one) => /in hand/i.test(one.innerText))?.dataset.gun,
-        shown: document.querySelector(".gt-pr-panel").dataset.shownGun,
-        sight: document.querySelector(".gt-pr-sight.is-on")?.dataset.sight,
-        finish: document.querySelector(".gt-pr-tile.is-on")?.getAttribute("aria-label"),
-        // Whole on the glass, for the finger.
-        seen: Object.fromEntries([...row.children].map(({ dataset: { gun } }) => [gun, button(gun)]).filter(([gun]) => {
-          const box = document.querySelector(`[data-gun="${gun}"]`).getBoundingClientRect();
-          return box.left >= from - 1 && box.right <= to + 1;
-        })),
+        open: menu.classList.contains("is-open"),
+        hand: all.find((one) => one.classList.contains("is-in-hand"))?.querySelector("[data-gun]").dataset.gun ?? null,
+        sights: Object.fromEntries(all.map((one) => [one.querySelector("[data-gun]").dataset.gun, one.querySelector(".gt-rack-sight.is-on")?.dataset.sight])),
+        fits: left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight && all.every((one) => {
+          const box = one.getBoundingClientRect();
+          return box.left >= left && box.right <= right && box.top >= top && box.bottom <= bottom;
+        }),
       };
     });
     const plate = () => page.evaluate(() => {
@@ -2337,7 +2333,6 @@ const scenes = {
         await wait(50);
       }
     };
-    const handIs = async (gun) => (await soon(rack, ({ hand }) => hand === gun)).hand === gun;
     try {
       await tapPage("Guns");
       await wait(3500);
@@ -2357,41 +2352,25 @@ const scenes = {
       check("a pinch on the gun leaves the page as large as it was", await page.evaluate(() => window.visualViewport.scale === 1));
       await tapPage("Play");
       await tapPage(".gt-play");
-      await game.playing();
+      await game.playing({ empty: true });
 
-      await openRack();
-      const first = await rack();
-      check("the rack, with the gun in the hand on it", (await state()).session.gunPickerOpen && first.hand in first.seen, first.hand);
-      const [fx, fy] = first.seen[first.hand];
-      await glass.down(1, fx, fy);
-      await glass.slide(1, fx + 220, fy, 200);
-      await glass.up(1);
-      await wait(700);
-      const slid = await rack();
-      check("a finger slides the row and takes nothing", slid.slid < first.slid - 60 && slid.hand === first.hand, `${Math.round(first.slid)} to ${Math.round(slid.slid)}`);
-      const [other, third] = Object.keys(slid.seen).filter((gun) => gun !== first.hand);
-      await glass.down(1, ...slid.seen[other]);
-      await wait(550);
-      const held = await soon(rack, ({ shown }) => shown === other);
-      await glass.up(1);
-      await wait(200);
-      const after = await rack();
-      check("held it only shows the gun", held.shown === other && after.shown === other && after.hand === first.hand, `${other} shown, ${after.hand} in hand`);
-      await shoot(game, "hold");
-      await tapPage(".gt-pr-take");
-      check("and its button takes it", await handIs(other));
-      await tapPage("Undo");
-      check("undo", await handIs(first.hand));
-      await glass.tapAt(...slid.seen[third]);
-      check("a tap takes a gun", await handIs(third), third);
-      await tapPage('.gt-pr-sight:not(.is-on)');
-      await tapPage('.gt-pr-tile:not(.is-on)');
-      const dressed = await soon(rack, ({ sight, finish }) => sight && finish !== "Factory");
-      check("sight and finish", dressed.sight && dressed.finish !== "Factory", `${dressed.sight}, ${dressed.finish}`);
-      await shoot(game, "dressed");
-      await tapPage(RACK_DONE);
-      check("back to play with it", await inHand(third) && !(await state()).session.gunPickerOpen);
+      check("he starts with empty hands", (await state()).gun === null);
+      await tapPage(".gun-prompt");
+      const first = await soon(rack, ({ open }) => open);
+      check("the prompt opens the gun menu, and all of it is on the glass", first.open && first.fits && first.hand === null);
+      await shoot(game, "rack");
+      const third = "tally";
+      await tapPage(`.gt-rack-gun:has([data-gun="${third}"]) .gt-rack-sight`);
+      const sighted = await soon(rack, ({ sights }) => sights[third] !== first.sights[third]);
+      check("a tap on a sight changes it and takes nothing", sighted.open && sighted.sights[third] !== first.sights[third] && sighted.hand === null, `${first.sights[third]} to ${sighted.sights[third]}`);
+      await tapPage(`.gt-rack-take[data-gun="${third}"]`);
+      check("a tap takes the gun and closes the menu", await inHand(third) && !(await rack()).open && !(await state()).session.gunPickerOpen, third);
+      check("the prompt is gone", await page.evaluate(() => !document.querySelector(".gun-prompt")));
       await shoot(game, "in-hand");
+      await openRack();
+      check("it shows the gun in the hand", (await rack()).hand === third);
+      await tapPage(RACK_DONE);
+      check("and lets him go back with it", await inHand(third) && !(await rack()).open);
 
       // ── A slow line, and files that do not come ─────────
       const slowly = (request) => setTimeout(() => cdp.send("Fetch.continueRequest", { requestId: request.requestId }).catch(() => undefined), 2500);
@@ -2405,8 +2384,7 @@ const scenes = {
           for (const { url } of await disk.keys()) if (url.includes(`wpn_${name}`)) await disk.delete(url);
         }, gun);
         await openRack();
-        await tapPage(`[data-gun="${gun}"]`.replace("[", ".gt-pr-gun["));
-        await tapPage(RACK_DONE);
+        await tapPage(`.gt-rack-take[data-gun="${gun}"]`);
         await wait(500);
       };
       await take(slow);
@@ -2445,8 +2423,13 @@ const scenes = {
       await wait(500);
       const paused = await state();
       check("Android's back closes the settings and leaves the pause", paused.session.pauseMenuOpen && paused.text.includes("All settings") && !(await page.evaluate(() => document.querySelector(".gt-settings-tab"))));
-      await tapPage("Gun rack");
-      check("the rack from the pause", (await soon(state, ({ session }) => session.gunPickerOpen)).session.gunPickerOpen);
+      await tapPage("Help");
+      await wait(200);
+      check("the help is in the pause", await page.evaluate(() => document.querySelectorAll(".gt-pp-help .pg-hud__row").length > 6));
+      await shoot(game, "help");
+      await tapPage("Hide help");
+      await tapPage("Guns");
+      check("the gun menu from the pause", (await soon(state, ({ session }) => session.gunPickerOpen)).session.gunPickerOpen);
       await wait(400);
       await goBack();
       await wait(500);

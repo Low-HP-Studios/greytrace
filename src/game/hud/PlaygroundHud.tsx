@@ -9,6 +9,7 @@ import {
   BOT_DIFFICULTIES,
   BOT_SPEEDS,
   getPlaygroundHud,
+  setPlaygroundHelp,
   subscribePlaygroundHud,
 } from "../scene/playground/playground-store";
 import type { WorldId } from "../scene/practice-maps";
@@ -58,15 +59,17 @@ const NOTES: Record<WorldId, string> = {
   saltern: "Bots walk the whole map and do not shoot back. In the north the pans, in the middle the pumps with the tunnel under them, in the south the sheds and the court.",
 };
 
-export function PlaygroundHud({ keys, keybinds, loadout, world }: {
+export type HelpProps = {
   keys: ActionKeys;
   /** The one key of each action that is shown. */
   keybinds: ControlBindings;
   loadout: WeaponLoadout;
   world: WorldId;
-}) {
+};
+
+/** The list itself: over the range, and in the pause of a phone. */
+export function HelpRows({ keys, keybinds, loadout, world }: HelpProps) {
   const hud = useSyncExternalStore(subscribePlaygroundHud, getPlaygroundHud);
-  const [, forceToastRefresh] = useState(0);
   const device = useDevice();
   const byPad = device === "pad";
   const byTouch = device === "touch";
@@ -76,6 +79,117 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
   if (byTouch) emptyHands = `${withKnife ? "With the knife out, Fire strikes" : "With empty hands, Fire punches"}${hasFist ? " too" : ", harder in a jump"}`;
   let heavy = withKnife ? "Knife: big slash down" : "With empty hands: heavy punch";
   if (byTouch) heavy = withKnife ? "Knife: Aim is a big slash down" : "With empty hands, Aim is a heavy punch";
+  const zooms = getSightView(getWeapon(loadout.primary), getLoadoutSight(loadout, loadout.primary)).adsZoom;
+  const onRange = world === "range";
+  const forwardWheel = keys.moveForward.find(isWheel);
+  const zoomKey = keybinds.zoom;
+
+  return (
+    <>
+      <div className="pg-hud__note">{NOTES[world]}</div>
+      {(onRange ? PLAYGROUND_AREAS : []).map((area) => {
+        const state = hud.sections[area.id] ? "on" : "off";
+        return (
+          <div
+            key={area.id}
+            className={`pg-hud__row${hud.area === area.id ? " pg-hud__row--here" : ""}`}
+          >
+            <span className="pg-hud__dot" style={{ background: state === "on" ? SECTION_LIGHT : DOT_OFF }} />
+            {area.name}
+            <span className={`pg-hud__state pg-hud__state--${state}`}>{state}</span>
+          </div>
+        );
+      })}
+      {MOVES.filter(({ keys: names, onlyIn }) =>
+        (byPad || names.every((key) => keybinds[key] !== "")) && (!onlyIn || onlyIn === world)
+      ).map(({ keys: names, text, padText, stickText }) => (
+        <div key={text} className="pg-hud__row">
+          {names.filter((key) => !byPad || key !== "moveRight").map((key) => (
+            <ActionPrint key={key} action={actionOf(key)}>
+              <span className="pg-hud__key"><KeyPrint code={keybinds[key]} /></span>
+            </ActionPrint>
+          ))}
+          {(byPad && padText) || (device !== "mouse" && stickText) || text}
+        </div>
+      ))}
+      {forwardWheel && !byPad
+        ? (
+          <div className="pg-hud__row">
+            <span className="pg-hud__key"><KeyPrint code={forwardWheel} /></span>
+            In a jump, without {formatKeyCode(keybinds.moveForward)}: scroll and look round, your speed turns with you
+          </div>
+        )
+        : null}
+      <div className="pg-hud__row">
+        <ActionPrint action="guns"><span className="pg-hud__key">B</span></ActionPrint>
+        {byTouch ? "Guns: behind the three dots" : "Guns"}
+      </div>
+      {(device === "mouse" && keybinds.melee === "") || (byTouch && !hasFist)
+        ? null
+        : (
+          <div className="pg-hud__row">
+            <ActionPrint action="melee">
+              <span className="pg-hud__key"><KeyPrint code={keybinds.melee} /></span>
+            </ActionPrint>
+            {byTouch ? "The fist button: punch" : "Punch"}, harder in a jump
+          </div>
+        )}
+      {device === "mouse"
+        ? null
+        : (
+          <div className="pg-hud__row">
+            <ActionPrint action="fire">{null}</ActionPrint>
+            {withKnife ? <ActionPrint action="melee">{null}</ActionPrint> : null}
+            {emptyHands}
+          </div>
+        )}
+      <div className="pg-hud__row">
+        <ActionPrint action="aim"><span className="pg-hud__key">Right click</span></ActionPrint>
+        {heavy}
+      </div>
+      {keybinds.inspect === "" && !byPad
+        ? null
+        : (
+          <div className="pg-hud__row">
+            <ActionPrint action="inspect"><span className="pg-hud__key"><KeyPrint code={keybinds.inspect} /></span></ActionPrint>
+            Inspect gun
+          </div>
+        )}
+      {zooms.length > 1
+        ? (
+          <div className="pg-hud__row">
+            <ActionPrint action="zoom">
+              <span className="pg-hud__key">{zoomKey ? <KeyPrint code={zoomKey} /> : "Wheel"}</span>
+            </ActionPrint>
+            While you aim: {zooms.map((zoom) => `${zoom}x`).join(" or ")}
+          </div>
+        )
+        : null}
+      {world !== "movement"
+        ? (
+          <div className="pg-hud__row">
+            <ActionPrint action="botLevel"><span className="pg-hud__key">N</span></ActionPrint>
+            Bot level: {BOT_DIFFICULTIES[hud.botDifficulty].label}
+          </div>
+        )
+        : null}
+      {onRange
+        ? (
+          <div className="pg-hud__row pg-hud__row--plain">
+            Bot speed: {BOT_SPEEDS[hud.botSpeed].label} (shoot Speed on the back wall)
+          </div>
+        )
+        : null}
+    </>
+  );
+}
+
+export function PlaygroundHud({ keys, keybinds, loadout, world }: HelpProps) {
+  const hud = useSyncExternalStore(subscribePlaygroundHud, getPlaygroundHud);
+  const [, forceToastRefresh] = useState(0);
+  const device = useDevice();
+  const byPad = device === "pad";
+  const byTouch = device === "touch";
   // A challenge has its own words and keys on the screen.
   const runPhase = useRun().phase;
   const inRun = runPhase !== "idle";
@@ -91,10 +205,6 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
   }, [active, toast]);
 
   if (!active) return null;
-  const zooms = getSightView(getWeapon(loadout.primary), getLoadoutSight(loadout, loadout.primary)).adsZoom;
-  const onRange = world === "range";
-  const forwardWheel = keys.moveForward.find(isWheel);
-  const zoomKey = keybinds.zoom;
   const toastVisible = toast !== null && toast.untilMs > gameNow();
 
   return (
@@ -107,123 +217,19 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
         )
         : null}
 
-      {inRun ? null : hud.helpOpen
+      {!inRun && hud.helpOpen
         ? (
-          <div className="pg-hud__help pg-hud__help--open">
+          // A finger has no key to hide it: for him the whole list is the button.
+          <div className={`pg-hud__help${byTouch ? " is-tapped" : ""}`} onClick={byTouch ? () => setPlaygroundHelp(false) : undefined}>
             <div className="pg-hud__help-title">Help</div>
-            <div className="pg-hud__note">{NOTES[world]}</div>
-            {(onRange ? PLAYGROUND_AREAS : []).map((area) => {
-              const state = hud.sections[area.id] ? "on" : "off";
-              return (
-                <div
-                  key={area.id}
-                  className={`pg-hud__row${hud.area === area.id ? " pg-hud__row--here" : ""}`}
-                >
-                  <span className="pg-hud__dot" style={{ background: state === "on" ? SECTION_LIGHT : DOT_OFF }} />
-                  {area.name}
-                  <span className={`pg-hud__state pg-hud__state--${state}`}>{state}</span>
-                </div>
-              );
-            })}
-            {MOVES.filter(({ keys: names, onlyIn }) =>
-              (byPad || names.every((key) => keybinds[key] !== "")) && (!onlyIn || onlyIn === world)
-            ).map(({ keys: names, text, padText, stickText }) => (
-              <div key={text} className="pg-hud__row">
-                {names.filter((key) => !byPad || key !== "moveRight").map((key) => (
-                  <ActionPrint key={key} action={actionOf(key)}>
-                    <span className="pg-hud__key"><KeyPrint code={keybinds[key]} /></span>
-                  </ActionPrint>
-                ))}
-                {(byPad && padText) || (device !== "mouse" && stickText) || text}
-              </div>
-            ))}
-            {forwardWheel && !byPad
-              ? (
-                <div className="pg-hud__row">
-                  <span className="pg-hud__key"><KeyPrint code={forwardWheel} /></span>
-                  In a jump, without {formatKeyCode(keybinds.moveForward)}: scroll and look round, your speed turns with you
-                </div>
-              )
-              : null}
-            <div className="pg-hud__row">
-              <ActionPrint action="guns"><span className="pg-hud__key">B</span></ActionPrint>
-              Guns
-            </div>
-            {(device === "mouse" && keybinds.melee === "") || (byTouch && !hasFist)
-              ? null
-              : (
-                <div className="pg-hud__row">
-                  <ActionPrint action="melee">
-                    <span className="pg-hud__key"><KeyPrint code={keybinds.melee} /></span>
-                  </ActionPrint>
-                  {byTouch ? "The fist button: punch" : "Punch"}, harder in a jump
-                </div>
-              )}
-            {device === "mouse"
-              ? null
-              : (
-                <div className="pg-hud__row">
-                  <ActionPrint action="fire">{null}</ActionPrint>
-                  {withKnife ? <ActionPrint action="melee">{null}</ActionPrint> : null}
-                  {emptyHands}
-                </div>
-              )}
-            <div className="pg-hud__row">
-              <ActionPrint action="aim"><span className="pg-hud__key">Right click</span></ActionPrint>
-              {heavy}
-            </div>
-            {keybinds.inspect === "" && !byPad
-              ? null
-              : (
-                <div className="pg-hud__row">
-                  <ActionPrint action="inspect"><span className="pg-hud__key"><KeyPrint code={keybinds.inspect} /></span></ActionPrint>
-                  Inspect gun
-                </div>
-              )}
-            {zooms.length > 1
-              ? (
-                <div className="pg-hud__row">
-                  <ActionPrint action="zoom">
-                    <span className="pg-hud__key">{zoomKey ? <KeyPrint code={zoomKey} /> : "Wheel"}</span>
-                  </ActionPrint>
-                  While you aim: {zooms.map((zoom) => `${zoom}x`).join(" or ")}
-                </div>
-              )
-              : null}
-            {world !== "movement"
-              ? (
-                <div className="pg-hud__row">
-                  <ActionPrint action="botLevel"><span className="pg-hud__key">N</span></ActionPrint>
-                  Bot level: {BOT_DIFFICULTIES[hud.botDifficulty].label}
-                </div>
-              )
-              : null}
-            {onRange
-              ? (
-                <div className="pg-hud__row pg-hud__row--plain">
-                  Bot speed: {BOT_SPEEDS[hud.botSpeed].label} (shoot Speed on the back wall)
-                </div>
-              )
-              : null}
+            <HelpRows keys={keys} keybinds={keybinds} loadout={loadout} world={world} />
             <div className="pg-hud__row">
               <ActionPrint action="help"><span className="pg-hud__key">H</span></ActionPrint>
-              {byPad ? "Hold: hide" : "Hide"}
+              {byTouch ? "Tap to hide" : byPad ? "Hold: hide" : "Hide"}
             </div>
           </div>
         )
-        // A finger has no key for them.
-        : device === "touch" ? null : (
-          <div className="pg-hud__help pg-hud__help--closed">
-            <div className="pg-hud__row">
-              <ActionPrint action="guns"><span className="pg-hud__key">B</span></ActionPrint>
-              Guns
-            </div>
-            <div className="pg-hud__row">
-              <ActionPrint action="help"><span className="pg-hud__key">H</span></ActionPrint>
-              {byPad ? "Hold: help" : "Help"}
-            </div>
-          </div>
-        )}
+        : null}
     </div>
   );
 }

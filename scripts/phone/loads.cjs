@@ -10,7 +10,7 @@
  * Parts:
  *   visit    first and second visit: seconds and MB until the menu, and until all is there
  *   taps     tap to picture, for a gun, a paint, a collection, a sight, clothes, hair, a body, a page, a map
- *   sounds   the first shots after Play, after a pick in the rack and after a change of finish
+ *   sounds   the first shots after Play, after picks in the gun menu
  *
  * Options:
  *   --dist PATH    the build (default: dist of this repo)
@@ -227,7 +227,7 @@ const parts = {
         await tapPage(".gt-play");
         await game.until(() => document.querySelector(".app-shell.phase-playing"), null, 30_000);
         say(`map ${map}: play after`, `${Date.now() - from} ms`);
-        await game.playing();
+        await game.playing({ empty: true });
         await wait(1500);
         await game.tap("pause");
         await wait(500);
@@ -243,7 +243,7 @@ const parts = {
 
   async sounds(options, say) {
     const line = { mbit: options.line, latency: latencyOf(options.line) };
-    const strake = { loadout: { primary: "forge", sidearm: "wren", finishes: { forge: "strake", wren: "strake", viper: "strake" } } };
+    const strake = { loadout: { primary: "forge", sidearm: "wren", finishes: { forge: "strake", wren: "strake", viper: "strake", hush: "strake" } } };
     const game = await start({ ...options, base: options.site, line, query: "touch", early: watch, waits: false, storage: settingsWith(strake) });
     const { page, press, glass, tap, tapPage } = game;
     const files = ["forge", "forge-strake", "wren", "wren-strake", "viper", "viper-strake", "hush", "hush-strake"]
@@ -275,27 +275,25 @@ const parts = {
       const pressed = Date.now();
       await game.until(() => document.querySelector(".app-shell.playing.phase-playing") && document.querySelector(".touch-hud [data-place=fire]"), null, 60_000);
       say("play after", `${((Date.now() - pressed) / 1000).toFixed(1)} s`);
+      await tap("longGun");
+      await wait(600);
       let from = await shoot(7000);
       const play = from;
       /** What was heard is named at the end: the files for it would be in the way of the game's own. */
-      const told = [["Forge in Strake, right after Play", play]];
+      const told = [["Forge in Strake, drawn right after Play", play]];
       await tap("more");
       await tap("guns");
       await wait(500);
-      await tapPage('.gt-pr-gun[data-gun="viper"]');
+      await tapPage('.gt-rack-take[data-gun="viper"]');
       from = await page.evaluate(() => performance.now());
-      told.push(["Viper in Strake, picked in the rack", from]);
-      await tapPage(".gt-pr-head .gt-btn--accent");
+      told.push(["Viper in Strake, picked in the menu", from]);
       await wait(150);
       await shoot(6000);
       await tap("more");
       await tap("guns");
       await wait(500);
-      await tapPage('.gt-pr-gun[data-gun="hush"]');
-      await wait(300);
-      await tapPage('.gt-pr-tile[aria-label="Strake"]');
-      told.push(["Hush, picked and painted Strake in the rack", await page.evaluate(() => performance.now())]);
-      await tapPage(".gt-pr-head .gt-btn--accent");
+      await tapPage('.gt-rack-take[data-gun="hush"]');
+      told.push(["Hush in Strake, picked in the menu", await page.evaluate(() => performance.now())]);
       await wait(150);
       await shoot(7000);
       const ends = [...told.slice(1).map(([, at]) => at), Infinity];

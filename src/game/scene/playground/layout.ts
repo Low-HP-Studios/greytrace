@@ -340,15 +340,16 @@ export const DRONE_FIELD = {
 // off; shooting a section's activator plate switches it by hand. An off section's targets
 // are not updated, drawn or hit. The activators hang on the wall behind the
 // shooter, so nobody hits one while he trains; the bot arena has two more plates
-// for bot speed and difficulty. PlaygroundActivators draws the plates, their
+// for bot speed and difficulty. At the end of every row stand two about the
+// challenges: one starts that of the area, one switches all of those off. PlaygroundActivators draws the plates, their
 // labels and the light strips; PlaygroundController runs the on/off rules.
 
 export type PlaygroundSectionId = "range" | "bots" | "drones";
 
 export const PLAYGROUND_SECTION_IDS: readonly PlaygroundSectionId[] = ["range", "bots", "drones"];
 
-/** `challenge`: starts the timed challenge of its area (challenges/challenges.ts). */
-export type ActivatorPlateKind = "toggle" | "botSpeed" | "botDifficulty" | "challenge";
+/** `challenge`: starts the timed challenge of its area (challenges/challenges.ts). `challengeSwitch`: whether those do anything. */
+export type ActivatorPlateKind = "toggle" | "botSpeed" | "botDifficulty" | "challengeSwitch" | "challenge";
 
 export type ActivatorPlate = {
   id: string;
@@ -382,18 +383,23 @@ function outline(rect: Rect, width = 0.12): Rect[] {
 }
 
 const PLATES_OF: Record<PlaygroundSectionId, readonly { id: string; kind: ActivatorPlateKind }[]> = {
-  range: [{ id: "range", kind: "toggle" }, { id: "rangeChallenge", kind: "challenge" }],
+  range: [
+    { id: "range", kind: "toggle" }, { id: "rangeChallengeSwitch", kind: "challengeSwitch" }, { id: "rangeChallenge", kind: "challenge" },
+  ],
   bots: [
     { id: "bots", kind: "toggle" }, { id: "botSpeed", kind: "botSpeed" },
-    { id: "botDifficulty", kind: "botDifficulty" }, { id: "botChallenge", kind: "challenge" },
+    { id: "botDifficulty", kind: "botDifficulty" },
+    { id: "botChallengeSwitch", kind: "challengeSwitch" }, { id: "botChallenge", kind: "challenge" },
   ],
-  drones: [{ id: "drones", kind: "toggle" }, { id: "droneChallenge", kind: "challenge" }],
+  drones: [
+    { id: "drones", kind: "toggle" }, { id: "droneChallengeSwitch", kind: "challengeSwitch" }, { id: "droneChallenge", kind: "challenge" },
+  ],
 };
 
 /** In a row on the back wall, read from left to right by someone who has turned round. */
 export const ACTIVATOR_PLATES: readonly ActivatorPlate[] = PLAYGROUND_SECTION_IDS.flatMap((section) =>
-  PLATES_OF[section].map(({ id, kind }, index, { length }): ActivatorPlate => ({
-    id, section, kind, at: [switchPlace(getHall(section), length - 1 - index, length), SWITCHES.y, SWITCHES.z],
+  PLATES_OF[section].map(({ id, kind }, index): ActivatorPlate => ({
+    id, section, kind, at: [switchPlace(getHall(section), index), SWITCHES.y, SWITCHES.z],
   })));
 
 /** The line the player stands on, from wall to wall. */

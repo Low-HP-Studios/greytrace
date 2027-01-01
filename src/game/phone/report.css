@@ -20,7 +20,7 @@
 }
 
 /* On a phone the settings are a page over the pause, and the button would lie on it. */
-html[data-phone] .app-shell:has(.gt-pp, .gt-pr) .gt-report-open {
+html[data-phone] .app-shell:has(.gt-pp, .gt-rack.is-low) .gt-report-open {
   right: max(0.75rem, env(safe-area-inset-right, 0px));
 }
 

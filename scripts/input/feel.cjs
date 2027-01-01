@@ -142,7 +142,7 @@ async function stopsOn(kind, options, check) {
       ["a hidden page", () => show("hidden"), async () => { await show("visible"); await focus(true); await wait(200); await resume(); }],
       ["the plug", unplug, async () => { await pad.connect(); await wait(200); await resume(); }],
       ["the mouse", async () => { await page.mouse.move(300, 300); await page.mouse.move(460, 360, { steps: 12 }); }, () => pad.tap("l1")],
-      ["the main menu", () => game.inModule("/game/session.ts", ({ quitToMenu }) => quitToMenu()), async () => { await wait(300); await pad.tap("south"); await wait(1200); }],
+      ["the main menu", () => game.inModule("/game/session.ts", ({ quitToMenu }) => quitToMenu()), async () => { await wait(300); await pad.tap("south"); await wait(1200); await pad.tap("north"); await wait(1200); }],
     ];
     for (const [name, leave, back] of ways) {
       await pad.set("r2", 0);
@@ -587,7 +587,9 @@ const scenes = {
       await pad.connect();
       await page.evaluate(() => document.querySelector(".gt-play").click());
       await page.waitForFunction(() => document.pointerLockElement && document.querySelector(".app-shell.playing"), { timeout: 20_000 });
-      await wait(1500);
+      await wait(300);
+      await page.keyboard.press("1");
+      await wait(1200);
       const before = await state();
       await page.mouse.move(640, 360);
       await page.mouse.down();

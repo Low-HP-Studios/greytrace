@@ -8,12 +8,11 @@ const { getWeapon, WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts
 const { IRON_SIGHTS } = await loadModule("/src/game/weapons/iron-sights.ts");
 const { opticOfModel, opticUrl } = await loadModule("/src/game/weapons/optics.ts");
 const {
-  getDefaultSight, getLoadoutSight, getNextSight, getOpticsOf, getOwnOptic, isScope, getSightChoices, getSightView, SIGHT_NAMES, withLoadoutSight,
+  getDefaultSight, getLoadoutSight, getNextSight, getOpticsOf, getOwnOptic, isScope, getSightChoices, getSightView, listSights, SIGHT_NAMES, withLoadoutSight,
 } = await loadModule("/src/game/weapons/sight-choice.ts");
 const { buildGunRig, findOptic, showSight } = await loadModule("/src/game/weapons/gun-rig.ts");
 const { getPictureLayers, getPictureUrls } = await loadModule("/src/game/hud/rack/gun-pictures.ts");
-const { PickHistory } = await loadModule("/src/game/hud/rack/pick-history.ts");
-const { getSlotKeys, GUN_BY_KEY, RACK_KEY, SIGHT_KEY, UNDO_KEY } = await loadModule("/src/game/hud/rack/rack-places.ts");
+const { getSlotKeys, GUN_BY_KEY, RACK_KEY, SIGHT_KEY } = await loadModule("/src/game/hud/rack/rack-places.ts");
 const { parsePersistedSettings } = await loadModule("/src/game/settings/settings-storage.ts");
 const guns = JSON.parse(readFileSync(new URL("../public/assets/weapons/weapons.json", import.meta.url), "utf8"));
 
@@ -75,7 +74,9 @@ describe("the sight in the loadout", () => {
     for (const id of WEAPON_IDS) {
       const seen = [getDefaultSight(id)];
       for (let next = getNextSight(id, seen[0]); next !== seen[0]; next = getNextSight(id, next)) seen.push(next);
-      assert.deepEqual(seen, getSightChoices(id), id);
+      assert.deepEqual([...seen].sort(), [...getSightChoices(id)].sort(), id);
+      // In the order of the menu: the irons first on every gun, its scope last.
+      assert.deepEqual([...seen.slice(seen.indexOf("irons")), ...seen.slice(0, seen.indexOf("irons"))], listSights(id), id);
     }
     assert.equal(getNextSight("arc", "irons"), "dot");
   });
@@ -94,24 +95,8 @@ describe("the sight in the loadout", () => {
 
 describe("the sight in the rack", () => {
   test("its key is no other key of the rack, also when the player has a gun on it", () => {
-    assert.ok(!GUN_BY_KEY.has(SIGHT_KEY) && SIGHT_KEY !== UNDO_KEY && SIGHT_KEY !== RACK_KEY);
+    assert.ok(!GUN_BY_KEY.has(SIGHT_KEY) && SIGHT_KEY !== RACK_KEY);
     assert.deepEqual(getSlotKeys({ equipRifle: [SIGHT_KEY], equipSniper: ["Digit2"] }), { primary: ["Digit1"], sidearm: ["Digit2"] });
-  });
-
-  test("undo takes sights and guns back in turn", () => {
-    const history = new PickHistory();
-    let loadout = withLoadoutSight(CARRIED, "forge", "irons");
-    history.add({ gun: "forge", from: "dot", to: "irons" });
-    loadout = { ...loadout, primary: "kestrel" };
-    history.add({ slot: "slotA", from: "forge", to: "kestrel", hand: "slotA" });
-    assert.equal(history.last(loadout).to, "kestrel");
-    history.drop();
-    loadout = { ...loadout, primary: "forge" };
-    assert.deepEqual(history.last(loadout), { gun: "forge", from: "dot", to: "irons" });
-    // The menu has changed it since: nothing to take back.
-    assert.equal(history.last(withLoadoutSight(loadout, "forge", "holo")), null);
-    history.drop();
-    assert.equal(history.last(loadout), null);
   });
 
   test("the picture has the chosen sight on it, and all others are ready", () => {

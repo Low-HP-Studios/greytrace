@@ -5,6 +5,7 @@ import { formatKeyCode } from "../../settings-labels";
 import type { CharacterMotion, GameSettings } from "../../types";
 import { useHasKeys } from "../../phone/has-keys";
 import { type BindingCapture, type BindingKey, isWheel, type KeyMove, type KeyPlace } from "../bindings";
+import { ChallengePlatesField } from "../ChallengePlatesField";
 import { FIXED_KEYS, type KeyConflict } from "../key-conflicts";
 import { BINDING_ROWS } from "../settings-constants";
 
@@ -69,6 +70,9 @@ export function ControlsTab({
             ))}
           </div>
         </div>
+      </MenuSection>
+      <MenuSection title="On the range" blurb="What shooting the switches does.">
+        <ChallengePlatesField />
       </MenuSection>
       {hasKeys ? <MenuSection
         title="Keys"
