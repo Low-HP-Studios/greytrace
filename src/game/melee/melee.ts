@@ -249,6 +249,8 @@ export class Melee {
     this.now.hand = "left";
     this.now.item = "fists";
     this.now.blow = "slash";
+    // (Goes with the item: a knife's row in a bare hand has no picture.)
+    this.now.row = "punch";
   }
 
   private isBeforeLanding(): boolean {
