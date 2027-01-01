@@ -8,8 +8,9 @@
   point       the index finger straight up out of an easy fist, and the knife turns about its own +X on it, over the other fingers
   roll        the knife across the backs of the open fingers
 
-`left` is the reverse grip in a mirror, for the hand that takes the knife over for a moment. Its turn is that of the palm: along the
-fingers, to the thumb, out of it.
+  left        for the hand that takes the knife over for a moment: all four fingers round the grip beside the ring, which is still on
+              the other hand's finger then, the blade past the thumb. It is solved with the right hand and written in a mirror; its turn
+              is that of the palm: along the fingers, to the thumb, out of it.
 A hold with a fault (Held.faults) is refused and the exit code is 1. --views draws each from six sides: look at them.
 Output: src/game/weapons/melee-looks/<knife>-holds.json, with what it was made from (`made`, checked by tests/melee-looks.test.mjs).
 After a change to the knife, a hand or a body's height run it again.
@@ -37,6 +38,7 @@ from grips.hand import Hand  # noqa: E402
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 ASSETS = os.path.join(ROOT, "public", "assets")
 BODIES = {"m": ("m-noedge", "gt_m_body_noedge"), "f": ("f-swat", "gt_f_body_swat")}
+COLLAR = 0.0297                # the front end of the grip along the knife, as in <knife>.ts (metres)
 GAME_HEIGHT = 1.65             # CHARACTER_TARGET_HEIGHT
 
 
@@ -89,6 +91,7 @@ def main():
             "axleReverse": lambda: kg.axle(hand, scale, triangles, solid, ring),
             "point": lambda: kg.axle(hand, scale, triangles, solid, ring, kg.POINT, 0.9),
             "roll": lambda: kg.roll(hand, scale, triangles, solid),
+            "left": lambda: kg.taken(hand, scale, anywhere, ring, COLLAR),
         }
         out[name] = {}
         for kind, make in makers.items():
@@ -100,7 +103,7 @@ def main():
             turns = hand.locals(held.bend)
             out[name][kind] = {"wrist": short(held.wrist), "turn": short(matrix_quat(held.turn)),
                                "fingers": [v for bone in hand.bones[1:] for v in short(matrix_quat(turns[bone]))]}
-            if kind == "reverse":
+            if kind == "left":
                 other = Hand(glb, "Left", GAME_HEIGHT / height)
                 wrist, turn = kg.mirrored(held)
                 joints = other.locals(held.bend)
