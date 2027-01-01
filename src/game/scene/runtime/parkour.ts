@@ -226,6 +226,9 @@ export class Parkour {
   private lastAge = 1e9;
   /** Seconds since anything of this was on the body. */
   private quiet = 1;
+  private wasCarried = false;
+  /** Where the left one was drawn after `keepHands`, if something took it from there (`leftTaken`). */
+  private readonly taken = { on: false, fromFeet: new THREE.Vector3(), quat: new THREE.Quaternion() };
   /** What the hands were solved to in the last frame, and where they were (`keepHands`). */
   private held: object | null = null;
   private solved = false;
@@ -803,10 +806,11 @@ export class Parkour {
    * After the arms are solved, to `held`: a gun, or null for the free arms above. When that
    * changes, both hands go there from where they were. First person, they are seen from `eye`, and
    * the shoulders turn to a gun at once; from outside they stay with the shoulders (null).
-   * `carried`: the hands bring or fetch a gun (gun-draw.ts) and have their own way.
+   * `carried`: the hands bring or fetch a gun (gun-draw.ts) and have their own way. Cut short by V, they go on from there.
    */
   keepHands(skeleton: StanceSkeleton, held: object | null, eye: THREE.Vector3 | null, carried = false): void {
-    const swapped = this.wasSolved && held !== this.held && !carried;
+    const swapped = this.wasSolved && (held !== this.held || this.wasCarried) && !carried;
+    this.wasCarried = carried;
     if (carried) {
       const { left, right } = this.kept;
       left.t = left.turned = right.t = right.turned = 1;
@@ -817,10 +821,25 @@ export class Parkour {
       this.emptiedFor = 0;
       this.emptiedUp = smoothstep(this.cue.gunUp * 2.5 - 0.5);
     } else this.emptiedFor += this.dt;
+    const letGo = this.taken.on && eye !== null && !this.keptFromEye;
+    this.taken.on = false;
+    if (letGo) {
+      this.kept.left.fromFeet.copy(this.taken.fromFeet);
+      this.kept.left.quat.copy(this.taken.quat);
+    }
     // (On the edge the left one stays where it is, whatever the other holds.)
-    this.keepHand(skeleton.left, this.kept.left, swapped && this.hand.phase !== "hold", eye);
+    this.keepHand(skeleton.left, this.kept.left, (swapped || letGo) && this.hand.phase !== "hold", eye);
     this.keepHand(skeleton.right, this.kept.right, swapped, eye);
     this.keptFromEye = eye !== null;
+  }
+
+  /** After `keepHands`: the left hand was at the knife's sheath instead. On V it goes on from there. */
+  leftTaken(skeleton: StanceSkeleton): void {
+    if (!skeleton.left) return;
+    skeleton.left.hand.matrixWorld.decompose(_plant, _quat, _way);
+    this.toBody(_plant, this.at, this.taken.fromFeet);
+    this.taken.quat.copy(this.unturned(_quat));
+    this.taken.on = true;
   }
 
   private keepHand(chain: ArmChain | null, kept: KeptHand, swapped: boolean, eye: THREE.Vector3 | null): void {

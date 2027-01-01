@@ -86,6 +86,13 @@ export class GunDraw {
   elbowUp = 0;
   /** Runs at the moment. */
   on = false;
+  /** The gun as it lies in the right hand, or would: a change of the view (view-change.ts) goes on from there, and `goAlong` follows it. */
+  readonly inHand = new THREE.Object3D();
+  private readonly grip = new THREE.Vector3();
+  private readonly gripTurn = new THREE.Quaternion();
+  private inHolster = false;
+  /** In this frame the hand sets off on a way of its own, or takes the gun: whatever it still had to go is in that. */
+  anew = false;
 
   /** Where the right hand was last drawn, in the chest's frame. */
   private readonly last = new THREE.Vector3();
@@ -106,13 +113,13 @@ export class GunDraw {
   private leftGoes = 0;
 
   reset(): void {
-    this.known = this.leftKnown = this.on = false;
+    this.known = this.leftKnown = this.on = this.inHolster = false;
     this.goal = null;
     this.rightHolds = this.leftHolds = 1;
     this.elbowUp = 0;
   }
 
-  /** At the end of every frame seen from outside: where the hands are. */
+  /** At the end of every frame: where the hands are. */
   remember(right: THREE.Object3D, left: THREE.Object3D, chest: THREE.Vector3, chestTurn: THREE.Quaternion): void {
     _back.copy(chestTurn).invert();
     right.matrixWorld.decompose(_a, _q, _b);
@@ -124,9 +131,14 @@ export class GunDraw {
     this.known = true;
   }
 
+  /** Another gun in the picture while the hand is still on its way out of the other view: it sets off from where it is. */
+  setOff(): void {
+    this.goal = null;
+  }
+
   /** No switch: the next one starts anew. */
   rest(): void {
-    this.on = this.leftKnown = false;
+    this.on = this.leftKnown = this.inHolster = false;
     this.goal = null;
     this.rightHolds = this.leftHolds = 1;
     this.elbowUp = 0;
@@ -177,6 +189,7 @@ export class GunDraw {
 
     const away = gunAway(lowered);
     const rests = lowered >= 1 - HAND_ALONE;
+    this.anew = rests !== this.inHolster;
     if (away > 0) {
       this.place(gun, away, own, way, chest, chestTurn);
       if (!rests) this.withinReach(gun, grip, arm, away);
@@ -205,6 +218,7 @@ export class GunDraw {
       const goal = hold ?? "front";
       if (goal !== this.goal) {
         this.goal = goal;
+        this.anew = true;
         this.gone = 0;
         this.turn.begin();
         if (this.known) {
@@ -245,6 +259,28 @@ export class GunDraw {
     _a.subVectors(targets.rightWrist, chest).applyQuaternion(_back);
     this.elbowUp = smoothstep((0.12 - _a.z) / 0.2) * smoothstep((_a.y + 0.12) / 0.2);
     targets.rightComfort = targets.leftComfort = false;
+
+    this.inHolster = rests;
+    this.grip.copy(grip);
+    this.gripTurn.copy(gripTurn);
+    this.inHand.quaternion.copy(targets.rightQuat).multiply(_r.copy(gripTurn).invert());
+    this.inHand.position.copy(targets.rightWrist).sub(_a.copy(grip).applyQuaternion(this.inHand.quaternion));
+  }
+
+  /** After `carry`, when `inHand` was moved: the right hand goes there, with what is in it. */
+  goAlong(gun: THREE.Object3D, targets: GunHandTargets): void {
+    const { position, quaternion } = this.inHand;
+    targets.rightWrist.copy(this.grip).applyQuaternion(quaternion).add(position);
+    targets.rightQuat.copy(quaternion).multiply(this.gripTurn);
+    if (this.inHolster) return;
+    // What the left one still has of it comes too.
+    _q.copy(quaternion).multiply(_r.copy(gun.quaternion).invert());
+    _a.subVectors(targets.leftWrist, gun.position).applyQuaternion(_q).add(position);
+    targets.leftWrist.lerp(_a, this.leftHolds);
+    _r.copy(_q).multiply(targets.leftQuat);
+    targets.leftQuat.slerp(_r, this.leftHolds);
+    gun.position.copy(position);
+    gun.quaternion.copy(quaternion);
   }
 
   private place(gun: THREE.Object3D, away: number, own: Holstered, way: (typeof WAYS)[HolsterPlace], chest: THREE.Vector3, chestTurn: THREE.Quaternion): void {

@@ -3261,8 +3261,13 @@ export const GameplayRuntime = forwardRef<
           stanceSkeleton, displayedGun, ikWeaponGroup, weaponHandAttach, characterModelScale, handReload, _gunHandTargets,
         );
       }
+      const brings = byHand && stanceSlot !== null && getChestFrame(stanceSkeleton, _chestFramePos, _chestFrameQuat) &&
+        resolveHolsterHandPose(
+          stanceSlot, displayedGun, gunsRef.current[stanceSlot === "slotA" ? "slotB" : "slotA"], characterBackBoneRef.current,
+          backWeaponAttachRef.current, stanceSkeleton.thigh, thighHolsterAttachRef.current, characterModelScale, _holsterPose,
+        );
       if (
-        !firstPerson &&
+        !firstPerson && !brings &&
         viewChange?.step(ikWeaponGroup, displayedGun, false, playerPosition, controller.getAimYaw(), controller.getAdsLerp(), clampedDelta, stanceSkeleton.right, _gunHandTargets.rightWrist)
       ) {
         ikWeaponGroup.updateMatrixWorld(true);
@@ -3270,13 +3275,7 @@ export const GameplayRuntime = forwardRef<
           stanceSkeleton, displayedGun, ikWeaponGroup, weaponHandAttach, characterModelScale, handReload, _gunHandTargets,
         );
       }
-      if (
-        byHand && ownGrip && stanceSkeleton.right && stanceSlot && getChestFrame(stanceSkeleton, _chestFramePos, _chestFrameQuat) &&
-        resolveHolsterHandPose(
-          stanceSlot, displayedGun, gunsRef.current[stanceSlot === "slotA" ? "slotB" : "slotA"], characterBackBoneRef.current,
-          backWeaponAttachRef.current, stanceSkeleton.thigh, thighHolsterAttachRef.current, characterModelScale, _holsterPose,
-        )
-      ) {
+      if (brings && ownGrip && stanceSkeleton.right) {
         const comes = switchState.toSlot === switchState.shownSlot;
         const nextSlot = comes ? null : switchState.toSlot;
         const nextGun = nextSlot ? gunsRef.current[nextSlot] : null;
@@ -3286,12 +3285,17 @@ export const GameplayRuntime = forwardRef<
           thighHolsterAttachRef.current, characterModelScale, _nextHolster,
         ) ? nextGrip : null;
         const { lowered, lowerMs, raiseMs } = switchState;
+        if (viewChange?.leaves(displayedGun)) gunDraw.setOff();
         gunDraw.carry(
           ikWeaponGroup, _gunHandTargets, lowered, comes,
           _holsterPose, ownGrip, next ? _nextHolster : null, next,
           comes ? (lowered - 1 + HAND_ALONE) * raiseMs : (1 - lowered) * lowerMs + (next ? HAND_ALONE * raiseMs : 0),
           stanceSkeleton.right, stanceSkeleton.left, _chestFramePos, _chestFrameQuat, clampedDelta,
         );
+        // (After V the hand goes on from where it was, and here that is not where the gun would be held.)
+        if (viewChange?.step(gunDraw.inHand, displayedGun, false, playerPosition, controller.getAimYaw(), 0, clampedDelta, stanceSkeleton.right, _gunHandTargets.rightWrist, gunDraw.anew)) {
+          gunDraw.goAlong(ikWeaponGroup, _gunHandTargets);
+        }
         ikWeaponGroup.updateMatrixWorld(true);
       } else gunDraw.rest();
       if (!firstPerson) restChestTurn();
@@ -3388,8 +3392,7 @@ export const GameplayRuntime = forwardRef<
     if (knifeShown && displayedGun && stanceSkeleton) knifeHand.pose(knifeShown, _knifeBody, stanceSkeleton);
     // (Empty hands move on: the next gun is fetched from where they are then, and without what the sheath wants of the left one, which comes over it.)
     if (!displayedGun) gunDraw.rest();
-    if (firstPerson) gunDraw.reset();
-    else if (stanceSkeleton?.right && stanceSkeleton.left && getChestFrame(stanceSkeleton, _chestFramePos, _chestFrameQuat)) {
+    if (stanceSkeleton?.right && stanceSkeleton.left && getChestFrame(stanceSkeleton, _chestFramePos, _chestFrameQuat)) {
       gunDraw.remember(stanceSkeleton.right.hand, stanceSkeleton.left.hand, _chestFramePos, _chestFrameQuat);
     }
     const sheathed = sheath && knife && knifeHolds && holdsKnife && !restPoseOnly && presentation.phase === "playing" && stanceSkeleton?.left && stanceSkeleton.right
@@ -3410,6 +3413,7 @@ export const GameplayRuntime = forwardRef<
       _sheathFrame.lies.copy(_knifeBody.turn).multiply(turn);
       if (!firstPerson) {
         sheathDraw.place(_sheathFrame);
+        if (motionPosing && sheathDraw.reach > 0) playerMotion.parkour.leftTaken(stanceSkeleton);
         gripFingersRef.current?.layLeft(sheathDraw.fingers, sheathDraw.hooked);
       }
     } else if (sheath) sheath.root.visible = false;

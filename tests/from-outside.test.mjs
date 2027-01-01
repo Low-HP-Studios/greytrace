@@ -15,6 +15,7 @@ const { DEFAULT_CONTROL_BINDINGS, DEFAULT_SECOND_KEYS } = await loadModule("/src
 const { HAND_ALONE } = await loadModule("/src/game/Weapon.ts");
 const { solveArmIK } = await loadModule("/src/game/scene/runtime/arm-ik.ts");
 const { GunDraw, gunAway } = await loadModule("/src/game/scene/runtime/gun-draw.ts");
+const { ViewChange } = await loadModule("/src/game/scene/runtime/view-change.ts");
 const { SheathDraw } = await loadModule("/src/game/scene/runtime/sheath-draw.ts");
 const { createKnifeSheath } = await loadModule("/src/game/scene/runtime/knife-sheath.ts");
 const { createGunHandTargets, createStanceSkeleton, getChestFrame } = await loadModule("/src/game/scene/runtime/weapon-stance.ts");
@@ -167,7 +168,7 @@ describe("a gun from the back or the thigh", () => {
   const LOWER = 240;
 
   /** Away and up again, with the gun where a hold before the chest has it. */
-  async function swing(who, place, hz) {
+  async function swing(who, place, hz, ownView = () => false) {
     const he = await createSomebody(who);
     he.motion.reset();
     play(he, 60, [], 100);
@@ -180,6 +181,8 @@ describe("a gun from the back or the thigh", () => {
       position: new THREE.Vector3(...(place === "back" ? [-0.1, 0.12, -0.2] : [-0.22, -0.5, 0])).applyQuaternion(turn).add(chest),
     };
     const draw = new GunDraw();
+    const change = new ViewChange();
+    const feet = new THREE.Vector3();
     const gun = new THREE.Object3D();
     const targets = createGunHandTargets();
     const rows = [];
@@ -189,7 +192,9 @@ describe("a gun from the back or the thigh", () => {
       const comes = ms > LOWER;
       const lowered = comes ? Math.max(0, 1 - (ms - LOWER) / RAISE) : ms / LOWER;
       // The hold of this frame, as the code before it leaves it.
-      gun.position.set(-0.08, -0.05, 0.3).applyQuaternion(turn).add(chest);
+      const inside = ownView(ms);
+      // (Before his own eyes it goes down in front of him.)
+      gun.position.set(-0.08, (inside ? 0.05 - 0.4 * lowered : -0.05), inside ? 0.34 : 0.3).applyQuaternion(turn).add(chest);
       gun.quaternion.copy(turn);
       gun.quaternion.copy(turn).multiply(TO_GROUP.clone().invert());
       for (const side of ["right", "left"]) {
@@ -198,7 +203,23 @@ describe("a gun from the back or the thigh", () => {
       }
       targets.hasLeft = true;
       const leftMs = comes ? (lowered - 1 + HAND_ALONE) * RAISE : (1 - lowered) * LOWER;
-      draw.carry(gun, targets, lowered, comes, own, grip, null, null, leftMs, he.skeleton.right, he.skeleton.left, chest, turn, dt / 1000);
+      const { right } = he.skeleton;
+      const step = (group, anew) => change.step(group, own, inside, feet, 0, 0, dt / 1000, right, targets.rightWrist, anew);
+      if (inside) {
+        draw.rest();
+        const was = gun.position.clone();
+        const wasTurn = gun.quaternion.clone().invert();
+        if (step(gun, false)) {
+          const by = gun.quaternion.clone().multiply(wasTurn);
+          for (const side of ["right", "left"]) {
+            targets[`${side}Wrist`].sub(was).applyQuaternion(by).add(gun.position);
+            targets[`${side}Quat`].premultiply(by);
+          }
+        }
+      } else {
+        draw.carry(gun, targets, lowered, comes, own, grip, null, null, leftMs, right, he.skeleton.left, chest, turn, dt / 1000);
+        if (step(draw.inHand, draw.anew)) draw.goAlong(gun, targets);
+      }
       solveArmIK(he.skeleton.right, targets.rightWrist, targets.rightQuat, pole, 1);
       solveArmIK(he.skeleton.left, targets.leftWrist, targets.leftQuat, pole, 1);
       he.root.updateMatrixWorld(true);
@@ -212,6 +233,20 @@ describe("a gun from the back or the thigh", () => {
     }
     return { rows, own };
   }
+
+  test("V in the middle of it: the right hand goes on from where it is, in both directions", async () => {
+    for (const place of ["back", "thigh"]) {
+      for (const at of [60, 140, 230, 300, 420, 600]) {
+        for (const first of [true, false]) {
+          const { rows } = await swing(WHO[0], place, 60, (ms) => (ms < at) === first);
+          for (let i = 1; i < rows.length; i += 1) {
+            const pace = rows[i].right.distanceTo(rows[i - 1].right);
+            assert.ok(pace < 0.17, `${place}, V at ${at} ${first ? "out" : "in"}, ${rows[i].ms.toFixed(0)} ms: ${(pace * 100).toFixed(0)} cm in one frame`);
+          }
+        }
+      }
+    }
+  });
 
   test("moves only with the hand round it, and is in both hands before it can fire", async () => {
     for (const who of WHO) {
