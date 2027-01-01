@@ -46,7 +46,7 @@
   grid-auto-rows: 1fr;
   max-height: 40rem;
   border: 1px solid var(--gt-line);
-  background: rgba(14, 16, 18, 0.5);
+  background: rgba(13, 23, 28, 0.9);
 }
 
 .gt-ch-row {

@@ -155,11 +155,7 @@
 }
 
 .gt-first > .gt-play {
-  display: grid;
   grid-area: play;
-  grid-template-columns: 1fr;
-  place-content: center;
-  justify-items: center;
   align-self: end;
   width: 100%;
   height: clamp(4rem, 24vh, 7rem);

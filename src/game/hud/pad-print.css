@@ -69,18 +69,7 @@
   box-shadow: 0 0 0 3px #0b0d0f;
 }
 
-/* The Play button has a cut corner, which would cut the frame, too: it shows its own color as the frame. */
-.app-shell[data-device="pad"] .gt-play:focus {
-  outline: 0;
-  box-shadow: none;
-}
-
-.app-shell[data-device="pad"] .gt-play:focus::before {
-  inset: 4px;
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 1rem), calc(100% - 1rem) 100%, 0 100%);
-  transform: none;
-}
-
+/* The big button has a cut corner, which would cut the frame: it turns white instead (kit.css). */
 /* Controls that stand edge to edge, and where a page ends right beside them. */
 .app-shell[data-device="pad"] :is(.gt-nav-tab, .gt-mode-option, .gt-settings-tab, .run-buttons button):focus {
   outline-offset: -2px;
@@ -121,11 +110,6 @@
 }
 
 /* Each hint line in its place. */
-.gt-footer .pad-hints {
-  /* As high as the line it stands in for, or the whole page would move. */
-  margin: -0.4em 0 -0.4em auto;
-}
-
 .gt-settings-main > .pad-hints {
   padding: 0.7rem var(--gt-pad-x) 0.8rem 1.5rem;
   border-top: 1px solid var(--gt-line);
