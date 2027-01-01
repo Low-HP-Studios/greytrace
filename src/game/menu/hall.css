@@ -91,6 +91,13 @@ html[data-hall]:not([data-phone]) {
   background-position: 90% 88%;
 }
 
+/* A very wide window cuts more off above: his head stays under the top bar. */
+@media (min-aspect-ratio: 21/10) {
+  .gt-hall.is-play i {
+    background-position: 90% 72%;
+  }
+}
+
 /* Another place settles round his feet. */
 .gt-hall.is-play i.is-new {
   transform-origin: 85% 92%;

@@ -4,6 +4,7 @@
  * directions of the map, with his feet at 0. The number of lights stays that of the other pages, so no shader changes.
  */
 import * as THREE from "three";
+import { isPhone } from "../../phone/phone-profile";
 import { DAY_ENVIRONMENT, type SceneLighting } from "../../scene/day-environment";
 import { createHallEnvironment, HALL_KEY_DIRECTION, HALL_LIGHTING } from "../../scene/hall/hall-environment";
 import { SUN_DIRECTION } from "../../scene/runtime/sun-shadow";
@@ -60,6 +61,8 @@ export class PlaceView {
     if (!place) {
       this.scene.remove(this.group);
       this.lights.reset();
+      // 6 MB, and a phone has no room for them beside his clothes. It is made again when he comes back to Play.
+      if (isPhone) this.letGoOfHall();
       return;
     }
     const { light, from, shadow, contact } = LIGHTS[place.light];
@@ -89,9 +92,14 @@ export class PlaceView {
     camera.setViewOffset(cut.pictureWidth, cut.pictureWidth / PICTURE_SHAPE, cut.left, cut.top, cut.width, cut.height);
   }
 
+  private letGoOfHall() {
+    this.hall?.dispose();
+    this.hall = null;
+  }
+
   dispose() {
     this.set(null);
-    this.hall?.dispose();
+    this.letGoOfHall();
     this.ground.geometry.dispose();
     this.ground.material.dispose();
     this.contact.spot.geometry.dispose();

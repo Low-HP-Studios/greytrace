@@ -235,6 +235,8 @@ export class Inspector {
     const keepView = this.view.current?.key.startsWith("body|") ?? false;
     this.view.show(body.subject, keepView, place);
     this.guns.keep(MAX_GUNS_BESIDE_BODY);
+    // Also the gun of the page before, if it was still loading.
+    void this.guns.settled().then(() => !outdated() && this.guns.keep(MAX_GUNS_BESIDE_BODY));
     // His views go by what he holds and how tall he is.
     if (keepView && (changed || !seen)) this.view.lookAgain();
     return "shown";

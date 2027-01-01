@@ -146,6 +146,18 @@ describe("what the menu keeps ready", () => {
     assert.deepEqual(shelf.items().map(({ name }) => name), ["b", "d"]);
   });
 
+  test("what came after the tidying goes, too, once it is there", async () => {
+    const gone = [];
+    const shelf = new Shelf(3, () => false);
+    const late = createWait();
+    void shelf.get("a", () => late.promise);
+    shelf.keep(0);
+    const settled = shelf.settled().then(() => shelf.keep(0));
+    late.done(createItem("a", gone));
+    await settled;
+    assert.deepEqual(gone, ["a"]);
+  });
+
   test("what was missing is asked for again", async () => {
     const shelf = new Shelf(2, () => false);
     assert.equal(await shelf.get("a", async () => null), null);

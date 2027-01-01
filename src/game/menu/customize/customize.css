@@ -330,6 +330,11 @@
   align-self: start;
 }
 
+/* The picture of him ends under the edge. */
+.gt-card-picture:has(.is-fists) {
+  mask-image: linear-gradient(180deg, #000 70%, transparent);
+}
+
 .gt-card:has(.is-fists) {
   padding-top: 0;
 }
@@ -550,6 +555,17 @@
 
   .gt-cz > .gt-sentence :is(.gt-play, .gt-done) {
     height: 3.4rem;
+  }
+}
+
+@media (max-height: 800px) and (max-width: 1160px) {
+  .is-guns .gt-row {
+    grid-template-columns: 4rem 1fr;
+    gap: 0.45rem;
+  }
+
+  .is-guns .gt-row .gt-still {
+    width: min(3.9rem, calc(1.65rem * var(--ratio) / (1 + var(--over))));
   }
 }
 

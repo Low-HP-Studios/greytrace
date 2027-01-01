@@ -47,6 +47,11 @@ export class Shelf<K, T extends { dispose: () => void }> {
     this.tidy();
   }
 
+  /** Resolves when what is on its way now is there. It came after the last tidying, and nobody may want it any more. */
+  async settled(): Promise<void> {
+    await Promise.all(this.requests.values());
+  }
+
   private tidy(newest?: K) {
     for (const key of [...this.requests.keys()]) {
       if (this.ready.size <= this.limit) return;

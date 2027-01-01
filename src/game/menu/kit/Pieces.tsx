@@ -93,7 +93,7 @@ export const SentenceBar = ({ on, worn, looking, onEquip }: {
   <div className={`gt-sentence${looking === null ? " is-worn" : ""}`} role="group" aria-label="What you wear">
     <p>
       <TickIcon />
-      <span>{on} <b>{worn}</b></span>
+      <span><em>{on}</em> <b>{worn}</b></span>
     </p>
     <p aria-live="polite">{looking === null ? null : <span>Looking at <b>{looking}</b></span>}</p>
     {/* One button all the time, so the focus stays on it when he has pressed it. */}

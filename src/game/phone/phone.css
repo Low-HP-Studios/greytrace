@@ -451,6 +451,11 @@ html[data-phone] .gt-menu {
     text-overflow: ellipsis;
   }
 
+  /* One line has room over the button. */
+  html[data-phone] .gt-sentence em {
+    display: none;
+  }
+
   /* What he wears stands on its tile. */
   html[data-phone] .gt-sentence:not(.is-worn) p:first-child {
     display: none;

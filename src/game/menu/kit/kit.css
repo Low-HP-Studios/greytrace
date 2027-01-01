@@ -414,6 +414,10 @@
   line-height: 1.2;
 }
 
+.gt-sentence em {
+  font-style: normal;
+}
+
 .gt-sentence b {
   display: block;
   color: var(--gt-lamp);
