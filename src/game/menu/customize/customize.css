@@ -446,6 +446,21 @@
     --gap: 1.1rem;
   }
 
+  /* The tick alone: the word would push the name. */
+  .gt-cz .gt-is-worn {
+    gap: 0;
+    font-size: 0;
+  }
+
+  /* He has up to eight tiles: they take the whole width. */
+  .gt-cz.is-character {
+    grid-template-areas: 'list stage side' 'tiles tiles tiles' 'foot foot foot';
+  }
+
+  .is-character .gt-cz-name h1 {
+    font-size: min(5vw, 12vh);
+  }
+
   .gt-tries > p {
     display: none;
   }
@@ -492,6 +507,10 @@
   .gt-tries .gt-plain {
     padding: 0 0.65rem;
     font-size: 0.9rem;
+  }
+
+  .gt-cz > .gt-sentence {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--side);
   }
 
   .gt-pick {

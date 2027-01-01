@@ -1,6 +1,7 @@
 import { type ReactNode, useId } from "react";
 import { PadPicturePrint } from "../../hud/PadPrint";
 import { useDevice } from "../../input/hands";
+import type { Room } from "../inspector/live-view";
 import { SectionLabel } from "../kit/Pieces";
 import { stepOnArrow } from "../step-on-arrow";
 
@@ -27,6 +28,14 @@ export function CustomizeLayout({ kind, list, stage, tiles, side, foot }: {
     </div>
   );
 }
+
+/** A phone with all the bars of its browser: there the model stands between the three parts and its name. The same height is in phone.css. */
+const TINY_GLASS = 300;
+/** A small phone; in phone.css, too. */
+export const NARROW_GLASS = 843;
+
+export const getRoomHere = (isLowGlass: boolean, room: Room, low: Room, tiny: Room): Room =>
+  !isLowGlass ? room : window.innerHeight > TINY_GLASS ? low : tiny;
 
 /** What a row or tile of a group needs: one Tab stop for all, and the arrow keys. */
 export type PickOf = { picked: boolean; tabIndex: number; onClick: () => void; "data-option": string };

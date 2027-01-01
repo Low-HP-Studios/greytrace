@@ -19,7 +19,7 @@ import { ChoiceRow, ListRow, SentenceBar, Tile } from "../kit/Pieces";
 import { StillGun } from "../StillGun";
 import { describeFinish, describeGunLook, describeGunWear, describeKind, getPaints, getSkins, getStandardPaint, nameGun, nameSight } from "./describe";
 import type { Wear } from "./looking-at";
-import { CustomizeLayout, Group, StageName, Try } from "./Parts";
+import { CustomizeLayout, getRoomHere, Group, StageName, Try } from "./Parts";
 import { useLookingAtGun } from "./use-looking-at";
 
 const BAYS = RACK_BAYS.map((bay) => ({ id: bay.id, name: bay.id === "primary" ? "Main guns" : "Sidearms", guns: listGuns(bay).map((id) => ({ id })) }));
@@ -29,6 +29,7 @@ const ALL_GUNS = BAYS.flatMap(({ guns }) => guns.map(({ id }) => id));
 const ROOM = { left: 1.6, right: 1.6, top: 7.4, bottom: 3.6 };
 /** On a phone the name stands beside the tabs. */
 const LOW_ROOM = { left: 1, right: 1, top: 2.9, bottom: 2.9 };
+const TINY_ROOM = { left: 13.9, right: 4.6, top: 0.2, bottom: 2.9 };
 /** The tile of the standard shape; a finish has no such name. */
 const STANDARD = "standard";
 
@@ -119,7 +120,7 @@ export function GunsPart({ gun, onGunChange, loadout, onWear }: {
           status={inspector === null ? "missing" : status}
           label={`${name} in 3D`}
           front="right"
-          getRoom={() => isLowGlass ? LOW_ROOM : ROOM}
+          getRoom={() => getRoomHere(isLowGlass, ROOM, LOW_ROOM, TINY_ROOM)}
           fallback={<StillGun id={gun} finish={finish} sight={sight} className={`gt-still is-large is-${getWeapon(gun).slot}`} />}
           tries={
             <>
@@ -152,7 +153,7 @@ export function GunsPart({ gun, onGunChange, loadout, onWear }: {
               <Tile
                 key={id}
                 name={isStandard ? "Standard" : getFinish(its).name}
-                note={isStandard ? `${getFinish(its).name} paint` : "Skin with its own shape and sounds"}
+                note={isStandard ? `${getFinish(its).name} paint` : "Own shape and sounds"}
                 collection={!isStandard}
                 worn={worn.finish === its}
                 picture={<StillGun id={gun} finish={its} sight={sight} className="gt-still" />}

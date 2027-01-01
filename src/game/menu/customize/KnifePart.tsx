@@ -14,11 +14,12 @@ import { SectionLabel, SentenceBar, Tile } from "../kit/Pieces";
 import { describeMelee, FISTS, FISTS_PICTURE, getMeleeFacts, MELEE_CHOICES } from "../melee-choice";
 import type { Wear } from "./looking-at";
 import { MeleeUse } from "./MeleeUse";
-import { CustomizeLayout, Group, StageName, Try } from "./Parts";
+import { CustomizeLayout, getRoomHere, Group, StageName, Try } from "./Parts";
 import { useLookingAtHands } from "./use-looking-at";
 
 const ROOM = { left: 1.6, right: 1.6, top: 7.2, bottom: 3.6 };
 const LOW_ROOM = { left: 1, right: 1, top: 2.9, bottom: 2.9 };
+const TINY_ROOM = { left: 13.9, right: 6, top: 0.2, bottom: 2.9 };
 
 const StillMelee = ({ look, className }: { look: MeleeLook | null; className: string }) => (
   <img className={`${className}${look ? "" : " is-fists"}`} src={look?.picture ?? FISTS_PICTURE} alt="" draggable={false} />
@@ -78,7 +79,7 @@ export function KnifePart({ loadout, onWear, characterId, suit, keys }: {
           status={inspector === null ? "missing" : status}
           label={`${text.name} in 3D`}
           front={knife && !inHand ? "right" : "front"}
-          getRoom={() => isLowGlass ? LOW_ROOM : ROOM}
+          getRoom={() => getRoomHere(isLowGlass, ROOM, LOW_ROOM, TINY_ROOM)}
           fallback={<StillMelee look={knife} className="gt-still-melee" />}
           tries={knife
             ? (

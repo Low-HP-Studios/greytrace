@@ -6,7 +6,7 @@
 }
 
 /* The bottom edge is soft as long as more follows below it, on every page and in the columns of
-   Guns and Character. Without anything to scroll the animation does not run; a browser without it keeps
+   Customize. Without anything to scroll the animation does not run; a browser without it keeps
    the hard edge. */
 @property --gt-more {
   syntax: '<length>';
@@ -16,8 +16,8 @@
 
 @supports (animation-timeline: scroll(self)) {
   .gt-stage--scroll,
-  .gt-pages-left,
-  .gt-pages-right {
+  .gt-cz-list,
+  .gt-cz-side {
     mask-image: linear-gradient(to top, transparent, #000 var(--gt-more));
     animation: gt-more linear both;
     animation-timeline: scroll(self);

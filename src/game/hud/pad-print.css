@@ -130,60 +130,6 @@
   font-size: 1em;
 }
 
-.gt-inspect-bar .pad-hints {
-  flex-wrap: nowrap;
-  gap: 0.7em;
-  color: rgba(235, 233, 228, 0.78);
-}
-
-/* Below that width the third one would lie under the tiles on the right. */
-@media (max-width: 1270px) {
-  .gt-pages:not(.is-character) .gt-inspect-bar .pad-hints > span:last-child {
-    display: none;
-  }
-}
-
-/* Here the button goes under the views, and the hints stand beside it. */
-@media (max-width: 1140px) {
-  .gt-pages:not(.is-character) .gt-inspect-bar .pad-hints {
-    position: absolute;
-    right: 0;
-    bottom: 0.5rem;
-    gap: 0.5em;
-    font-size: 12px;
-  }
-
-  .gt-pages:not(.is-character) .gt-inspect-bar:has(.pad-hints) .gt-view-row {
-    flex: 1;
-    flex-wrap: wrap;
-    gap: 0.4rem 0.6rem;
-  }
-
-  .gt-pages:not(.is-character) .gt-inspect-bar:has(.pad-hints) .gt-view-row > div {
-    flex-basis: 100%;
-  }
-
-  .gt-pages:not(.is-character) .gt-inspect:has(.pad-hints) .gt-inspect-facts {
-    bottom: 7.2rem;
-  }
-}
-
-@media (max-width: 790px) {
-  .gt-pages:not(.is-character) .gt-inspect-bar .pad-hints {
-    display: none;
-  }
-}
-
-/* The button beside it needs the room. */
-.gt-view.is-act:has(.pad-print) {
-  margin-left: 0.4rem;
-  padding: 0 0.6rem;
-}
-
-.gt-view .pad-print {
-  margin-right: 0.45em;
-}
-
 /* A shoulder button is wider than a key cap, and KESTREL would run into its gun. */
 .gun-row__head > .pad-print {
   margin: 0 -0.25em 0 -0.12em;

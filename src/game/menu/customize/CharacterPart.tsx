@@ -15,7 +15,7 @@ import { ChoiceRow, ListRow, SentenceBar, Tile } from "../kit/Pieces";
 import { getSheetStyle } from "../suit-pictures";
 import { describeBodyLook, describeBodyWear, getHairCover, isPlain, nameHat, nameOutfit, noteOutfit } from "./describe";
 import type { BodyWear, Wear } from "./looking-at";
-import { CustomizeLayout, Group, StageName, Try } from "./Parts";
+import { CustomizeLayout, getRoomHere, Group, NARROW_GLASS, StageName, Try } from "./Parts";
 import { useLookingAtBody } from "./use-looking-at";
 
 const BODIES = CHARACTER_REGISTRY.map(({ id, displayName }) => ({ id, name: displayName }));
@@ -26,6 +26,9 @@ type Topic = "outfit" | "cloth" | "hair" | "hat";
 /** He stands up into the row of the tabs, beside his name. */
 const ROOM = { left: 1.6, right: 1.6, top: 0.6, bottom: 3.9 };
 const LOW_ROOM = { left: 1, right: 1, top: 0.2, bottom: 3 };
+const TINY_ROOM = { left: 13.9, right: 7, top: 0, bottom: 0.1 };
+/** Under the three parts, beside the buttons for front and back. */
+const NARROW_ROOM = { left: 7.5, right: 3, top: 3, bottom: 0.1 };
 
 const getColorStyle = ({ main, panel, accent }: SuitColors): CSSProperties => ({
   backgroundImage: `linear-gradient(115deg, ${main} 0 56%, ${accent} 56% 62%, ${panel} 62% 100%)`,
@@ -184,7 +187,7 @@ export function CharacterPart({ characterId, suit, hairOf, loadout, onWear }: {
           status={inspector === null ? "missing" : status}
           label="Your character in 3D"
           front="front"
-          getRoom={() => isLowGlass ? LOW_ROOM : ROOM}
+          getRoom={() => getRoomHere(isLowGlass, ROOM, window.innerWidth > NARROW_GLASS ? LOW_ROOM : NARROW_ROOM, TINY_ROOM)}
           onView={onView}
           fallback={<p>{status === "late" ? "Loading" : inspector ? "The model did not load. Pick the body again to retry." : null}</p>}
           tries={VIEWS.map(({ id, name }) => (
