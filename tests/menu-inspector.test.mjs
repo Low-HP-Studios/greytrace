@@ -8,7 +8,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 const { ViewPoint } = await loadModule("/src/game/menu/inspector/view-point.ts");
 const { Shelf } = await loadModule("/src/game/menu/inspector/shelf.ts");
 const { Inspector } = await loadModule("/src/game/menu/inspector/inspector.ts");
-const { createOwnCopies } = await loadModule("/src/game/menu/inspector/menu-scene.ts");
+const { createOwnCopies, letGoOfShadow } = await loadModule("/src/game/menu/inspector/menu-scene.ts");
 const { findLookup, letGoOfLookup } = await loadModule("/src/game/menu/inspector/shared-lookup.ts");
 const { describeClothCards, describeHairCards, describeOutfitCards } = await loadModule("/src/game/menu/suit-pictures.ts");
 const { getMeleeFacts, MELEE_CHOICES, withLoadoutMelee } = await loadModule("/src/game/menu/melee-choice.ts");
@@ -47,6 +47,19 @@ function pointAt({ to }, x, y) {
 }
 
 describe("the 3D view of the menu", () => {
+  test("a shadow that is not drawn any more gives back its picture and its depth, and the next one starts from nothing", () => {
+    const sun = new THREE.DirectionalLight();
+    const gone = [];
+    const map = new THREE.WebGLRenderTarget(4, 4, { depthTexture: new THREE.DepthTexture(4, 4) });
+    map.addEventListener("dispose", () => gone.push("map"));
+    sun.shadow.map = map;
+    letGoOfShadow(sun);
+    assert.deepEqual(gone, ["map"]);
+    // three makes a new one only where there is none.
+    assert.equal(sun.shadow.map, null);
+    letGoOfShadow(sun);
+  });
+
   test("a view is reached the shorter way round", () => {
     const view = createView();
     view.turnBy(Math.PI * 2 * 3 + 0.4, 0);

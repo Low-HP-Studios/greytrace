@@ -65,6 +65,12 @@ export function lightPictureScene(scene: THREE.Scene, skyLight: THREE.Texture | 
   };
 }
 
+/** Gives back what the shadow of a light takes on the graphics card (8 MB at 1024 x 1024). The next picture with it makes it anew, with the same shaders. */
+export function letGoOfShadow({ shadow }: THREE.DirectionalLight) {
+  shadow.dispose();
+  shadow.map = null;
+}
+
 /** Takes the shadow round the feet and lets it fade out before its edge would cut it. */
 export function createGround(size: number, opacity: number) {
   const material = new THREE.ShadowMaterial({ opacity });

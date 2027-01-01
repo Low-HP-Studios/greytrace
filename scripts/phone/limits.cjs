@@ -11,7 +11,8 @@
  *
  * Options:
  *   --dist PATH     the build (default: dist of this repo)
- *   --only a,b      parts: visit, memory, guns (default: all)
+ *   --only a,b      parts: visit, memory, guns, worst (default: all). `worst`: the dearest clothes, hair, guns and knife
+ *                   at once, on Customize after everything else that leaves something behind was open
  *   --port N        default 1581
  *   --chrome PATH   Chrome's program file (or CHROME_PATH)
  *   --files         lists the largest files of the visit
@@ -37,6 +38,17 @@ const LIMITS = {
   "textures, Customize with a gun, MB": 120,
   "textures, all guns and optics opened once, MB": 175,
   "memory of the page, MB": 260,
+  "worst case: textures, MB": 120,
+  "worst case: memory of the page, MB": 260,
+};
+/** An outfit with a shape of its own and a cape, locks, and a model of its own for both guns and the knife. */
+const WORST = {
+  phoneVersion: 2,
+  settings: {
+    touch: { asked: true },
+    loadout: { primary: "grinder", sidearm: "anvil", finishes: { grinder: "strake", anvil: "strake" }, melee: "fantail" },
+    suit: { outfit: "squall", pattern: "dazzle", color: "sailcloth", hat: true, hair: "layers", hairColor: "brown" },
+  },
 };
 const VISIT = { cpu: 4, bytesDown: 1_012_500, bytesUp: 168_750, latency: 165 };
 const TYPES = {
@@ -106,6 +118,10 @@ function serve(root, port) {
 /** Runs in the page before the game: counts textures, and never lets the mouse be taken. */
 function inPage() {
   Element.prototype.requestPointerLock = () => Promise.reject(new DOMException("Not here.", "NotAllowedError"));
+  // Sounds are unpacked at the rate of the speaker: 48 kHz on a phone, but 192 on many a PC, which is four times the memory.
+  window.AudioContext = class extends AudioContext {
+    constructor(given) { super({ sampleRate: 48_000, ...given }); }
+  };
 
   const GL = WebGL2RenderingContext;
   const BYTES = {
@@ -172,7 +188,7 @@ const findChrome = () => [
   "/usr/bin/google-chrome",
 ].find((file) => file && fs.existsSync(file));
 
-async function open({ port, chrome, query = "phone&touch" }) {
+async function open({ port, chrome, query = "phone&touch", saved = null }) {
   const puppeteer = require(require.resolve("puppeteer-core", { paths: [process.cwd(), __dirname] }));
   const browser = await puppeteer.launch({
     executablePath: chrome, headless: true, protocolTimeout: 300_000,
@@ -183,6 +199,7 @@ async function open({ port, chrome, query = "phone&touch" }) {
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
   await page.evaluateOnNewDocument(inPage);
+  if (saved) await page.evaluateOnNewDocument((text) => localStorage.setItem("greytrace.settings.v2", text), JSON.stringify(saved));
   const cdp = await page.createCDPSession();
   // Without this Chrome keeps every file that came for its developer tools, in the memory of the page.
   const kept = { maxTotalBufferSize: 1, maxResourceBufferSize: 1 };
@@ -233,8 +250,11 @@ async function open({ port, chrome, query = "phone&touch" }) {
 /** Private memory of the page's process; null where nobody can say it. */
 async function getPageMemory({ browser, cdp }) {
   if (process.platform !== "win32") return null;
-  await cdp.send("HeapProfiler.collectGarbage");
-  await wait(2500);
+  // Twice: what the first round lets go of (unpacked pictures, points, sounds) is given back only with the second.
+  for (let round = 0; round < 2; round += 1) {
+    await cdp.send("HeapProfiler.collectGarbage");
+    await wait(2500);
+  }
   const session = await browser.target().createCDPSession();
   const { processInfo } = await session.send("SystemInfo.getProcessInfo");
   const ids = processInfo.filter(({ type }) => type === "renderer").map(({ id }) => id);
@@ -310,7 +330,37 @@ const parts = {
     say("memory with all guns, MB", await getPageMemory(game));
     await picture("guns");
   },
+  async worst(game, say, { showFiles, picture }) {
+    await game.go();
+    await game.atMenu();
+    await wait(6000);
+    for (const map of ["inlet", "standpipe"]) {
+      if (!await game.page.$(".gt-mv")) await game.tap("button", "^\\s*movement");
+      await game.tap(`.gt-mv [data-option="${map}"]`);
+      await wait(1500);
+      await game.play();
+      await wait(4000);
+      say(`textures on ${map}, MB`, await game.textures());
+      await game.leave();
+    }
+    await game.tap(".gt-nav button", "customize");
+    for (const part of ["guns", "knife", "character"]) {
+      await game.tap(".gt-kinds button", part);
+      await wait(5000);
+      say(`textures, ${part}, MB`, await game.textures());
+    }
+    // The small pictures and the other body come after him.
+    await wait(6000);
+    const worn = await game.page.evaluate(() => JSON.parse(localStorage.getItem("greytrace.settings.v2")).settings);
+    if (worn.suit.outfit !== WORST.settings.suit.outfit || worn.loadout.melee !== WORST.settings.loadout.melee) throw new Error("He does not wear what was saved");
+    say("worst case: textures, MB", await game.textures());
+    if (showFiles) console.log(`    ${(await game.page.evaluate(() => window.__textures.list())).join("\n    ")}`);
+    say("worst case: memory of the page, MB", await getPageMemory(game));
+    await picture("character");
+  },
 };
+/** What is saved before the page of a part is opened. */
+const SAVED = { worst: WORST };
 
 async function main() {
   const given = process.argv.slice(2);
@@ -325,7 +375,7 @@ async function main() {
   let isBroken = false;
   try {
     for (const name of getOption("only", Object.keys(parts).join(",")).split(",")) {
-      const game = await open({ port, chrome });
+      const game = await open({ port, chrome, saved: SAVED[name] });
       const say = (what, value) => {
         const limit = LIMITS[what];
         const over = value !== null && limit !== undefined && value > limit;
@@ -347,7 +397,7 @@ async function main() {
   process.exitCode = isBroken ? 1 : 0;
 }
 
-module.exports = { serve };
+module.exports = { serve, open, getPageMemory, WORST };
 if (require.main === module) main().then(() => process.exit(), (error) => {
   console.error(error);
   process.exit(1);

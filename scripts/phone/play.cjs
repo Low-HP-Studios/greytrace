@@ -3056,7 +3056,8 @@ const scenes = {
         await shoot(plain, "plain");
         check("no word of a mouse", !(await plain.page.evaluate(() => document.body.innerText)).includes("needs a mouse"));
         await plain.tapPage(".gt-play");
-        await plain.playing();
+        // A build has no probe that tells what is in his hands.
+        await plain.playing({ empty: true });
         await wait(500);
         check("the bare address plays by touch", await plain.page.evaluate(() => Boolean(document.querySelector(".touch-hud"))));
         await plain.tap("pause");
@@ -3087,8 +3088,10 @@ const scenes = {
         await tapPage("Stations");
         await wait(1500);
         await tapPage(".gt-play");
-        await game.playing();
+        await game.playing({ empty: true });
         await shoot(game, "movement");
+        await tap("longGun");
+        await wait(1500);
         await glass.down(1, width * 0.2, height * 0.68);
         await glass.slide(1, width * 0.2, height * 0.68 - 17 * PER_MM);
         await wait(700);

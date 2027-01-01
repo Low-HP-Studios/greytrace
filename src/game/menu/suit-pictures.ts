@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { loadGlbAsset } from "../AssetLoader";
 import { getCharacterById } from "../characters";
 import { standAtEase } from "../anim/stand";
+import { isPhone } from "../phone/phone-profile";
 import { compileAhead } from "../scene/runtime/compile-ahead";
 import { createFirstPersonBody, disposeFirstPersonBody, type FirstPersonBody } from "../scene/runtime/fp-body";
 import { shareCharacterSkeletons } from "../scene/runtime/skeleton-share";
@@ -14,7 +15,7 @@ import { DEFAULT_SUIT, type OutfitId, OUTFITS, SUIT_PATTERNS } from "../suits/ca
 import { HAIR_STYLES, type HairId } from "../suits/hair-catalog";
 import type { BodyLook } from "./inspector/body-model";
 import type { LiveView } from "./inspector/live-view";
-import { createGround, createOwnCopies, lightPictureScene, nextFrame } from "./inspector/menu-scene";
+import { createGround, createOwnCopies, letGoOfShadow, lightPictureScene, nextFrame } from "./inspector/menu-scene";
 
 /** One picture on a sheet, pixels. */
 const CARD = [280, 336] as const;
@@ -87,6 +88,7 @@ type BodyStage = {
   chest: number;
   head: number;
   camera: THREE.PerspectiveCamera;
+  sun: THREE.DirectionalLight;
   dispose: () => void;
 };
 
@@ -139,7 +141,7 @@ async function createStage(characterId: string, view: LiveView, stopped: () => b
   }
   const heightOf = (joint: THREE.Object3D | null | undefined, otherwise: number) =>
     joint?.getWorldPosition(new THREE.Vector3()).y ?? otherwise;
-  return { scene, holder, body, chest: heightOf(body.chest, 1.2), head: heightOf(model.getObjectByName("Head"), 1.6), camera, dispose };
+  return { scene, holder, body, chest: heightOf(body.chest, 1.2), head: heightOf(model.getObjectByName("Head"), 1.6), camera, sun, dispose };
 }
 
 /** Looks along +X at a point, with `height` metres in the picture. */
@@ -248,6 +250,8 @@ export class SuitPictures {
       await nextFrame();
       if (stopped()) return null;
     }
+    // Beside the big one, who has a shadow of his own, a phone has no room for one that is not drawn.
+    if (isPhone) letGoOfShadow(stage.sun);
     if (missing.size + bald.size > 0) this.sheets.delete(key);
     return toImageUrl(canvas);
   }
