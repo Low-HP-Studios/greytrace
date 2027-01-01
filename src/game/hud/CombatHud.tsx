@@ -81,7 +81,7 @@ export function CombatHud({
           {/* The number of the last hit would stand on the card. */}
           {visible && !paused && !cardUp
             ? (
-              <HitFeedback />
+              <HitFeedback jumpKey={keybinds.jump} />
             )
             : null}
           {children}

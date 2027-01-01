@@ -273,6 +273,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   characterMotion: DEFAULT_CHARACTER_MOTION,
   gunHand: "right",
   missRing: true,
+  boostTiming: true,
   voice: true,
   fov: DEFAULT_FOV,
   pictureShape: "screen",
@@ -616,6 +617,7 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         : defaults.settings.characterMotion,
       gunHand: settings.gunHand === "left" ? "left" : "right",
       missRing: readBoolean(settings.missRing, defaults.settings.missRing),
+      boostTiming: readBoolean(settings.boostTiming, defaults.settings.boostTiming),
       voice: readBoolean(settings.voice, defaults.settings.voice),
       sensitivity: {
         look: readClampedNumber(

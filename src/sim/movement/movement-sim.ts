@@ -3,6 +3,7 @@ import {
   createInput, createState, heightOf, NEVER, placeState, pushReady, speedOf, type EventList, type MoveInput, type MoveMode,
   type MoveState,
 } from "./state";
+import type { BoostAhead } from "./boost-ahead";
 import { isLedgeOpen } from "./over";
 import { stepMovement } from "./step";
 import { dropStepIn, endStepIn, goStepIn, openStepIn } from "./step-in";
@@ -273,6 +274,20 @@ export class MovementSim {
   /** A jump now throws him off the ledge he is going over. */
   get throwOpen(): boolean {
     return isLedgeOpen(this.state);
+  }
+
+  /** A time on the clock of the state as game time (ms). */
+  timeOf(seconds: number): number {
+    return this.originMs + seconds * 1000;
+  }
+
+  /**
+   * When he comes onto the top he is on his way to and jump throws him on (game time, ms), with the keys as
+   * they are; NaN if he does not within `seconds`. `jumps`: if he jumped now, from the ground.
+   */
+  boostAhead(ahead: BoostAhead, seconds: number, jumps = false): number {
+    ahead.look(this.world, this.state, this.input, seconds, jumps);
+    return ahead.upAt === NEVER ? NaN : this.timeOf(ahead.upAt);
   }
 
   isHeld(button: MoveButton): boolean {

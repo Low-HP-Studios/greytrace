@@ -197,13 +197,13 @@ export function HitFeedbackAhead({ crosshair }: { crosshair: CrosshairSettings }
   );
 }
 
-export function HitFeedback() {
+export function HitFeedback({ jumpKey }: { jumpKey: string }) {
   return (
     <>
       <HitFeedbackWarmup />
       <HitMarker />
       <DamageNumbers />
-      <BoostMark />
+      <BoostMark jumpKey={jumpKey} />
     </>
   );
 }

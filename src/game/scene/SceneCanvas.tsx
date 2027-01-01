@@ -502,6 +502,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         characterMotion={settings.characterMotion}
         gunHand={settings.gunHand}
         missRing={settings.missRing}
+        boostSign={settings.boostTiming}
         fov={settings.fov}
         weaponAlignment={settings.weaponAlignment}
         movement={settings.movement}

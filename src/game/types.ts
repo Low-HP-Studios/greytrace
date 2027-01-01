@@ -298,6 +298,8 @@ export type GameSettings = {
   gunHand: GunHand;
   /** A thin ring where a bullet went past a target it did not hit. */
   missRing: boolean;
+  /** The sign round the crosshair that says when to press jump again for the boost off a ledge (hud/boost-timing.ts). */
+  boostTiming: boolean;
   /** The body he plays is heard when he punches (audio/fight-voice.ts). */
   voice: boolean;
   /** Up and down, in degrees; the settings show it from side to side (settings/view-size.ts). */

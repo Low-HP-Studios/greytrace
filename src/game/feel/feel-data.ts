@@ -62,6 +62,8 @@ export const FEEL = {
   wallKick: { strong: 0.45, weak: 0.3, ms: 45 },
   /** A perfect boost; a good one is half of it, as its `quality` says. */
   ledgeThrow: { strong: 0.6, weak: 0.4, ms: 80 },
+  /** The arcs of the boost's sign turn gold: a tick, far under the throw that may follow. */
+  ledgeMoment: { strong: 0, weak: 0.3, ms: 20 },
   jumpPad: { strong: 0.5, weak: 0.3, ms: 140 },
   /** 3, 2, 1 and Go of a challenge. */
   count: { strong: 0, weak: 0.3, ms: 20 },
