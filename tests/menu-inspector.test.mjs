@@ -248,6 +248,10 @@ function createInspector() {
     createBody: ({ characterId }) => make(`body|${characterId}`, {
       fists: { key: `fists|${characterId}` },
       held: null,
+      strapped: null,
+      strap(knife) {
+        this.strapped = knife;
+      },
       wear: async () => {},
       hold(gun) {
         this.held = gun;

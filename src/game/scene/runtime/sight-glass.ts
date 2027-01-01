@@ -320,6 +320,8 @@ function leaveOutGlass(material: THREE.Material, on: boolean) {
 
 /** Opens and closes the glass of the gun in the hand, once per frame. */
 export class SightWindow {
+  /** What else hangs on his body and is not seen in the glass: the sheath of his knife. */
+  worn: readonly THREE.Material[] | null = null;
   private glass: SightGlass | null = null;
   /** The guns that leave out the glass now. */
   private readonly cutGuns: [SightedGun | null, SightedGun | null] = [null, null];
@@ -347,6 +349,7 @@ export class SightWindow {
       this.cutSlot(0, glass ? carried.slotA : null);
       this.cutSlot(1, glass ? carried.slotB : null);
       if (body) for (const material of body.materials) leaveOutGlass(material, glass !== null);
+      if (this.worn) for (const material of this.worn) leaveOutGlass(material, glass !== null);
     }
     this.glass = glass;
     if (!glass) return;

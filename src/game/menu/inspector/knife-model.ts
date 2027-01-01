@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { loadGlbAsset } from "../../AssetLoader";
 import { createHurry, uploadTextures } from "../../scene/gun-readiness";
 import { compileAhead } from "../../scene/runtime/compile-ahead";
+import { createKnifeSheath, type KnifeSheath } from "../../scene/runtime/knife-sheath";
 import { createMeleeModel } from "../../scene/runtime/melee-model";
 import { clapFan, FAN_OPEN, getMeleeLook, type MeleeLook, type MeleeLookId, readLights } from "../../weapons/melee-looks";
 import type { LiveView, Subject } from "./live-view";
@@ -20,6 +21,8 @@ export type MenuKnife = {
   layDown: () => void;
   /** For the hand, in the knife's own frame. The caller puts it there. */
   takeUp: () => THREE.Object3D;
+  /** For the left thigh of a body, with a knife of its own in it. */
+  sheath: KnifeSheath | null;
   dispose: () => void;
 };
 
@@ -48,6 +51,11 @@ export async function createMenuKnife(id: MeleeLookId, view: LiveView, stopped: 
     if (!mesh.isMesh) return;
     mesh.castShadow = mesh.receiveShadow = !mesh.name.startsWith("skin_light");
     materials.add(mesh.material as THREE.Material);
+  });
+
+  const sheath = createKnifeSheath(look, copy);
+  sheath?.root.traverse((object) => {
+    object.frustumCulled = false;
   });
 
   const root = new THREE.Group();
@@ -116,7 +124,10 @@ export async function createMenuKnife(id: MeleeLookId, view: LiveView, stopped: 
       root.add(model.root);
     },
     takeUp: () => model.root,
+    sheath,
     dispose: () => {
+      sheath?.root.removeFromParent();
+      sheath?.dispose();
       for (const material of materials) material.dispose();
       own.dispose();
     },
@@ -125,7 +136,9 @@ export async function createMenuKnife(id: MeleeLookId, view: LiveView, stopped: 
   shine(0);
   await uploadTextures(view.renderer, model.root, createHurry(), stopped);
   // If this fails the shaders are built at the first draw instead.
-  if (!stopped()) await compileAhead(view.renderer, model.root, view.camera, view.scene).catch(() => undefined);
+  for (const part of [model.root, ...(sheath ? [sheath.root] : [])]) {
+    if (!stopped()) await compileAhead(view.renderer, part, view.camera, view.scene).catch(() => undefined);
+  }
   if (stopped()) {
     made.dispose();
     return null;

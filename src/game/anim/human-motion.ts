@@ -700,10 +700,10 @@ export class HumanMotion {
   /** The foot that is in front in a jump: not the one that pushes off. */
   private leadingFoot(was: HumanMode): 0 | 1 {
     // Out of a slide he pushes off the long left leg.
-    if (was === "slide") return 1;
-    if (was !== "move") return 0;
+    if (was === "slide" && !this.hopped) return 1;
+    if (was !== "move" && !this.hopped) return 0;
     const { planted } = this.legs;
-    if (planted[0] !== planted[1]) return planted[0] ? 1 : 0;
+    if (was === "move" && planted[0] !== planted[1]) return planted[0] ? 1 : 0;
     if (this.hopped) return this.air.lead === 0 ? 1 : 0;
     return this.phase < 0.5 ? 1 : 0;
   }

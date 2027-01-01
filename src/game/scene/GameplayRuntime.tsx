@@ -193,6 +193,7 @@ import { collectBulletHittables } from "./runtime/ballistics";
 import { Gunfire } from "./runtime/gunfire";
 import { viewTear } from "./runtime/claw-strikes";
 import { createKnifeBody, KnifeHand } from "./runtime/knife-hand";
+import { SheathDraw, type SheathFrame } from "./runtime/sheath-draw";
 import { FistWays } from "./runtime/fist-ways";
 import { createGuardBody, GuardHands } from "./runtime/guard-hands";
 import { gunAside, gunIsFree, PunchHand, viewNod } from "./runtime/punch-hand";
@@ -362,6 +363,8 @@ const RELOAD_GIVES_AT_WALL = 0.75;
 const HAND_ELSEWHERE = 0.02;
 /** On Classic a weapon switch carries a pistol all the way to its thigh holster, a long gun part of the way to the back. */
 const THIGH_HOLSTER_REACH = 1;
+/** With a gun so far on its way down the left hand has let go of it, and may go to the knife. */
+const LEFT_IS_FREE = 0.3;
 const BACK_HOLSTER_REACH = 0.45;
 const _stancePlacement: WeaponStancePlacement = {
   pistolPose: null,
@@ -399,6 +402,8 @@ const _punchSituation: PunchSituation = { armed: false, free: false, inAir: fals
 const _knifeSituation: KnifeSituation = { model: "none", empty: false, busy: false, strike: { active: false, item: "fists", serial: 0 } };
 const _knifeBody = createKnifeBody();
 _knifeSituation.stance = _knifeBody.stance;
+/** The knife between its sheath and the hand; never read before it is filled in. */
+const _sheathFrame = { chest: new THREE.Vector3(), turn: new THREE.Quaternion(), goesTo: new THREE.Vector3(), lies: new THREE.Quaternion() } as SheathFrame;
 const _torsoBend = new THREE.Quaternion();
 const _torsoPart = new THREE.Quaternion();
 /** Adds a turn to this frame's torso bend. */
@@ -682,6 +687,7 @@ export const GameplayRuntime = forwardRef<
   const holdsKnife = knifeModel === "there" && knife !== null && knifeHolds !== null;
   const [knifeState] = useState(() => kept.get("melee.knife", () => new KnifeState()));
   const [knifeHand] = useState(() => new KnifeHand());
+  const [sheathDraw] = useState(() => new SheathDraw());
   punches.melee.inEmptyHand = holdsKnife ? knife.look.id : "fists";
   playerMotion.knife = holdsKnife;
   // The aim assist of a controller looks at the same range.
@@ -1079,8 +1085,20 @@ export const GameplayRuntime = forwardRef<
   // The body always has the shaders of every outfit, so a change compiles nothing.
   const wornRef = useRef<Promise<unknown> | null>(null);
   useEffect(() => {
-    wornRef.current = fpBodyRef.current?.suit.wear(suit, gl).then(requestStillStep) ?? null;
+    wornRef.current = fpBodyRef.current?.suit.wear(suit, gl).then(() => {
+      if (characterModel) sheathRef.current?.fit(characterModel);
+      requestStillStep();
+    }) ?? null;
   }, [characterModel, gl, suit]);
+
+  // Laid on him as he is dressed: again after every change of clothes, above.
+  const sheath = knife?.sheath ?? null;
+  const sheathRef = useRef(sheath);
+  sheathRef.current = sheath;
+  useEffect(() => {
+    sightWindow.worn = sheath?.materials ?? null;
+    if (characterModel) sheath?.fit(characterModel);
+  }, [characterModel, sheath, sightWindow]);
 
   // After the effect above, which gives the body its clothes.
   usePlayPreparation({
@@ -1352,6 +1370,7 @@ export const GameplayRuntime = forwardRef<
     fistWays.reset();
     knifeState.reset();
     knifeHand.reset();
+    sheathDraw.reset();
     _knifeBody.stance.reset();
     playerMotion.punch.reset();
     shotVisuals.clear(gameNow());
@@ -1437,6 +1456,7 @@ export const GameplayRuntime = forwardRef<
     jumpPads,
     guardHands,
     knifeHand,
+    sheathDraw,
     knifeState,
     lastReloadActiveRef,
     lastReloadWeaponKindRef,
@@ -2802,6 +2822,19 @@ export const GameplayRuntime = forwardRef<
       stance.stride = playerMotion.stride;
       stance.step(clampedDelta);
       knifeState.step(_knifeSituation, nowMs);
+      // From outside the left hand brings the knife; before his own eyes it is simply there.
+      const { doing } = knifeState.view;
+      const wanted = doing !== "away" && doing !== "going";
+      if (firstPerson || !sheath) sheathDraw.settle(wanted);
+      else {
+        sheathDraw.step(
+          wanted, holdsKnife && switchState.active && switchState.toSlot === null && switchState.lowered > LEFT_IS_FREE,
+          doing === "striking" || doing === "looking" || playerMotion.parkour.handShare > HAND_ELSEWHERE, clampedDelta,
+        );
+        for (const cue of sheathDraw.cues) audio.playKnifeCue(cue);
+      }
+      knifeHand.has = sheathDraw.over;
+      knifeHand.tricks.handed = !firstPerson && sheath !== null;
       if (knifeState.began && knifeState.view.cut) audio.stopKnifeCues();
       _fistSituation.bare = knifeModel === "none";
       _fistSituation.empty = _knifeSituation.empty;
@@ -3343,9 +3376,32 @@ export const GameplayRuntime = forwardRef<
     }
     // On its way to the side while a gun has the hands.
     if (knifeShown && displayedGun && stanceSkeleton) knifeHand.pose(knifeShown, _knifeBody, stanceSkeleton);
+    const sheathed = sheath && knife && knifeHolds && holdsKnife && !restPoseOnly && presentation.phase === "playing" && stanceSkeleton?.left && stanceSkeleton.right
+      ? sheath
+      : null;
+    if (sheathed && knife && knifeHolds && stanceSkeleton?.left && stanceSkeleton.right) {
+      const leaves = firstPerson && knifeState.view.doing === "going";
+      sheathed.place(playerChar?.visible === true, sheathDraw.inSheath && !leaves);
+      _sheathFrame.look = knife.look;
+      _sheathFrame.holds = knifeHolds;
+      _sheathFrame.left = stanceSkeleton.left;
+      _sheathFrame.right = stanceSkeleton.right;
+      _sheathFrame.at = sheathed.at;
+      _sheathFrame.stands = sheathed.turn;
+      getChestFrame(stanceSkeleton, _sheathFrame.chest, _sheathFrame.turn);
+      const { at, turn } = knifeHand.out;
+      _sheathFrame.goesTo.copy(at).applyQuaternion(_knifeBody.turn).add(_knifeBody.eye);
+      _sheathFrame.lies.copy(_knifeBody.turn).multiply(turn);
+      if (!firstPerson) {
+        sheathDraw.place(_sheathFrame);
+        gripFingersRef.current?.layLeft(sheathDraw.fingers, sheathDraw.hooked);
+      }
+    } else if (sheath) sheath.root.visible = false;
+    // (Empty hands move on: the next gun is fetched from where they are then.)
+    if (!displayedGun) gunDraw.rest();
     if (firstPerson) gunDraw.reset();
-    else if (stanceSkeleton?.right && getChestFrame(stanceSkeleton, _chestFramePos, _chestFrameQuat)) {
-      gunDraw.remember(stanceSkeleton.right.hand, _chestFramePos, _chestFrameQuat);
+    else if (stanceSkeleton?.right && stanceSkeleton.left && getChestFrame(stanceSkeleton, _chestFramePos, _chestFrameQuat)) {
+      gunDraw.remember(stanceSkeleton.right.hand, stanceSkeleton.left.hand, _chestFramePos, _chestFrameQuat);
     }
     if (fpBodyRef.current) leaveArmsOut(fpBodyRef.current, playerMotion.enabled ? playerMotion.parkour.emptied : 0);
     if (stanceSkeleton && !restPoseOnly) {
@@ -3367,6 +3423,13 @@ export const GameplayRuntime = forwardRef<
     }
     if (knife) {
       knifeHand.draw(knife, _knifeBody, knifeShown !== null && playerChar?.visible === true);
+      if (sheathed && !firstPerson) {
+        sheathDraw.show(_sheathFrame, knife.model.root);
+        if (sheathDraw.on) {
+          knife.model.root.visible = !sheathDraw.inSheath && playerChar?.visible === true;
+          knife.model.fan(Math.min(knifeHand.fan.opening, sheathDraw.opens));
+        }
+      }
       if (live && knifeShown) for (const cue of knifeHand.out.sounds) audio.playKnifeCue(cue);
     }
 
@@ -3632,6 +3695,7 @@ export const GameplayRuntime = forwardRef<
         <group>
           <primitive object={knife.model.root} />
           <primitive object={knife.trail.root} />
+          {knife.sheath ? <primitive object={knife.sheath.root} /> : null}
         </group>
       ) : null}
 

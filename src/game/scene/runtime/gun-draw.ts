@@ -49,6 +49,7 @@ const LEFT_WAITS: At = [0.07, -0.16, 0.25];
 /** How much of the way to there from its hold it goes; and how soon it is there (seconds). */
 const LEFT_COMES_IN = 0.62;
 const LEFT_SECONDS = 0.07;
+const LEFT_SETS_OFF = 0.07;
 /** With no gun to go to, the right hand comes round to here. */
 const RIGHT_COMES_TO: At = [-0.12, -0.12, 0.22];
 /** The hand opens as it leaves and closes over this last part of its way. */
@@ -89,6 +90,8 @@ export class GunDraw {
   /** Where the right hand was last drawn, in the chest's frame. */
   private readonly last = new THREE.Vector3();
   private readonly lastTurn = new THREE.Quaternion();
+  private readonly lastLeft = new THREE.Vector3();
+  private readonly lastLeftTurn = new THREE.Quaternion();
   private known = false;
   /** The hand's own way. */
   private readonly from = new THREE.Vector3();
@@ -99,6 +102,8 @@ export class GunDraw {
   private readonly left = new THREE.Vector3();
   private readonly leftTurn = new THREE.Quaternion();
   private leftKnown = false;
+  /** It sets off softly: so long it has been on its way (seconds). */
+  private leftGoes = 0;
 
   reset(): void {
     this.known = this.leftKnown = this.on = false;
@@ -107,12 +112,15 @@ export class GunDraw {
     this.elbowUp = 0;
   }
 
-  /** At the end of every frame seen from outside: where the right hand is. */
-  remember(hand: THREE.Object3D, chest: THREE.Vector3, chestTurn: THREE.Quaternion): void {
-    hand.matrixWorld.decompose(_a, _q, _b);
+  /** At the end of every frame seen from outside: where the hands are. */
+  remember(right: THREE.Object3D, left: THREE.Object3D, chest: THREE.Vector3, chestTurn: THREE.Quaternion): void {
     _back.copy(chestTurn).invert();
+    right.matrixWorld.decompose(_a, _q, _b);
     this.last.subVectors(_a, chest).applyQuaternion(_back);
     this.lastTurn.copy(_back).multiply(_q);
+    left.matrixWorld.decompose(_a, _q, _b);
+    this.lastLeft.subVectors(_a, chest).applyQuaternion(_back);
+    this.lastLeftTurn.copy(_back).multiply(_q);
     this.known = true;
   }
 
@@ -148,14 +156,23 @@ export class GunDraw {
     _b.copy(targets.leftWrist).lerp(_a, LEFT_COMES_IN).sub(chest).applyQuaternion(_back);
     _q.copy(_back).multiply(targets.leftQuat);
     if (leftArm) palmIn(leftArm, _q);
+    if (!this.leftKnown && this.known) {
+      this.left.copy(this.lastLeft);
+      this.leftTurn.copy(this.lastLeftTurn);
+      this.leftKnown = true;
+      this.leftGoes = 0;
+    }
     if (this.leftKnown) {
-      const part = 1 - Math.exp(-dt / LEFT_SECONDS);
+      // (The mean pace over this frame, so that every frame rate goes the same way.)
+      const part = 1 - Math.exp((setsOff(this.leftGoes) - setsOff(this.leftGoes + dt)) / LEFT_SECONDS);
+      this.leftGoes += dt;
       this.left.lerp(_b, part);
       this.leftTurn.slerp(_q, part);
     } else {
       this.left.copy(_b);
       this.leftTurn.copy(_q);
       this.leftKnown = true;
+      this.leftGoes = LEFT_SETS_OFF;
     }
 
     const away = gunAway(lowered);
@@ -272,4 +289,9 @@ function bow(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vect
   const s = 1 - t;
   const A = s * s * s, B = 3 * s * s * t, C = 3 * s * t * t, D = t * t * t;
   return out.set(a.x * A + b.x * B + c.x * C + d.x * D, a.y * A + b.y * B + c.y * C + d.y * D, a.z * A + b.z * B + c.z * C + d.z * D);
+}
+
+/** Seconds at full pace after `at` seconds of setting off. */
+function setsOff(at: number): number {
+  return at < LEFT_SETS_OFF ? (at * at) / (2 * LEFT_SETS_OFF) : at - LEFT_SETS_OFF / 2;
 }
