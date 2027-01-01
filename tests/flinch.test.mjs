@@ -296,7 +296,7 @@ describe("a flinch", () => {
     };
     const names = () => heard.map(([name]) => name);
     for (const [i, [weight, blow, afterMs, dent, damage]] of [
-      ["light", "slash", MELEE.knife.landMs, "slash", MELEE.punch.body], ["heavy", "hook", MELEE.heavy.landMs, "stab", MELEE.heavy.body], ["heavy", "hook", MELEE.heavy.landMs, "stab", MELEE.heavy.body],
+      ["light", "slash", MELEE.knife.landMs, "slash", MELEE.punch.body], ["heavy", "hook", MELEE.knifeHeavy.landMs, "stab", MELEE.heavy.body], ["heavy", "hook", MELEE.knifeHeavy.landMs, "stab", MELEE.heavy.body],
     ].entries()) {
       const struck = strike(weight);
       assert.equal(struck.blow, blow);
@@ -306,7 +306,7 @@ describe("a flinch", () => {
       assert.deepEqual(damages, [damage]);
       assert.equal(counted, i + 1);
       assert.equal(one.flinch.on, true);
-      one.now += 700;
+      one.now += MELEE.knifeHeavy.nextMs;
     }
   });
 });
