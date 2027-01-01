@@ -12,6 +12,7 @@ import { ARROW_OF, findNeighbour, isArrow } from "../../input/focus/find-neighbo
 import { useFocusLayer } from "../../input/focus/use-focus-layer";
 import { useDevice } from "../../input/hands";
 import { useLowGlass } from "../../phone/low-glass";
+import { isPhone } from "../../phone/phone-profile";
 import { PadPicturePrint } from "../PadPrint";
 import { useRackAhead, useRackPicks } from "./use-rack-picks";
 import { getWalkKeys, WalkingGuard } from "./walking-guard";
@@ -200,7 +201,7 @@ export const GunRack = memo(function GunRack({
                     tag={inHand === gun ? "In hand" : loadout[id] === gun ? "Carried" : ""}
                     inHand={inHand === gun}
                     looked={byTouch ? look.gun === gun : shownGun === gun}
-                    oneSight={isLow}
+                    oneSight={isPhone}
                     stepLook={stepLook}
                     onPick={pick}
                     onSight={chooseSight}

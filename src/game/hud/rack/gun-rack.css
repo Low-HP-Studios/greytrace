@@ -250,6 +250,12 @@
   color: var(--gt-graphite-950);
 }
 
+/* One button for all sights (phone and tablet): each tap is the next one. */
+.gt-rack .gt-rack-sight.is-step {
+  background: rgba(14, 16, 18, 0.72);
+  color: var(--gt-chalk);
+}
+
 .gt-rack .gt-sight-icon {
   width: min(2.5 * var(--u), 86%);
   height: auto;
@@ -411,11 +417,6 @@
   left: 10px;
   padding: 2px 4px;
   font-size: 12px;
-}
-
-.is-low .gt-rack-sight.is-on {
-  background: rgba(14, 16, 18, 0.72);
-  color: var(--gt-chalk);
 }
 
 .is-low .gt-sight-icon {

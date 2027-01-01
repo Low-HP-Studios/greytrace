@@ -750,10 +750,11 @@ export function usePlayerController({
 
       // Keep the browser's own shortcuts (save, reload, find, the Alt menu)
       // out of play. Alt+F4 still closes the window. In a window no page can
-      // stop Ctrl+W, which is why no default binding uses Ctrl.
+      // stop Ctrl+W, which is why no default binding uses Ctrl. Tab would take
+      // the focus out of the page, and with it comes the pause.
       if (
         isInHands() &&
-        (event.ctrlKey || event.altKey) &&
+        (event.ctrlKey || event.altKey || event.code === 'Tab') &&
         event.code !== 'F4'
       ) {
         event.preventDefault();
