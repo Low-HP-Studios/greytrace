@@ -12,8 +12,8 @@ export const ENOUGH_FOR_KIND = 50;
 const ENOUGH_FOR_GUN = 20;
 const ENOUGH_HITS = 20;
 const ENOUGH_CLEAN_KILLS = 5;
-/** A dot in the chart; below `ENOUGH_FOR_KIND` it is hollow and not on the line. */
-const ENOUGH_FOR_DAY = 10;
+/** A bar in the chart; below `ENOUGH_FOR_KIND` it is hollow. */
+export const ENOUGH_FOR_DAY = 10;
 export const CHART_DAYS = 14;
 const ENOUGH_FOR_WEEK = 200;
 const LEAST_CHANGE = 0.02;
@@ -126,33 +126,23 @@ export function weekTrend(data: CareerData, kind: Kind, today: string): { trend:
 export type ChartDay = { day: string; shots: number; share: number; few: boolean };
 export type Chart = {
   /** Places from 0 (the oldest) to CHART_DAYS - 1 (today). */
-  dots: (ChartDay & { place: number })[];
-  /** The scale in percent, in steps of 20. */
-  low: number;
+  bars: (ChartDay & { place: number })[];
+  /** The share as high as the chart. It starts at 0, so a bar twice as high is twice as good. */
   high: number;
 };
 
-/** The last 14 days; null before there are two days with a dot. */
+/** The last 14 days; null before there is a day with a bar. */
 export function dayChart(data: CareerData, kind: Kind, today: string): Chart | null {
-  const dots: Chart["dots"] = [];
+  const bars: Chart["bars"] = [];
   for (let place = 0; place < CHART_DAYS; place += 1) {
     const day = shiftDay(today, place - CHART_DAYS + 1);
     const tally = data.days[day]?.[kind];
     if (!tally || tally[0] < ENOUGH_FOR_DAY) continue;
-    dots.push({ day, place, shots: tally[0], share: tally[1] / tally[0], few: tally[0] < ENOUGH_FOR_KIND });
+    bars.push({ day, place, shots: tally[0], share: tally[1] / tally[0], few: tally[0] < ENOUGH_FOR_KIND });
   }
-  if (dots.length < 2) return null;
-  const values = dots.map(({ share }) => share * 100);
-  const least = Math.min(...values);
-  const most = Math.max(...values);
-  // 40 points that hold all dots, their middle as near the middle of the scale as it goes.
-  const middle = (least + most) / 2;
-  let low = -1;
-  for (const from of [0, 20, 40, 60]) {
-    if (least < from || most > from + 40) continue;
-    if (low < 0 || Math.abs(from + 20 - middle) < Math.abs(low + 20 - middle)) low = from;
-  }
-  return low < 0 ? { dots, low: 0, high: 100 } : { dots, low, high: low + 40 };
+  if (bars.length === 0) return null;
+  // A little air over the best day.
+  return { bars, high: Math.min(1, Math.max(0.25, ...bars.map(({ share }) => share * 1.15))) };
 }
 
 /** What the player makes on an ordinary day: the middle of the last runs with this gun. */
@@ -185,12 +175,6 @@ export function playTime(seconds: number): string {
   if (minutes < 1) return seconds > 0 ? "Under a minute" : "0 min";
   const hours = Math.floor(minutes / 60);
   return hours === 0 ? `${minutes} min` : `${count(hours)} h ${minutes % 60} min`;
-}
-
-/** Before the numbers of a file take the place of those that are here. */
-export function askToReplace({ seconds }: CareerData, whose = ""): string {
-  const played = seconds === 0 ? "" : seconds < 60 ? ", from under a minute of play" : `, from ${playTime(seconds)} of play`;
-  return `Replace your ${whose}numbers here with those in the file${played}?`;
 }
 
 /** Days with anything on them. */

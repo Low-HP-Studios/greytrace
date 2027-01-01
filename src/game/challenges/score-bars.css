@@ -8,7 +8,7 @@
 .gt-bars i {
   flex: 0 1 1.05rem;
   min-height: 2px;
-  background: rgba(235, 233, 228, 0.3);
+  background: rgba(190, 212, 220, 0.5);
 }
 
 .gt-bars i.is-best {
@@ -21,5 +21,5 @@
 
 .gt-bars i.is-none {
   height: 2px;
-  background: rgba(235, 233, 228, 0.1);
+  background: rgba(190, 212, 220, 0.2);
 }

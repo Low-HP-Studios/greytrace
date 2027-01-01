@@ -79,8 +79,8 @@ describe("a step back in the menu", () => {
 });
 
 describe("the pages of the menu", () => {
-  it("lists no page that has nothing on it yet", () => {
-    assert.ok(MENU_TABS.every(({ ready }) => ready));
+  it("has the five of them, Play first", () => {
+    assert.deepEqual(MENU_TABS.map(({ label }) => label), ["Play", "Challenges", "Customize", "Store", "Career"]);
     assert.equal(MENU_TABS[0].id, "play");
   });
 });

@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { SuitChoice } from "../../suits/catalog";
 import type { HairId } from "../../suits/hair-catalog";
 import type { WeaponId, WeaponLoadout } from "../../weapons/catalog";
 import { useBack } from "../back";
+import { askedOfGun, askedOfHands, forgetAsked } from "./ask-to-look";
 import {
   type BodyWear,
   getGunWear,
@@ -41,8 +42,14 @@ function useLookingAt<T extends object>(
   worn: T,
   wear: (look: Partial<T>) => void,
   show: (worn: T, look: Partial<T>) => T,
+  /** What another page asked him to look at. */
+  first?: () => Partial<T> | null,
 ): LookingAt<T> {
-  const [held, setHeld] = useState<Held<T> | null>(null);
+  const [held, setHeld] = useState<Held<T> | null>(() => {
+    const look = first?.();
+    return look ? { of, look } : null;
+  });
+  useEffect(forgetAsked, []);
   // Another gun ends the look for good: back at the first one he sees what it wears.
   if (held && held.of !== of) setHeld(null);
   const look = useMemo(() => readHeld(held, of, worn), [held, of, worn]);
@@ -66,13 +73,13 @@ const over = <T extends object>(worn: T, look: Partial<T>): T => ({ ...worn, ...
 /** The finish and the sight of one gun. */
 export function useLookingAtGun(gun: WeaponId, loadout: WeaponLoadout, onWear: (wear: Wear) => void) {
   const worn = useMemo(() => getGunWear(loadout, gun), [loadout, gun]);
-  return useLookingAt(gun, worn, (look) => onWear(wearOnGun(loadout, gun, look)), over);
+  return useLookingAt(gun, worn, (look) => onWear(wearOnGun(loadout, gun, look)), over, () => askedOfGun(gun));
 }
 
 /** Fists or a knife. */
 export function useLookingAtHands(loadout: WeaponLoadout, onWear: (wear: Wear) => void) {
   const worn = useMemo(() => getHandWear(loadout), [loadout]);
-  return useLookingAt("hands", worn, (look) => onWear(wearInHand(loadout, look)), over);
+  return useLookingAt("hands", worn, (look) => onWear(wearInHand(loadout, look)), over, askedOfHands);
 }
 
 /** The body, its clothes and its hair. */

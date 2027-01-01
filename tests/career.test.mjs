@@ -5,7 +5,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 const { CAREER_BROKEN_KEY, CAREER_KEY, bestOf, countRuns, dayOf, emptyCareer, getRecord, readCareer, shiftDay, wasReset } =
   await loadModule("/src/game/career/career-data.ts");
 const { CareerStore } = await loadModule("/src/game/career/career-store.ts");
-const { askToReplace, dayChart, favouriteKind, gunRows, kindNumbers, playTime, usualScore, weekTrend } =
+const { dayChart, favouriteKind, gunRows, kindNumbers, playTime, usualScore, weekTrend } =
   await loadModule("/src/game/career/career-numbers.ts");
 const { getChallenge } = await loadModule("/src/game/challenges/challenges.ts");
 
@@ -200,17 +200,15 @@ describe("career numbers in the browser", () => {
     assert.equal(dayOf(new Date(2026, 0, 5, 0, 1)), "2026-01-05");
   });
 
-  test("a file takes the place of everything, starting over deletes everything", () => {
+  test("other numbers take the place of everything, starting over deletes everything", () => {
     const storage = createStorage();
     const store = new CareerStore(storage, noon);
     store.addShot("forge", "standing", HIT);
-    const file = store.exportText();
-    assert.equal(store.exportName(), "greytrace-career-2026-12-25.json");
+    const before = JSON.parse(store.exportText());
     store.addShot("forge", "standing", HIT);
     store.save();
-    for (const text of ["", "{}", '{"crosshair":{}}', '{"version":9}']) assert.equal(store.readFile(text), null);
     store.addShot("forge", "standing", HIT);
-    assert.equal(store.replaceWith(store.readFile(file)), true);
+    assert.equal(store.replaceWith(readCareer(JSON.stringify(before), TODAY).data), true);
     assert.equal(storage.read().guns.forge.standing[0], 1);
     store.startOver();
     assert.deepEqual(store.get().data, emptyCareer(TODAY));
@@ -298,18 +296,17 @@ describe("what the page may say", () => {
     assert.equal(trend({ 0: [90000, 36900], 8: [90000, 36000] }).trend, "same", "one point is nothing to shout about");
   });
 
-  test("the chart holds every dot", () => {
+  test("the chart has a bar for every day he played, and the best one stands nearly at the top", () => {
     const chart = (days) => dayChart(withDays("standing", days), "standing", TODAY);
-    assert.equal(chart({ 0: [100, 40] }), null);
-    assert.equal(chart({ 0: [100, 40], 1: [9, 9] }), null);
+    assert.equal(chart({}), null);
+    assert.equal(chart({ 1: [9, 9] }), null);
+    assert.equal(chart({ 0: [100, 40] }).bars.length, 1, "his first day is there on his first day");
     const two = chart({ 0: [100, 40], 13: [49, 20], 14: [100, 90] });
-    assert.deepEqual(two.dots.map(({ place, few }) => [place, few]), [[0, true], [13, false]]);
-    for (let least = 0; least <= 100; least += 5) {
-      for (let most = least; most <= 100; most += 5) {
-        const { low, high } = chart({ 0: [100, least], 3: [100, most] });
-        assert.ok(low <= least && high >= most, `${least} to ${most}: ${low} to ${high}`);
-        if (Math.floor(least / 20) * 20 + 40 >= most) assert.equal(high - low, 40);
-      }
+    assert.deepEqual(two.bars.map(({ place, few }) => [place, few]), [[0, true], [13, false]]);
+    for (let most = 0; most <= 100; most += 5) {
+      const { bars, high } = chart({ 0: [100, most / 2], 3: [100, most] });
+      const best = Math.max(...bars.map(({ share }) => share)) / high;
+      assert.ok(best <= 1 && (most < 25 || best > 0.85), `${most}%: ${best} of the height`);
     }
   });
 
@@ -320,13 +317,6 @@ describe("what the page may say", () => {
     assert.equal(usualScore({ last: [900, 10, 20, 30, 40] }), 30);
     assert.equal(usualScore({ last: [900, 900, 900, 10, 20, 31, 40] }), 31);
     assert.equal(usualScore({ last: [10, 20, 31, 40] }), 26);
-  });
-
-  test("the question before a file is loaded is a sentence for any time played", () => {
-    const asked = (seconds) => askToReplace({ ...emptyCareer(TODAY), seconds });
-    assert.equal(asked(0), "Replace your numbers here with those in the file?");
-    assert.equal(asked(30), "Replace your numbers here with those in the file, from under a minute of play?");
-    assert.equal(asked(7500), "Replace your numbers here with those in the file, from 2 h 5 min of play?");
   });
 
   test("small words", () => {

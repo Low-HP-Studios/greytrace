@@ -4,19 +4,13 @@ export type MenuTab = "play" | "challenges" | "customize" | "store" | "career";
 /** What one changes under Customize. */
 export type CustomizePart = "guns" | "knife" | "character";
 
-type Page = { id: MenuTab; label: string; ready: boolean };
-
-const PAGES: readonly Page[] = [
-  { id: "play", label: "Play", ready: true },
-  { id: "challenges", label: "Challenges", ready: true },
-  { id: "customize", label: "Customize", ready: true },
-  // Listed as soon as store/StorePage.tsx has something on it.
-  { id: "store", label: "Store", ready: false },
-  { id: "career", label: "Career", ready: true },
+export const MENU_TABS: readonly { id: MenuTab; label: string }[] = [
+  { id: "play", label: "Play" },
+  { id: "challenges", label: "Challenges" },
+  { id: "customize", label: "Customize" },
+  { id: "store", label: "Store" },
+  { id: "career", label: "Career" },
 ];
-
-/** The pages there are; one that is not ready yet has no tab. */
-export const MENU_TABS: readonly Page[] = PAGES.filter(({ ready }) => ready);
 
 export const CUSTOMIZE_PARTS: readonly { id: CustomizePart; name: string }[] = [
   { id: "guns", name: "Guns" },

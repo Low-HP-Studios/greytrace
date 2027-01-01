@@ -18,3 +18,5 @@ export const FullscreenIcon = ({ active }: { active: boolean }) => (
 );
 
 export const TickIcon = () => <Icon className="is-tick"><path d="M4.5 12.5l5 5L19.5 7" /></Icon>;
+
+export const PersonIcon = () => <Icon><path d="M12 12a4 4 0 100-8 4 4 0 000 8zM4.5 20c.7-3.6 3.7-5.5 7.5-5.5s6.8 1.9 7.5 5.5" /></Icon>;
