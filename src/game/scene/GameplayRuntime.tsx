@@ -3386,6 +3386,12 @@ export const GameplayRuntime = forwardRef<
     }
     // On its way to the side while a gun has the hands.
     if (knifeShown && displayedGun && stanceSkeleton) knifeHand.pose(knifeShown, _knifeBody, stanceSkeleton);
+    // (Empty hands move on: the next gun is fetched from where they are then, and without what the sheath wants of the left one, which comes over it.)
+    if (!displayedGun) gunDraw.rest();
+    if (firstPerson) gunDraw.reset();
+    else if (stanceSkeleton?.right && stanceSkeleton.left && getChestFrame(stanceSkeleton, _chestFramePos, _chestFrameQuat)) {
+      gunDraw.remember(stanceSkeleton.right.hand, stanceSkeleton.left.hand, _chestFramePos, _chestFrameQuat);
+    }
     const sheathed = sheath && knife && knifeHolds && holdsKnife && !restPoseOnly && presentation.phase === "playing" && stanceSkeleton?.left && stanceSkeleton.right
       ? sheath
       : null;
@@ -3407,12 +3413,6 @@ export const GameplayRuntime = forwardRef<
         gripFingersRef.current?.layLeft(sheathDraw.fingers, sheathDraw.hooked);
       }
     } else if (sheath) sheath.root.visible = false;
-    // (Empty hands move on: the next gun is fetched from where they are then.)
-    if (!displayedGun) gunDraw.rest();
-    if (firstPerson) gunDraw.reset();
-    else if (stanceSkeleton?.right && stanceSkeleton.left && getChestFrame(stanceSkeleton, _chestFramePos, _chestFrameQuat)) {
-      gunDraw.remember(stanceSkeleton.right.hand, stanceSkeleton.left.hand, _chestFramePos, _chestFrameQuat);
-    }
     if (fpBodyRef.current) leaveArmsOut(fpBodyRef.current, playerMotion.enabled ? playerMotion.parkour.emptied : 0);
     if (stanceSkeleton && !restPoseOnly) {
       _punchBody.eye.copy(playerMotion.eyeSpot);
