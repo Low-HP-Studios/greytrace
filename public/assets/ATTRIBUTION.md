@@ -25,19 +25,21 @@ Cut and levelled from Freesound recordings by `scripts/audio/make_hit_sounds.py`
 | Files | Recording | Author | License |
 | --- | --- | --- | --- |
 | `hits.flac` | [262516, metal sheet hit](https://freesound.org/s/262516/) | stereo-surgeon | CC0 1.0 |
-| `hits.flac`, `walls.flac`, `kills/real_*.flac` | [556648, toolbox metal drop](https://freesound.org/s/556648/) | Nox_Sound | CC0 1.0 |
-| `kills/real_*.flac` | [587443, scrap metal dropping, crashing](https://freesound.org/s/587443/) | SamsterBirdies | CC0 1.0 |
+| `hits.flac`, `walls.flac` | [556648, toolbox metal drop](https://freesound.org/s/556648/) | Nox_Sound | CC0 1.0 |
+| `hits.flac` | [587443, scrap metal dropping, crashing](https://freesound.org/s/587443/) | SamsterBirdies | CC0 1.0 |
 | `walls.flac` | [321477, concrete hit](https://freesound.org/s/321477/) | DSLRguide | CC0 1.0 |
 | `weapons/cases/*.flac` | [834236, bullet casings falling](https://freesound.org/s/834236/) and the older ones listed in [`audio/weapons/SOURCES.md`](audio/weapons/SOURCES.md) | barryshamir and others | CC0 1.0 |
-| `footsteps/hall/*.ogg`, `footsteps/moves.flac` (steps, jump, landing, slide) | [465299, concrete footsteps](https://freesound.org/s/465299/) | SoftDistortionFX | CC0 1.0 |
+| `footsteps/hall/*.ogg`, `footsteps/moves.flac` (steps, jump, landing, slide, kick off a wall, throw off a ledge) | [465299, concrete footsteps](https://freesound.org/s/465299/) | SoftDistortionFX | CC0 1.0 |
+| `footsteps/moves.flac` (the sleeve in the kick and the throw) | [719963, grab leather, soft](https://freesound.org/s/719963/) | Kinoton | CC0 1.0 |
+| `footsteps/moves.flac` (the air in the throw) | [181906, short swooshes 2](https://freesound.org/s/181906/) | CapsLok | CC0 1.0 |
 | `footsteps/moves.flac` (crouch), out of `weapons/reload/common/magPouch_1..2.wav` | [435404](https://freesound.org/s/435404/), [536231](https://freesound.org/s/536231/), [555153](https://freesound.org/s/555153/) | moosegravy, Rudmer_Rotteveel, nomerodin1 | CC0 1.0 |
 | `ui/hover.flac`, `ui/press.flac`, out of `weapons/reload/pistol/dryfire.wav` and `weapons/reload/boltAction/dryfire.wav` | [589848](https://freesound.org/s/589848/), [249161](https://freesound.org/s/249161/) | NoonerBear, MHockett | CC0 1.0 |
 
 The hit, the steps, the slides, the crouch and the two buttons from before came from a paid library or had no licence on record. They were removed on 2026-12-31 and remain in the git history before that date: do not restore them.
 
-## Kill sounds (`/public/assets/audio/kills/`)
+## Hits of Strake (`/public/assets/audio/hits-squash.flac`)
 
-`mallet`, `glass`, `steel`, `string`, `drop`, `pop` and `squash` (`<sound>_1..3.flac`, `<sound>_head_1..2.flac`) are original, worked out by `scripts/audio/make_kill_sounds.py` from sines, a plucked-string loop and noise. No recordings, no samples, not modelled on the sound of another game. "Classic" and the fallback are made in the browser (`src/game/audio/kill-sounds.ts`). Project-owned.
+Original, worked out by `scripts/audio/make_squash_hits.py`. No recordings, no samples, not modelled on the sound of another game. Project-owned.
 
 ## Training robot (`/public/assets/models/character/robot/`)
 

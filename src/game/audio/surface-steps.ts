@@ -38,6 +38,9 @@ const between = (from: number, to: number) => from + Math.random() * (to - from)
 
 type Step = { buffer: AudioBuffer; gain: number };
 
+/** The kick off a wall and the throw off a ledge stand out over steps and landings by this much more than their file holds. */
+const TRICK_LEVEL = 1.5;
+
 export class SurfaceStepPlayer {
   private readonly steps: Record<StepSurface, (Step | null)[]> = { sand: [], water: [], concrete: [], rubber: [] };
   /** By ground, and for the recordings by foot too: made steps have no left and right. */
@@ -120,12 +123,12 @@ export class SurfaceStepPlayer {
 
   /** Off a wall, whatever the ground is; `quality`: how well it was timed, 1 is perfect. */
   kick(quality: number): void {
-    this.moves.play(this.context, this.destination, 'kick', { rate: between(0.97, 1.03), level: 0.6 + 0.4 * quality });
+    this.moves.play(this.context, this.destination, 'kick', { rate: between(0.97, 1.03), level: TRICK_LEVEL * (0.6 + 0.4 * quality) });
   }
 
   /** Thrown on off a ledge: a push and a rush of air, where a jump is only the push. */
   throwOn(): void {
-    this.move('throw', 'concrete');
+    this.moves.play(this.context, this.destination, 'throw', { rate: between(0.98, 1.03), level: TRICK_LEVEL });
   }
 
   private move(kind: keyof typeof MOVE_SHEET.takes, surface: StepSurface): void {
