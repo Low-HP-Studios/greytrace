@@ -153,7 +153,7 @@ const _laid = new THREE.Vector3();
 export class KnifeHand {
   /** 0-1: his shoulder came so far ahead that the sleeve goes out of the picture. */
   sleeve = 0;
-  readonly fingers: { readonly fingers: readonly THREE.Quaternion[]; share: number; left: number; spread: number; grips: number; leftFingers: readonly THREE.Quaternion[] | null };
+  readonly fingers: { readonly fingers: readonly THREE.Quaternion[]; share: number; left: number; spread: number; grips: number; cups: number; leftFingers: readonly THREE.Quaternion[] | null };
   /** The left hand as it is shown in this frame. */
   readonly left = new KnifeLeft();
   /** What the last `pose` came to, for tests. */
@@ -220,7 +220,7 @@ export class KnifeHand {
   private legs: (readonly [THREE.Object3D, THREE.Object3D, number, number])[] = [];
 
   constructor() {
-    this.fingers = { fingers: this.shown.fingers, share: 0, left: 0, spread: 0, grips: 0, leftFingers: null };
+    this.fingers = { fingers: this.shown.fingers, share: 0, left: 0, spread: 0, grips: 0, cups: 0, leftFingers: null };
     this.frame = {
       look: null as unknown as MeleeLook, rest: null as unknown as KnifeFrame["rest"], holds: null as unknown as KnifeFrame["holds"], down: new THREE.Vector3(0, -1, 0), speed: 0, dt: 0, own: 1, stance: null as unknown as KnifeStance, moving: this.carry.moving, aim: new THREE.Vector3(), meets: "none",
       shoulder: new THREE.Vector3(), arm: 0.5, last: null,
@@ -246,7 +246,7 @@ export class KnifeHand {
     this.carry.reset();
     this.fan.reset();
     this.left.reset();
-    this.fingers.left = this.fingers.spread = this.fingers.grips = 0;
+    this.fingers.left = this.fingers.spread = this.fingers.grips = this.fingers.cups = 0;
     this.shown.hand = this.fingers.share = this.sleeve = this.crosses = 0;
     this.t = 1;
     this.serial = -1;
@@ -352,6 +352,7 @@ export class KnifeHand {
     this.fingers.left = this.left.hands[0].weight;
     this.fingers.spread = this.left.hands[0].spread;
     this.fingers.grips = this.left.hands[0].grips;
+    this.fingers.cups = this.left.hands[0].cups;
     this.fingers.leftFingers = getLeftHold(holds)?.fingers ?? null;
     let begins = 0;
     if (view.serial !== this.serial || body.firstPerson !== this.firstPerson) {

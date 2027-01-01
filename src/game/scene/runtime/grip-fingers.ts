@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { EASY_HAND, RUNNING_HAND, SPREAD_HAND } from "../../anim/free-arms";
+import { CUPPED_HAND, EASY_HAND, RUNNING_HAND, SPREAD_HAND } from "../../anim/free-arms";
 import type { WeaponId } from "../../weapons/catalog";
 import { type BodyGrips, GRIP_FINGERS, GRIP_JOINTS, type GunGrip, INDEX_JOINT } from "../../weapons/grips";
 import { isHandAway, type ReloadFrame } from "../../weapons/reload-choreography";
@@ -47,7 +47,8 @@ export type KnifeFingers = {
   /** 0-1: the knife's motion has the left hand too, and so far it is open with its fingers apart. */
   readonly left: number;
   readonly spread: number;
-  /** 0-1: it has the knife itself, with these fingers. */
+  /** 0-1: about to take the knife; and it has it, with these fingers. */
+  readonly cups: number;
   readonly grips: number;
   readonly leftFingers: readonly THREE.Quaternion[] | null;
 };
@@ -156,11 +157,14 @@ export class GripFingers {
     const leftRun = shaper.get("Left", RUNNING_HAND);
     const rightRun = shaper.get("Right", RUNNING_HAND);
     const apart = shaper.get("Left", SPREAD_HAND);
+    const cupped = shaper.get("Left", CUPPED_HAND);
     const beside = knife?.left ?? 0;
     const spread = knife?.spread ?? 0;
     for (let i = 0; i < GRIP_JOINTS; i += 1) {
       Left[i].pose.slerp(_finger.copy(left[i]).slerp(leftRun[i], closed * (1 - beside)).slerp(apart[i], spread * beside).slerp(flat[i], open), hold);
       Right[i].pose.slerp(_finger.copy(right[i]).slerp(rightRun[i], closed), hold);
+      // (Of the open hand only the thumb is another one.)
+      if (knife && knife.cups > 0) Left[i].pose.slerp(cupped[i], knife.cups * beside);
       if (knife?.leftFingers && knife.grips > 0) Left[i].pose.slerp(knife.leftFingers[i], knife.grips * beside);
       lay(Left[i], weight + (1 - weight) * beside);
       if (knife && knife.share > 0) {
