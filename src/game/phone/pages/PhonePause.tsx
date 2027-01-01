@@ -36,6 +36,9 @@ export function PhonePause(props: PhonePauseProps) {
   const device = useDevice();
   // As he paused: a finger after a key would else move the button away from under itself.
   const [hasEditor] = useState(device === "touch");
+  const [hasGuns] = useState(device !== "mouse");
+  /** Two in a row: with an even number before it the last one has a row of its own. */
+  const isBackAlone = (Number(hasGuns) + 1 + (run ? 2 : 1) + Number(hasEditor)) % 2 === 0;
   const setTouch = (part: Partial<TouchSettings>) =>
     setSettings((prev) => ({ ...prev, touch: { ...prev.touch, ...part } }));
   const tilt = useTiltChoice(touch.tilt, setTouch);
@@ -63,11 +66,12 @@ export function PhonePause(props: PhonePauseProps) {
         <button type="button" className="gt-play" onClick={onResume}>
           <span className="gt-play-label">Resume</span>
         </button>
-        {/* The mouse has to be asked for first: with one on the phone, resume and then the rack. */}
-        {device === "mouse" ? null : (
+        {/* The mouse has to be asked for first: with one on the phone, resume and then the gun menu. */}
+        {!hasGuns ? null : (
           <button
             type="button"
             className="gt-btn"
+            style={device === "mouse" ? { visibility: "hidden" } : undefined}
             onClick={() => {
               resumeSession();
               openGunRack();
@@ -102,7 +106,7 @@ export function PhonePause(props: PhonePauseProps) {
           )
           : null}
         {hasEditor ? <button type="button" className="gt-btn" onClick={() => openLayoutEditor(windowMode)}>Edit buttons</button> : null}
-        <button type="button" className={`gt-btn gt-btn--quiet${hasEditor ? "" : " is-wide"}`} onClick={onReturnToLobby}>Back to menu</button>
+        <button type="button" className={`gt-btn gt-btn--quiet${isBackAlone ? " is-wide" : ""}`} onClick={onReturnToLobby}>Back to menu</button>
         {hasEditor && !run ? <p className="gt-pp-hint">{getButtonHint(touch)}</p> : null}
       </div>
 

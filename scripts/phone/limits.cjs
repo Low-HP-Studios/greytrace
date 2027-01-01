@@ -218,7 +218,7 @@ async function open({ port, chrome, query = "phone&touch" }) {
       await page.waitForFunction(() => document.querySelector(".app-shell.phase-playing"), { timeout: 60_000, polling: 100 });
     },
     leave: async () => {
-      await page.keyboard.press("Escape");
+      await tap('.touch-hud [data-place="pause"]');
       await wait(700);
       await tap("button", "back to menu");
       await wait(800);
