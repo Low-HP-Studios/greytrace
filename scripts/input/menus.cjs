@@ -263,9 +263,8 @@ const scenes = {
       check("Other gun opens the rack", (await game.state()).session.gunPickerOpen);
       await tap("right");
       await tap("south");
-      await wait(900);
-      await tap("east");
       await wait(300);
+      check("the gun closes it", !(await game.state()).session.gunPickerOpen);
       check("and a new count follows", (await run()).phase === "countdown");
       await underWay();
       await end();

@@ -36,6 +36,13 @@ button.gun-prompt {
   pointer-events: auto;
 }
 
+/* No room under the crosshair there: the guns stand close below it. */
+@media (max-height: 300px) {
+  .gun-prompt {
+    top: 23%;
+  }
+}
+
 @keyframes gun-prompt-in {
   from {
     opacity: 0;

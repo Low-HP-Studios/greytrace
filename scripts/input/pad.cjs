@@ -140,6 +140,12 @@ async function start({ base, chrome, mouse = false, query = "behaviour&movedebug
       await until(() => document.querySelector(".app-shell.playing.phase-playing"));
       await until(() => !document.querySelector(".gt-enter-fade") || getComputedStyle(document.querySelector(".gt-enter-fade")).opacity === "0", null, 5000).catch(() => undefined);
       await wait(700);
+      // A start is with empty hands: the gun button draws the long gun.
+      if ((await state()).gun === null) {
+        await pad.tap("north");
+        await until(() => window.__behaviour.sample().values.player.weapon.weaponRaised);
+        await wait(700);
+      }
     };
     /** Runs `use(module, arg)` in the page with a module of the game. */
     const inModule = (address, use, arg = null) => page.evaluate(async (end, source, value) => {
@@ -389,7 +395,7 @@ const scenes = {
     const holdHelp = async ({ pad, wait }) => { await pad.set("right"); await wait(700); await pad.set("right", 0); await wait(200); };
     /** The whole list is in the window, and no row is cut. */
     const listFits = ({ page }) => page.evaluate(() => {
-      const list = document.querySelector(".pg-hud__help--open");
+      const list = document.querySelector(".pg-hud__help");
       const { left, top, right, bottom } = list.getBoundingClientRect();
       return left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight && list.scrollHeight <= list.clientHeight + 1
         && [...list.children].every((row) => row.scrollWidth <= row.clientWidth + 1);

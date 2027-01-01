@@ -390,7 +390,7 @@
 }
 
 .is-low .gt-rack-picture {
-  top: 58%;
+  top: 53%;
   width: min(80% * (0.45 + 0.5 * var(--metres)), 70cqh / (1 + var(--over)) * var(--ratio));
 }
 
@@ -407,7 +407,7 @@
 }
 
 .is-low .gt-rack-tag {
-  bottom: 5px;
+  bottom: 4px;
   left: 10px;
   padding: 2px 4px;
   font-size: 12px;
@@ -422,17 +422,47 @@
   width: 26px;
 }
 
+/* A small phone: room between all of it, or a thumb takes the gun in place of its sight. */
+@media (max-width: 843px) {
+  .gt-rack.is-low {
+    --gap: 8px;
+    --rail: 44px;
+  }
+
+  .is-low .gt-rack-gun {
+    column-gap: 8px;
+  }
+
+  .is-low .gt-rack-column.is-sidearm .gt-rack-picture {
+    width: min(42cqw, 80cqh / (1 + var(--over)) * var(--ratio));
+    left: 77%;
+  }
+
+  .is-low .gt-rack-name {
+    font-size: 16px;
+  }
+}
+
 @media (max-height: 300px) {
+  .gt-rack.is-low {
+    --gap: 3px;
+  }
+
   .is-low h2 {
     display: none;
   }
 
+  .is-low .gt-rack-column {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
   .is-low .gt-rack-name {
-    top: 6px;
+    top: 5px;
     font-size: 17px;
   }
 
   .is-low .gt-rack-tag {
-    bottom: 3px;
+    bottom: 2px;
+    padding-block: 1px;
   }
 }
