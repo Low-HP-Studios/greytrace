@@ -34,6 +34,8 @@ const SECONDS_PER_RADIAN = 0.22;
 
 /** An elbow goes round the line from shoulder to wrist at most this fast after a change (radians a second) ... */
 const ELBOW_RATE = 10;
+/** ... and this fast while the hand fetches a gun from its holster or takes it there (gun-draw.ts): it has to be there first. */
+const DRAWING_RATE = 26;
 /**
  * ... and is let go when it has been this near to where the arm wants it for a while (radians, seconds). Once is
  * not enough: with the hand close to the shoulder the wanted place sweeps past, and jumps on in the next frame.
@@ -174,13 +176,16 @@ export class ViewChange {
    * After the arms are solved or placed, in every frame `step` or `putAway` was called in. `switching`:
    * a gun is on its way down or up, and the hand let go of it may pass close to the shoulder.
    */
-  keepElbows(skeleton: StanceSkeleton, yaw: number, dt: number, switching = false): void {
+  keepElbows(skeleton: StanceSkeleton, yaw: number, dt: number, switching = false, drawing = false): void {
+    this.rate = drawing ? DRAWING_RATE : ELBOW_RATE;
     _yaw.setFromAxisAngle(UP, yaw);
     const sets = this.t < 1 || this.swapped || switching;
     this.swapped = false;
     this.keepElbow(skeleton.left, this.elbows.left, sets, dt);
     this.keepElbow(skeleton.right, this.elbows.right, sets, dt);
   }
+
+  private rate = ELBOW_RATE;
 
   private keepElbow(chain: ArmChain | null, elbow: Elbow, sets: boolean, dt: number): void {
     if (!chain) return;
@@ -193,7 +198,7 @@ export class ViewChange {
     if (elbow.follows) {
       _was.copy(elbow.bend).applyQuaternion(_yaw).projectOnPlane(_axis).normalize();
       const angle = _was.angleTo(_bend);
-      const most = ELBOW_RATE * dt;
+      const most = this.rate * dt;
       if (angle > most) {
         // Both are square to the line, so it is the line they turn about.
         const way = _round.crossVectors(_was, _bend).dot(_axis) < 0 ? -1 : 1;

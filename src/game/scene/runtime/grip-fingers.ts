@@ -103,6 +103,8 @@ export class GripFingers {
     rig: GunReloadRig,
     dt: number,
     planted: "open" | "hook" | null = null,
+    openRight = 0,
+    openLeft = 0,
   ): void {
     const hold = this.fresh ? 1 : 1 - Math.exp(-dt / HOLD_SECONDS);
     const pull = this.fresh ? 1 : 1 - Math.exp(-dt / TRIGGER_SECONDS);
@@ -115,8 +117,13 @@ export class GripFingers {
     for (let i = 0; i < GRIP_JOINTS; i += 1) {
       const index = i - INDEX_JOINT;
       const isIndex = index >= 0 && index < 3;
-      Right[i].pose.slerp(right ? right[i] : isIndex && trigger ? grip.trigger[index] : grip.right.fingers[i], isIndex ? pull : hold);
-      Left[i].pose.slerp(left[i], hold);
+      _finger.copy(right ? right[i] : isIndex && trigger ? grip.trigger[index] : grip.right.fingers[i]);
+      // Open on the way to a gun in its holster, or off it.
+      if (openRight > 0) _finger.slerp(this.shaper.get("Right", "open")[i], openRight);
+      Right[i].pose.slerp(_finger, isIndex ? pull : hold);
+      _finger.copy(left[i]);
+      if (openLeft > 0) _finger.slerp(this.shaper.get("Left", EASY_HAND)[i], openLeft);
+      Left[i].pose.slerp(_finger, hold);
       lay(Right[i], rightWeight);
       lay(Left[i], leftWeight);
     }

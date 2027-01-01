@@ -47,6 +47,7 @@ import {
   type WeaponShotEvent,
   WeaponSystem,
   type WeaponSwitchState,
+  HAND_ALONE,
 } from "../Weapon";
 import type {
   GameSettings,
@@ -160,6 +161,7 @@ import { IK_DEBUG_ENABLED, setIkDebugContext, setIkDebugTransient } from "./runt
 import { beginIkCorrections } from "./runtime/ik-corrections";
 import { ClassicArms } from "./runtime/classic-arms";
 import { FLUNG_OPEN_SECONDS, GripFingers } from "./runtime/grip-fingers";
+import { GunDraw, type Holstered, type HolsterPlace } from "./runtime/gun-draw";
 import { GunLeavings, type LeavingsSituation } from "./runtime/gun-leavings";
 import { isShoulderedStance } from "../weapons/stances";
 import { SightWindow } from "./runtime/sight-glass";
@@ -357,7 +359,7 @@ const RELOAD_VIEW_JOLT = 0.12;
 const RELOAD_GIVES_AT_WALL = 0.75;
 /** A hand of which more than this is on an edge or a wall is not free for a punch. */
 const HAND_ELSEWHERE = 0.02;
-/** A weapon switch carries a pistol all the way to its thigh holster, a long gun part of the way to the back. */
+/** On Classic a weapon switch carries a pistol all the way to its thigh holster, a long gun part of the way to the back. */
 const THIGH_HOLSTER_REACH = 1;
 const BACK_HOLSTER_REACH = 0.45;
 const _stancePlacement: WeaponStancePlacement = {
@@ -377,9 +379,12 @@ const _chestFrameQuat = new THREE.Quaternion();
 const _holsterPose = {
   position: new THREE.Vector3(),
   quaternion: new THREE.Quaternion(),
+  place: "back" as HolsterPlace,
   reach: 1,
   turn: new THREE.Quaternion(0, 0, 0, 0),
 };
+/** The next gun in its place, while this one is put away. */
+const _nextHolster: Holstered = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), place: "back" };
 const _holsterOffset = new THREE.Vector3();
 const _thighAnchor = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
 const _cameraForward = new THREE.Vector3();
@@ -418,12 +423,12 @@ function resolveHolsterHandPose(
   slot: WeaponSlotId,
   gun: LoadedGun,
   otherGun: LoadedGun | null,
-  backBone: THREE.Bone | null,
+  backBone: THREE.Object3D | null,
   backAttach: BackWeaponAttach | null,
-  thighBone: THREE.Bone | null,
+  thighBone: THREE.Object3D | null,
   thighAttach: BackWeaponPose | null,
   scale: number,
-  out: { position: THREE.Vector3; quaternion: THREE.Quaternion; reach: number },
+  out: Holstered & { reach?: number },
 ): boolean {
   const onThigh = holstersOnThigh(gun, thighAttach);
   const bone = onThigh ? thighBone : backBone;
@@ -432,10 +437,11 @@ function resolveHolsterHandPose(
   bone.matrixWorld.decompose(_thighAnchor.position, _thighAnchor.quaternion, _holsterOffset);
   const stacked = !onThigh && slot === "slotB" && otherGun !== null &&
     !holstersOnThigh(otherGun, thighAttach);
-  computeHolsterPose(_thighAnchor, attach, scale, stacked, out.position, out.quaternion);
+  computeHolsterPose(_thighAnchor, attach, scale, stacked, gun.centre, out.position, out.quaternion);
   // The hand instance has its origin on the grip; the holstered one is centred.
   _holsterOffset.copy(gun.centre).applyQuaternion(out.quaternion);
   out.position.sub(_holsterOffset);
+  out.place = onThigh ? "thigh" : "back";
   out.reach = onThigh ? THIGH_HOLSTER_REACH : BACK_HOLSTER_REACH;
   return true;
 }
@@ -689,6 +695,8 @@ export const GameplayRuntime = forwardRef<
     toSlot: null,
     lowered: 0,
     remainingMs: 0,
+    lowerMs: 0,
+    raiseMs: 0,
   });
   const lastReloadActiveRef = useKeptRef<boolean | null>(kept, "weapon.lastReload", null);
   const lastReloadWeaponKindRef = useKeptRef<WeaponKind | null>(kept, "weapon.lastReloadKind", null);
@@ -712,6 +720,7 @@ export const GameplayRuntime = forwardRef<
   const stanceSkeletonRef = useRef<StanceSkeleton | null>(null);
   const ribRoomRef = useRef<RibRoom | null>(null);
   const gripFingersRef = useRef<GripFingers | null>(null);
+  const gunDraw = useRef(new GunDraw()).current;
   const classicArmsRef = useRef<ClassicArms | null>(null);
   // Smoothed stance blends: pistol aim and sprint, the pistol's chest
   // twist correction, and the arm IK weights.
@@ -2640,7 +2649,7 @@ export const GameplayRuntime = forwardRef<
           )
         ? _pistolPose
         : null;
-      _stancePlacement.holster = switchState.active && stanceSlot &&
+      _stancePlacement.holster = !motionPosing && switchState.active && stanceSlot &&
           resolveHolsterHandPose(
             stanceSlot,
             stanceGun,
@@ -3037,6 +3046,10 @@ export const GameplayRuntime = forwardRef<
       const leftHolds = punches.view.active && punches.view.armed ? 1 - gunIsFree(playerMotion.punch.beat, punches.view) : 1;
       beginStanceFrame(clampedDelta, leftHolds);
       const drawn = !firstPerson && !motionPosing && switchState.active && playerChar !== null;
+      // From outside the hand reaches to the gun in its holster and brings it, or takes it back there.
+      const ownGrip = madeGrip;
+      const byHand = !firstPerson && motionPosing && switchState.active && ownGrip !== null && stanceSkeleton.right !== null;
+      if (byHand) stanceBlend.right = stanceBlend.left = 1;
       const pulledIn = displayedGun.stance === "heavy";
       if (drawn && pulledIn) drawnGunRef.current.keep(displayedGun, ikWeaponGroup, playerChar.position);
       if (cleanShot) {
@@ -3200,6 +3213,30 @@ export const GameplayRuntime = forwardRef<
           stanceSkeleton, displayedGun, ikWeaponGroup, weaponHandAttach, characterModelScale, handReload, _gunHandTargets,
         );
       }
+      if (
+        byHand && ownGrip && stanceSkeleton.right && stanceSlot && getChestFrame(stanceSkeleton, _chestFramePos, _chestFrameQuat) &&
+        resolveHolsterHandPose(
+          stanceSlot, displayedGun, gunsRef.current[stanceSlot === "slotA" ? "slotB" : "slotA"], characterBackBoneRef.current,
+          backWeaponAttachRef.current, stanceSkeleton.thigh, thighHolsterAttachRef.current, characterModelScale, _holsterPose,
+        )
+      ) {
+        const comes = switchState.toSlot === switchState.shownSlot;
+        const nextSlot = comes ? null : switchState.toSlot;
+        const nextGun = nextSlot ? gunsRef.current[nextSlot] : null;
+        const nextGrip = nextGun ? gripFingersRef.current?.get(nextGun.id) ?? null : null;
+        const next = nextSlot && nextGun && nextGrip && resolveHolsterHandPose(
+          nextSlot, nextGun, displayedGun, characterBackBoneRef.current, backWeaponAttachRef.current, stanceSkeleton.thigh,
+          thighHolsterAttachRef.current, characterModelScale, _nextHolster,
+        ) ? nextGrip : null;
+        const { lowered, lowerMs, raiseMs } = switchState;
+        gunDraw.carry(
+          ikWeaponGroup, _gunHandTargets, lowered, comes,
+          _holsterPose, ownGrip, next ? _nextHolster : null, next,
+          comes ? (lowered - 1 + HAND_ALONE) * raiseMs : (1 - lowered) * lowerMs + (next ? HAND_ALONE * raiseMs : 0),
+          stanceSkeleton.right, stanceSkeleton.left, _chestFramePos, _chestFrameQuat, clampedDelta,
+        );
+        ikWeaponGroup.updateMatrixWorld(true);
+      } else gunDraw.rest();
       if (!firstPerson) restChestTurn();
       else ribRoomRef.current?.reset();
       viewChange?.keepChest(stanceSkeleton.chest);
@@ -3225,9 +3262,11 @@ export const GameplayRuntime = forwardRef<
         madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance) ? SHOULDERED_ELBOW_OUT : undefined,
         firstPerson ? null : ribRoomRef.current,
         carried ? run : null,
+        gunDraw.elbowUp,
+        gunDraw.on,
       );
-      if (motionPosing) playerMotion.parkour.keepHands(stanceSkeleton, displayedGun, firstPerson ? playerMotion.eyeSpot : null);
-      viewChange?.keepElbows(stanceSkeleton, controller.getAimYaw(), clampedDelta, switchState.active);
+      if (motionPosing) playerMotion.parkour.keepHands(stanceSkeleton, displayedGun, firstPerson ? playerMotion.eyeSpot : null, gunDraw.on);
+      viewChange?.keepElbows(stanceSkeleton, controller.getAimYaw(), clampedDelta, switchState.active, gunDraw.on);
       // The gun's made finger poses; the right index on the trigger while it is in use.
       const onTrigger = !handReload && !switchState.active && stanceBlend.sprint < 0.5 &&
         (fireInputHeld || nowMs - stanceBlend.lastShotMs < TRIGGER_FINGER_HOLD_MS || controller.getAdsLerp() > 0.6);
@@ -3239,7 +3278,7 @@ export const GameplayRuntime = forwardRef<
           gripFingers.apply(
             madeGrip, handOver === null ? stanceBlend.right : 1, handOver === null || !firstPerson ? stanceBlend.left : 1,
             onTrigger, handReload, displayedGun.parts.reload, clampedDelta,
-            playerMotion.parkour.fingers,
+            playerMotion.parkour.fingers, 1 - gunDraw.rightHolds, 1 - gunDraw.leftHolds,
           );
       } else gripFingers?.release();
       gripFingers?.record(displayedGun.rig.root, stanceSkeleton.right?.hand ?? null, stanceSkeleton.left?.hand ?? null, clampedDelta);
@@ -3290,6 +3329,10 @@ export const GameplayRuntime = forwardRef<
     }
     // On its way to the side while a gun has the hands.
     if (knifeShown && displayedGun && stanceSkeleton) knifeHand.pose(knifeShown, _knifeBody, stanceSkeleton);
+    if (firstPerson) gunDraw.reset();
+    else if (stanceSkeleton?.right && getChestFrame(stanceSkeleton, _chestFramePos, _chestFrameQuat)) {
+      gunDraw.remember(stanceSkeleton.right.hand, _chestFramePos, _chestFrameQuat);
+    }
     if (fpBodyRef.current) leaveArmsOut(fpBodyRef.current, playerMotion.enabled ? playerMotion.parkour.emptied : 0);
     if (stanceSkeleton && !restPoseOnly) {
       _punchBody.eye.copy(playerMotion.eyeSpot);
@@ -3428,26 +3471,21 @@ export const GameplayRuntime = forwardRef<
     updateBackWeaponMesh(
       backSlotARef.current,
       showBackSlotA,
-      switchState,
-      -1,
+      gunsRef.current.slotA,
       slotAOnThigh ? thighAnchor : backWeaponAnchor,
       slotAOnThigh ? thighAttach : backWeaponAttach?.slotA,
       characterModelScale,
-      false,
-      slotAOnThigh ? 0 : 1,
     );
     updateBackWeaponMesh(
       backSlotBRef.current,
       (slotBOnThigh ? showThigh : showBackSlots && backWeaponAttach !== null) &&
         worldState.loadout.slotB.hasWeapon &&
         displayedSlot !== "slotB",
-      switchState,
-      1,
+      gunsRef.current.slotB,
       slotBOnThigh ? thighAnchor : backWeaponAnchor,
       slotBOnThigh ? thighAttach : backWeaponAttach?.slotB,
       characterModelScale,
       showBackSlotA && !slotAOnThigh && !slotBOnThigh,
-      slotBOnThigh ? 0 : 1,
     );
 
     shotVisuals.update(nowMs, gunAimT);
