@@ -104,6 +104,8 @@ export class GunSprint {
 
 /** The pace each recording of a step goes with (m/s). */
 const PACE = { bare: 5.2, jog: 5.616, walk: 1.04, sprint: 8.588 };
+/** Slower than this he stands (m/s). */
+const STANDS = 0.1;
 /** More of it than this to a side or back, and he goes that way (0-1). */
 const SIDEWAYS = 0.35;
 
@@ -123,10 +125,11 @@ export type StepFrame = {
 
 /** How fast the sound of a step is played: a little by his pace and the way he goes. */
 export function stepRate({ armed, aims, crouched, between, sprints, tier, right, ahead }: Readonly<StepFrame>): number {
-  if (between) return 1;
+  const speed = Math.hypot(right, ahead);
+  // A foot put down at a wall he runs against sounds as recorded, too.
+  if (between || (!crouched && speed < STANDS)) return 1;
   if (crouched) return 0.84;
   if (!armed && tier === "run") return 1.22;
-  const speed = Math.hypot(right, ahead);
   const by = (pace: number) => clamp(speed / pace, 0.55, 1.25);
   if (sprints) return 1.12 * by(PACE.sprint);
   const x = Math.abs(right) / Math.max(speed, 1e-4);
