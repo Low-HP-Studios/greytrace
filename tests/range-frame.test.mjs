@@ -6,6 +6,9 @@ const { beginRangeFrame, endRangeFrame, holdStillSteps, rangeDelta, requestStill
   await loadModule("/src/game/scene/runtime/range-frame.ts");
 const { gameNow, setGameFrozen } = await loadModule("/src/game/game-clock.ts");
 
+/** The clock is shared by all files: after others let time go by, its sums end in other last digits. */
+const near = (value, wanted) => assert.ok(Math.abs(value - wanted) < 1e-6, `${value} for ${wanted}`);
+
 describe("range frames", () => {
   let real;
   /** One drawn frame, `ms` after the last thing that happened. */
@@ -31,7 +34,10 @@ describe("range frames", () => {
   });
 
   test("play goes by the renderer's own times", () => {
-    assert.deepEqual(frame(16), { kind: "live", at: 100_035, delta: 0.016 });
+    const { kind, at, delta } = frame(16);
+    assert.equal(kind, "live");
+    near(at, 100_035);
+    near(delta, 0.016);
   });
 
   test("after a pause the first frame is as long as the game time since the last live one", () => {
@@ -42,9 +48,9 @@ describe("range frames", () => {
     setGameFrozen(false);
     const first = frame(5);
     assert.equal(first.kind, "live");
-    assert.equal(first.at, last + 5);
+    near(first.at, last + 5);
     assert.ok(Math.abs(first.delta - 0.005) < 1e-9);
-    assert.equal(frame().delta, 0.016);
+    near(frame().delta, 0.016);
   });
 
   test("still steps wait while something is on its way, and play does not", () => {

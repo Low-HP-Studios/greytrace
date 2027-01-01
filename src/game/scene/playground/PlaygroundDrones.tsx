@@ -46,17 +46,28 @@ type DroneRuntime = {
   /** Times it came back since the challenge began, or since loading. */
   lives: number;
   random: RandomSource;
-  /** Place, turn and size as drawn last frame: what the player aimed at. */
+  /** Place and turn as drawn last frame: what the player aimed at. */
   shown: THREE.Vector3;
   shownQuat: THREE.Quaternion;
-  shownScale: number;
-  /** Turn and size drawn this frame. */
+  /** Turn drawn this frame. */
   drawnQuat: THREE.Quaternion;
-  drawnScale: number;
+  size: DroneSize;
   /** The middle of its ball, as `shown`. */
   ball: THREE.Vector3;
   handle: TargetVisualHandle;
 };
+
+/**
+ * How large it is drawn. An object of a class, not two numbers in the literal below: there
+ * the build took the 0 it starts with for the only value and cut the whole hit test out, so
+ * no drone could be shot on the live site (`node scripts/build-kept.mjs` looks for that).
+ */
+class DroneSize {
+  /** Last frame, as `shown`. */
+  shown = 0;
+  /** This frame. */
+  drawn = 0;
+}
 
 const _matrix = new THREE.Matrix4();
 const _position = new THREE.Vector3();
@@ -70,7 +81,7 @@ const NOTHING = new THREE.Matrix4().makeScale(0, 0, 0);
 
 function createDroneHandle(drone: Omit<DroneRuntime, "handle">, body: () => DroneBody): TargetVisualHandle {
   const raycast = (ray: THREE.Ray, maxDistance: number, out: TargetRaycastHit) => {
-    const scale = drone.shownScale;
+    const scale = drone.size.shown;
     if (scale <= 0) return false;
     _from.subVectors(ray.origin, drone.shown);
     const along = _from.dot(ray.direction);
@@ -109,7 +120,7 @@ function beginDroneLife(drone: DroneRuntime, index: number, play: CastPlay | nul
   respawnDroneSim(drone.sim, drone.random);
   drone.shown.set(drone.sim.x, drone.sim.y, drone.sim.z);
   // Not to be hit before it was drawn.
-  drone.shownScale = drone.drawnScale = 0;
+  drone.size.shown = drone.size.drawn = 0;
 }
 
 export function PlaygroundDrones({
@@ -145,9 +156,8 @@ export function PlaygroundDrones({
         random: gameRandom,
         shown: new THREE.Vector3(),
         shownQuat: new THREE.Quaternion(),
-        shownScale: 0,
         drawnQuat: new THREE.Quaternion(),
-        drawnScale: 0,
+        size: new DroneSize(),
         ball: new THREE.Vector3(),
       };
       base.shown.set(base.sim.x, base.sim.y, base.sim.z);
@@ -212,7 +222,7 @@ export function PlaygroundDrones({
     triangles.__droneTriangles = (id: string) => {
       const drone = drones.find((entry) => entry.id === id);
       if (!drone || !drone.alive) return null;
-      const matrix = new THREE.Matrix4().compose(drone.shown, drone.shownQuat, new THREE.Vector3().setScalar(drone.shownScale));
+      const matrix = new THREE.Matrix4().compose(drone.shown, drone.shownQuat, new THREE.Vector3().setScalar(drone.size.shown));
       const position = geometry.getAttribute("position").clone().applyMatrix4(matrix);
       return {
         mesh: { positions: position.array, labels: new Array(position.count / 3).fill("drone") },
@@ -304,11 +314,11 @@ export function PlaygroundDrones({
       // The hit test uses the pose drawn last frame (what the player saw).
       drone.shown.set(sim.x, sim.y, sim.z);
       drone.shownQuat.copy(drone.drawnQuat);
-      drone.shownScale = drone.drawnScale;
+      drone.size.shown = drone.size.drawn;
       drone.ball.set(0, 0, DRONE_BALL.z).applyQuaternion(drone.shownQuat).add(drone.shown);
       drone.handle.root.visible = visible && drone.alive && drone.inCast;
       if (!drone.handle.root.visible) {
-        drone.drawnScale = 0;
+        drone.size.drawn = 0;
         mesh.setMatrixAt(index, NOTHING);
         continue;
       }
@@ -316,8 +326,8 @@ export function PlaygroundDrones({
       _position.set(sim.x, sim.y, sim.z);
       drone.handle.moved?.subVectors(_position, drone.shown);
       drone.drawnQuat.setFromEuler(_euler.set(sim.pitch, sim.yaw, sim.bank));
-      drone.drawnScale = Math.min(1, Math.max(0.3, sim.t / GROWS_S));
-      _matrix.compose(_position, drone.drawnQuat, _scale.setScalar(drone.drawnScale));
+      drone.size.drawn = Math.min(1, Math.max(0.3, sim.t / GROWS_S));
+      _matrix.compose(_position, drone.drawnQuat, _scale.setScalar(drone.size.drawn));
       mesh.setMatrixAt(index, _matrix);
       barsRef.current[index]?.position.set(sim.x, sim.y + BAR_UP - TARGET_HP_BAR_Y, sim.z);
       const glow = Math.max(0, 1 - Math.max(0, now - drone.hitAt) / HIT_GLOW_MS) ** 2;
