@@ -76,6 +76,13 @@
   font-size: max(12.5px, 0.88rem);
 }
 
+.gt-account-board p.is-refused {
+  margin: 0.9rem 0 0;
+  padding: 0.5rem 0.7rem;
+  border-left: 4px solid var(--gt-tracer);
+  background: #e3eaeb;
+}
+
 .gt-account-row {
   display: grid;
   grid-template-columns: 1fr 1fr;

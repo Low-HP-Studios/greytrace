@@ -28,6 +28,8 @@ export function AccountCorner({ settingsJson, onSettings }: {
 }) {
   const [open, setOpen] = useState(false);
   const [asked, setAsked] = useState<Loaded | null>(null);
+  /** Why a file was not taken; it stands on the board, next to what he did. */
+  const [refused, setRefused] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
@@ -36,6 +38,7 @@ export function AccountCorner({ settingsJson, onSettings }: {
 
   const close = () => {
     setAsked(null);
+    setRefused(null);
     setOpen(false);
     // The focus must not go with the board.
     if (boardRef.current?.contains(document.activeElement)) buttonRef.current?.focus({ preventScroll: true });
@@ -59,6 +62,7 @@ export function AccountCorner({ settingsJson, onSettings }: {
     const onPointerDown = ({ target }: PointerEvent) => {
       if (rootRef.current?.contains(target as Node)) return;
       setAsked(null);
+      setRefused(null);
       setOpen(false);
     };
     window.addEventListener("pointerdown", onPointerDown, true);
@@ -87,15 +91,19 @@ export function AccountCorner({ settingsJson, onSettings }: {
     // The same file can be picked again.
     input.value = "";
     const reading = readSaveFile(text, file.name, dayOf(new Date()));
-    if (reading.state === "ok") setAsked(reading.loaded);
-    else toast.error(REFUSED[reading.state], { description: "Nothing was changed." });
+    setRefused(reading.state === "ok" ? null : REFUSED[reading.state]);
+    setAsked(reading.state === "ok" ? reading.loaded : null);
   };
 
   const load = () => {
     if (!asked) return;
-    if (loadSaveFile(asked, careerOf, onSettings)) toast.success("Everything in the file is loaded.");
-    else toast.error("Your browser has no room for it.", { description: "Nothing was changed." });
-    close();
+    if (loadSaveFile(asked, careerOf, onSettings)) {
+      toast.success("Everything in the file is loaded.");
+      close();
+      return;
+    }
+    setRefused("Your browser has no room for it.");
+    keep();
   };
 
   const question = asked && askBeforeLoading(asked, careerOf, dayOf(new Date()));
@@ -144,6 +152,7 @@ export function AccountCorner({ settingsJson, onSettings }: {
                     <PlainButton onClick={save}>Save to a file</PlainButton>
                     <PlainButton data-needs-mouse onClick={() => fileRef.current?.click()}>Load a file</PlainButton>
                   </div>
+                  {refused ? <p className="is-refused" role="alert"><b>{refused}</b> Nothing was changed.</p> : null}
                   <p className="is-small">
                     {byPad ? "To load a file, use the mouse or a finger." : "Keep the file safe, or take it to another computer or phone."}
                   </p>
