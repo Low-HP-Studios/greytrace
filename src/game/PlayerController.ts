@@ -19,7 +19,7 @@ import { GUN_FAMILIES } from './weapons/gun-rules';
 import { getSightView, isScope, type SightId } from './weapons/sight-choice';
 import { type RecoilKick, RecoilSpring } from './weapons/recoil-spring';
 import { type KeptPlay, useKeptRef } from './scene/runtime/kept-play';
-import { pressBotLevel, pressHelp } from './scene/playground/play-actions';
+import { pressBotLevel, pressEndRun, pressHelp } from './scene/playground/play-actions';
 import type { PlayerMotion } from './scene/runtime/player-motion';
 import { mirrored } from './scene/runtime/gun-side';
 import { requestStillStep, stillStep, usePlayerFrame } from './scene/runtime/range-frame';
@@ -973,7 +973,8 @@ export function usePlayerController({
         pauseSession();
         break;
       case 'help':
-        pressHelp();
+        // A challenge has no help: there the same button leads out of it.
+        if (!pressEndRun()) pressHelp();
         break;
       case 'botLevel':
         pressBotLevel();

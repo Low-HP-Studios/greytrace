@@ -180,6 +180,14 @@ export function HelpRows({ keys, keybinds, loadout, world }: HelpProps) {
           </div>
         )
         : null}
+      {onRange
+        ? (
+          <div className="pg-hud__row">
+            <ActionPrint action="help"><span className="pg-hud__key">Backspace</span></ActionPrint>
+            {byTouch ? "In a challenge, End run at the top: out of it" : byPad ? "Hold in a challenge: end run" : "In a challenge: end run"}
+          </div>
+        )
+        : null}
     </>
   );
 }

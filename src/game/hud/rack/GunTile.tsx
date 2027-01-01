@@ -13,8 +13,6 @@ type GunTileProps = {
   gun: WeaponId;
   finish: FinishId;
   sight: SightId;
-  /** null: no keys are shown, he has a controller or a finger. */
-  keyName: string | null;
   /** "In hand" or "Carried"; empty for a gun he does not carry. */
   tag: string;
   inHand: boolean;
@@ -34,7 +32,6 @@ export const GunTile = memo(function GunTile({
   gun,
   finish,
   sight,
-  keyName,
   tag,
   inHand,
   looked,
@@ -59,14 +56,13 @@ export const GunTile = memo(function GunTile({
         type="button"
         data-gun={gun}
         className="gt-rack-take"
-        aria-label={`${name}, ${describeGun(gun)}${tag ? `, ${tag}` : ""}${keyName === null ? "" : `, key ${keyName}`}`}
+        aria-label={`${name}, ${describeGun(gun)}${tag ? `, ${tag}` : ""}`}
         // Only the carried guns are there on a phone: this one gets the time until the finger is up.
         onPointerDown={isPhone ? () => void loadGun(gun, finish) : undefined}
         onFocus={() => stepLook({ type: "look", gun })}
         onClick={() => onPick(gun)}
       >
         <StillGun id={gun} finish={finish} sight={sight} className="gt-rack-picture" />
-        {keyName === null ? null : <kbd>{keyName}</kbd>}
         <span className="gt-rack-name">{name}</span>
         {tag ? <span className="gt-rack-tag">{tag}</span> : null}
       </button>

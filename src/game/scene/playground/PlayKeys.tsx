@@ -1,11 +1,11 @@
 import { useEffect, useRef } from "react";
 import { openGunRack } from "../../session";
-import { pressBotLevel, pressHelp, setPlayHasBots } from "./play-actions";
+import { pressBotLevel, pressEndRun, pressHelp, setPlayHasBots } from "./play-actions";
 import { getPlaygroundHud, setPlaygroundActive, setPlaygroundSection } from "./playground-store";
 
 /**
- * The keys of play that are the same on every map: H help, B gun rack, and N for
- * the bot level where there are bots. Also says that play is on, for the HUD.
+ * The keys of play that are the same on every map: H help, B gun rack, N for
+ * the bot level where there are bots, and Backspace out of a challenge. Also says that play is on, for the HUD.
  */
 export function PlayKeys({ enabled, bots }: {
   /** Gameplay is live (playing, input enabled). */
@@ -41,6 +41,10 @@ export function PlayKeys({ enabled, bots }: {
       }
       if (event.code === "KeyB") {
         openGunRack();
+        return;
+      }
+      if (event.code === "Backspace") {
+        pressEndRun();
         return;
       }
       if (event.code === "KeyN") pressBotLevel();

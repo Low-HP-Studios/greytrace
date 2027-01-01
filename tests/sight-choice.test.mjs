@@ -12,7 +12,7 @@ const {
 } = await loadModule("/src/game/weapons/sight-choice.ts");
 const { buildGunRig, findOptic, showSight } = await loadModule("/src/game/weapons/gun-rig.ts");
 const { getPictureLayers, getPictureUrls } = await loadModule("/src/game/hud/rack/gun-pictures.ts");
-const { getSlotKeys, GUN_BY_KEY, RACK_KEY, SIGHT_KEY } = await loadModule("/src/game/hud/rack/rack-places.ts");
+const { getSlotKeys, RACK_KEY, SIGHT_KEY } = await loadModule("/src/game/hud/rack/rack-places.ts");
 const { parsePersistedSettings } = await loadModule("/src/game/settings/settings-storage.ts");
 const guns = JSON.parse(readFileSync(new URL("../public/assets/weapons/weapons.json", import.meta.url), "utf8"));
 
@@ -95,7 +95,7 @@ describe("the sight in the loadout", () => {
 
 describe("the sight in the rack", () => {
   test("its key is no other key of the rack, also when the player has a gun on it", () => {
-    assert.ok(!GUN_BY_KEY.has(SIGHT_KEY) && SIGHT_KEY !== RACK_KEY);
+    assert.notEqual(SIGHT_KEY, RACK_KEY);
     assert.deepEqual(getSlotKeys({ equipRifle: [SIGHT_KEY], equipSniper: ["Digit2"] }), { primary: ["Digit1"], sidearm: ["Digit2"] });
   });
 

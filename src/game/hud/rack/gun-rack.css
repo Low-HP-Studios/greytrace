@@ -146,7 +146,7 @@
 }
 
 .gt-rack-gun.is-looked {
-  background: linear-gradient(180deg, #84909a 0, #6b767f 58%, #535c65 100%);
+  background: linear-gradient(180deg, #74808a 0, #66717a 58%, #535c65 100%);
 }
 
 /* Over the gun, and no change of its size. */
@@ -174,17 +174,17 @@
 /* By its length, so the guns keep their sizes to each other, and never higher than the room. */
 .gt-rack-picture {
   position: absolute;
-  top: 57%;
-  left: 51%;
-  width: min(5.5 * var(--u) + var(--metres) * 15.5 * var(--u), 66cqh / (1 + var(--over)) * var(--ratio), 94cqw);
+  top: 60%;
+  left: 50%;
+  width: min(7.2 * var(--u) + var(--metres) * 15.5 * var(--u), 70cqh / (1 + var(--over)) * var(--ratio), 95cqw);
   translate: -50% -50%;
 }
 
 /* These stand beside their name. */
 .is-sidearm .gt-rack-picture {
-  top: 52%;
-  left: 76%;
-  width: min(var(--metres) * 36.5 * var(--u), 76cqh / (1 + var(--over)) * var(--ratio), 44cqw);
+  top: 50%;
+  left: 73%;
+  width: min(var(--metres) * 43 * var(--u), 82cqh / (1 + var(--over)) * var(--ratio), 50cqw);
 }
 
 .gt-rack-picture img {
@@ -192,23 +192,12 @@
   filter: drop-shadow(0 calc(0.35 * var(--u)) calc(0.25 * var(--u)) rgba(8, 10, 12, 0.5));
 }
 
-.gt-rack-take kbd {
-  position: absolute;
-  top: calc(1 * var(--u));
-  left: calc(1.2 * var(--u));
-  background: var(--gt-graphite-950);
-}
-
 .gt-rack-name {
   position: absolute;
-  top: calc(1.1 * var(--u));
+  top: calc(1.2 * var(--u));
   left: calc(1.2 * var(--u));
-  font: 800 calc(2.6 * var(--u)) / 0.78 var(--gt-font-display);
+  font: 800 calc(3.1 * var(--u)) / 0.78 var(--gt-font-display);
   text-transform: uppercase;
-}
-
-.gt-rack-take kbd + .gt-rack-name {
-  left: calc(1.9 * var(--u) + max(18px, 2.1 * var(--u)));
 }
 
 .gt-rack-tag {

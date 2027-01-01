@@ -10,6 +10,7 @@
  * Scenes:
  *   alone    from an empty browser into play and through every button, with fingers only
  *   run      a challenge to its card, and each of its four buttons
+ *   end      End run with a finger, in the count and in the run with a thumb on the stick, and how far it is from the buttons
  *   held     a held trigger through pause, rack, Go, card, touchcancel, a hidden page, turning
  *            the phone upright and an end that never comes: no shot afterwards
  *   ledge    on the movement map: a run at the block, the way up it and the jump off its edge
@@ -657,6 +658,72 @@ const scenes = {
       await shoot(game, "pause");
       await tapPage("Back to menu");
       await until(() => document.querySelector(".gt-play"));
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
+  async end(options, check, shoot) {
+    const game = await start(options);
+    const { page, glass, tapPage, press, state, until } = game;
+    const phase = () => game.inModule("/challenges/run-store.ts", ({ getRun }) => getRun().phase);
+    const begin = () => game.inModule("/challenges/run-store.ts", ({ runKeys }) => runKeys.current.plate("range"));
+    /** The nearest button of the glass, in points; below 0 they lie on each other. */
+    const nearest = () => page.evaluate(() => {
+      const end = document.querySelector(".run-end").getBoundingClientRect();
+      const all = [...document.querySelectorAll(".touch-button:not(.in-zoom, .in-more), .touch-stick, .touch-plate")];
+      return all.map((one) => {
+        const box = one.getBoundingClientRect();
+        const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+        const isRound = !one.matches(".touch-plate");
+        const [halfW, halfH] = isRound ? [0, 0] : [box.width / 2, box.height / 2];
+        const away = Math.hypot(Math.max(end.left - x - halfW, 0, x - halfW - end.right), Math.max(end.top - y - halfH, 0, y - halfH - end.bottom)) -
+          (isRound ? box.width / 2 : 0);
+        return { name: one.dataset.place ?? "stick", away: Math.round(away) };
+      }).sort((a, b) => a.away - b.away)[0];
+    });
+    try {
+      await tapPage(".gt-play");
+      await game.playing();
+      await begin();
+      await until(() => document.querySelector(".run-count .run-end"), null, 5000);
+      await wait(200);
+      await shoot(game, "end-count");
+      const near = [await nearest()];
+      await tapPage("End run");
+      check("End run ends the count", await phase() === "idle", await phase());
+      await begin();
+      await until(() => document.querySelector(".run-bar .run-end"), null, 12_000);
+      await wait(300);
+      await shoot(game, "end-run");
+      near.push(await nearest());
+      check("no button of the glass is near it", near.every(({ away }) => away >= 8), JSON.stringify(near));
+      // A thumb that comes down on it by accident and looks round.
+      const [x, y] = await page.evaluate(() => {
+        const box = document.querySelector(".run-end").getBoundingClientRect();
+        return [box.x + box.width / 2, box.y + box.height / 2];
+      });
+      await glass.down(3, x, y);
+      await glass.slide(3, x + 90, y + 50, 150);
+      await glass.up(3);
+      await wait(200);
+      check("a swipe over it does not", await phase() === "running", await phase());
+      const [stickX, stickY] = await game.spot("stick");
+      await glass.down(1, stickX, stickY);
+      await glass.move(1, stickX + 30, stickY);
+      await wait(200);
+      await tapPage("End run");
+      await wait(150);
+      const now = await state();
+      check("End run ends the run, with a thumb on the stick", await phase() === "idle", await phase());
+      check("he plays on and walks on", now.playing && !now.session.pauseMenuOpen && now.speed > 1, `${now.speed}`);
+      await glass.up(1);
+      const before = (await state()).ammo[0];
+      await press(2, "fire");
+      await wait(250);
+      await glass.up(2);
+      check("and the gun fires", (await state()).ammo[0] < before);
       check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
     } finally {
       await game.close();

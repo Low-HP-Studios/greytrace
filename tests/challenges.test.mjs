@@ -7,6 +7,8 @@ const { FIRST_SHOT_POOL, FirstShotOrder } = await loadModule("/src/game/challeng
 const {
   NO_RUN, addToTally, clearRunTally, dispatchRun, getRun, isTriggerClosed, reduceRun, runTally, subscribeRun,
 } = await loadModule("/src/game/challenges/run-store.ts");
+const { gameNow } = await loadModule("/src/game/game-clock.ts");
+const { pressEndRun, pressHelp } = await loadModule("/src/game/scene/playground/play-actions.ts");
 const { getAdvice } = await loadModule("/src/game/challenges/advice.ts");
 const { PLAYGROUND_BOTS, PLAYGROUND_DRONES, RANGE_DUMMIES } = await loadModule("/src/game/scene/playground/layout.ts");
 const { WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
@@ -120,6 +122,46 @@ describe("trigger and store", () => {
     dispatchRun(START);
     assert.deepEqual([told, getRun().phase], [1, "countdown"]);
     leave();
+  });
+});
+
+describe("out of a challenge with the key or the button", () => {
+  afterEach(() => dispatchRun({ type: "end" }));
+  const finish = (agoMs) => {
+    dispatchRun({ type: "timeUp" });
+    dispatchRun({ type: "finish", nowMs: gameNow() - agoMs, result: RESULT });
+  };
+
+  test("the count and the run end at once, and without one it does nothing", () => {
+    assert.equal(pressEndRun(), false);
+    for (const events of [[START], [START, UP], [START, UP, GO]]) {
+      events.forEach(dispatchRun);
+      assert.equal(pressEndRun(), true);
+      assert.deepEqual({ ...getRun(), count: 0 }, NO_RUN);
+      assert.equal(isTriggerClosed(gameNow()), false);
+    }
+  });
+
+  test("pressed just as the time runs out, he still sees his score", () => {
+    [START, UP, GO, { type: "timeUp" }].forEach(dispatchRun);
+    pressEndRun();
+    assert.equal(getRun().phase, "settling");
+    finish(0);
+    pressEndRun();
+    assert.equal(getRun().phase, "result");
+    [START, UP, GO].forEach(dispatchRun);
+    finish(1000);
+    pressEndRun();
+    assert.equal(getRun().phase, "idle");
+  });
+
+  test("the help does not open over a run, and its key leads from the card, too", () => {
+    [START, UP, GO].forEach(dispatchRun);
+    pressHelp();
+    assert.equal(getRun().phase, "running");
+    finish(1000);
+    pressHelp();
+    assert.equal(getRun().phase, "idle");
   });
 });
 

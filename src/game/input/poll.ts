@@ -147,8 +147,10 @@ export function attachHands(signal: AbortSignal, { pads, touches }: { pads: bool
     run = getRun().phase;
     if (run === before) return;
     // At Go the sight stays up, as with the mouse, and so does the way he goes. The trigger does not.
-    if (run === "running") hands.letGo(gameNow(), GO_KEEPS, true);
-    else if (isRunCardUp() || before === "result" || before === "stopped") hands.letGo(gameNow(), [], true);
+    // The same at an end in the middle.
+    const wasCard = before === "result" || before === "stopped";
+    if (run === "running" || (run === "idle" && !wasCard)) hands.letGo(gameNow(), GO_KEEPS, true);
+    else if (isRunCardUp() || wasCard) hands.letGo(gameNow(), [], true);
   });
   const removeSettings = onHandSettings(checkLoop);
   signal.addEventListener("abort", () => {

@@ -358,7 +358,9 @@ export function SettingsModal({
                   ? (
                     <div className="gt-settings-run">
                       <button type="button" className="gt-btn" onClick={run.onRestart}>Restart run</button>
-                      <button type="button" className="gt-btn gt-btn--quiet" onClick={run.onEnd}>End run</button>
+                      <button type="button" className="gt-btn gt-btn--quiet" onClick={run.onEnd}>
+                        End run{hasKeys && device === "mouse" ? <small>Backspace</small> : null}
+                      </button>
                     </div>
                   )
                   : (
