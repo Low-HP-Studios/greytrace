@@ -49,8 +49,6 @@ export type PlaygroundArea = {
   id: PlaygroundAreaId;
   name: string;
   description: string;
-  /** The area's colour in the area list. */
-  accent: string;
   spawn: {
     position: [number, number, number];
     yaw: number;
@@ -60,13 +58,6 @@ export type PlaygroundArea = {
 
 /** Lights of a section that is on, and everything else the player can switch. */
 export const SECTION_LIGHT = MAP_COLORS.hallControl;
-
-/** Colour of an area in the area list; a section that is on lights up in SECTION_LIGHT. */
-export const PLAYGROUND_ACCENTS = {
-  range: MAP_COLORS.signStrip,
-  bots: SECTION_LIGHT,
-  drones: SECTION_LIGHT,
-} as const;
 
 /**
  * The playground's areas, in menu order. Each spawn is a feet position on
@@ -78,21 +69,18 @@ export const PLAYGROUND_AREAS: readonly PlaygroundArea[] = [
     id: "range",
     name: "Target range",
     description: "Standing robots, 10 to 70 m from where you stand.",
-    accent: PLAYGROUND_ACCENTS.range,
     spawn: { position: [0, 0, FIRING_LINE_Z], yaw: YAW_NEG_Z, pitch: -0.03 },
   },
   {
     id: "bots",
     name: "Bot range",
     description: "Bots strafe, run and peek from cover. They never shoot back.",
-    accent: PLAYGROUND_ACCENTS.bots,
     spawn: { position: [56, 0, FIRING_LINE_Z], yaw: YAW_NEG_Z, pitch: -0.03 },
   },
   {
     id: "drones",
     name: "Drone range",
     description: "Eight calm drones, close together: pull your spray from one to the next.",
-    accent: PLAYGROUND_ACCENTS.drones,
     spawn: { position: [-56, 0, FIRING_LINE_Z], yaw: YAW_NEG_Z, pitch: 0.03 },
   },
 ];

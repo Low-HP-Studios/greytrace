@@ -211,7 +211,7 @@ const RELOAD_HAND_ARC = 0.06;
  * more than `band` away, then stays `band` behind it. Continuous, and a
  * value wobbling within the band (a breathing idle, a walk's bob) leaves the
  * held one still. Used for the hand-on-gun adjustments that are measured
- * from the body (grip rise, support cant, wrist comfort ease), so the hands
+ * from the body (grip rise, wrist comfort ease), so the hands
  * keep still on the gun while the body moves a little under them.
  */
 function backlash(held: number, target: number, band: number) {
@@ -236,9 +236,8 @@ function adjustChannel(): AdjustChannel {
   return { held: 0, value: 0, rate: 0, nextHeld: 0, nextValue: 0, nextRate: 0 };
 }
 const _adjust = {
-  /** The strong hand's extra grip rise, the support hand's cant towards the forearm. */
+  /** The strong hand's extra grip rise. */
   rise: adjustChannel(),
-  cant: adjustChannel(),
   /** Wrist comfort ease per hand (solveComfortable). */
   devRight: adjustChannel(),
   flexRight: adjustChannel(),
@@ -294,28 +293,7 @@ export function restStance(): void {
   }
 }
 
-// ── Pistol: the support hand ──
-
-/** Grip centre -> support palm contact: towards the gun's left, along the bore, down (metres). */
-/** Pistols: the support palm cups the grip as on main (true) instead of supportGripPalm. */
-const PISTOL_SUPPORT_CUP = true;
-const PISTOL_SUPPORT_SIDE = 0.034;
-const PISTOL_SUPPORT_FWD = 0.012;
-const PISTOL_SUPPORT_DOWN = 0.03;
-/** Support fingers point this far below the bore, thumbs forward along the frame ... */
-const PISTOL_SUPPORT_CANT = THREE.MathUtils.degToRad(32);
-/**
- * ... unless the wrist would bend more than this towards the little finger
- * (ulnar deviation) to get there from the forearm: then the fingers follow the
- * forearm up, staying inside a comfortable range.
- */
-const SUPPORT_MAX_DEVIATION = THREE.MathUtils.degToRad(8);
-/** Palm contact -> wrist, roughly (metres). */
-const SUPPORT_WRIST_BEHIND_CONTACT = 0.075;
 const _gripTurn = new THREE.Quaternion();
-const _gunX = new THREE.Vector3();
-const _gunY = new THREE.Vector3();
-const _gunZ = new THREE.Vector3();
 const _reach = new THREE.Vector3();
 
 const _l = new THREE.Vector3();
@@ -344,39 +322,6 @@ function estimateForearm(chain: ArmChain, point: THREE.Vector3, behind: number, 
 const _forearmAxis = new THREE.Vector3();
 /** Share of the bent arm's forearm rise that lies in the vertical plane (the elbow also goes out). */
 const CARRY_FOREARM_SHARE = 0.85;
-
-/**
- * Support palm on the exposed left grip panel, heel against the strong hand's
- * heel, fingers canted down over the strong fingers under the trigger guard,
- * thumb forward under the slide. Sets _contact, _d and _n. The cant is eased
- * towards the forearm's line (estimated from the shoulder) so the wrist stays
- * within a comfortable deviation.
- */
-function supportGripPalm(left: ArmChain, weaponGroup: THREE.Object3D, scale: number) {
-  // Weapon group frame: barrel +X, top +Y, the gun's right +Z, origin on the grip centre.
-  _gunX.set(1, 0, 0).applyQuaternion(weaponGroup.quaternion);
-  _gunY.set(0, 1, 0).applyQuaternion(weaponGroup.quaternion);
-  _gunZ.set(0, 0, 1).applyQuaternion(weaponGroup.quaternion);
-  _contact.copy(weaponGroup.position)
-    .addScaledVector(_gunZ, -PISTOL_SUPPORT_SIDE * scale)
-    .addScaledVector(_gunX, PISTOL_SUPPORT_FWD * scale)
-    .addScaledVector(_gunY, -PISTOL_SUPPORT_DOWN * scale);
-  _n.copy(_gunZ).multiplyScalar(0.96).addScaledVector(_gunY, 0.12).addScaledVector(_gunX, -0.1).normalize();
-  _d.copy(_gunX).multiplyScalar(Math.cos(PISTOL_SUPPORT_CANT))
-    .addScaledVector(_gunY, -Math.sin(PISTOL_SUPPORT_CANT));
-  _d.addScaledVector(_n, -_d.dot(_n)).normalize();
-  // Forearm line, roughly, in the palm's plane.
-  estimateForearm(left, _contact, SUPPORT_WRIST_BEHIND_CONTACT * scale, _reach);
-  _reach.addScaledVector(_n, -_reach.dot(_n));
-  if (_reach.lengthSq() < 1e-8) return;
-  _reach.normalize();
-  const bend = _d.angleTo(_reach);
-  const cant = filterAdjust(_adjust.cant, Math.max(0, bend - SUPPORT_MAX_DEVIATION), GRIP_ADJUST_BAND);
-  if (cant > 1e-5 && bend > 1e-6) {
-    _across.crossVectors(_d, _reach).normalize();
-    _d.applyAxisAngle(_across, Math.min(cant, bend));
-  }
-}
 
 export type GunHandTargets = {
   rightWrist: THREE.Vector3;
@@ -848,10 +793,6 @@ export function computeGunHandTargets(
     // A pistol's fore grip (the Hornet's) comes close to the face in ADS, and
     // a long gun's handguard sits at a different reach on each gun: let the
     // hand turn on it to keep the wrist comfortable.
-    out.leftPivot.copy(_contact);
-    out.leftComfort = true;
-  } else if (gun.stance === "pistol" && !PISTOL_SUPPORT_CUP) {
-    supportGripPalm(left, weaponGroup, scale);
     out.leftPivot.copy(_contact);
     out.leftComfort = true;
   } else {
