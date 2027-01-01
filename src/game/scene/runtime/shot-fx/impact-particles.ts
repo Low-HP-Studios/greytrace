@@ -1,17 +1,18 @@
 import * as THREE from "three";
 import { isPhone } from "../../../phone/phone-profile";
 import type { TargetColor } from "../../../types";
+import { type Bleeder, bloodSize } from "./blood";
 import type { BulletSurface } from "./bullet-surface";
 import { fxQuad, fxSeconds, fxTime, InstanceRing } from "./instance-ring";
 
 /**
  * What flies off a hit. Something hard: a short mist of dust, solid bits (sand grains,
- * concrete chips) and sparks. A target: coolant, and much of it. A splash stands on the
- * wound and opens at once, so that the middle is free again for the next shot; drops fly
- * out past the outline and fall; a mist comes out behind the body and stands round it
- * like a halo; the heavy drops land and leave spots on the floor. Everything of it has a
- * least and a largest size on the screen, and far away it all flies further (`spread`
- * in the shader), so a hit is seen at a glance at 60 m and covers nobody at 1 m. Also
+ * concrete chips) and sparks. A target: coolant, as much of it as the hit did damage
+ * (blood.ts). A splash stands on the wound and opens at once, so that the middle is free
+ * again for the next shot; drops fly out past the outline and fall; a little mist comes out
+ * behind the body; the heavy drops land and leave spots on the floor. Everything of it has a
+ * least and a largest size on the screen, both larger for a harder hit, and far away it all
+ * flies further (`spread` in the shader), so a hit is seen at a glance at 60 m and covers nobody at 1 m. Also
  * the soft puffs of water and smoke, the burst of light of a drone that breaks and the
  * puddle under a fallen target. Two draw calls, what flies and what lies, of one
  * material; their whole flight is worked out by the shader from the moment of the hit.
@@ -42,7 +43,7 @@ const vertexShader = /* glsl */ `
   attribute vec4 fxFlight; // velocity xyz, life
   attribute vec4 fxBody;   // size at the start, size at the end, fall, air drag
   attribute vec4 fxColor;  // rgb, opacity
-  attribute vec4 fxShape;  // kind, length (bits: times the width, streaks: seconds of flight), seed, glow
+  attribute vec4 fxShape;  // kind, length (bits: times the width, streaks: seconds of flight, splash and mist of a hit: how large it is), seed, glow
   uniform float uTime;
   varying vec2 vAt;
   varying vec4 vColor;
@@ -73,7 +74,7 @@ const vertexShader = /* glsl */ `
     } else at.y = max(fxAt.y < -0.02 ? fxAt.y : 0.01, at.y);
     vec4 view = modelViewMatrix * vec4(at, 1.0);
     float size = mix(fxBody.x, fxBody.y, sqrt(t));
-    float longer = fxShape.y;
+    float longer = fxShape.y; // of a splash and its mist: how large a hit it was
     // Half the height of the picture, in metres at this distance.
     float screenHalf = -view.z / projectionMatrix[1][1];
     if (fxShape.x > 4.5 && fxShape.x < 5.5) {
@@ -91,10 +92,10 @@ const vertexShader = /* glsl */ `
       return;
     }
     bool isMist = fxShape.x > 3.5 && fxShape.x < 4.5;
-    if (isMist && isCoolant) size = clamp(size, mix(0.016, 0.044, sqrt(t)) * screenHalf, mix(0.07, 0.17, sqrt(t)) * screenHalf);
+    if (isMist && isCoolant) size = clamp(size, mix(0.012, 0.023, sqrt(t)) * longer * screenHalf, mix(0.06, 0.13, sqrt(t)) * longer * screenHalf);
     else if (isMist) size = clamp(size, mix(0.0055, 0.019, sqrt(t)) * screenHalf, mix(0.045, 0.12, sqrt(t)) * screenHalf);
     // Wide open within two or three frames.
-    if (isSplash) size = clamp(mix(fxBody.x, fxBody.y, 1.0 - pow(1.0 - t, 3.0)), mix(0.02, 0.047, sqrt(t)) * screenHalf, mix(0.1, 0.19, sqrt(t)) * screenHalf);
+    if (isSplash) size = clamp(mix(fxBody.x, fxBody.y, 1.0 - pow(1.0 - t, 3.0)), mix(0.015, 0.029, sqrt(t)) * longer * screenHalf, mix(0.08, 0.15, sqrt(t)) * longer * screenHalf);
     if (fxShape.x > 0.5 && fxShape.x < 1.5) {
       // A bit that flies past the eye stays a crumb: never more than this
       // share of the view, long ones no longer either.
@@ -111,7 +112,7 @@ const vertexShader = /* glsl */ `
       along = reach > 1e-5 ? streak / reach : vec2(0.0, 1.0);
       // Fine near the eye, and never thinner than about a pixel far away.
       float fine = 0.7 + 0.6 * fxShape.z;
-      size = isDrop ? clamp(size, 0.0039 * fine * screenHalf, 0.0095 * fine * screenHalf) : clamp(size, 0.0013 * screenHalf, 0.0052 * screenHalf);
+      size = isDrop ? clamp(size, 0.0033 * fine * screenHalf, 0.0095 * fine * screenHalf) : clamp(size, 0.0013 * screenHalf, 0.0052 * screenHalf);
       len = size + min(reach * 0.5, 0.042 * screenHalf);
     } else {
       bool isBit = fxShape.x > 0.5 && !isMist;
@@ -341,35 +342,26 @@ const SHOE_SPRAY: readonly Spray[] = [
   spray(BIT, 5, "#6f6d67", { opacity: 1, size: [0.008, 0.005], length: 1.3, speed: 1.8, cone: 0.9, lift: 0.3, fall: 9, drag: 1, life: 0.45, glow: 0 }),
 ];
 
-/** The splash on the wound and the drops that fly out of it to all sides; nothing soft in front of the body, or a spray would hide it. */
-const wound = (drops: number, speed: number, larger: number): readonly Spray[] => [
-  spray(SPLASH, 1, COOLANT, { opacity: 1, size: [0.05 * larger, 0.27 * larger], length: 1, speed: 0.3, cone: 0, lift: 0, fall: 0, drag: 6, life: 0.2, glow: 0 }),
-  spray(DROP, drops, COOLANT, { opacity: 1, size: [0.0105 * larger, 0.007 * larger], length: 0.02, speed, cone: 1.5, rim: 0.3, lift: 1.3, fall: 9.8, drag: 1.3, life: 0.5, glow: 0 }),
+/**
+ * What a hit of the amount 1 throws (blood.ts says how much a hit is). The splash on the wound and the drops that fly
+ * out of it to all sides; nothing soft in front of the body, or a spray would hide it.
+ */
+const WOUND: readonly Spray[] = [
+  spray(SPLASH, 1, COOLANT, { opacity: 1, size: [0.05, 0.225], length: 1, speed: 0.3, cone: 0, lift: 0, fall: 0, drag: 6, life: 0.18, glow: 0 }),
+  spray(DROP, 11, COOLANT, { opacity: 1, size: [0.011, 0.0075], length: 0.02, speed: 3.6, cone: 1.5, rim: 0.3, lift: 1.3, fall: 9.8, drag: 1.3, life: 0.45, glow: 0 }),
+  spray(STREAK, 2, "#fff0c0", { opacity: 1, size: [0.0026, 0.0018], length: 0.012, speed: 6, cone: 1, lift: 0.5, fall: 9, drag: 3, life: 0.11, glow: 1 }),
 ];
-/** What the bullet drives out behind: a mist that stands round the body for a moment, and some drops. */
-const exit = (mists: number, drops: number, speed: number, larger: number): readonly Spray[] => [
-  spray(MIST, mists, MIST_BLUE, { opacity: 0.88, size: [0.14 * larger, 0.4 * larger], length: 1, speed: speed * 0.6, cone: 1.7, rim: 0.6, lift: 0.5, fall: 0.6, drag: 5, life: 0.4, glow: 0.2 }),
-  spray(DROP, drops, COOLANT, { opacity: 1, size: [0.0105 * larger, 0.007 * larger], length: 0.02, speed, cone: 1.7, rim: 0.5, lift: 1.1, fall: 9.8, drag: 1.3, life: 0.5, glow: 0 }),
-];
+/** A head shows one white flash besides. */
+const HEAD_FLASH = spray(PUFF, 1, "#d8f4ff", { opacity: 1, size: [0.05, 0.075], length: 1, speed: 0.01, cone: 0, lift: 0, fall: 0, drag: 1, life: 0.07, glow: 0.8 });
+/** What the bullet drives out behind: some drops, and a mist that stands round the body for a moment. */
+const EXIT = spray(DROP, 4, COOLANT, { opacity: 1, size: [0.011, 0.0075], length: 0.02, speed: 3.4, cone: 1.7, rim: 0.5, lift: 1.1, fall: 9.8, drag: 1.3, life: 0.45, glow: 0 });
+const EXIT_MIST = spray(MIST, 3.2, MIST_BLUE, { opacity: 0.7, size: [0.13, 0.34], length: 1, speed: 2, cone: 1.7, rim: 0.6, lift: 0.5, fall: 0.6, drag: 5, life: 0.34, glow: 0.2 });
+/** Drops that reach the floor and leave a spot there. */
+const HEAVY_DROPS = 2;
 /** This far behind the wound the mist comes out. */
 const EXIT_DEPTH = 0.26;
-const BODY_SPARKS = spray(STREAK, 3, "#fff0c0", { opacity: 1, size: [0.0026, 0.0018], length: 0.012, speed: 6, cone: 1, lift: 0.5, fall: 9, drag: 3, life: 0.11, glow: 1 });
-/** A head: more of everything, and one white flash. */
-const HEAD_FLASH = spray(PUFF, 1, "#d8f4ff", { opacity: 1, size: [0.05, 0.075], length: 1, speed: 0.01, cone: 0, lift: 0, fall: 0, drag: 1, life: 0.07, glow: 0.8 });
-
-/** `heavy`: drops that reach the floor and leave a spot there. */
-type Bleeding = { wound: readonly Spray[]; exit: readonly Spray[]; heavy: number };
-const BODY_SPRAYS: Record<"head" | "body" | "leg", Bleeding> = {
-  head: { wound: [...wound(20, 4.4, 1.3), BODY_SPARKS, HEAD_FLASH], exit: exit(5, 8, 4, 1.15), heavy: 4 },
-  body: { wound: [...wound(15, 3.8, 1.2), BODY_SPARKS], exit: exit(4, 6, 3.4, 1), heavy: 3 },
-  leg: { wound: [...wound(10, 3, 0.85), BODY_SPARKS], exit: exit(2, 4, 3, 0.8), heavy: 2 },
-};
-/** The bullet that kills opens it up: this comes on top. */
-const KILL_SPRAY: Bleeding = { wound: wound(24, 5.2, 1.55), exit: exit(6, 12, 4.6, 1.5), heavy: 9 };
 /** One moment of the leak after that. */
-const LEAK_DROPS: readonly Spray[] = [
-  spray(DROP, 1, COOLANT, { opacity: 1, size: [0.008, 0.006], length: 0.02, speed: 0.5, cone: 0.6, lift: 0.3, fall: 9.8, drag: 0.5, life: 0.6, glow: 0 }),
-];
+const LEAK_DROP = spray(DROP, 1, COOLANT, { opacity: 1, size: [0.008, 0.006], length: 0.02, speed: 0.5, cone: 0.6, lift: 0.3, fall: 9.8, drag: 0.5, life: 0.6, glow: 0 });
 const DROP_COLOR = new THREE.Color(COOLANT);
 const PUDDLE_SPRAY = new THREE.Color("#3fb2ec");
 
@@ -398,41 +390,43 @@ function turnTo(normal: THREE.Vector3): void {
   _up.crossVectors(normal, _across);
 }
 
-/** `floorY`: no drop goes under it. */
-function emit(sprays: readonly Spray[], point: THREE.Vector3, normal: THREE.Vector3, share: number, nowMs: number, larger = 1, floorY = 0): void {
+function emit(sprays: readonly Spray[], point: THREE.Vector3, normal: THREE.Vector3, share: number, nowMs: number, larger = 1): void {
+  for (let s = 0; s < sprays.length; s += 1) {
+    throwOut(sprays[s], Math.max(1, Math.round(sprays[s].count * share * COUNT_SHARE)), point, normal, nowMs, larger);
+  }
+}
+
+/** `wanted` pieces of it. `floorY`: no drop goes under it. */
+function throwOut({ kind, color, opacity, size, length, speed, cone, rim = 0, lift, fall, drag, life, glow }: Spray, wanted: number, point: THREE.Vector3, normal: THREE.Vector3, nowMs: number, larger = 1, faster = 1, floorY = 0): void {
   turnTo(normal);
   const start = fxSeconds(nowMs);
   const { array } = ring;
-  for (let s = 0; s < sprays.length; s += 1) {
-    const { kind, count, color, opacity, size, length, speed, cone, rim = 0, lift, fall, drag, life, glow } = sprays[s];
-    const wanted = Math.max(1, Math.round(count * share * COUNT_SHARE));
-    for (let n = 0; n < wanted; n += 1) {
-      const turn = Math.random() * Math.PI * 2;
-      const lean = (rim + (1 - rim) * Math.sqrt(Math.random())) * cone;
-      const pace = speed * (0.4 + Math.random() * 0.8);
-      const a = Math.cos(turn) * lean * pace;
-      // Drops that fly out to the sides do not go up to the lamps.
-      const b = Math.sin(turn) * lean * pace * (rim > 0 ? 0.6 : 1);
-      const lasts = life * (0.7 + Math.random() * 0.5);
-      const scale = (0.7 + Math.random() * 0.6) * larger;
-      const i = ring.claim(nowMs + lasts * 1000);
-      point.toArray(array, i);
-      array[i + 3] = start;
-      array[i + 4] = normal.x * pace + _across.x * a + _up.x * b;
-      array[i + 5] = normal.y * pace + _across.y * a + _up.y * b + Math.random() * lift;
-      array[i + 6] = normal.z * pace + _across.z * a + _up.z * b;
-      array[i + 7] = lasts;
-      array[i + 8] = size[0] * scale;
-      array[i + 9] = size[1] * scale;
-      array[i + 10] = fall;
-      array[i + 11] = drag;
-      color.toArray(array, i + 12);
-      array[i + 15] = opacity;
-      array[i + 16] = kind;
-      array[i + 17] = length;
-      array[i + 18] = Math.random();
-      array[i + 19] = kind === DROP ? floorY : glow;
-    }
+  for (let n = 0; n < wanted; n += 1) {
+    const turn = Math.random() * Math.PI * 2;
+    const lean = (rim + (1 - rim) * Math.sqrt(Math.random())) * cone;
+    const pace = speed * faster * (0.4 + Math.random() * 0.8);
+    const a = Math.cos(turn) * lean * pace;
+    // Drops that fly out to the sides do not go up to the lamps.
+    const b = Math.sin(turn) * lean * pace * (rim > 0 ? 0.6 : 1);
+    const lasts = life * (0.7 + Math.random() * 0.5);
+    const scale = (0.7 + Math.random() * 0.6) * larger;
+    const i = ring.claim(nowMs + lasts * 1000);
+    point.toArray(array, i);
+    array[i + 3] = start;
+    array[i + 4] = normal.x * pace + _across.x * a + _up.x * b;
+    array[i + 5] = normal.y * pace + _across.y * a + _up.y * b + Math.random() * lift;
+    array[i + 6] = normal.z * pace + _across.z * a + _up.z * b;
+    array[i + 7] = lasts;
+    array[i + 8] = size[0] * scale;
+    array[i + 9] = size[1] * scale;
+    array[i + 10] = fall;
+    array[i + 11] = drag;
+    color.toArray(array, i + 12);
+    array[i + 15] = opacity;
+    array[i + 16] = kind;
+    array[i + 17] = kind === SPLASH || (kind === MIST && glow > 0) ? larger : length;
+    array[i + 18] = Math.random();
+    array[i + 19] = kind === DROP ? floorY : glow;
   }
 }
 
@@ -497,30 +491,35 @@ export function sprayFromShoe(point: THREE.Vector3, normal: THREE.Vector3, nowMs
 
 const _behind = new THREE.Vector3();
 
-/** `way`: where the bullet flew, null: a hand, and nothing comes out behind. */
-function bleed({ wound: front, exit: back, heavy }: Bleeding, point: THREE.Vector3, normal: THREE.Vector3, way: THREE.Vector3 | null, floorY: number, share: number, nowMs: number): void {
-  // Pellets land together: many small ones.
-  const larger = share < 1 ? 0.7 : 1;
-  emit(front, point, normal, share, nowMs, larger, floorY);
-  if (way) emit(back, _behind.copy(point).addScaledVector(way, EXIT_DEPTH), way, share, nowMs, larger, floorY);
-  letFall(Math.floor(heavy * share * COUNT_SHARE + Math.random()), point, normal, floorY, nowMs);
-}
+/** A whole number that is `count` on the average. */
+const about = (count: number) => Math.floor(count * COUNT_SHARE + Math.random());
 
-/** `floorY`: what the target stands on. */
-export function sprayFromBody(zone: "head" | "body" | "leg", point: THREE.Vector3, normal: THREE.Vector3, way: THREE.Vector3 | null, floorY: number, share: number, nowMs: number): void {
-  bleed(BODY_SPRAYS[zone], point, normal, way, floorY, share, nowMs);
-}
-
-/** What the last hit adds. */
-export function sprayFromKill(point: THREE.Vector3, normal: THREE.Vector3, way: THREE.Vector3 | null, floorY: number, share: number, nowMs: number): void {
-  bleed(KILL_SPRAY, point, normal, way, floorY, share, nowMs);
+/**
+ * How much it is comes from blood.ts: each pellet has a splash of its own size, all else is as large as their whole shot. `way`: where the bullet flew, null: a hand, and nothing comes out
+ * behind. `floorY`: what the target stands on.
+ */
+export function sprayFromBody(zone: "head" | "body" | "leg", point: THREE.Vector3, normal: THREE.Vector3, way: THREE.Vector3 | null, floorY: number, { amount, mist, shot }: Pick<Bleeder, "amount" | "mist" | "shot">, nowMs: number): void {
+  if (amount <= 0) return;
+  const larger = bloodSize(shot);
+  for (let s = 0; s < WOUND.length; s += 1) {
+    const one = WOUND[s];
+    if (one.kind === SPLASH) throwOut(one, 1, point, normal, nowMs, bloodSize(amount));
+    else throwOut(one, about(one.count * amount), point, normal, nowMs, larger, larger, floorY);
+  }
+  if (zone === "head") throwOut(HEAD_FLASH, 1, point, normal, nowMs, larger);
+  if (way) {
+    _behind.copy(point).addScaledVector(way, EXIT_DEPTH);
+    throwOut(EXIT, about(EXIT.count * amount), _behind, way, nowMs, larger, larger, floorY);
+    throwOut(EXIT_MIST, about(EXIT_MIST.count * mist), _behind, way, nowMs, larger, larger);
+  }
+  letFall(about(HEAVY_DROPS * amount), point, normal, floorY, nowMs);
 }
 
 const _down = new THREE.Vector3(0, -1, 0);
 
 /** A drop from the place that was hit. */
 export function dripFrom(point: THREE.Vector3, floorY: number, nowMs: number): void {
-  emit(LEAK_DROPS, point, _down, 1, nowMs, 1, floorY);
+  throwOut(LEAK_DROP, 1, point, _down, nowMs, 1, 1, floorY);
 }
 
 /** `radius` in metres when it has grown; it fades by itself at the end of `lastsMs`. */
