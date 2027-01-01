@@ -492,13 +492,6 @@ export class GunSoundPlayer {
     return id !== null && this.getSet(id) !== undefined;
   }
 
-  /** True once this gun's set has loaded with at least one reload cue. */
-  hasReloadCues(id: WeaponId | null): boolean {
-    if (id === null) return false;
-    const reload = this.getSet(id)?.reload;
-    return reload ? reload.cues.size > 0 : false;
-  }
-
   /**
    * Plays one reload cue of `id` now: a random variation (never the same twice
    * in a row) with a little pitch jitter, `gain` times as loud and `rate` times as fast. Returns false (and plays nothing) when

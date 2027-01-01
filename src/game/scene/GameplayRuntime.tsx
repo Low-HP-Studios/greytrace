@@ -181,7 +181,6 @@ import {
   CrouchChange,
   createSometimesStepWindow,
   GunSprint,
-  resolveStateDurationSeconds,
   stepRate,
 } from "./runtime/locomotion";
 
@@ -959,9 +958,7 @@ export const GameplayRuntime = forwardRef<
     return () => {
       // They wait with the range and go on with it.
       if (kept.playing) return;
-      audio.cancelReload();
       audio.stopReloadCues();
-      audio.cancelSniperShelling();
       audio.endGunRun(true);
     };
   }, [kept]);
@@ -1006,9 +1003,7 @@ export const GameplayRuntime = forwardRef<
     const nowMs = gameNow();
     const boltOpen = weapon.getSniperRechamberState(nowMs).active;
     if (!change(weapon, nowMs)) return;
-    audioRef.current.cancelReload();
     audioRef.current.stopReloadCues();
-    audioRef.current.cancelSniperShelling();
     audioRef.current.endGunRun(boltOpen);
     audioRef.current.letGunSoundsGo();
   }, []);
@@ -1367,11 +1362,6 @@ export const GameplayRuntime = forwardRef<
         !audio.hasGunSoundSet(weapon.getActiveWeaponId())
       ) {
         audio.playSniperShelling();
-      } else if (
-        previousSniperRechamberActive &&
-        (!sniperRechamber.active || activeWeaponKind !== "sniper")
-      ) {
-        audio.cancelSniperShelling();
       }
     }
 
@@ -1389,12 +1379,6 @@ export const GameplayRuntime = forwardRef<
       weaponReload.weaponKind !== null &&
       weaponEquipped &&
       activeWeaponKind === weaponReload.weaponKind;
-    const reloadDurationSeconds = reloadVisible
-      ? resolveStateDurationSeconds(
-        weaponReload.progress,
-        weaponReload.remainingMs,
-      )
-      : undefined;
     const previousReloadActive = lastReloadActiveRef.current;
     const previousReloadWeaponKind = lastReloadWeaponKindRef.current;
     if (
@@ -1404,13 +1388,6 @@ export const GameplayRuntime = forwardRef<
         previousReloadWeaponKind !== weaponReload.weaponKind)
     ) {
       audio.endGunRun(weaponReload.empty);
-      audio.playReload(
-        weaponReload.weaponKind,
-        reloadDurationSeconds,
-        weaponReload.weaponId ?? undefined,
-      );
-    } else if (previousReloadActive && !reloadVisible) {
-      audio.cancelReload();
     }
     lastReloadActiveRef.current = reloadVisible;
     lastReloadWeaponKindRef.current = reloadVisible
@@ -1785,7 +1762,6 @@ export const GameplayRuntime = forwardRef<
       if (punches.step(_punchSituation, _punchLook, nowMs)) {
         const { startedAt, row } = punches.melee;
         if (weaponEquipped && weapon.lendLeftHand(startedAt + row.fireMs, startedAt + row.wholeMs, nowMs)) {
-          audio.cancelReload();
           audio.stopReloadCues();
         }
       }

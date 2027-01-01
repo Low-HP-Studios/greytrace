@@ -3,12 +3,6 @@ import type { MovementTier } from "../../types";
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
-/** How long a reload takes in all, from how far it is and what is left of it. */
-export function resolveStateDurationSeconds(progress: number, remainingMs: number) {
-  const remainingFraction = Math.max(0.001, 1 - clamp(progress, 0, 1));
-  return Math.max(0.1, remainingMs / 1000 / remainingFraction);
-}
-
 /** From standing all the way down, and back up. */
 const DOWN_MS = 200;
 const UP_MS = 217;
