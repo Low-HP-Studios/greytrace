@@ -4,7 +4,6 @@ import {
   type WeaponSwitchState,
 } from "../../Weapon";
 import type { CharacterWeaponAttach } from "../../characters";
-import type { WeaponAlignmentOffset } from "../../types";
 import {
   HELD_STOCK_LENGTH,
   isShoulderedStance,
@@ -87,11 +86,10 @@ export function createWeaponHandAttach(
   };
 }
 
-/** Puts `target` in the hand: by the character's attach pose, else the settings alignment. */
+/** Puts `target` in the hand: by the character's attach pose. */
 function placeWeaponInHand(
   target: THREE.Object3D,
   anchor: { position: THREE.Vector3; quaternion: THREE.Quaternion },
-  alignment: WeaponAlignmentOffset,
   handAttach: HandAttachPose | null,
   handScale: number,
   switchPoseBlend: number,
@@ -105,13 +103,6 @@ function placeWeaponInHand(
       .applyQuaternion(anchor.quaternion);
     target.position.add(_tempAttachOffset);
     target.quaternion.multiply(handAttach.quaternion);
-  } else {
-    target.translateX(alignment.posX);
-    target.translateY(alignment.posY);
-    target.translateZ(alignment.posZ);
-    target.rotateX(alignment.rotX);
-    target.rotateY(alignment.rotY);
-    target.rotateZ(alignment.rotZ);
   }
   if (switchPoseBlend > 0) {
     target.translateX(holsterDirection * switchPoseBlend * 0.035);
@@ -347,7 +338,6 @@ function placeStanceWeapon(
   target: THREE.Object3D,
   gun: LoadedGun,
   anchor: { position: THREE.Vector3; quaternion: THREE.Quaternion },
-  alignment: WeaponAlignmentOffset,
   handAttach: WeaponHandAttach | null,
   handScale: number,
   switchPoseBlend: number,
@@ -361,7 +351,6 @@ function placeStanceWeapon(
     placeWeaponInHand(
       target,
       anchor,
-      alignment,
       handAttach,
       handScale,
       switchPoseBlend,
@@ -406,7 +395,6 @@ export function updateCharacterWeaponMesh(
   muzzleFlashMesh: THREE.Mesh | null,
   switchState: WeaponSwitchState,
   anchor: { position: THREE.Vector3; quaternion: THREE.Quaternion } | null,
-  alignment: WeaponAlignmentOffset,
   firstPerson: boolean,
   adsT: number,
   camera: THREE.Camera,
@@ -493,7 +481,6 @@ export function updateCharacterWeaponMesh(
     placeWeaponInHand(
       _tempWeaponGroup,
       anchor,
-      alignment,
       handAttach,
       handScale,
       switchPoseBlend,
@@ -509,7 +496,6 @@ export function updateCharacterWeaponMesh(
       weaponGroup,
       gun,
       anchor,
-      alignment,
       handAttach,
       handScale,
       switchPoseBlend,
@@ -521,7 +507,6 @@ export function updateCharacterWeaponMesh(
     placeWeaponInHand(
       weaponGroup,
       anchor,
-      alignment,
       handAttach,
       handScale,
       switchPoseBlend,

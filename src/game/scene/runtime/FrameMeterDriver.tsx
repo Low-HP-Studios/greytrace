@@ -14,15 +14,13 @@ type FrameMeterDriverProps = {
   fpsCap: number;
   /** Drawn resolution relative to the chosen one. */
   renderScale: number;
-  /** Off while r3f-perf runs its own timer queries: only one may be open at a time. */
-  gpuTiming: boolean;
 };
 
 /**
  * Feeds the frame meter for the stats bar. Works only while a bar is mounted
  * and measures only what it shows.
  */
-export function FrameMeterDriver({ paused, fpsCap, renderScale, gpuTiming }: FrameMeterDriverProps) {
+export function FrameMeterDriver({ paused, fpsCap, renderScale }: FrameMeterDriverProps) {
   const gl = useThree((state) => state.gl);
   const [meter] = useState(() => new FrameMeter());
   const displayHz = useDisplayHz();
@@ -44,7 +42,6 @@ export function FrameMeterDriver({ paused, fpsCap, renderScale, gpuTiming }: Fra
     let running = false;
     let workStartMs = 0;
     let gpu: GpuFrameTimer | null = null;
-    if (!gpuTiming) perfReadout.gpuTiming = false;
     // Around everything the frame does: useFrame callbacks, shadows and draws.
     const stopStart = addEffect(() => {
       const mode = getPerfMeterMode();
@@ -61,7 +58,7 @@ export function FrameMeterDriver({ paused, fpsCap, renderScale, gpuTiming }: Fra
       // The screen's rate goes up and down there, and the game's with it.
       if (isPhone) meter.targetFps = phonePace.fps;
       workStartMs = performance.now();
-      if (mode === "full" && gpuTiming && !gpu) {
+      if (mode === "full" && !gpu) {
         gpu = new GpuFrameTimer(gl);
         perfReadout.gpuTiming = gpu.supported;
       }
@@ -82,7 +79,7 @@ export function FrameMeterDriver({ paused, fpsCap, renderScale, gpuTiming }: Fra
       meter.gpu = null;
       gpu?.dispose();
     };
-  }, [gl, gpuTiming, meter]);
+  }, [gl, meter]);
 
   return null;
 }

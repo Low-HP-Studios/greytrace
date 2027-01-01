@@ -3,7 +3,6 @@ import type { TouchSettings } from './settings/touch/touch-settings';
 import type { SuitChoice } from './suits/catalog';
 import type { WeaponLoadout } from './weapons/catalog';
 export type PixelRatioScale = 0.5 | 0.75 | 1;
-export type StressModeCount = 0 | 50 | 100 | 200;
 export type FpsCap = 0 | 30 | 60 | 90 | 120 | 144 | 240; // 0 = uncapped
 /** "phone" is there only on a phone or tablet (settings/graphics-presets.ts). */
 export type GraphicsPreset = "phone" | "low" | "medium" | "high" | "custom";
@@ -137,24 +136,6 @@ export const DEFAULT_HUD_OVERLAY_TOGGLES: HudOverlayToggles = {
   stanceSign: true,
 };
 
-export type WeaponAlignmentOffset = {
-  posX: number;
-  posY: number;
-  posZ: number;
-  rotX: number;
-  rotY: number;
-  rotZ: number;
-};
-
-export const DEFAULT_WEAPON_ALIGNMENT: WeaponAlignmentOffset = {
-  posX: 0.15,
-  posY: 0.24,
-  posZ: 0.04,
-  rotX: -2.96,
-  rotY: 0.13,
-  rotZ: -1.23,
-};
-
 export type CrosshairColor =
   | 'white'
   | 'green'
@@ -281,7 +262,6 @@ export type GameSettings = {
   antialias: boolean;
   /** Lower the render scale while frames run over budget, raise it again after. */
   dynamicResolution: boolean;
-  showR3fPerf: boolean;
   sensitivity: AimSensitivitySettings;
   keybinds: ControlBindings;
   /** A second key for every action (`settings/bindings.ts`). */
@@ -294,7 +274,6 @@ export type GameSettings = {
   /** Up and down, in degrees; the settings show it from side to side (settings/view-size.ts). */
   fov: number;
   pictureShape: PictureShape;
-  weaponAlignment: WeaponAlignmentOffset;
   crosshair: CrosshairSettings;
   sight: SightSettings;
   targetColor: TargetColor;

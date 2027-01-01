@@ -63,7 +63,6 @@ export const GUN_BY_KEY: ReadonlyMap<string, WeaponId> = new Map(
 
 type LoadoutSlot = RackBay["id"];
 
-export const LOADOUT_SLOTS: readonly LoadoutSlot[] = ["primary", "sidearm"];
 export const WEAPON_SLOT: Record<LoadoutSlot, WeaponSlotId> = { primary: "slotA", sidearm: "slotB" };
 export const LOADOUT_SLOT: Record<WeaponSlotId, LoadoutSlot> = { slotA: "primary", slotB: "sidearm" };
 

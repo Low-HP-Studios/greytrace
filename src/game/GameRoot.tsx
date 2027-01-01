@@ -184,7 +184,6 @@ export function GameRoot({
     settings,
     setSettings,
     hudPanels,
-    stressCount,
     audioVolumes,
     selectedCharacterId,
     handleCharacterSelect,
@@ -544,7 +543,6 @@ export function GameRoot({
     : MENU_PRESENTATION;
 
   const isAimingDownSight = combatHud.aimingState.ads && phase === "playing" && !isGameplayPaused;
-  const sceneStressCount = selectedMap.supportsStressMode ? stressCount : 0;
 
   const stretch = getStretchedPicture(settings.pictureShape, useWindowSize())?.stretch;
 
@@ -561,7 +559,6 @@ export function GameRoot({
         ref={bindSessionScene}
         settings={settings}
         audioVolumes={audioVolumes}
-        stressCount={sceneStressCount}
         practiceMap={selectedMap}
         booting={booting}
         deferredAssetsEnabled={deferredAssetsEnabled}

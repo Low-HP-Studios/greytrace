@@ -7,7 +7,6 @@ import type {
   GameSettings,
   HudOverlayToggles,
   MapId,
-  StressModeCount,
 } from "../types";
 import type { SuitChoice } from "../suits/catalog";
 import { FIRST_HAIR } from "../suits/hair-catalog";
@@ -42,9 +41,6 @@ export function usePersistedSettings() {
   const [hudPanels, setHudPanels] = useState<HudOverlayToggles>(
     persistedSettings.hudPanels,
   );
-  const [stressCount, setStressCount] = useState<StressModeCount>(
-    persistedSettings.stressCount,
-  );
   const [audioVolumes, setAudioVolumes] = useState<AudioVolumeSettings>(
     persistedSettings.audioVolumes,
   );
@@ -78,7 +74,6 @@ export function usePersistedSettings() {
     () => ({
       settings,
       hudPanels,
-      stressCount,
       audioVolumes,
       selectedCharacterId,
       selectedMapId,
@@ -86,7 +81,6 @@ export function usePersistedSettings() {
     [
       settings,
       hudPanels,
-      stressCount,
       audioVolumes,
       selectedCharacterId,
       selectedMapId,
@@ -102,7 +96,6 @@ export function usePersistedSettings() {
     hairIsPicked.current = true;
     setSettings(next.settings);
     setHudPanels(next.hudPanels);
-    setStressCount(next.stressCount);
     setAudioVolumes(next.audioVolumes);
     setSelectedCharacterId(next.selectedCharacterId);
     setSelectedMapId(next.selectedMapId);
@@ -185,7 +178,6 @@ export function usePersistedSettings() {
     setSettings,
     hudPanels,
     setHudPanels,
-    stressCount,
     audioVolumes,
     setAudioVolumes,
     selectedCharacterId,

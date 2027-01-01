@@ -1,9 +1,8 @@
 import type { LabCommand } from "./states";
 
 /**
- * One frame's request to a motion. The names follow the Phase 2 AnimationInput
- * contract (src/sim/contracts.ts), so a driver that works here can later be fed
- * from the game: only plain numbers, no controller, camera or key state.
+ * One frame's request to a motion, as the game could give it: only plain numbers,
+ * no controller, camera or key state.
  */
 export type MotionInput = {
   command: LabCommand;

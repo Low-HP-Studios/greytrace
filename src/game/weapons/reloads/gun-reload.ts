@@ -75,8 +75,3 @@ export type StationSpec = {
     beside?: Vec3;
   }
 );
-
-/** (x, u, v) in mm as scripts/blender/make_review_guns.py has them, with the gun's grip at `origin`, in the gun's frame. */
-export function authored(x: number, u: number, v: number, origin: readonly [number, number]): Vec3 {
-  return [x / 1000, (v - origin[1]) / 1000, (u - origin[0]) / 1000];
-}

@@ -52,7 +52,7 @@ export type CharacterModelOverride = {
   /** Its id in characters.ts: which made grips are its own (weapons/grips). */
   id?: string;
   modelUrl: string;
-  /** Where the weapon sits in the RightHand bone; without it the settings alignment is used. */
+  /** Where the weapon sits in the RightHand bone. */
   weaponAttach?: CharacterWeaponAttach;
 };
 

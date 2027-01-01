@@ -12,7 +12,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
-import { Perf } from "r3f-perf";
 import type { AudioVolumeSettings } from "../Audio";
 import { markBootEvent } from "../boot-trace";
 import { CareerCounter } from "../career/CareerCounter";
@@ -23,7 +22,6 @@ import { TargetStore } from "../targets/target-store";
 import type {
   GameSettings,
   ScenePresentation,
-  StressModeCount,
 } from "../types";
 import type { SniperRechamberState, WeaponKind } from "../Weapon";
 import {
@@ -34,7 +32,6 @@ import {
 } from "./GameplayRuntime";
 import type { CharacterModelOverride } from "./CharacterModel";
 import { RangeHall } from "./hall/RangeHall";
-import { StressBoxes } from "./MapEnvironment";
 import { Outdoors } from "./Outdoors";
 import {
   RANGE_PRACTICE_MAP,
@@ -109,7 +106,6 @@ export type SceneHandle = {
 type SceneProps = {
   settings: GameSettings;
   audioVolumes: AudioVolumeSettings;
-  stressCount: StressModeCount;
   practiceMap: PracticeMapDefinition;
   booting: boolean;
   deferredAssetsEnabled: boolean;
@@ -219,7 +215,6 @@ function SceneContextRecoveryWatcher({
 export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   settings,
   audioVolumes,
-  stressCount,
   practiceMap,
   booting,
   deferredAssetsEnabled,
@@ -400,10 +395,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
           </WorldGroup>
         )
         : null}
-      <StressBoxes
-        count={practiceMap.supportsStressMode ? stressCount : 0}
-        shadows={settings.shadows}
-      />
       <WorldGroup name="range-world" shown={indoors}>
         <RangeHall
           quality={environmentQuality}
@@ -500,7 +491,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         gunHand={settings.gunHand}
         missRing={settings.missRing}
         fov={settings.fov}
-        weaponAlignment={settings.weaponAlignment}
         movement={settings.movement}
         loadout={settings.loadout}
         suit={settings.suit}
@@ -541,7 +531,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         paused={scenePaused}
         fpsCap={playFps}
         renderScale={dpr / clampPixelRatio(baseDpr)}
-        gpuTiming={!settings.showR3fPerf}
       />
       <SceneBootCompiler enabled={compileReady} onReady={onBootReady} />
       <RebuiltScenePreparation
@@ -550,7 +539,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         shadows={settings.shadows}
         look={settings.shadowQuality}
       />
-      {settings.showR3fPerf ? <Perf position="top-left" minimal /> : null}
       <PictureSizeRedraw drawNowRef={drawNowRef} />
     </Canvas>
     <PlaygroundHud keys={actionKeys} keybinds={shownKeys} loadout={settings.loadout} world={practiceMap.world} />

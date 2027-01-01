@@ -47,7 +47,7 @@ export function ControlsTab({
   return (
     <div className="menu-sections">
       <MenuSection
-        title="Movement"
+        title="Hands"
         blurb="Which hand has the gun."
       >
         <div className="field-row">

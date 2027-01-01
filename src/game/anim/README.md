@@ -116,10 +116,6 @@ head. `sprint` is 0 while crouched, sliding or aiming. A value that jumps by mor
 in one frame is blended over, but that is a net, not a way to work. `lean` has no such net:
 the body keeps to it in every frame, also while one motion goes over to another.
 
-**From `AnimationInput`** (phase 2 blueprint): the velocities, `verticalSpeed`, `grounded`,
-`aimYaw`, `aimPitch` and `slide.active` fit as they are (`slide.active` only without the
-`recover` phase). The eased ones come from `StanceEasing`.
-
 ## Frames of reference
 
 - The pose is in the body frame: +X the body's left, +Y up, +Z forward, metres and radians,

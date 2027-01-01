@@ -38,7 +38,6 @@ import {
   updateCharacterWeaponMesh,
   type WeaponStancePlacement,
 } from "../../scene/runtime/weapon-visuals";
-import { DEFAULT_GAME_SETTINGS } from "../../settings/settings-storage";
 import type { SuitChoice } from "../../suits/catalog";
 import { WeaponSystem } from "../../Weapon";
 import { getMeleeHolds } from "../../weapons/melee-looks/holds";
@@ -252,7 +251,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       ? pistol
       : null;
     updateCharacterWeaponMesh(
-      gunGroup, guns, null, weapon.getSwitchState(now), anchor, DEFAULT_GAME_SETTINGS.weaponAlignment,
+      gunGroup, guns, null, weapon.getSwitchState(now), anchor,
       false, 0, view.camera, "slotA", false, attach, scale, placement,
     );
     beginStanceFrame(handDt);

@@ -50,7 +50,6 @@ import type {
   MovementProfileSettings,
   ScenePresentation,
   TargetColor,
-  WeaponAlignmentOffset,
 } from "../types";
 import type { ActionKeys } from "../settings/bindings";
 import { type Felt, feel } from "../feel/feel";
@@ -206,7 +205,6 @@ type GameplayRuntimeProps = {
   gunHand: GameSettings["gunHand"];
   missRing: boolean;
   fov: number;
-  weaponAlignment: WeaponAlignmentOffset;
   movement: MovementProfileSettings;
   loadout: WeaponLoadout;
   suit: SuitChoice;
@@ -384,7 +382,6 @@ export const GameplayRuntime = forwardRef<
   gunHand,
   missRing,
   fov,
-  weaponAlignment,
   movement,
   loadout,
   suit,
@@ -441,12 +438,11 @@ export const GameplayRuntime = forwardRef<
   const guns = useLoadoutGuns(loadout, presentation.phase === "playing", frozen, sunCasts, loadGunSounds);
   const gunsRef = useRef(guns);
   gunsRef.current = guns;
-  // While the range stands: a rebuilt canvas, a gun from the tuning menu, moved alignment sliders.
+  // While the range stands: a rebuilt canvas, a gun from the tuning menu.
   useEffect(() => {
     if (characterModel && characterReady) settleStanding(!rejoinsRef.current);
   }, [characterModel, characterReady]);
   useEffect(() => settleStanding(false), [guns.slotA, guns.slotB, guns.ready]);
-  useEffect(requestStillStep, [weaponAlignment]);
 
   const weaponRef = useRef(kept.get("weapon", () => new WeaponSystem()));
   const gunPartsRef = useRef(new GunPartAnimator());
@@ -1675,7 +1671,6 @@ export const GameplayRuntime = forwardRef<
       characterMuzzleRef.current,
       switchState,
       characterWeaponAnchor,
-      weaponAlignment,
       firstPerson,
       gunAimT,
       playerMotion.ownEye(camera),

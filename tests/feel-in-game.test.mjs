@@ -108,7 +108,7 @@ describe("the feel in the game", () => {
     stop = new AbortController();
     quitToMenu();
     attachFeel(stop.signal);
-    attachHands(stop.signal, { pads: true, touches: false });
+    attachHands(stop.signal, { touches: false });
     removeSession = attachSessionListeners();
   });
   afterEach(async () => {

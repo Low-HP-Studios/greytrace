@@ -30,7 +30,6 @@
 
 - `Range` remains procedural and keeps the existing stress-box test path
 - Imported `.glb` practice maps are still pipeline-ready, but the current runtime does not depend on them
-- Stress mode stays range-only for now, because one performance fire at a time is enough
 
 ### Characters (GLB)
 

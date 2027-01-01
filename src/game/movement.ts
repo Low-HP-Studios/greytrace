@@ -75,21 +75,6 @@ export function resolveDesiredPlanarVelocity(
   return out;
 }
 
-export function resolveLocalPlanarVector(
-  out: THREE.Vector2,
-  worldX: number,
-  worldZ: number,
-  aimYaw: number,
-): THREE.Vector2 {
-  const sinYaw = Math.sin(aimYaw);
-  const cosYaw = Math.cos(aimYaw);
-  out.set(
-    worldX * cosYaw - worldZ * sinYaw,
-    -(worldX * sinYaw + worldZ * cosYaw),
-  );
-  return out;
-}
-
 /**
  * The player's speed on foot some moments on, as src/sim/movement steps it:
  * it moves toward the wanted one at a constant rate. For whatever looks ahead.

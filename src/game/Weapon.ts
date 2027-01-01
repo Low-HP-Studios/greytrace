@@ -514,10 +514,6 @@ export class WeaponSystem {
     return raised?.weaponId ? getWeapon(raised.weaponId) : null;
   }
 
-  private resolveRaisedWeaponKind(): WeaponKind | null {
-    return this.resolveRaisedSlotState()?.weaponKind ?? null;
-  }
-
   private clearRechamber() {
     this.rechamberStartedAtMs = 0;
     this.rechamberUntilMs = 0;
@@ -975,12 +971,7 @@ export class WeaponSystem {
       null;
   }
 
-  getRaisedWeapon(): WeaponKind | null {
-    this.applyPendingSwitch(gameNow());
-    return this.resolveRaisedWeaponKind();
-  }
-
-  /** Slot of the gun in the hands, also during a switch (null: empty); mirrors getRaisedWeapon. */
+  /** Slot of the gun in the hands, also during a switch (null: empty). */
   getRaisedSlot(): WeaponSlotId | null {
     this.applyPendingSwitch(gameNow());
     return this.resolveRaisedSlotState() ? this.raisedSlot : null;

@@ -328,7 +328,7 @@ export class LabRig {
       : null;
     updateCharacterWeaponMesh(
       gunGroup, guns, null, this.weapon.getSwitchState(now), this.anchor,
-      DEFAULT_GAME_SETTINGS.weaponAlignment, firstPerson, firstPerson ? this.input.aim : 0, camera, "slotA", firstPerson, attach, scale,
+      firstPerson, firstPerson ? this.input.aim : 0, camera, "slotA", firstPerson, attach, scale,
       placement,
     );
     beginStanceFrame(handDt);
