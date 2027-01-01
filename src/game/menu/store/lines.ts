@@ -40,7 +40,7 @@ export type StorePiece = { gun: WeaponId; melee?: undefined } | { gun?: undefine
 
 /** The guns that have this line as they lie in the gun menu, the long ones first, and then its knives. */
 export function getPieces({ finish }: Pick<SkinLine, "finish">): StorePiece[] {
-  const guns = RACK_BAYS.flatMap(({ places }) => places.map(({ gun }) => gun));
+  const guns = RACK_BAYS.flatMap(({ guns: lie }) => lie);
   return [
     ...guns.filter((gun) => getGunLook(gun, finish)).map((gun) => ({ gun })),
     ...MELEE_LOOKS.filter(({ collection }) => collection === finish).map(({ id }) => ({ melee: id })),
