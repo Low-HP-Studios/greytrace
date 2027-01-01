@@ -147,7 +147,6 @@ import {
   createGunHandTargets,
   createStanceSkeleton,
   fitGunToReach,
-  resetStanceArmStretch,
   swingGunToReach,
   restChestTurn,
   turnChestForReach,
@@ -2384,8 +2383,6 @@ export const GameplayRuntime = forwardRef<
         // In a rebuilt canvas the clips start anew: they take the time the hands get.
         updateCharacterAnimation(live ? clampedDelta : stillStep.player || (rejoinsRef.current ? stillStep.hands : 0) || STILL_CLIP_STEP_S);
       }
-      // Undo last frame's IK safety-net arm stretch before anything reads the arms.
-      if (stanceSkeletonRef.current) resetStanceArmStretch(stanceSkeletonRef.current);
       const motionFoot = playerMotion.takeFootstep();
       const footstepTrigger = motionPosing
         ? motionFoot && { kind: "step" as const, foot: motionFoot }

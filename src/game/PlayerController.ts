@@ -22,7 +22,7 @@ import { type KeptPlay, useKeptRef } from './scene/runtime/kept-play';
 import { pressBotLevel, pressHelp } from './scene/playground/play-actions';
 import type { PlayerMotion } from './scene/runtime/player-motion';
 import { requestStillStep, stillStep, usePlayerFrame } from './scene/runtime/range-frame';
-import { cameraRoomFor, createThirdView, ThirdCamera } from './scene/runtime/third-camera';
+import { cameraRoomFor, createThirdView, ThirdCamera, wideViewArm } from './scene/runtime/third-camera';
 import { TurnedView } from './scene/runtime/turned-view';
 import { acceptsGameInput, getSession, isHeldByHands, openGunRack, pauseSession } from './session';
 import { releasePointerCapture, requestPointerCapture } from './session-input';
@@ -216,6 +216,8 @@ const CAMERA_ARM_LENGTH = 2.25;
 const CAMERA_ARM_LENGTH_ADS = 0.0;
 const CAMERA_ARM_LENGTH_SNIPER_ADS = 0.78;
 const CAMERA_HEIGHT_BIAS = 0.55;
+/** So much higher for each further length of the arm (metres, see wideViewArm). */
+const WIDE_VIEW_UP = 0.25;
 const LOOK_AT_HEIGHT = 1.2;
 const SHOULDER_OFFSET = 0.2;
 const SHOULDER_OFFSET_ADS = 0.2;
@@ -1437,13 +1439,14 @@ export function usePlayerController({
       sniperScope
         ? SHOULDER_OFFSET_SNIPER_ADS
         : SHOULDER_OFFSET_ADS;
+    const wide = wideViewArm(fovRef.current);
     const armLen = THREE.MathUtils.lerp(
-      CAMERA_ARM_LENGTH,
+      CAMERA_ARM_LENGTH * wide,
       armLenAdsTarget,
       adsT,
     );
     const shoulder = THREE.MathUtils.lerp(
-      SHOULDER_OFFSET,
+      SHOULDER_OFFSET * wide,
       shoulderAdsTarget,
       adsT,
     );
@@ -1454,7 +1457,9 @@ export function usePlayerController({
       footing.camera +
       LOOK_AT_HEIGHT +
       crouchLookHeightOffset +
-      CAMERA_HEIGHT_BIAS -
+      CAMERA_HEIGHT_BIAS +
+      // From further back his head would come up to the crosshair.
+      (wide - 1) * WIDE_VIEW_UP * (1 - adsT) -
       sniperADS * 0.08 -
       slideTppDip -
       landingDip * 0.5;

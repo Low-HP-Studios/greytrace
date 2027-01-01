@@ -30,7 +30,6 @@ import {
   createStanceSkeleton,
   fitGunToReach,
   getChestFrame,
-  resetStanceArmStretch,
   SHOULDERED_ELBOW_OUT,
   swingGunToReach,
 } from "../../scene/runtime/weapon-stance";
@@ -210,7 +209,6 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
 
   /** One step of him, standing unturned in the world. `handDt`: seconds for the smoothing of the hand code. */
   const stand = (dt: number, now: number, handDt = dt) => {
-    resetStanceArmStretch(skeleton);
     knifeHand.undo();
     guardHands.undo();
     guardHands.show = ways;

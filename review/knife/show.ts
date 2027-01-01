@@ -7,12 +7,11 @@ import { getCharacterById } from "../../src/game/characters";
 import { CHARACTER_YAW_OFFSET } from "../../src/game/scene/scene-constants";
 import { createFirstPersonBody, placeFirstPersonBody, updateFirstPersonBodyMaterials, updateFirstPersonHeadPivot } from "../../src/game/scene/runtime/fp-body";
 import { lightUp, newUniforms } from "../../src/game/scene/runtime/gun-look";
-import { ikCorrections } from "../../src/game/scene/runtime/ik-corrections";
 import { createMeleeModel, handOnKnife, placeAtRest } from "../../src/game/scene/runtime/melee-model";
 import { registerShadowCaster } from "../../src/game/scene/runtime/shadow-casters";
 import { updateViewModelDepth, updateViewModelScale } from "../../src/game/scene/runtime/view-model";
 import {
-  applyStanceArmIK, beginStanceFrame, createGunHandTargets, createStanceSkeleton, resetStanceArmStretch,
+  applyStanceArmIK, beginStanceFrame, createGunHandTargets, createStanceSkeleton,
 } from "../../src/game/scene/runtime/weapon-stance";
 import { createWeaponHandAttach } from "../../src/game/scene/runtime/weapon-visuals";
 import { DEFAULT_SUIT } from "../../src/game/suits/catalog";
@@ -124,7 +123,6 @@ export async function createKnifeShow(body: StageView["body"], renderer: THREE.W
     camera.updateProjectionMatrix();
     input.aimYaw = view.yaw * DEG;
     input.aimPitch = view.pitch * DEG;
-    resetStanceArmStretch(skeleton);
     motion.reset();
     motion.update(input, 0);
     player.position.set(view.at[0], 0, view.at[1]);
@@ -184,7 +182,7 @@ export async function createKnifeShow(body: StageView["body"], renderer: THREE.W
       // Which way the hand is bent against the forearm.
       bentToPalm: Math.round(-Math.atan2(along(right.palmN), along(right.palmD)) / DEG),
       bentToThumb: Math.round(-Math.atan2(along(right.palmL), along(right.palmD)) / DEG),
-      twist: Math.round(right.twist.last / DEG), stretch: ikCorrections.stretchRight, nearArmMm: Math.round(nearArm * 1000), tip: [tip.x, tip.y].map((n) => Math.round(n * 1000) / 1000),
+      twist: Math.round(right.twist.last / DEG), nearArmMm: Math.round(nearArm * 1000), tip: [tip.x, tip.y].map((n) => Math.round(n * 1000) / 1000),
     };
     if (!view.around) return;
     updateViewModelDepth(false);

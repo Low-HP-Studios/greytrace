@@ -22,7 +22,7 @@ import { walkOnto } from "../../footing";
 import type { SlidePhase } from "../../PlayerController";
 import { Parkour } from "./parkour";
 import { clearPeekRoom, createPeekRoom, createPeekView, eyeRoomFor, findPeekRoom, type PeekRoom } from "./peek-room";
-import { createStanceSkeleton, resetStanceArmStretch, type StanceSkeleton } from "./weapon-stance";
+import { createStanceSkeleton, type StanceSkeleton } from "./weapon-stance";
 import { createWeaponHandAttach } from "./weapon-visuals";
 
 /**
@@ -411,7 +411,6 @@ export class PlayerMotion {
     input.parkour = frame.moves ? this.parkour.cue : null;
     input.run = this.stepRun(motion, dt);
     input.punch = this.punch.idle ? null : this.punch.cue;
-    resetStanceArmStretch(player.arms);
     motion.update(input, dt);
     this.run.follow(motion.mode === "move" ? motion.phase : null, motion.cycleSeconds(), dt);
     if (this.handOver !== null) {

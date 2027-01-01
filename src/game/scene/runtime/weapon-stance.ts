@@ -15,7 +15,6 @@ import {
   PALM_CONTACT_OFF_PALM,
   palmQuaternion,
   releaseArm,
-  resetArmStretch,
   solveArmIK,
   stepArmTwist,
 } from "./arm-ik";
@@ -1478,10 +1477,4 @@ export function applyStanceArmIK(
       releaseArm(skeleton.left);
     }
   }
-}
-
-/** Undoes the IK safety net's arm stretch when the arms are not solved this frame. */
-export function resetStanceArmStretch(skeleton: StanceSkeleton) {
-  if (skeleton.right) resetArmStretch(skeleton.right);
-  if (skeleton.left) resetArmStretch(skeleton.left);
 }

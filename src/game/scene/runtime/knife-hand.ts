@@ -8,7 +8,7 @@ import { GRIP_JOINTS, type HandGrip } from "../../weapons/grips";
 import { type MeleeHold, type MeleeLook, type MeleeRest, readLights } from "../../weapons/melee-looks";
 import { getLeftHold } from "../../weapons/melee-looks/holds";
 import { normalizeBoneName } from "../CharacterModel";
-import { type ArmChain, resetArmStretch, solveArmIK } from "./arm-ik";
+import { type ArmChain, solveArmIK } from "./arm-ik";
 import { createKnifePose, type KnifeFrame, type KnifePose } from "./knife-pose";
 import { ClawStrikes } from "./claw-strikes";
 import { KnifeCarry } from "./knife-carry";
@@ -232,7 +232,6 @@ export class KnifeHand {
   undo(): void {
     if (!this.moved) return;
     this.moved.upper.position.copy(this.upperRest);
-    resetArmStretch(this.moved);
     this.moved = null;
   }
 

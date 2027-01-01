@@ -39,10 +39,11 @@ const CLAVICLE_MAX_SWING = THREE.MathUtils.degToRad(14);
  * this much (metres) ...
  */
 const REACH_TOLERANCE = 0.004;
-/** ... else the clavicle swings further towards it (shoulder shrug and protraction), up to this ... */
+/**
+ * ... else the clavicle swings further towards it (shoulder shrug and protraction), up to this.
+ * What is then left stays open: a bone never gets longer, or arms grow as one watches from outside.
+ */
 const SAFETY_CLAVICLE_SWING = THREE.MathUtils.degToRad(12);
-/** ... and the last of the gap is closed by stretching the upper arm and forearm, at most this share. */
-const SAFETY_MAX_STRETCH = 1.04;
 /** Dev diagnostics only (ik-debug.ts): switch the safety net off to see the bare solve. */
 export const armIkOptions = { safetyNet: true };
 
@@ -69,11 +70,9 @@ export type ArmChain = {
   palmD: THREE.Vector3;
   palmL: THREE.Vector3;
   palmN: THREE.Vector3;
-  /** Local offsets of the forearm and hand joints as built (the safety-net stretch restores them). */
+  /** Length of the upper arm and the forearm in the body's own units. */
   foreOffset: number;
   handOffset: number;
-  /** Current safety-net stretch of the arm chain (1 = none). */
-  stretch: number;
   twist: WristTwist;
 };
 
@@ -226,7 +225,6 @@ export function createArmChain(
     palmN,
     foreOffset: fore.position.length(),
     handOffset: hand.position.length(),
-    stretch: 1,
     twist: { last: Number.NaN, strained: 0, roll: 0, rate: new Float32Array(1) },
   };
 }
@@ -328,18 +326,8 @@ function swingClavicle(chain: ArmChain, target: THREE.Vector3, maxSwing: number)
   return swing;
 }
 
-/** Undoes a safety-net stretch from an earlier frame. Updates the arm's matrices. */
-export function resetArmStretch(chain: ArmChain) {
-  if (chain.stretch === 1) return;
-  chain.fore.position.setLength(chain.foreOffset);
-  chain.hand.position.setLength(chain.handOffset);
-  chain.stretch = 1;
-  chain.upper.updateMatrixWorld(true);
-}
-
-/** The arm is not solved this frame: no stretch, and the next solve starts from the clip's forearm. */
+/** The arm is not solved this frame: the next solve starts from the clip's forearm. */
 export function releaseArm(chain: ArmChain) {
-  resetArmStretch(chain);
   chain.twist.last = Number.NaN;
   chain.twist.strained = 0;
   chain.twist.roll = 0;
@@ -384,21 +372,6 @@ function forearmRoll(chain: ArmChain, wrapped: number, clipRoll: number) {
   return unwrapped * 0.5 + twist.roll;
 }
 
-/** Stretch (1 to SAFETY_MAX_STRETCH) at which the soft reach clamp lets the wrist within tolerance of `distance`. */
-function stretchFor(distance: number, reach: number) {
-  const wanted = distance - REACH_TOLERANCE;
-  if (softReach(distance, reach) >= wanted) return 1;
-  if (softReach(distance, reach * SAFETY_MAX_STRETCH) < wanted) return SAFETY_MAX_STRETCH;
-  let lo = 1;
-  let hi = SAFETY_MAX_STRETCH;
-  for (let i = 0; i < 12; i += 1) {
-    const mid = (lo + hi) * 0.5;
-    if (softReach(distance, reach * mid) >= wanted) hi = mid;
-    else lo = mid;
-  }
-  return hi;
-}
-
 function softReach(distance: number, reach: number) {
   const soft = reach * SOFT_REACH_START;
   const hard = reach * HARD_REACH;
@@ -428,7 +401,6 @@ export function solveArmIK(
     releaseArm(chain);
     return 0;
   }
-  resetArmStretch(chain);
   const w = Math.min(1, weight);
   const { upper, fore, hand } = chain;
   if (!Number.isFinite(wrist.x + wrist.y + wrist.z)) return 0;
@@ -436,8 +408,8 @@ export function solveArmIK(
   _shoulder.setFromMatrixPosition(upper.matrixWorld);
   _elbow.setFromMatrixPosition(fore.matrixWorld);
   _wrist.setFromMatrixPosition(hand.matrixWorld);
-  let upperLength = _shoulder.distanceTo(_elbow);
-  let foreLength = _elbow.distanceTo(_wrist);
+  const upperLength = _shoulder.distanceTo(_elbow);
+  const foreLength = _elbow.distanceTo(_wrist);
   if (upperLength < 1e-5 || foreLength < 1e-5) return 0;
   hand.matrixWorld.decompose(_tmpPos, _handNow, _tmpScale);
   fore.matrixWorld.decompose(_tmpPos, _foreNow, _tmpScale);
@@ -460,24 +432,12 @@ export function solveArmIK(
     safety += swingClavicle(chain, _target, Math.min(SAFETY_CLAVICLE_SWING * 0.5, ((short - REACH_TOLERANCE) / lever) * 1.3));
   }
   _shoulder.setFromMatrixPosition(upper.matrixWorld);
-  // ... and the last of the gap by a slight stretch of the arm.
-  const stretch = !armIkOptions.safetyNet ? 1 : stretchFor(_shoulder.distanceTo(_target), upperLength + foreLength);
   if (chain.side === "Right") {
     ikCorrections.assistRight = assist * RAD;
     ikCorrections.safetyRight = safety * RAD;
-    ikCorrections.stretchRight = (stretch - 1) * 100;
   } else {
     ikCorrections.assistLeft = assist * RAD;
     ikCorrections.safetyLeft = safety * RAD;
-    ikCorrections.stretchLeft = (stretch - 1) * 100;
-  }
-  if (stretch > 1) {
-    fore.position.setLength(chain.foreOffset * stretch);
-    hand.position.setLength(chain.handOffset * stretch);
-    chain.stretch = stretch;
-    upper.updateMatrixWorld(true);
-    upperLength *= stretch;
-    foreLength *= stretch;
   }
   _elbow.setFromMatrixPosition(fore.matrixWorld);
   _wrist.setFromMatrixPosition(hand.matrixWorld);
