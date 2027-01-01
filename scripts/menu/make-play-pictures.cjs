@@ -199,7 +199,7 @@ async function main() {
         fs.writeFileSync(path.join(OUT, `${name}.webp`), picture);
         console.log(`${name}.webp  ${(picture.length / 1000).toFixed(0)} KB, quality ${quality}`);
       }
-      known[place] = { map: about.map, sources: await readPlaySources(ROOT, about.map) };
+      known[place] = { map: about.map, cameras: { hero: about.hero, tile: about.tile }, sources: await readPlaySources(ROOT, about.map) };
     }
     const places = Object.fromEntries(Object.keys(PLAY_PLACES).filter((place) => known[place]).map((place) => [place, known[place]]));
     fs.writeFileSync(list, `${JSON.stringify({ places }, null, 2)}\n`);

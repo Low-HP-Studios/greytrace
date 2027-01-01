@@ -1,5 +1,5 @@
 // What the pictures of the Play page are made from, as short hashes: make-play-pictures.cjs writes them down, and the
-// dev server compares them with the files of today.
+// dev server compares them with the files of today. The cameras are written down beside them (tests/play-page.test.mjs).
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
@@ -9,7 +9,7 @@ const SCENE = "src/game/scene";
 
 /** Every picture shows these. */
 const ALL = [
-  "src/game/menu/play/play-places.ts", `${SCENE}/map-palette.ts`, `${SCENE}/surface-detail.ts`, `${SCENE}/wear-texture.ts`, `${SCENE}/robot-look.ts`,
+  `${SCENE}/map-palette.ts`, `${SCENE}/surface-detail.ts`, `${SCENE}/wear-texture.ts`, `${SCENE}/robot-look.ts`,
 ];
 const HALL = [`${SCENE}/hall/`, `${SCENE}/playground/layout.ts`];
 const OUTDOORS = [`${SCENE}/beach/`, `${SCENE}/day-environment.ts`, `${SCENE}/block-material.ts`, `${SCENE}/ground-shade.ts`];

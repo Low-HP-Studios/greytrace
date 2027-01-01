@@ -521,6 +521,13 @@ html[data-hall]:not([data-phone]) {
   .gt-drone-field {
     display: none;
   }
+
+  /* The sentence reaches over the bright wall. */
+  .gt-hall.is-play {
+    --shade:
+      linear-gradient(90deg, rgba(10, 19, 23, 0.86) 0, rgba(10, 19, 23, 0.68) 46%, transparent 76%),
+      linear-gradient(0deg, rgb(10, 19, 23) 0, rgba(10, 19, 23, 0.3) 9%, transparent 20%, transparent 80%, rgba(10, 19, 23, 0.9));
+  }
 }
 
 /* Two rows of pictures; the hero gets lower. */

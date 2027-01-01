@@ -1,3 +1,4 @@
+import { phoneFile } from "../phone/phone-files";
 import type { MapId } from "../types";
 import { loadPicture } from "../hud/rack/preload-pictures";
 import type { CustomizePart, MenuTab } from "./menu-tabs";
@@ -9,7 +10,7 @@ import type { CustomizePart, MenuTab } from "./menu-tabs";
 const FOLDER = "/assets/menu/";
 const PLACES: readonly MapId[] = ["range", "bots", "drones", "lab", "saltern"];
 
-const heroOf = (place: MapId) => `${FOLDER}hero-${place}.webp`;
+const heroOf = (place: MapId) => phoneFile(`${FOLDER}hero-${place}.webp`);
 export const tileOf = (place: MapId) => `${FOLDER}tile-${place}.webp`;
 
 /** The one to shoot on Play (play/ShootDrone.tsx). */

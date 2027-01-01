@@ -20,7 +20,7 @@ Downloaded on 2026-12-12 from Poly Haven (1K JPG maps, `https://dl.polyhaven.org
 
 ## Menu (`/public/assets/menu/`)
 
-The pictures behind the menu and on its tiles are pictures of our own halls and maps, taken in the game and cut by `scripts/menu/make-menu-pictures.py`, which also draws the pointer (`src/game/menu/pointer/*.png`). No third-party assets.
+The pictures behind the menu and on its tiles are pictures of our own halls and maps, taken in the game: those of the Play page and its drone by `scripts/menu/make-play-pictures.cjs`, the others cut by `scripts/menu/make-menu-pictures.py`, which also draws the pointer (`src/game/menu/pointer/*.png`). No third-party assets.
 
 ## Hits, walls, cases, steps and buttons (`/public/assets/audio/`)
 

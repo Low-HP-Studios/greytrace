@@ -111,7 +111,6 @@ export class Inspector {
     if (this.view.current !== gun.subject) {
       this.takeFromHands(gun);
       gun.layDown();
-      this.view.place.set(null);
       this.view.show(gun.subject);
     }
     return "shown";
@@ -130,7 +129,6 @@ export class Inspector {
     if (this.view.current !== knife.subject) {
       this.takeFromHands(knife);
       knife.layDown();
-      this.view.place.set(null);
       this.view.show(knife.subject);
     }
     return "shown";
@@ -211,13 +209,12 @@ export class Inspector {
     const changed = body.held !== thing;
     if (thing && thing !== "fists") this.takeFromHands(thing, body);
     body.hold(thing, place !== null);
-    this.view.place.set(place);
     if (held === "fists") {
       this.view.show(body.fists);
       return "shown";
     }
     const keepView = this.view.current?.key.startsWith("body|") ?? false;
-    this.view.show(body.subject, keepView);
+    this.view.show(body.subject, keepView, place);
     this.guns.keep(MAX_GUNS_BESIDE_BODY);
     // His views go by what he holds and how tall he is.
     if (keepView && (changed || !seen)) this.view.lookAgain();

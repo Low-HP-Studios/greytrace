@@ -2,11 +2,32 @@
   "places": {
     "range": {
       "map": "range",
+      "cameras": {
+        "hero": {
+          "at": [
+            -3.5359784365368983,
+            1.09,
+            1.3361349094855919
+          ],
+          "yaw": -0.6859143960337715,
+          "pitch": 0.03665191429188092,
+          "fov": 45
+        },
+        "tile": {
+          "at": [
+            0.6,
+            1.5,
+            -4
+          ],
+          "yaw": 0.05235987755982988,
+          "pitch": -0.08726646259971647,
+          "fov": 27
+        }
+      },
       "sources": {
         "public/assets/models/character/robot/gt_robot.glb": "887c1a8312",
         "public/assets/models/character/robot/gt_robot_lod1.glb": "1dbd17e6f2",
         "public/assets/models/character/robot/gt_robot_lod2.glb": "98c9a38a76",
-        "src/game/menu/play/play-places.ts": "7a7978446d",
         "src/game/scene/hall/RangeHall.tsx": "6571753ddf",
         "src/game/scene/hall/WallNote.tsx": "6b5ee628e8",
         "src/game/scene/hall/floor-figures.ts": "9d6a177a05",
@@ -27,11 +48,32 @@
     },
     "bots": {
       "map": "bots",
+      "cameras": {
+        "hero": {
+          "at": [
+            53.37419135966499,
+            1.09,
+            -1.2808955547198986
+          ],
+          "yaw": -0.24434609527920614,
+          "pitch": 0.03665191429188092,
+          "fov": 45
+        },
+        "tile": {
+          "at": [
+            56,
+            1.5,
+            -3
+          ],
+          "yaw": 0,
+          "pitch": -0.08726646259971647,
+          "fov": 34
+        }
+      },
       "sources": {
         "public/assets/models/character/robot/gt_robot.glb": "887c1a8312",
         "public/assets/models/character/robot/gt_robot_lod1.glb": "1dbd17e6f2",
         "public/assets/models/character/robot/gt_robot_lod2.glb": "98c9a38a76",
-        "src/game/menu/play/play-places.ts": "7a7978446d",
         "src/game/scene/hall/RangeHall.tsx": "6571753ddf",
         "src/game/scene/hall/WallNote.tsx": "6b5ee628e8",
         "src/game/scene/hall/floor-figures.ts": "9d6a177a05",
@@ -52,8 +94,29 @@
     },
     "drones": {
       "map": "drones",
+      "cameras": {
+        "hero": {
+          "at": [
+            -58.80908744030455,
+            1.09,
+            -1.9706863079635162
+          ],
+          "yaw": -0.3141592653589793,
+          "pitch": 0.03665191429188092,
+          "fov": 45
+        },
+        "tile": {
+          "at": [
+            -57,
+            2.1,
+            -5.5
+          ],
+          "yaw": -0.03490658503988659,
+          "pitch": 0,
+          "fov": 38
+        }
+      },
       "sources": {
-        "src/game/menu/play/play-places.ts": "115681c24f",
         "src/game/scene/hall/RangeHall.tsx": "6571753ddf",
         "src/game/scene/hall/WallNote.tsx": "6b5ee628e8",
         "src/game/scene/hall/floor-figures.ts": "9d6a177a05",
@@ -77,8 +140,29 @@
     },
     "lab": {
       "map": "lab",
+      "cameras": {
+        "hero": {
+          "at": [
+            -48.86800466143203,
+            1.09,
+            77.71608408901548
+          ],
+          "yaw": -0.5759586531581288,
+          "pitch": 0.03665191429188092,
+          "fov": 45
+        },
+        "tile": {
+          "at": [
+            -45.5,
+            1.5,
+            76
+          ],
+          "yaw": -0.3141592653589793,
+          "pitch": -0.06981317007977318,
+          "fov": 36
+        }
+      },
       "sources": {
-        "src/game/menu/play/play-places.ts": "2d4bdc4285",
         "src/game/scene/beach/BeachProps.tsx": "afc142655f",
         "src/game/scene/beach/BeachTerrain.tsx": "2f4ea4e3ed",
         "src/game/scene/beach/PalmTrees.tsx": "a9e0571f05",
@@ -111,11 +195,32 @@
     },
     "saltern": {
       "map": "saltern",
+      "cameras": {
+        "hero": {
+          "at": [
+            -30.170174746833702,
+            1.09,
+            -13.958735552356803
+          ],
+          "yaw": -1.6231562043547263,
+          "pitch": 0.03665191429188092,
+          "fov": 45
+        },
+        "tile": {
+          "at": [
+            -31,
+            1.6,
+            -12.4
+          ],
+          "yaw": -1.4660765716752369,
+          "pitch": -0.06981317007977318,
+          "fov": 40
+        }
+      },
       "sources": {
         "public/assets/models/character/robot/gt_robot.glb": "887c1a8312",
         "public/assets/models/character/robot/gt_robot_lod1.glb": "1dbd17e6f2",
         "public/assets/models/character/robot/gt_robot_lod2.glb": "98c9a38a76",
-        "src/game/menu/play/play-places.ts": "2d4bdc4285",
         "src/game/scene/beach/BeachProps.tsx": "afc142655f",
         "src/game/scene/beach/BeachTerrain.tsx": "2f4ea4e3ed",
         "src/game/scene/beach/PalmTrees.tsx": "a9e0571f05",

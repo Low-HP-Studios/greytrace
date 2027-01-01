@@ -76,6 +76,6 @@ export const PLAY_PLACES: Record<MapId, PlayPlace> = {
     light: "day",
     ...beside([-27, 0, -11.9], -93),
     tile: shot([-31, 1.6, -12.4], -84, -4, 40),
-    wanted: { hero: { count: 1, from: 0.36, to: 0.68, metres: 40 }, tile: { count: 1, from: 0.3, to: 0.8, metres: 45 } },
+    wanted: { hero: { count: 2, from: 0.36, to: 0.66, metres: 34 }, tile: { count: 1, from: 0.3, to: 0.8, metres: 45 } },
   },
 };

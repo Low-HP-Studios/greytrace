@@ -14,6 +14,7 @@ import { DAY_ENVIRONMENT } from "../../scene/day-environment";
 import { viewModelArms, viewModelDepth, viewModelScale } from "../../scene/runtime/view-model";
 import { createSkyEnvironment } from "../../scene/sky-environment";
 import { lightPictureScene } from "./menu-scene";
+import type { PlayPlace } from "../play/play-places";
 import { PlaceView } from "./place-view";
 import { findLookup, letGoOfLookup } from "./shared-lookup";
 import { type ViewLimits, ViewPoint, type ViewPose } from "./view-point";
@@ -158,8 +159,11 @@ export class LiveView {
     this.placeCamera();
   }
 
-  /** `keepView`: what is shown now is seen from where the one before was. */
-  show(subject: Subject, keepView = false) {
+  /** `keepView`: what is shown now is seen from where the one before was. `place`: in whose picture he stands. */
+  show(subject: Subject, keepView = false, place: PlayPlace | null = null) {
+    const leaves = this.place.active && !place;
+    this.place.set(place);
+    if (leaves) this.placeCamera();
     if (this.subject === subject) return;
     this.shift.clear();
     this.subject = subject;
