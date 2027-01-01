@@ -118,6 +118,11 @@ export class SheathDraw {
     return this.reach > 0 || (this.out > 0 && this.out < 1) || (this.out > 0 && this.over < 1);
   }
 
+  /** How far its boards may be open (0 to 1): in the sheath they are shut. */
+  get opens(): number {
+    return this.over >= 1 ? 1 : Math.max(0, this.out * 1.5 - 0.5);
+  }
+
   get inSheath(): boolean {
     return this.out <= 0;
   }
@@ -139,17 +144,22 @@ export class SheathDraw {
       return 0;
     };
     if (wants) {
-      if (hurry && this.over < 1) {
-        left = go("over", 1, AT_ONCE, left);
-        if (this.over >= 1) this.out = 1;
+      if (this.over < 1) {
+        if (hurry) {
+          // (From wherever it is: no way of the left hand is cut short, it only has nothing in it any more.)
+          this.out = Math.max(this.out, 1e-3);
+          left = go("over", 1, AT_ONCE, left);
+        } else {
+          left = go("reach", 1, DRAWS.reach, left);
+          if (left > 0) left = go("out", 1, DRAWS.rise, left);
+          if (left > 0) left = go("over", 1, DRAWS.over, left);
+          if (this.over >= 1) this.cues.push(CUES.over);
+        }
       }
-      if (this.out < 1) left = go("reach", 1, DRAWS.reach, left);
-      if (left > 0) left = go("out", 1, DRAWS.rise, left);
-      if (left > 0 && this.over < 1) {
-        left = go("over", 1, DRAWS.over, left);
-        if (this.over >= 1) this.cues.push(CUES.over);
+      if (this.over >= 1) {
+        go("reach", 0, hurry || this.out < 1 ? LETS_GO : DRAWS.back, left);
+        if (this.reach <= 0) this.out = 1;
       }
-      if (this.over >= 1) go("reach", 0, hurry ? LETS_GO : DRAWS.back, left);
       if (was === 0 && this.out > 0) this.cues.push(CUES.leaves);
     } else if (this.out > 0) {
       if (this.over >= 1 && this.reach <= 0) this.aimed = false;

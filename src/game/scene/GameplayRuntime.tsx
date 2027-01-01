@@ -3410,7 +3410,7 @@ export const GameplayRuntime = forwardRef<
         sheathDraw.show(_sheathFrame, knife.model.root);
         if (sheathDraw.on) {
           knife.model.root.visible = !sheathDraw.inSheath && playerChar?.visible === true;
-          knife.model.fan(Math.min(knifeHand.fan.opening, sheathDraw.out * 1.5 - 0.5));
+          knife.model.fan(Math.min(knifeHand.fan.opening, sheathDraw.opens));
         }
       }
       if (live && knifeShown) for (const cue of knifeHand.out.sounds) audio.playKnifeCue(cue);
