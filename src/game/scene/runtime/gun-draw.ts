@@ -89,6 +89,8 @@ export class GunDraw {
   /** Where the right hand was last drawn, in the chest's frame. */
   private readonly last = new THREE.Vector3();
   private readonly lastTurn = new THREE.Quaternion();
+  private readonly lastLeft = new THREE.Vector3();
+  private readonly lastLeftTurn = new THREE.Quaternion();
   private known = false;
   /** The hand's own way. */
   private readonly from = new THREE.Vector3();
@@ -107,12 +109,15 @@ export class GunDraw {
     this.elbowUp = 0;
   }
 
-  /** At the end of every frame seen from outside: where the right hand is. */
-  remember(hand: THREE.Object3D, chest: THREE.Vector3, chestTurn: THREE.Quaternion): void {
-    hand.matrixWorld.decompose(_a, _q, _b);
+  /** At the end of every frame seen from outside: where the hands are. */
+  remember(right: THREE.Object3D, left: THREE.Object3D, chest: THREE.Vector3, chestTurn: THREE.Quaternion): void {
     _back.copy(chestTurn).invert();
+    right.matrixWorld.decompose(_a, _q, _b);
     this.last.subVectors(_a, chest).applyQuaternion(_back);
     this.lastTurn.copy(_back).multiply(_q);
+    left.matrixWorld.decompose(_a, _q, _b);
+    this.lastLeft.subVectors(_a, chest).applyQuaternion(_back);
+    this.lastLeftTurn.copy(_back).multiply(_q);
     this.known = true;
   }
 
@@ -148,6 +153,11 @@ export class GunDraw {
     _b.copy(targets.leftWrist).lerp(_a, LEFT_COMES_IN).sub(chest).applyQuaternion(_back);
     _q.copy(_back).multiply(targets.leftQuat);
     if (leftArm) palmIn(leftArm, _q);
+    if (!this.leftKnown && this.known) {
+      this.left.copy(this.lastLeft);
+      this.leftTurn.copy(this.lastLeftTurn);
+      this.leftKnown = true;
+    }
     if (this.leftKnown) {
       const part = 1 - Math.exp(-dt / LEFT_SECONDS);
       this.left.lerp(_b, part);

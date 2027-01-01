@@ -165,6 +165,9 @@ export class TrickShow {
   /** How far into this motion the last frame was: what lies between has just happened. */
   private lastMs = -1;
 
+  /** As others see him the left hand brings it out of the sheath (sheath-draw.ts): the right one waits for it where he carries it. */
+  handed = false;
+
   /** Another run. */
   reset(): void {
     this.serial = this.lastMs = -1;
@@ -287,7 +290,7 @@ export class TrickShow {
   private begin(view: KnifeView, holds: Record<MeleeHold, HandGrip>, out: KnifePose): void {
     const { now, then, was, next, fades } = this;
     const mine = this.serial >= 0 && (view.from === "held" || view.from === "looking" || view.from === "coming") && view.doing !== "going";
-    then.motion = view.doing === "looking" ? view.trick : view.doing === "coming" ? (view.short ? "shortDraw" : view.other ? "otherDraw" : "draw") : "held";
+    then.motion = view.doing === "looking" ? view.trick : view.doing === "coming" && !this.handed ? (view.short ? "shortDraw" : view.other ? "otherDraw" : "draw") : "held";
     then.pace = view.doing === "looking" ? view.pace : 1;
     then.fade = null;
     if (mine) {

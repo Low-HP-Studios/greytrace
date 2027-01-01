@@ -181,6 +181,16 @@ export class GripFingers {
     this.close();
   }
 
+  /** The left hand as that has it, over what it does now: on the ring of a knife in its sheath. */
+  layLeft(fingers: readonly THREE.Quaternion[], share: number): void {
+    if (share <= 0) return;
+    for (let i = 0; i < this.hands.Left.length; i += 1) {
+      const { bone, written } = this.hands.Left[i];
+      bone.quaternion.slerp(fingers[i], share);
+      written.copy(bone.quaternion);
+    }
+  }
+
   private close(): void {
     const { fists, hands, shaper } = this;
     for (let side = 0; side < 2; side += 1) {

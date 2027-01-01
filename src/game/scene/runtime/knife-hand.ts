@@ -17,6 +17,7 @@ import { KnifeFlow } from "./knife-flow";
 import { KnifeLeft, restLeft } from "./knife-left";
 import type { KnifeTrail } from "./knife-trail";
 import { handOnKnife, type MeleeModel } from "./melee-model";
+import type { KnifeSheath } from "./knife-sheath";
 import type { RibRoom } from "./rib-room";
 import { bringShoulder } from "./shoulder-reach";
 import { TrickShow } from "./trick-show";
@@ -38,6 +39,8 @@ export type LoadedKnife = {
   look: MeleeLook;
   model: MeleeModel;
   trail: KnifeTrail & { spins?: number };
+  /** Where it is while no hand has it. */
+  sheath?: KnifeSheath | null;
 };
 
 /** Whose hand it is, in this frame. */
@@ -162,6 +165,8 @@ export class KnifeHand {
   readonly tricks = new TrickShow();
   readonly carry = new KnifeCarry();
   readonly fan = new KnifeFan();
+  /** 0-1: the knife is in this hand, and not on its way from the sheath (sheath-draw.ts): so far the fingers are round it. */
+  has = 1;
   /** 0-1: a strike has the arm across his chest, or soon will: the left fist goes down out of its way (`GuardBody.clears`). */
   crosses = 0;
 
@@ -381,7 +386,7 @@ export class KnifeHand {
     this.flow.step(this.shown, begins, dt);
     if (body.own < 1 && out.shown) this.keepOffLegs(body);
     else this.push.set(0, 0, 0);
-    this.fingers.share = this.shown.hand;
+    this.fingers.share = this.shown.hand * this.has;
     this.crosses = smoothstep((CROSSES.from - this.shown.wrist.x) / CROSSES.over) * this.shown.hand * out.arm;
     if (look.fan) this.fan.step(this.shown.inHandTurn, out.grown, out.claps, out.opens, nowMs, dt);
   }
