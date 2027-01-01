@@ -4,8 +4,7 @@ import type { LabState } from "./states";
 
 /**
  * A motion written down: joint positions and local rotations at even steps.
- * The measurements (measure.ts) read only this, so they do not care whether a
- * clip, code or a recording made it.
+ * The measurements (measure.ts) read only this, so they do not care what made it.
  */
 export type Side = "Left" | "Right";
 export const SIDES: readonly Side[] = ["Left", "Right"];

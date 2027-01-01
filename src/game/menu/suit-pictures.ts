@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { loadGlbAsset } from "../AssetLoader";
 import { getCharacterById } from "../characters";
-import { loadCharacterClipSet } from "../scene/character-clip-set";
+import { standAtEase } from "../anim/stand";
 import { compileAhead } from "../scene/runtime/compile-ahead";
 import { createFirstPersonBody, disposeFirstPersonBody, type FirstPersonBody } from "../scene/runtime/fp-body";
 import { shareCharacterSkeletons } from "../scene/runtime/skeleton-share";
@@ -91,10 +91,8 @@ type BodyStage = {
 };
 
 async function createStage(characterId: string, view: LiveView, stopped: () => boolean): Promise<BodyStage | null> {
-  const { modelUrl, animationUrl } = getCharacterById(characterId);
-  const [source, clips, { clone }] = await Promise.all([
-    loadGlbAsset(modelUrl),
-    animationUrl ? loadCharacterClipSet(animationUrl) : null,
+  const [source, { clone }] = await Promise.all([
+    loadGlbAsset(getCharacterById(characterId).modelUrl),
     import("three/examples/jsm/utils/SkeletonUtils.js"),
   ]);
   await nextFrame();
@@ -112,12 +110,7 @@ async function createStage(characterId: string, view: LiveView, stopped: () => b
     object.frustumCulled = false;
     object.castShadow = object.receiveShadow = (object as THREE.Mesh).isMesh === true;
   });
-  const stand = clips?.get("idle");
-  if (stand) {
-    const mixer = new THREE.AnimationMixer(model);
-    mixer.clipAction(stand).play();
-    mixer.setTime(0);
-  }
+  standAtEase(model, characterId);
 
   const scene = new THREE.Scene();
   const sun = lightPictureScene(scene, view.skyLight);

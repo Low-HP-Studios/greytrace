@@ -67,57 +67,6 @@ describe("the knife on a body", () => {
     }
   });
 
-  test("on Classic V in the middle of a trick and a gun move the knife no faster than itself", async () => {
-    for (const at of [80, 160, 240]) {
-      const he = await createClawFencer("m-noedge", 1);
-      he.body.softView = false;
-      let now = he.draw(60);
-      let last = null;
-      const step = (what) => {
-        he.step(now, 1 / 60);
-        const seen = he.knife.model.root.visible ? inHand(he) : null;
-        if (last && seen) assert.ok(seen.distanceTo(last) < 0.08, `${what}: ${(seen.distanceTo(last) * 100).toFixed(1)} cm in the hand at ${now}`);
-        last = seen;
-        now += 1000 / 60;
-      };
-      he.state.ask();
-      for (const from = now; now < from + at;) step("a trick");
-      assert.equal(he.state.view.doing, "looking");
-      // Seen by his own eyes all along: only the way it is mixed is looked at here.
-      he.body.firstPerson = false;
-      for (const from = now; now < from + 500;) step("V");
-    }
-  });
-
-  test("on Classic a gun takes hand and knife out of a strike, and gives them back, without a jump", async () => {
-    for (const id of Object.keys(FIGHTERS)) {
-      for (const own of [1, 0]) {
-        for (const [weight, at] of [["light", 60], ["light", 130], ["heavy", 250], ["heavy", 400]]) {
-          const he = await createClawFencer(id, own);
-          Object.assign(he, { clips: true, meets: "none" });
-          he.body.softView = false;
-          let now = he.draw(144);
-          let last = null;
-          let most = 0;
-          const step = () => {
-            he.step(now, 1 / 144);
-            now += 1000 / 144;
-            const at = { hand: he.joint("hand"), elbow: he.joint("fore"), ...(he.knife.model.root.visible ? { knife: he.on([0, 0, 0]) } : {}) };
-            for (const [key, place] of Object.entries(at)) if (last?.[key]) most = Math.max(most, place.distanceTo(last[key]) * 144);
-            last = at;
-          };
-          he.melee.press(now, weight);
-          for (const from = now; now < from + at;) step();
-          he.has = false;
-          for (const from = now; now < from + 500;) step();
-          he.has = true;
-          for (const from = now; now < from + 700;) step();
-          assert.ok(most < 28, `${id}, own ${own}, ${weight} after ${at} ms: ${most.toFixed(1)} m/s`);
-        }
-      }
-    }
-  });
-
   test("a frame that stands changes nothing", async () => {
     const he = await createClawFencer("m-noedge", 1);
     const now = he.draw(60);

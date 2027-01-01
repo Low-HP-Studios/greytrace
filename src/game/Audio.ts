@@ -26,62 +26,12 @@ export type AudioVolumeSettings = {
   ui: number;
 };
 
-type LoadedBuffers = {
-  rifleShot: AudioBuffer | null;
-  sniperShot: AudioBuffer | null;
-  sniperShell: AudioBuffer | null;
-  rifleReload: AudioBuffer | null;
-  sniperReload: AudioBuffer | null;
-  dryFire: AudioBuffer | null;
-  uiHover: AudioBuffer | null;
-  uiPress: AudioBuffer | null;
-};
-
-type BufferSourceUrls = {
-  rifleShot: string | null;
-  sniperShot: string | null;
-  sniperShell: string | null;
-  rifleReload: string | null;
-  sniperReload: string | null;
-  dryFire: string | null;
-  uiHover: string | null;
-  uiPress: string | null;
-};
-
-type LoadedAudioBuffer = {
-  buffer: AudioBuffer | null;
-  url: string | null;
-};
-
-export type AudioBufferKey = keyof LoadedBuffers;
-
 const AUDIO_DEBUG = import.meta.env.DEV;
-const RIFLE_SHOT_FADE_TAIL_SECONDS = 0.12;
-const SNIPER_SHOT_FADE_TAIL_SECONDS = 0.18;
-const AUDIO_BUFFER_KEYS: AudioBufferKey[] = [
-  'rifleShot',
-  'sniperShot',
-  'sniperShell',
-  'rifleReload',
-  'sniperReload',
-  'dryFire',
-  'uiHover',
-  'uiPress',
-];
-
-// Gun shots, reloads and dry fire have no bundled file here:
-// each gun's own set (audio/gun-sounds.ts) covers shots, reload cues and dry
-// fire; dry fire before a set loads uses the synth fallback below.
-const AUDIO_URL_CANDIDATES: Record<AudioBufferKey, readonly string[]> = {
-  rifleShot: [],
-  sniperShot: [],
-  sniperShell: [],
-  rifleReload: [],
-  sniperReload: [],
-  dryFire: [],
-  uiHover: ['/assets/audio/ui/hover.flac'],
-  uiPress: ['/assets/audio/ui/press.flac'],
+const UI_SOUNDS = {
+  hover: '/assets/audio/ui/hover.flac',
+  press: '/assets/audio/ui/press.flac',
 };
+type UiSound = keyof typeof UI_SOUNDS;
 
 export const DEFAULT_AUDIO_VOLUMES: AudioVolumeSettings = {
   master: 0.5,
@@ -118,37 +68,10 @@ export class AudioManager {
   private wantedGunSounds: (readonly [WeaponId, string | null])[] = [];
   /** The sounds of the collection a gun in the picture wears. */
   private readonly gunLooks = new Map<WeaponId, string | null>();
-  private buffers: LoadedBuffers = {
-    rifleShot: null,
-    sniperShot: null,
-    sniperShell: null,
-    rifleReload: null,
-    sniperReload: null,
-    dryFire: null,
-    uiHover: null,
-    uiPress: null,
-  };
-  private sourceUrls: BufferSourceUrls = {
-    rifleShot: null,
-    sniperShot: null,
-    sniperShell: null,
-    rifleReload: null,
-    sniperReload: null,
-    dryFire: null,
-    uiHover: null,
-    uiPress: null,
-  };
+  private readonly uiSounds: Partial<Record<UiSound, AudioBuffer | null>> = {};
   private volumes: AudioVolumeSettings = { ...DEFAULT_AUDIO_VOLUMES };
   private whiteNoiseBuffer: AudioBuffer | null = null;
-  private gunshotDebugCounter = 0;
-  private reloadDebugCounter = 0;
-  private shellingDebugCounter = 0;
   private lastDryFireAtSeconds = -Infinity;
-  private reloadSource: AudioBufferSourceNode | null = null;
-  private reloadGain: GainNode | null = null;
-  private shellingSource: AudioBufferSourceNode | null = null;
-  private shellingGain: GainNode | null = null;
-  private bufferLoadPromises = new Map<AudioBufferKey, Promise<boolean>>();
 
   async prepare(): Promise<void> {
     const context = this.ensureContext();
@@ -157,7 +80,7 @@ export class AudioManager {
     }
 
     await Promise.all([
-      ...AUDIO_BUFFER_KEYS.map((key) => this.prepareBuffer(key)),
+      this.prepareUi(),
       this.prepareSteps(),
       this.prepareHits(),
       this.meleeSounds.load(context),
@@ -205,52 +128,13 @@ export class AudioManager {
     if (context) await this.knifeSounds.load(context, this.knife);
   }
 
-  async prepareBuffer(key: AudioBufferKey): Promise<boolean> {
+  /** The buttons of the menu. */
+  async prepareUi(): Promise<void> {
     const context = this.ensureContext();
-    if (!context) {
-      return false;
-    }
-
-    if (this.buffers[key]) {
-      return true;
-    }
-
-    const existing = this.bufferLoadPromises.get(key);
-    if (existing) {
-      return existing;
-    }
-
-    const request = (async () => {
-      const loaded = await loadFirstAudioBuffer(
-        context,
-        AUDIO_URL_CANDIDATES[key],
-      );
-      this.buffers[key] = loaded.buffer;
-      this.sourceUrls[key] = loaded.url;
-
-      if (AUDIO_DEBUG && loaded.url) {
-        console.info('[Audio] Buffer loaded', {
-          key,
-          url: loaded.url,
-        });
-      }
-
-      return loaded.buffer !== null;
-    })()
-      .catch((error: unknown) => {
-        if (AUDIO_DEBUG) {
-          console.warn(`[Audio] Failed to prepare ${key}`, error);
-        }
-        return false;
-      })
-      .finally(() => {
-        if (!this.buffers[key]) {
-          this.bufferLoadPromises.delete(key);
-        }
-      });
-
-    this.bufferLoadPromises.set(key, request);
-    return request;
+    if (!context) return;
+    await Promise.all((Object.keys(UI_SOUNDS) as UiSound[]).map(async (sound) => {
+      this.uiSounds[sound] ??= await loadAudioBuffer(context, UI_SOUNDS[sound]);
+    }));
   }
 
   /** The browser lets the page make sounds, and the range is not held. */
@@ -287,8 +171,6 @@ export class AudioManager {
 
   /** Back to the menu: nothing of the range is heard any more. What was cut off by the pause must not go on there. */
   stopRange() {
-    this.cancelReload();
-    this.cancelSniperShelling();
     this.gunSounds?.stopAll();
     this.hitSounds.forget();
     this.meleeSounds.forget();
@@ -450,7 +332,7 @@ export class AudioManager {
 
   /**
    * One trigger shot of this gun with its own sound set and extras. Falls back
-   * to the generic `playGunshot(kind)` until the set has loaded. `worksAction`:
+   * to the made `playGunshot(kind)` until the set has loaded. `worksAction`:
    * the bolt or pump follows (not after the last round, where the reload works it).
    */
   playGunShot(id: WeaponId, kind: WeaponKind, worksAction = true) {
@@ -494,15 +376,6 @@ export class AudioManager {
   }
 
   /**
-   * True once this gun's reload cues have loaded (with its shots, see
-   * preloadGunSounds). While true, `playReload` stays silent for the gun so the
-   * old reload sound never doubles the cues.
-   */
-  hasReloadCues(id: WeaponId | null): boolean {
-    return this.gunSounds?.hasReloadCues(id) ?? false;
-  }
-
-  /**
    * One reload cue of this gun (magOut, magIn, chargingBack, ...) through the
    * gun bus, fired by the reload choreography at the moment it happens. Picks a
    * variation without immediate repeats, with a little pitch jitter; plays
@@ -526,7 +399,8 @@ export class AudioManager {
     this.gunSounds?.stopReloadCues();
   }
 
-  playGunshot(kind: WeaponKind = 'rifle') {
+  /** Made by code, for a gun whose own sounds are not there yet. */
+  private playGunshot(kind: WeaponKind) {
     if (!this.context || !this.hold?.canPlay || !this.gunGain) {
       return;
     }
@@ -538,50 +412,6 @@ export class AudioManager {
 
     voice.gain.cancelScheduledValues(now);
     voice.gain.setValueAtTime(0, now);
-
-    const shotBuffer =
-      kind === 'sniper'
-        ? (this.buffers.sniperShot ?? this.buffers.rifleShot)
-        : (this.buffers.rifleShot ?? this.buffers.sniperShot);
-    const shotSourceUrl =
-      kind === 'sniper'
-        ? (this.sourceUrls.sniperShot ?? this.sourceUrls.rifleShot)
-        : (this.sourceUrls.rifleShot ?? this.sourceUrls.sniperShot);
-
-    if (shotBuffer) {
-      const source = this.context.createBufferSource();
-      source.buffer = shotBuffer;
-      source.playbackRate.value =
-        kind === 'sniper' ? 1 : 0.96 + Math.random() * 0.1;
-      source.connect(voice);
-      const playbackSeconds = source.buffer.duration;
-      voice.gain.setValueAtTime(1, now);
-      if (kind === 'sniper') {
-        voice.gain.setValueAtTime(
-          1,
-          now + Math.max(0, playbackSeconds - SNIPER_SHOT_FADE_TAIL_SECONDS),
-        );
-        voice.gain.exponentialRampToValueAtTime(0.0001, now + playbackSeconds);
-      } else {
-        voice.gain.setValueAtTime(
-          1,
-          now + Math.max(0, playbackSeconds - RIFLE_SHOT_FADE_TAIL_SECONDS),
-        );
-        voice.gain.exponentialRampToValueAtTime(0.0001, now + playbackSeconds);
-      }
-      source.start(now);
-      source.stop(now + playbackSeconds);
-      if (AUDIO_DEBUG) {
-        this.gunshotDebugCounter += 1;
-        if (this.gunshotDebugCounter % 8 === 0) {
-          console.debug('[Audio] Gunshot trigger', {
-            kind,
-            source: shotSourceUrl,
-          });
-        }
-      }
-      return;
-    }
 
     if (kind === 'sniper') {
       voice.gain.setValueAtTime(1, now);
@@ -692,19 +522,6 @@ export class AudioManager {
       }
     }
 
-    if (this.buffers.dryFire) {
-      const source = this.context.createBufferSource();
-      source.buffer = this.buffers.dryFire;
-      source.playbackRate.value = 0.98 + Math.random() * 0.05;
-      const gain = this.context.createGain();
-      gain.gain.value = 0.72;
-      source.connect(gain);
-      gain.connect(this.gunGain);
-      source.start(now);
-      source.stop(now + Math.min(0.32, source.buffer.duration));
-      return;
-    }
-
     const click = this.context.createOscillator();
     const clickGain = this.context.createGain();
     click.type = 'square';
@@ -717,153 +534,15 @@ export class AudioManager {
     clickGain.connect(this.gunGain);
     click.start(now);
     click.stop(now + 0.07);
-
-    void this.prepareBuffer('dryFire');
   }
 
-  cancelReload() {
-    if (this.reloadSource) {
-      try {
-        this.reloadSource.stop();
-      } catch {
-        // Source may already be stopped by the browser.
-      }
-      this.reloadSource = null;
-    }
-    if (this.reloadGain && this.context) {
-      const now = this.context.currentTime;
-      this.reloadGain.gain.cancelScheduledValues(now);
-      this.reloadGain.gain.setValueAtTime(0, now);
-      this.reloadGain = null;
-    }
-  }
-
-  /**
-   * The old whole-reload sound (one file per weapon kind, none bundled now).
-   * Pass `gunId`: guns whose reload cues have loaded stay silent here, since
-   * the choreography plays their cues (`playReloadCue`).
-   */
-  playReload(
-    kind: WeaponKind = 'rifle',
-    maxDurationSeconds?: number,
-    gunId?: WeaponId,
-  ) {
-    if (!this.context || !this.hold?.canPlay || !this.gunGain) {
-      return;
-    }
-    if (gunId && this.hasReloadCues(gunId)) {
-      this.cancelReload();
-      return;
-    }
-
-    this.cancelReload();
-
-    const now = this.context.currentTime;
-    const reloadBuffer =
-      kind === 'sniper'
-        ? (this.buffers.sniperReload ?? this.buffers.rifleReload)
-        : (this.buffers.rifleReload ?? this.buffers.sniperReload);
-    const reloadSourceUrl =
-      kind === 'sniper'
-        ? (this.sourceUrls.sniperReload ?? this.sourceUrls.rifleReload)
-        : (this.sourceUrls.rifleReload ?? this.sourceUrls.sniperReload);
-
-    if (reloadBuffer) {
-      const source = this.context.createBufferSource();
-      source.buffer = reloadBuffer;
-      source.playbackRate.value = 1;
-      const gain = this.context.createGain();
-      gain.gain.value = kind === 'sniper' ? 0.86 : 0.82;
-      source.connect(gain);
-      gain.connect(this.gunGain);
-      source.start(now);
-
-      const resolvedStopDuration =
-        typeof maxDurationSeconds === 'number' &&
-        Number.isFinite(maxDurationSeconds)
-          ? Math.max(0, maxDurationSeconds)
-          : null;
-      if (resolvedStopDuration !== null) {
-        source.stop(
-          now + Math.min(resolvedStopDuration, source.buffer.duration),
-        );
-      }
-
-      this.reloadSource = source;
-      this.reloadGain = gain;
-      source.onended = () => {
-        if (this.reloadSource === source) {
-          this.reloadSource = null;
-          this.reloadGain = null;
-        }
-      };
-      if (AUDIO_DEBUG) {
-        this.reloadDebugCounter += 1;
-        if (this.reloadDebugCounter % 4 === 0) {
-          console.debug('[Audio] Reload trigger', {
-            kind,
-            source: reloadSourceUrl,
-          });
-        }
-      }
-      return;
-    }
-
-    void this.prepareBuffer(kind === 'sniper' ? 'sniperReload' : 'rifleReload');
-  }
-
-  cancelSniperShelling() {
-    if (this.shellingSource) {
-      try {
-        this.shellingSource.stop();
-      } catch {
-        /* already stopped */
-      }
-      this.shellingSource = null;
-    }
-    if (this.shellingGain && this.context) {
-      const now = this.context.currentTime;
-      this.shellingGain.gain.cancelScheduledValues(now);
-      this.shellingGain.gain.setValueAtTime(0, now);
-      this.shellingGain = null;
-    }
-  }
-
+  /** The bolt of a gun whose own sounds are not there yet, made by code. */
   playSniperShelling() {
     if (!this.context || !this.hold?.canPlay || !this.gunGain) {
       return;
     }
 
-    this.cancelSniperShelling();
-
     const now = this.context.currentTime;
-    if (this.buffers.sniperShell) {
-      const source = this.context.createBufferSource();
-      source.buffer = this.buffers.sniperShell;
-      source.playbackRate.value = 1;
-      const gain = this.context.createGain();
-      gain.gain.value = 0.8;
-      source.connect(gain);
-      gain.connect(this.gunGain);
-      source.start(now);
-      this.shellingSource = source;
-      this.shellingGain = gain;
-      source.onended = () => {
-        if (this.shellingSource === source) {
-          this.shellingSource = null;
-          this.shellingGain = null;
-        }
-      };
-      if (AUDIO_DEBUG) {
-        this.shellingDebugCounter += 1;
-        if (this.shellingDebugCounter % 4 === 0) {
-          console.debug('[Audio] Sniper shelling trigger', {
-            source: this.sourceUrls.sniperShell,
-          });
-        }
-      }
-      return;
-    }
 
     const click = this.context.createOscillator();
     const clickGain = this.context.createGain();
@@ -1036,17 +715,14 @@ export class AudioManager {
   }
 
   playUiHover() {
-    this.playUiSound('uiHover', 0.72, [0.98, 1.04]);
+    this.playUiSound('hover', 0.72, [0.98, 1.04]);
   }
 
   playUiPress() {
-    this.playUiSound('uiPress', 0.9, [0.96, 1.01]);
+    this.playUiSound('press', 0.9, [0.96, 1.01]);
   }
 
   dispose() {
-    this.bufferLoadPromises.clear();
-    this.cancelReload();
-    this.cancelSniperShelling();
     this.gunSounds?.stopAll();
     this.gunSounds = null;
     this.surfaceSteps = null;
@@ -1101,18 +777,18 @@ export class AudioManager {
   }
 
   private playUiSound(
-    key: 'uiHover' | 'uiPress',
+    sound: UiSound,
     gainValue: number,
     playbackRateRange: readonly [number, number],
   ) {
     const play = () => {
-      const buffer = this.buffers[key];
+      const buffer = this.uiSounds[sound];
       if (!buffer) return;
       const [minRate, maxRate] = playbackRateRange;
       this.menuSounds.play(buffer, gainValue, minRate + Math.random() * (maxRate - minRate));
     };
-    if (this.buffers[key]) play();
-    else void this.prepareBuffer(key).then(play);
+    if (this.uiSounds[sound]) play();
+    else void this.prepareUi().then(play);
   }
 
   private applyVolumeSettings() {
@@ -1174,19 +850,6 @@ function createWhiteNoiseBuffer(
   }
 
   return buffer;
-}
-
-async function loadFirstAudioBuffer(
-  context: BaseAudioContext,
-  urls: readonly string[],
-): Promise<LoadedAudioBuffer> {
-  for (const url of urls) {
-    const buffer = await loadAudioBuffer(context, url);
-    if (buffer) {
-      return { buffer, url };
-    }
-  }
-  return { buffer: null, url: null };
 }
 
 const groundOf = (surface: FootstepSurfaceKind): StepSurface => (surface === 'default' ? 'concrete' : surface);

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { smoothstep } from "../../anim/ease";
-import { type HumanBody, turnQuaternion } from "../../anim/human-body";
+import type { HumanBody } from "../../anim/human-body";
 import type { HumanPose, Turn } from "../../anim/human-pose";
 import { type Blow, Flinch } from "../../melee/flinch";
 import { FLINCH, FLINCH_PLACES, type FlinchRow } from "../../melee/flinch-data";
@@ -8,10 +8,9 @@ import type { MeleeHand } from "../../melee/melee";
 import type { TargetHitZone, TargetVisualHandle } from "../../target-logic";
 
 /**
- * Puts a flinch (melee/flinch.ts) on the body of a dummy or a bot. With our own motion it goes
- * into the pose before that is put on the bones (`FlinchPose`), with the clips onto the bones of
- * the back after them (`FlinchBones`). Either way it is on the bones as they are drawn, so the
- * hitboxes go along, and nothing here brings a bone's matrix up to date.
+ * Puts a flinch (melee/flinch.ts) on the body of a dummy or a bot. It goes into
+ * the pose before that is put on the bones (`FlinchPose`), so the hitboxes go along, and nothing
+ * here brings a bone's matrix up to date.
  */
 
 const DEG = Math.PI / 180;
@@ -62,7 +61,7 @@ export function flinchTarget(
 
 /** The flinch of one target, for as long as its body is mounted. */
 export class TargetFlinch extends Flinch {
-  /** With our own motion: where its head is, for the height of a hit on one that crouches. */
+  /** Where its head is, for the height of a hit on one that crouches. */
   body: HumanBody | null = null;
 }
 
@@ -102,7 +101,7 @@ function addUp({ now }: Flinch): void {
 
 const _hip = new THREE.Vector3();
 
-/** With our own motion: bends the pose just before the body takes it, and then gives it back as it was. */
+/** Bends the pose just before the body takes it, and then gives it back as it was. */
 export class FlinchPose {
   private readonly kept = new Float64Array(17);
   private readonly reach = [0, 0];
@@ -195,66 +194,4 @@ function tip(turn: Turn, left: number, ahead: number, yaw: number): void {
   turn.side += left;
   turn.front += ahead;
   turn.yaw += yaw;
-}
-
-/** The back from the hips up, and how much of the chest's bend and of the head's each bone has. */
-const BACK: readonly (readonly [bone: string, chest: number, head: number])[] = [
-  ["Spine", 0.36, 0], ["Spine1", 0.7, 0], ["Spine2", 1, 0], ["Neck", 0.5, 0.5], ["Head", 0, 1],
-];
-const _above = new THREE.Quaternion();
-const _was = new THREE.Quaternion();
-const _bent = new THREE.Quaternion();
-const _turnQuat = new THREE.Quaternion();
-const _turn: Turn = { yaw: 0, side: 0, front: 0 };
-
-/**
- * With the clips: the same bend of the back and the head, laid over what the clip wrote and taken
- * off again before it goes on, because a clip writes only what changes. The hips and the legs
- * stay the clip's, so a struck leg shows in the back only.
- */
-export class FlinchBones {
-  private readonly bones: THREE.Object3D[] = [];
-  private readonly kept: THREE.Quaternion[] = [];
-  /** From the model down to the first of them. */
-  private readonly above: THREE.Object3D[] = [];
-  private laid = false;
-
-  constructor(model: THREE.Object3D, private readonly flinch: TargetFlinch) {
-    for (const [name] of BACK) {
-      const bone = model.getObjectByName(name);
-      if (bone) this.bones.push(bone);
-    }
-    if (this.bones.length < BACK.length) this.bones.length = 0;
-    for (let node = this.bones[0]?.parent; node && node !== model; node = node.parent) this.above.unshift(node);
-    for (let i = 0; i < this.bones.length; i += 1) this.kept.push(new THREE.Quaternion());
-  }
-
-  /** In place of `mixer.update`. */
-  step(mixer: THREE.AnimationMixer, dt: number, nowMs: number): void {
-    const { bones, kept, flinch } = this;
-    if (this.laid) for (let i = 0; i < bones.length; i += 1) bones[i].quaternion.copy(kept[i]);
-    this.laid = false;
-    mixer.update(dt);
-    if (!flinch.on) return;
-    flinch.take(nowMs);
-    if (!flinch.moves) return;
-    addUp(flinch);
-    _above.identity();
-    for (let i = 0; i < this.above.length; i += 1) _above.multiply(this.above[i].quaternion);
-    _was.copy(_above);
-    for (let i = 0; i < bones.length; i += 1) {
-      const { quaternion } = bones[i];
-      const [, chest, head] = BACK[i];
-      kept[i].copy(quaternion);
-      _turn.yaw = sum.turn * chest + sum.headTurn * head;
-      _turn.side = sum.tiltLeft * chest + sum.headLeft * head;
-      _turn.front = sum.tiltAhead * chest + sum.headAhead * head;
-      // Both from the model: as the clip has this bone, and that turned.
-      _was.multiply(quaternion);
-      _bent.copy(turnQuaternion(_turn, _turnQuat)).multiply(_was);
-      quaternion.copy(_above.invert()).multiply(_bent);
-      _above.copy(_bent);
-    }
-    this.laid = true;
-  }
 }

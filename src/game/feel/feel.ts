@@ -4,7 +4,6 @@ import { handSettings, onHandSettings } from "../input/hand-settings";
 import { hands } from "../input/hands";
 import { onPadInfo } from "../input/pad/pad-info";
 import { getPadLayout } from "../input/pad/pad-settings";
-import { PAD_OPEN } from "../internal";
 import type { MeleeWeight } from "../melee/melee-data";
 import { acceptsGameInput, getSession } from "../session";
 import type { WeaponFireState } from "../Weapon";
@@ -136,4 +135,4 @@ export function attachFeel(signal: AbortSignal) {
   feltPad.follow();
 }
 
-if (typeof window !== "undefined" && typeof document !== "undefined" && PAD_OPEN) attachFeel(new AbortController().signal);
+if (typeof window !== "undefined" && typeof document !== "undefined") attachFeel(new AbortController().signal);

@@ -4,9 +4,7 @@ import { type ArmChain, forearmTurn, solveArmIK, turnForearm, wrapAngle } from "
 import type { StanceSkeleton } from "./weapon-stance";
 
 /**
- * V with a gun in the hands, on the new motion, and on Classic while no switch runs (during
- * one the clips have the hands there, and GameplayRuntime calls `forget`). The gun hangs from
- * the eye in first person and lies in the right hand from outside: two places, 20 to 60 cm
+ * V with a gun in the hands. The gun hangs from the eye in first person and lies in the right hand from outside: two places, 20 to 60 cm
  * apart in the middle of a climb. When the view changes, the gun goes on from where it was
  * drawn, seen from the player, and what is left of the difference fades out while the new
  * place moves on under it. The arms are solved onto the gun afterwards, so the hands on it

@@ -1,8 +1,5 @@
-import { PAD_OPEN, TOUCH_PLAY } from "../internal";
-import type {
-  PixelRatioScale,
-  StressModeCount,
-} from "../types";
+import { TOUCH_PLAY } from "../internal";
+import type { PixelRatioScale } from "../types";
 import type { BindingKey } from "./bindings";
 
 export type SettingsTabId =
@@ -29,24 +26,21 @@ export type BindingDefinition = {
   held?: true;
 };
 
-export const STRESS_STEPS: StressModeCount[] = [0, 50, 100, 200];
-
 export const PIXEL_RATIO_OPTIONS: Array<{ value: PixelRatioScale; label: string }> = [
   { value: 0.5, label: "50%" },
   { value: 0.75, label: "75%" },
   { value: 1, label: "100%" },
 ];
 
-
 export const MENU_TABS: MenuTabOption[] = [
   { id: "sensitivity", label: "Sensitivity", hint: "Mouse speed and aiming" },
   { id: "audio", label: "Audio", hint: "Volumes and voice" },
-  { id: "controls", label: "Controls", hint: "Keys and movement" },
+  { id: "controls", label: "Controls", hint: "Keys and gun hand" },
   { id: "graphics", label: "Graphics", hint: "Picture and speed" },
   { id: "crosshair", label: "Crosshair", hint: "Crosshair and sights" },
   { id: "imports", label: "Imports", hint: "Copy or load your settings" },
+  { id: "controller", label: "Controller", hint: "Sticks, buttons and vibration" },
 ];
-if (PAD_OPEN) MENU_TABS.push({ id: "controller", label: "Controller", hint: "Sticks, buttons and vibration" });
 if (TOUCH_PLAY) MENU_TABS.unshift({ id: "touch", label: "Touch", hint: "Thumb speed and buttons" });
 
 /**
@@ -58,7 +52,7 @@ const PHONE_TABS: readonly SettingsTabId[] = ["touch", "audio", "graphics", "cro
 export function getPhoneTabs(hasKeys: boolean): MenuTabOption[] {
   const ids: readonly SettingsTabId[] = hasKeys ? [...PHONE_TABS, "sensitivity"] : PHONE_TABS;
   return ids.flatMap((id) => MENU_TABS.filter((tab) => tab.id === id))
-    .map((tab) => (tab.id === "controls" && !hasKeys ? { ...tab, label: "Movement" } : tab));
+    .map((tab) => (tab.id === "controls" && !hasKeys ? { ...tab, label: "Play", hint: "Gun hand and boost timing" } : tab));
 }
 
 export const BINDING_ROWS: BindingDefinition[] = [

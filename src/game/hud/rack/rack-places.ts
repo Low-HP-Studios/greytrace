@@ -43,7 +43,6 @@ export const SIGHT_KEY = "KeyV";
 
 type LoadoutSlot = RackBay["id"];
 
-export const LOADOUT_SLOTS: readonly LoadoutSlot[] = ["primary", "sidearm"];
 export const WEAPON_SLOT: Record<LoadoutSlot, WeaponSlotId> = { primary: "slotA", sidearm: "slotB" };
 export const LOADOUT_SLOT: Record<WeaponSlotId, LoadoutSlot> = { slotA: "primary", slotB: "sidearm" };
 

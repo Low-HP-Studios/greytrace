@@ -114,7 +114,7 @@ async function createFighter(file, own, melee = new Melee()) {
     velocityRight: 0, velocityForward: 0, verticalSpeed: 0, grounded: true, sliding: false,
     crouch: 0, lean: 0, sprint: 0, aim: 0, aimPitch: 0, aimYaw: 0, firstPerson: own, pistol: 0, empty: 1,
   };
-  const frame = { far: 0, low: 0, inAir: false, empty: true, carried: true, knife: false, dash: 0, sliding: false };
+  const frame = { far: 0, low: 0, inAir: false, empty: true, knife: false, dash: 0, sliding: false };
   const at = (name) => new THREE.Vector3().setFromMatrixPosition(bones[name].matrixWorld);
   return {
     melee, trunk, hand, fists, guard, frame, skeleton, bones, at, input, body, motion,

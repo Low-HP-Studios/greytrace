@@ -462,7 +462,7 @@ describe("a controller with the page", () => {
     stop = new AbortController();
     quitToMenu();
     behindMs = performance.now() - gameNow();
-    attachHands(stop.signal, { pads: true, touches: true });
+    attachHands(stop.signal, { touches: true });
   });
   afterEach(() => {
     setTouchLayer(null);

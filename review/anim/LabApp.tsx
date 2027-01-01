@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_WEAPON_LOADOUT, isWeaponId, WEAPON_IDS, WEAPON_CATALOG, type WeaponId } from "../../src/game/weapons/catalog";
 import { Segmented } from "../Segmented";
-import { BODY_LABELS, type BodyName, type Lab, SOURCE_LABELS, type SourceName } from "./lab";
+import { BODY_LABELS, type BodyName, type Lab } from "./lab";
 import { contactMarks } from "./measure";
 import { ReportTable } from "./ReportTable";
 import { type Tile, VIEW_LABELS, VIEW_NAMES, type ViewName } from "./stage";
@@ -34,7 +34,6 @@ const PAD_SIGNS: Record<MoveDirection, string> = {
 type Settings = {
   stateId: string;
   views: ViewName[];
-  show: "both" | SourceName;
   body: BodyName;
   gun: WeaponId;
   pitch: number;
@@ -51,7 +50,6 @@ function settingsFromAddress(): Settings {
   return {
     stateId: LAB_STATES.some((state) => state.id === stateId) ? stateId : "jog-f",
     views: views.length > 0 ? views : ["firstPerson", "front", "side", "threeQuarter"],
-    show: "both",
     body: query.get("body") === "firstPerson" ? "firstPerson" : "thirdPerson",
     gun: isWeaponId(gun) ? gun : DEFAULT_WEAPON_LOADOUT.primary,
     pitch: Number(query.get("pitch")) || 0,
@@ -59,36 +57,31 @@ function settingsFromAddress(): Settings {
   };
 }
 
-type LaidTile = Omit<Tile, "rig" | "marks"> & { source: SourceName };
+type LaidTile = Omit<Tile, "rig" | "marks">;
 
 /**
- * Side by side per source: the player's view on top, the outside views in a row
- * under it. The player's view keeps about the game's shape; in a wider block the
- * last outside view takes the room beside it.
+ * The player's view on top, the outside views in a row under it. The player's view
+ * keeps about the game's shape; the last outside view takes the room beside it.
  */
-function layTiles(sources: SourceName[], views: ViewName[], width: number, height: number): LaidTile[] {
+function layTiles(views: ViewName[], width: number, height: number): LaidTile[] {
   const gap = 2;
-  const block = (width - gap * (sources.length - 1)) / sources.length;
   const first = views.includes("firstPerson");
   const under = views.filter((view) => view !== "firstPerson");
   const top = first ? (under.length > 0 ? Math.round(height * FIRST_PERSON_SHARE) : height) : 0;
   const upper: ViewName[] = first ? ["firstPerson"] : [];
-  if (first && under.length > 1 && block / top > FIRST_PERSON_WIDEST) upper.push(under.pop()!);
-  return sources.flatMap((source, column) => {
-    const left = column * (block + gap);
-    const row = (names: ViewName[], y: number, rowHeight: number): LaidTile[] => {
-      const lead = names.length > 1 && names[0] === "firstPerson" ? (rowHeight * 16) / 9 : null;
-      const each = (block - gap * (names.length - 1)) / names.length;
-      return names.map((view, i) => {
-        if (lead === null) return { source, view, x: left + i * (each + gap), y, width: each, height: rowHeight };
-        return i === 0
-          ? { source, view, x: left, y, width: lead, height: rowHeight }
-          : { source, view, x: left + lead + gap, y, width: block - lead - gap, height: rowHeight };
-      });
-    };
-    const start = first ? top + gap : 0;
-    return [...row(upper, 0, top), ...row(under, start, height - start)];
-  });
+  if (first && under.length > 1 && width / top > FIRST_PERSON_WIDEST) upper.push(under.pop()!);
+  const row = (names: ViewName[], y: number, rowHeight: number): LaidTile[] => {
+    const lead = names.length > 1 && names[0] === "firstPerson" ? (rowHeight * 16) / 9 : null;
+    const each = (width - gap * (names.length - 1)) / names.length;
+    return names.map((view, i) => {
+      if (lead === null) return { view, x: i * (each + gap), y, width: each, height: rowHeight };
+      return i === 0
+        ? { view, x: 0, y, width: lead, height: rowHeight }
+        : { view, x: lead + gap, y, width: width - lead - gap, height: rowHeight };
+    });
+  };
+  const start = first ? top + gap : 0;
+  return [...row(upper, 0, top), ...row(under, start, height - start)];
 }
 
 export function LabApp() {
@@ -97,7 +90,6 @@ export function LabApp() {
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const status = useLab(canvas, settings.gun);
   const lab = status.status === "ready" ? status.lab : null;
-  const hasNewMotion = status.status === "ready" && status.hasNewMotion;
   const state = getLabState(settings.stateId);
 
   const [playing, setPlaying] = useState(new URLSearchParams(window.location.search).get("play") !== "0");
@@ -116,11 +108,6 @@ export function LabApp() {
     time.current = Math.max(0, (Math.round(time.current / FRAME_S) + frames) * FRAME_S);
   }, []);
 
-  const sources = useMemo<SourceName[]>(() => {
-    if (!hasNewMotion) return ["old"];
-    return settings.show === "both" ? ["old", "new"] : [settings.show];
-  }, [hasNewMotion, settings.show]);
-
   const [size, setSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
     if (!canvas) return;
@@ -131,21 +118,20 @@ export function LabApp() {
     return () => observer.disconnect();
   }, [canvas]);
   const tiles = useMemo(
-    () => (size.width > 0 ? layTiles(sources, settings.views, size.width, size.height) : []),
-    [sources, settings.views, size],
+    () => (size.width > 0 ? layTiles(settings.views, size.width, size.height) : []),
+    [settings.views, size],
   );
 
   useEffect(() => {
     if (!lab || tiles.length === 0) return;
     let frame = 0;
     let last = performance.now();
-    const shown = tiles.filter((tile) => lab.has(tile.source, state.id));
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
       if (playing) time.current += (THREE.MathUtils.clamp(now - last, 0, 100) / 1000) * rate;
       last = now;
-      drawTiles(lab, shown, state, settings, time.current, size);
-      const period = shown[0] ? lab.rig(shown[0].source, "thirdPerson").period() : 1;
+      drawTiles(lab, tiles, state, settings, time.current, size);
+      const period = lab.rig("thirdPerson").period();
       const inCycle = time.current % period;
       if (slider.current) slider.current.value = String(inCycle / period);
       if (clock.current) {
@@ -182,16 +168,6 @@ export function LabApp() {
             options={(["thirdPerson", "firstPerson"] as const).map((value) => ({ value, label: BODY_LABELS[value] }))}
             onChange={(body) => change({ body })}
           />
-          {hasNewMotion ? (
-            <Segmented
-              label="Show"
-              value={settings.show}
-              options={[{ value: "both", label: "Both" }, { value: "old", label: "Today" }, { value: "new", label: "New" }]}
-              onChange={(show) => change({ show })}
-            />
-          ) : (
-            <p className="lab-note">No new motion yet. It appears here beside today's once it is in review/anim/motion.</p>
-          )}
           <fieldset>
             <legend>Cameras</legend>
             {VIEW_NAMES.map((view) => (
@@ -242,12 +218,11 @@ export function LabApp() {
           <canvas ref={setCanvas} />
           {lab ? tiles.map((tile) => (
             <p
-              key={`${tile.source}-${tile.view}`}
+              key={tile.view}
               className="lab-tile"
               style={{ left: tile.x, top: tile.y, width: tile.width }}
             >
-              <strong>{SOURCE_LABELS[tile.source]}</strong> {VIEW_LABELS[tile.view]}
-              {lab.has(tile.source, state.id) ? null : <span> {tile.source === "old" ? "Today's clips are not played for this one" : "No new motion for this one yet"}</span>}
+              {VIEW_LABELS[tile.view]}
             </p>
           )) : (
             <p className="lab-wait" role="status">
@@ -269,7 +244,7 @@ export function LabApp() {
             aria-label="Position in the cycle"
             onInput={(event) => {
               setPlaying(false);
-              const period = lab?.rig(sources[0], "thirdPerson").period() ?? 1;
+              const period = lab?.rig("thirdPerson").period() ?? 1;
               time.current = Number(event.currentTarget.value) * period;
             }}
           />
@@ -285,8 +260,7 @@ export function LabApp() {
           <ReportTable
             lab={lab}
             stateId={state.id}
-            columns={sources.filter((source) => lab.has(source, state.id)).flatMap((source) =>
-              (["firstPerson", "thirdPerson"] as const).map((body) => ({ source, body })))}
+            columns={REPORT_COLUMNS}
             gun={status.status === "ready" ? status.gun : settings.gun}
             pitch={pitchOf(settings)}
           />
@@ -296,6 +270,7 @@ export function LabApp() {
   );
 }
 
+const REPORT_COLUMNS = ["firstPerson", "thirdPerson"] as const;
 const pitchOf = (settings: Settings) => (settings.pitch * Math.PI) / 180;
 
 function drawTiles(
@@ -310,8 +285,8 @@ function drawTiles(
   const placed = tiles.map((tile): Tile => {
     const body = tile.view === "firstPerson" ? "firstPerson" : settings.body;
     // Written down before the rig is posed: the recording moves it.
-    const marks = settings.marks ? contactMarksOf(lab, tile.source, body, state) : null;
-    return { ...tile, rig: lab.rig(tile.source, body), marks };
+    const marks = settings.marks ? contactMarksOf(lab, body, state) : null;
+    return { ...tile, rig: lab.rig(body), marks };
   });
   const posed = new Set<Tile["rig"]>();
   placed.forEach((tile) => {
@@ -324,8 +299,8 @@ function drawTiles(
 }
 
 const markCache = new WeakMap<object, ReturnType<typeof contactMarks>>();
-function contactMarksOf(lab: Lab, source: SourceName, body: BodyName, state: LabState) {
-  const track = lab.track(source, body, state);
+function contactMarksOf(lab: Lab, body: BodyName, state: LabState) {
+  const track = lab.track(body, state);
   let marks = markCache.get(track);
   if (!marks) {
     marks = contactMarks(track);

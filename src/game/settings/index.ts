@@ -13,7 +13,6 @@ export {
   type SettingsTabId,
   type MenuTabOption,
   type BindingDefinition,
-  STRESS_STEPS,
   PIXEL_RATIO_OPTIONS,
   MENU_TABS,
   BINDING_ROWS,

@@ -14,10 +14,10 @@ import { DEFAULT_MOVEMENT_SETTINGS, type MovementProfileSettings } from "./types
 /** The view and the body lean into a slide and come out of it over this long. */
 const SLIDE_ENTRY_S = 0.12;
 const SLIDE_RECOVER_S = 0.14;
-/** How long the clips of a wall kick and of a hard landing play. */
+/** How long a wall kick and a hard landing have the body. */
 const KICK_ACTION_S = 0.36;
 const LAND_ACTION_S = 0.3;
-/** The landing clip is for landings this hard, by someone who then stands (m/s). */
+/** That is for landings this hard, by someone who then stands (m/s). */
 const LAND_ACTION_MIN_IMPACT = 7;
 const LAND_ACTION_MAX_SPEED = 2.5;
 /** Behind the gun rack nobody calls: that time does not count for the view (seconds). */
@@ -56,7 +56,7 @@ export class MovementDriver {
   readonly sim: MovementSim;
   /** For view and body, with a way out after the slide. Used again. */
   readonly slide: SlideState = {
-    active: false, phase: "none", progress: 0, headingYaw: 0,
+    active: false, phase: "none", progress: 0,
   };
   /** How much of a shot's kick his way over the ground takes away. */
   readonly recoil = new MovingRecoil();
@@ -231,14 +231,12 @@ export class MovementDriver {
       sampleLandingDip(this.kickDepth, (nowMs - this.kickedAtMs) / 1000);
   }
 
-  /** The move the body plays a clip for, where clips move it. Going over things and climbing have none. */
-  readAction(action: MovementActionState, bodyYaw: number, nowMs: number) {
+  /** The move that has the whole body. Going over things and climbing are not among them. */
+  readAction(action: MovementActionState, nowMs: number) {
     const { slide } = this;
-    action.headingYaw = bodyYaw;
     if (slide.active) {
       action.kind = "slide";
       action.progress = 1;
-      action.headingYaw = slide.headingYaw;
       return;
     }
     const lasts = this.actionKind === "land" ? LAND_ACTION_S : KICK_ACTION_S;
@@ -262,7 +260,6 @@ export class MovementDriver {
       slide.active = true;
       slide.phase = entry < 1 ? "entry" : "glide";
       slide.progress = entry < 1 ? entry : 0;
-      slide.headingYaw = view.slide.yaw;
       return;
     }
     const left = (nowMs - this.slideLeftAtMs) / (SLIDE_RECOVER_S * 1000);

@@ -2,17 +2,12 @@ import type { Dispatch, SetStateAction } from "react";
 import { useDevice } from "../../input/hands";
 import { MenuSection } from "../../SettingsPanels";
 import { formatKeyCode } from "../../settings-labels";
-import type { CharacterMotion, GameSettings, GunHand } from "../../types";
+import type { GameSettings, GunHand } from "../../types";
 import { useHasKeys } from "../../phone/has-keys";
 import { type BindingCapture, type BindingKey, isWheel, type KeyMove, type KeyPlace } from "../bindings";
 import { ChallengePlatesField } from "../ChallengePlatesField";
 import { FIXED_KEYS, type KeyConflict } from "../key-conflicts";
 import { BINDING_ROWS } from "../settings-constants";
-
-const CHARACTER_MOTIONS: readonly { value: CharacterMotion; label: string }[] = [
-  { value: "new", label: "New" },
-  { value: "classic", label: "Classic" },
-];
 
 const GUN_HANDS: readonly { value: GunHand; label: string }[] = [
   { value: "right", label: "Right" },
@@ -52,29 +47,9 @@ export function ControlsTab({
   return (
     <div className="menu-sections">
       <MenuSection
-        title="Movement"
-        blurb="How bodies move, and which hand has the gun."
+        title="Hands"
+        blurb="Which hand has the gun."
       >
-        <div className="field-row">
-          <div>
-            <div className="field-label">Character motion</div>
-            <div className="field-hint">
-              How your body, the bots and the range dummies move. New peeks 40 cm and uses the hands on cover and walls; Classic plays the older animations. Your speeds and moves are the same.
-            </div>
-          </div>
-          <div className="segmented-row compact">
-            {CHARACTER_MOTIONS.map(({ value, label }) => (
-              <button
-                key={value}
-                type="button"
-                className={`chip-btn ${settings.characterMotion === value ? "active" : ""}`}
-                onClick={() => setSettings((prev) => ({ ...prev, characterMotion: value }))}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
         <div className="field-row">
           <div>
             <div className="field-label">Gun hand</div>
@@ -96,6 +71,8 @@ export function ControlsTab({
             ))}
           </div>
         </div>
+      </MenuSection>
+      <MenuSection title="Movement" blurb="Help with the timed boost off a ledge.">
         <div className="field-row">
           <div>
             <div className="field-label">Boost timing</div>

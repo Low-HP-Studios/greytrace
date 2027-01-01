@@ -1,10 +1,9 @@
-import * as THREE from "three";
 import type { WeaponId } from "./catalog";
 
 /**
- * How each gun is held. The rifle-class stances keep the character clips'
- * rifle motion (scripts/blender/make_anims.py) and only slide the gun so its
- * butt sits at the shoulder; the pistol is held out in front of the chest.
+ * How each gun is held. The rifle-class stances follow
+ * the right hand of the body's motion and only slide the gun so its butt sits
+ * at the shoulder; the pistol is held out in front of the chest.
  *
  * Offsets are metres. "Character frame" is the body's own frame: +X its left,
  * +Y up, +Z forward.
@@ -54,7 +53,7 @@ export function getWeaponStanceTweak(id: WeaponId): StanceTweak | undefined {
   return WEAPON_STANCES[id].tweak;
 }
 
-/** Shouldered long guns: their pose follows the clips' rifle hand. */
+/** Shouldered long guns: their pose follows the right hand of the motion. */
 export function isShoulderedStance(stance: WeaponStance): boolean {
   return stance !== "pistol";
 }
@@ -82,14 +81,6 @@ export type StanceProfile = {
    */
   gripRise: number;
   /**
-   * The strong hand's grip on this stance's guns, from the base grip in the
-   * characters' weaponAttach: [rise, roll] in degrees (see CLIP_GRIP_TURN_DEG).
-   * The shouldered stances hold the gun as the rifle clips do, the pistols
-   * keep the base grip as the pistol clips do: the clips' finger poses wrap
-   * the grip only in the grip they were posed for.
-   */
-  gripTurn: readonly [number, number];
-  /**
    * Comfortable wrist range, radians (flexion/extension, radial/ulnar
    * deviation): a wrist bent further after the arm is solved is eased by
    * turning the hand on the gun (weapon-stance.ts solveComfortable). The ease
@@ -103,36 +94,6 @@ export type StanceProfile = {
 
 const DEG = Math.PI / 180;
 
-/** make_anims.py GRIP_RAKE: the base grip's axis leans back this far from the gun's up. */
-const CLIP_GRIP_RAKE = 15 * DEG;
-/**
- * make_anims.py RIFLE_GRIP_RISE / RIFLE_GRIP_ROLL (degrees): how the rifle
- * clips hold every shouldered gun, from the base grip in the characters'
- * weaponAttach (which the pistols keep). The hand turns about the grip centre:
- * first it rises in its palm plane (metacarpals up towards the bore: a real
- * hand holds a pistol grip diagonally, from the heel of the hand to the base
- * of the index finger), then it rolls round the grip's axis (knuckles round
- * the front of the grip), so the forearm of a shouldered rifle's low, outward
- * elbow meets a nearly straight wrist.
- *
- * Now 0 / 0 (2026-12-12): turned 35 / 25 the grip came out of the back of the
- * clips' hand (their fingers stay curled for the base grip) and the gun looked
- * held outside the hand. The rifle clips hold the base grip again; the turn
- * machinery stays for a future re-pose of the fingers with it.
- */
-export const CLIP_GRIP_TURN_DEG = [0, 0] as const;
-
-/**
- * A grip turn [rise, roll] (degrees) as a rotation of the hand about the grip
- * centre, in the weapon group frame (barrel +X, up +Y, the gun's right +Z).
- */
-export function gripTurnQuaternion(turn: readonly [number, number], out = new THREE.Quaternion()) {
-  const roll = new THREE.Vector3(Math.sin(CLIP_GRIP_RAKE), Math.cos(CLIP_GRIP_RAKE), 0);
-  return out
-    .setFromAxisAngle(roll, turn[1] * DEG)
-    .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), turn[0] * DEG));
-}
-
 const SHOULDERED_ELBOWS = {
   elbowRight: [-0.75, -0.6, -0.25] as Vec3,
   elbowLeft: [0.5, -0.85, 0] as Vec3,
@@ -140,9 +101,8 @@ const SHOULDERED_ELBOWS = {
 };
 /** Shouldered guns, first person sprint: tight at the shoulder. */
 const SHOULDERED_SPRINT: Vec3 = [0.125, -0.215, 0.215];
-/** Shouldered guns: the clips' grip; a wrist past 24 / 15 degrees is eased, the hand turning up to 30 on the gun. */
+/** Shouldered guns: a wrist past 24 / 15 degrees is eased, the hand turning up to 30 on the gun. */
 const SHOULDERED_GRIP = {
-  gripTurn: CLIP_GRIP_TURN_DEG,
   wristFlexLimit: 24 * DEG,
   wristDeviationLimit: 15 * DEG,
   wristEaseMax: 30 * DEG,
@@ -185,8 +145,6 @@ export const STANCE_PROFILES: Record<WeaponStance, StanceProfile> = {
     elbowRight: [-0.6, -0.75, -0.3],
     elbowLeft: [0.45, -0.9, 0],
     gripRise: 0,
-    // The clips' grip like the other shouldered guns: the clip's fingers are
-    // posed round the grip at that turn (a smaller turn left the gun outside the palm).
     ...SHOULDERED_GRIP,
     // As the shotgun: a long reach that swings the wrist in a walk.
     wristDeviationLimit: 10 * DEG,
@@ -202,15 +160,12 @@ export const STANCE_PROFILES: Record<WeaponStance, StanceProfile> = {
     // Isosceles: elbows down and a little out.
     elbowRight: [-0.6, -0.8, 0],
     elbowLeft: [0.6, -0.8, 0],
-    // The pistol clips' own grip (the base grip): their fingers are posed round
-    // it, so any turn of the hand on the gun leaves the grip outside the palm.
     gripRise: 0,
-    gripTurn: [0, 0],
     wristFlexLimit: 21 * DEG,
     wristDeviationLimit: 12 * DEG,
     wristEaseMax: 20 * DEG,
   },
 };
 
-/** make_anims.py STOCK_LEN: grip centre to butt plate in every rifle clip. */
-export const CLIP_STOCK_LENGTH = 0.27;
+/** From the grip's middle to the butt plate of the rifle the motion holds (`HumanBody`). */
+export const HELD_STOCK_LENGTH = 0.27;

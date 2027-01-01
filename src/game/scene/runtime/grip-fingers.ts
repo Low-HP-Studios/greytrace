@@ -32,7 +32,7 @@ const ARRIVING = 0.72;
 
 type Finger = {
   bone: THREE.Bone;
-  /** What the clip or the body motion has here, and what was last written over it. */
+  /** What the body motion has here, and what was last written over it. */
   base: THREE.Quaternion;
   written: THREE.Quaternion;
   /** The pose now, on its way to the one asked for. */
@@ -210,7 +210,7 @@ export class GripFingers {
     }
   }
 
-  /** Nothing in the hands: the clip or the motion has the fingers again. */
+  /** Nothing in the hands: the motion has the fingers again. */
   release(): void {
     if (this.fresh) return;
     this.fresh = true;
@@ -233,7 +233,7 @@ function carriedFingers(side: GripHand, reload: ReloadFrame, rig: GunReloadRig):
 
 function lay(finger: Finger, weight: number): void {
   const { bone, base, written, pose } = finger;
-  // A clip writes only what changes, so what is on the bone may still be our own.
+  // The motion does not write every finger, so what is on the bone may still be our own.
   if (!bone.quaternion.equals(written)) base.copy(bone.quaternion);
   bone.quaternion.slerpQuaternions(base, pose, Math.min(1, weight));
   written.copy(bone.quaternion);

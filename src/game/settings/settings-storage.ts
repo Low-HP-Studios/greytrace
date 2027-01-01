@@ -2,11 +2,9 @@ import { type AudioVolumeSettings, DEFAULT_AUDIO_VOLUMES } from "../Audio";
 import {
   DEFAULT_PRACTICE_MAP_ID,
   DEFAULT_AIM_SENSITIVITY_SETTINGS,
-  DEFAULT_CHARACTER_MOTION,
   DEFAULT_CONTROL_BINDINGS,
   DEFAULT_CROSSHAIR_SETTINGS,
   DEFAULT_HUD_OVERLAY_TOGGLES,
-  DEFAULT_WEAPON_ALIGNMENT,
   DEFAULT_MOVEMENT_SETTINGS,
   DEFAULT_SECOND_KEYS,
   DEFAULT_SIGHT_SETTINGS,
@@ -23,11 +21,10 @@ import {
   type HudOverlayToggles,
   type PixelRatioScale,
   type SightSettings,
-  type StressModeCount,
 } from "../types";
 import { isPhone } from "../phone/phone-profile";
 import { FIXED_KEYS } from "./key-conflicts";
-import { PIXEL_RATIO_OPTIONS, STRESS_STEPS } from "./settings-constants";
+import { PIXEL_RATIO_OPTIONS } from "./settings-constants";
 import { isStatsBarMode } from "./stats-bar-mode";
 import { DEFAULT_PAD_SETTINGS, readPadSettings } from "../input/pad/pad-settings";
 import { DEFAULT_TOUCH_SETTINGS, readTouchSettings } from "./touch/touch-settings";
@@ -266,18 +263,15 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   ...getPreset(DEFAULT_GRAPHICS_PRESET),
   graphicsPreset: DEFAULT_GRAPHICS_PRESET,
   dynamicResolution: true,
-  showR3fPerf: false,
   sensitivity: { ...DEFAULT_AIM_SENSITIVITY_SETTINGS },
   keybinds: { ...DEFAULT_CONTROL_BINDINGS },
   secondKeys: { ...DEFAULT_SECOND_KEYS },
-  characterMotion: DEFAULT_CHARACTER_MOTION,
   gunHand: "right",
   missRing: true,
   boostTiming: true,
   voice: true,
   fov: DEFAULT_FOV,
   pictureShape: "screen",
-  weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
   crosshair: cloneDefaultCrosshairSettings(),
   sight: { ...DEFAULT_SIGHT_SETTINGS },
   targetColor: DEFAULT_TARGET_COLOR,
@@ -292,7 +286,6 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
 export type PersistedSettings = {
   settings: GameSettings;
   hudPanels: HudOverlayToggles;
-  stressCount: StressModeCount;
   audioVolumes: AudioVolumeSettings;
   selectedCharacterId: string;
   selectedMapId: MapId;
@@ -323,7 +316,6 @@ export function createDefaultPersistedSettings(): PersistedSettings {
       sensitivity: { ...DEFAULT_AIM_SENSITIVITY_SETTINGS },
       keybinds: { ...DEFAULT_CONTROL_BINDINGS },
       secondKeys: { ...DEFAULT_SECOND_KEYS },
-      weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
       crosshair: cloneDefaultCrosshairSettings(),
       sight: { ...DEFAULT_SIGHT_SETTINGS },
       movement: { ...DEFAULT_MOVEMENT_SETTINGS },
@@ -333,7 +325,6 @@ export function createDefaultPersistedSettings(): PersistedSettings {
     },
     // The small screen of a phone has room for one number.
     hudPanels: { ...DEFAULT_HUD_OVERLAY_TOGGLES, ...(isPhone ? { statsBar: "fps" as const } : {}) },
-    stressCount: 0,
     audioVolumes: { ...DEFAULT_AUDIO_VOLUMES },
     selectedCharacterId: DEFAULT_CHARACTER_ID,
     selectedMapId: DEFAULT_PRACTICE_MAP_ID,
@@ -476,15 +467,6 @@ export function readGraphicsSettings(
   return { ...values, graphicsPreset: matchGraphicsPreset(values, phone) };
 }
 
-function readStressModeCount(
-  value: unknown,
-  fallback: StressModeCount,
-): StressModeCount {
-  return STRESS_STEPS.includes(value as StressModeCount)
-    ? (value as StressModeCount)
-    : fallback;
-}
-
 function readColor<T extends string>(value: unknown, colors: Record<T, string>, fallback: T): T {
   return typeof value === "string" && value in colors ? value as T : fallback;
 }
@@ -585,9 +567,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
   const sensitivity = isRecord(settings.sensitivity)
     ? settings.sensitivity
     : {};
-  const weaponAlignment = isRecord(settings.weaponAlignment)
-    ? settings.weaponAlignment
-    : {};
   const movement = isRecord(settings.movement) ? settings.movement : {};
   const loadout = isRecord(settings.loadout) ? settings.loadout : {};
   const audioVolumes = isRecord(value.audioVolumes) ? value.audioVolumes : {};
@@ -598,10 +577,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         settings.dynamicResolution,
         defaults.settings.dynamicResolution,
       ),
-      showR3fPerf: readBoolean(
-        settings.showR3fPerf,
-        defaults.settings.showR3fPerf,
-      ),
       fov: readClampedNumber(settings.fov, FOV_LIMITS.min, FOV_LIMITS.max, defaults.settings.fov),
       // Saves from before this setting: the picture fills the window as it did.
       pictureShape: readPictureShape(settings.pictureShape),
@@ -610,11 +585,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         settings.targetColor,
         defaults.settings.targetColor,
       ),
-      // Saves from before this setting get the default, the new motion.
-      characterMotion: settings.characterMotion === "classic" ||
-          settings.characterMotion === "new"
-        ? settings.characterMotion
-        : defaults.settings.characterMotion,
       gunHand: settings.gunHand === "left" ? "left" : "right",
       missRing: readBoolean(settings.missRing, defaults.settings.missRing),
       boostTiming: readBoolean(settings.boostTiming, defaults.settings.boostTiming),
@@ -656,44 +626,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         ),
       },
       ...readKeys(settings, value.keybindsVersion),
-      weaponAlignment: {
-        posX: readClampedNumber(
-          weaponAlignment.posX,
-          -0.5,
-          0.5,
-          defaults.settings.weaponAlignment.posX,
-        ),
-        posY: readClampedNumber(
-          weaponAlignment.posY,
-          -0.5,
-          0.5,
-          defaults.settings.weaponAlignment.posY,
-        ),
-        posZ: readClampedNumber(
-          weaponAlignment.posZ,
-          -0.5,
-          0.5,
-          defaults.settings.weaponAlignment.posZ,
-        ),
-        rotX: readClampedNumber(
-          weaponAlignment.rotX,
-          -Math.PI,
-          Math.PI,
-          defaults.settings.weaponAlignment.rotX,
-        ),
-        rotY: readClampedNumber(
-          weaponAlignment.rotY,
-          -Math.PI,
-          Math.PI,
-          defaults.settings.weaponAlignment.rotY,
-        ),
-        rotZ: readClampedNumber(
-          weaponAlignment.rotZ,
-          -Math.PI,
-          Math.PI,
-          defaults.settings.weaponAlignment.rotZ,
-        ),
-      },
       crosshair: readCrosshair(settings.crosshair, value.crosshairVersion),
       sight: readSight(settings, value.sightVersion),
       movement: {
@@ -748,7 +680,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
       touch: readTouchSettings(settings.touch),
     },
     hudPanels: readHudOverlayToggles(value.hudPanels, defaults.hudPanels),
-    stressCount: readStressModeCount(value.stressCount, defaults.stressCount),
     selectedCharacterId: readCharacterId(
       value.selectedCharacterId,
       defaults.selectedCharacterId,

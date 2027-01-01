@@ -160,7 +160,7 @@ export async function createKnifeShow(body: StageView["body"], renderer: THREE.W
     held.root.position.copy(ringAt).applyQuaternion(held.root.quaternion).negate().add(v);
     beginStanceFrame(SETTLE_S);
     v.copy(targets.rightWrist);
-    applyStanceArmIK(skeleton, "pistol", targets, 1, 0, 0);
+    applyStanceArmIK(skeleton, "pistol", targets, 1, 0);
     fingers.forEach((bone, i) => bone.quaternion.copy(hold.fingers[i]));
     player.updateMatrixWorld(true);
     held.root.updateMatrixWorld(true);

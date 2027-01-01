@@ -13,18 +13,14 @@
 
 - In-app stats bar (`P`)
 - `?perfprobe` for per-frame JS times and draw counts
-- Optional `r3f-perf` overlay
-- Stress mode button (spawns 50/100/200 boxes)
 
 ## Test Procedure (Manual)
 
-1. Start with stress mode `Off`
-2. Capture baseline FPS / frame time
-3. Toggle shadows on/off and compare
-4. Test pixel ratio scales (`0.75`, `1`, `1.25`)
-5. Increase stress mode to `50`, `100`, `200`
-6. Move, sprint, jump, fire continuously to test combined load
-7. Repeat in both:
+1. Capture baseline FPS / frame time
+2. Toggle shadows on/off and compare
+3. Test pixel ratio scales (`0.75`, `1`, `1.25`)
+4. Move, sprint, jump, fire continuously to test combined load
+5. Repeat in both:
    - web (`pnpm dev:web`)
    - electron (`pnpm dev`)
 
@@ -38,7 +34,6 @@ Use this format for notes:
 - Resolution / fullscreen:
 - Shadows: on|off
 - Pixel ratio:
-- Stress mode:
 - FPS range:
 - Frame time range:
 - Notes:

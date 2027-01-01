@@ -32,7 +32,7 @@ OUT = ASSETS / "phone"
 LIST = ROOT / "src" / "game" / "phone" / "phone-set.json"
 WEBP = "EXT_texture_webp"
 
-# What the game shows. By name, so nothing else (and no clip) is ever read.
+# What the game shows. By name, so nothing else is ever read.
 MODELS = [
     "models/character/base/gt_m_body_noedge.glb",
     "models/character/base/gt_f_body_swat.glb",

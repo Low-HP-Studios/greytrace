@@ -200,19 +200,6 @@ describe("a flinch", () => {
     assert.ok(front[0] - front[1] > 0.03 && front[0] - front[1] < 0.12, `hitbox ${front[0] - front[1]}, bone ${-drawn}`);
   });
 
-  test("with the clips: the back alone bends, and the bones are given back as the clip had them", async () => {
-    const pair = await twins("bot", MALE, { clips: true });
-    const [struck, calm] = pair;
-    struck.strike("body", 0, 1.27);
-    both(pair, FLINCH.riseMs);
-    const back = shoulders(calm)[2] - shoulders(struck)[2];
-    assert.ok(back > 0.025 && back < 0.07, `chest ${back} m`);
-    for (const bone of ["Hips", "LeftLeg", "RightLeg", ...SOLES]) assert.equal(away(struck, calm, bone), 0, bone);
-    for (let i = 0; i < 25; i += 1) both(pair, 10);
-    assert.equal(struck.flinch.on, false);
-    assert.deepEqual(struck.pose(), calm.pose());
-  });
-
   test("saved tuning: from before the punch it changes nothing, with a punch but no flinch it plays as it did, without one", () => {
     const book = new TuningBook(TUNING_TABS);
     const all = book.everyNumber({});

@@ -34,11 +34,11 @@ test("what looks ahead speeds up, slows down and turns round as the player does"
 
 test("forward runs along the aim and turns back into the same local vector", () => {
   const world = new THREE.Vector2();
-  const local = new THREE.Vector2();
   for (const aimYaw of [0, 0.7, -2.4, Math.PI]) {
     movement.resolveDesiredPlanarVelocity(world, { moveX: 0.6, moveY: 0.8, aimYaw, desiredSpeed: 5 });
     assert.ok(Math.abs(world.length() - 5) < 1e-9);
-    movement.resolveLocalPlanarVector(local, world.x, world.y, aimYaw);
+    const [sin, cos] = [Math.sin(aimYaw), Math.cos(aimYaw)];
+    const local = { x: world.x * cos - world.y * sin, y: -(world.x * sin + world.y * cos) };
     assert.ok(Math.abs(local.x - 3) < 1e-9 && Math.abs(local.y - 4) < 1e-9, `yaw ${aimYaw}`);
   }
 });

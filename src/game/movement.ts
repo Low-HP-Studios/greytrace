@@ -20,12 +20,7 @@ export const VIEW_TUNING = {
   landDipMinImpact: 2.5,
   /** The same for a kick off a wall, a perfect one (metres). */
   kickDip: 0.022,
-  /**
-   * Slide: extra camera drop (on top of the crouch height) and a small roll.
-   * The drop puts the eye where the rifleSlide clip's head is (about 0.8 m),
-   * so the first-person body is not lifted off the ground to meet the camera.
-   */
-  slideCameraDrop: 0.27,
+  /** Slide: a small roll. */
   slideCameraRollDeg: 1.8,
   /** Slide FOV bump (degrees), off while aiming. */
   slideFovBump: 2,
@@ -76,21 +71,6 @@ export function resolveDesiredPlanarVelocity(
   out.set(
     (moveX * cosYaw - moveY * sinYaw) * desiredSpeed,
     (-moveX * sinYaw - moveY * cosYaw) * desiredSpeed,
-  );
-  return out;
-}
-
-export function resolveLocalPlanarVector(
-  out: THREE.Vector2,
-  worldX: number,
-  worldZ: number,
-  aimYaw: number,
-): THREE.Vector2 {
-  const sinYaw = Math.sin(aimYaw);
-  const cosYaw = Math.cos(aimYaw);
-  out.set(
-    worldX * cosYaw - worldZ * sinYaw,
-    -(worldX * sinYaw + worldZ * cosYaw),
   );
   return out;
 }

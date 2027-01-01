@@ -17,11 +17,6 @@ import {
 import { createSalternTargets } from './saltern/saltern-bots';
 import { SALTERN_FRAMES, SALTERN_VOLUMES } from './saltern/saltern-map';
 
-export type OccluderVolume = {
-  center: [number, number, number];
-  size: [number, number, number];
-};
-
 /**
  * A piece of land with all that is built on it. Several maps can start in one
  * world: then only the spawn and the section that is on differ, and going from
@@ -34,13 +29,11 @@ export type PracticeMapDefinition = {
   world: WorldId;
   label: string;
   description: string;
-  supportsStressMode: boolean;
   /** The flat ground; sea, dunes and palms are worked out from it. None: the range, which is under a roof (scene/hall/). */
   land?: Land;
   worldBounds: WorldBounds;
   playerBounds?: WorldBounds;
   collisionRects: readonly CollisionRect[];
-  occluderVolumes: readonly OccluderVolume[];
   playerSpawn: {
     position: [number, number, number];
     yaw: number;
@@ -82,11 +75,9 @@ export const RANGE_PRACTICE_MAP: PracticeMapDefinition = {
   label: 'Target range',
   description:
     'Static dummies, with the bot range and the drone range beside them.',
-  supportsStressMode: true,
   worldBounds: RANGE_BOUNDS,
   playerBounds: RANGE_BOUNDS,
   collisionRects: RANGE_COLLIDERS,
-  occluderVolumes: [],
   playerSpawn: areaSpawn('range'),
   // Range dummies, then the playground's bots and drones (scene/playground).
   targets: [...createDefaultTargets(), ...createPlaygroundTargets()],
@@ -101,12 +92,10 @@ const MOVEMENT_PRACTICE_MAP: PracticeMapDefinition = {
   world: 'movement',
   label: 'Movement',
   description: 'A station for every move, and a course against the clock.',
-  supportsStressMode: false,
   land: MOVEMENT_LAND,
   worldBounds: MOVEMENT_LAND,
   playerBounds: getPlayerBounds(MOVEMENT_LAND),
   collisionRects: [],
-  occluderVolumes: [],
   playerSpawn: { position: LAB_SPAWN, yaw: 0, pitch: -0.05 },
   targets: [],
   walkableSurfaces: [floorOf(MOVEMENT_LAND), ...LAB_SURFACES, ...getShoreSurfaces(MOVEMENT_LAND)],
@@ -120,12 +109,10 @@ const SALTERN_PRACTICE_MAP: PracticeMapDefinition = {
   world: 'saltern',
   label: 'Saltern',
   description: 'An old salt works by the sea, with bots on all of it.',
-  supportsStressMode: false,
   land: SALTERN_LAND,
   worldBounds: SALTERN_LAND,
   playerBounds: SALTERN_BOUNDS,
   collisionRects: [],
-  occluderVolumes: [],
   playerSpawn: {
     position: [SALTERN_SPAWNS[0].x, SALTERN_SPAWNS[0].y, SALTERN_SPAWNS[0].z],
     // Straight ahead (the yaw of the spawn) stands the wall that hides the teams from each other. This
@@ -165,18 +152,6 @@ export const PRACTICE_MAPS: Record<MapId, PracticeMapDefinition> = {
   lab: MOVEMENT_MAP_OPEN ? MOVEMENT_PRACTICE_MAP : { ...RANGE_PRACTICE_MAP, id: 'lab' },
   saltern: SALTERN_OPEN ? SALTERN_PRACTICE_MAP : { ...RANGE_PRACTICE_MAP, id: 'saltern' },
 };
-
-const LISTED_MAP_IDS: readonly MapId[] = [
-  'range', 'bots', 'drones',
-  ...(MOVEMENT_MAP_OPEN ? ['lab' as const] : []),
-  ...(SALTERN_OPEN ? ['saltern' as const] : []),
-];
-
-export const PRACTICE_MAP_OPTIONS = LISTED_MAP_IDS.map((id) => ({
-  id,
-  label: PRACTICE_MAPS[id].label,
-  description: PRACTICE_MAPS[id].description,
-}));
 
 export { PLAYGROUND_AREAS, type PlaygroundArea } from './playground/layout';
 

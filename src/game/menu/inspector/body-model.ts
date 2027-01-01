@@ -11,7 +11,6 @@ import { FistShow, type FistShowSituation } from "../../melee/fist-show";
 import { KnifeCount, KnifeState } from "../../melee/knife-state";
 import { Melee } from "../../melee/melee";
 import { getCharacterById } from "../../characters";
-import { loadCharacterClipSet } from "../../scene/character-clip-set";
 import { createHurry, uploadTextures } from "../../scene/gun-readiness";
 import { compileAhead } from "../../scene/runtime/compile-ahead";
 import { createFirstPersonBody, disposeFirstPersonBody } from "../../scene/runtime/fp-body";
@@ -20,7 +19,6 @@ import { FistWays } from "../../scene/runtime/fist-ways";
 import { createGuardBody, GuardHands } from "../../scene/runtime/guard-hands";
 import { gunSide } from "../../scene/runtime/gun-side";
 import { createKnifeBody, KnifeHand } from "../../scene/runtime/knife-hand";
-import { firstFrameTurns } from "../../scene/runtime/kept-pose";
 import { shareCharacterSkeletons } from "../../scene/runtime/skeleton-share";
 import {
   applyStanceArmIK,
@@ -40,7 +38,6 @@ import {
   updateCharacterWeaponMesh,
   type WeaponStancePlacement,
 } from "../../scene/runtime/weapon-visuals";
-import { DEFAULT_GAME_SETTINGS } from "../../settings/settings-storage";
 import type { SuitChoice } from "../../suits/catalog";
 import { WeaponSystem } from "../../Weapon";
 import { getMeleeHolds } from "../../weapons/melee-looks/holds";
@@ -73,7 +70,6 @@ export type MenuBody = {
 };
 
 const OPEN = [0, 0] as const;
-const FINGERS = /Hand(Thumb|Index|Middle|Ring|Pinky)\d/;
 /** The gun points down this far (radians), or it hides his face. A sidearm is held out, or his forearm is in his clothes. */
 const LOWERED = { long: -0.3, sidearm: -0.12 };
 /** He faces the camera at this turn, and stands beside it by so much: with a gun it is seen from its side. */
@@ -113,9 +109,8 @@ export function createGround(size: number, opacity: number) {
 /** Null: a file is missing, or nobody wants it any more. */
 export async function createMenuBody(look: BodyLook, view: LiveView, stopped: () => boolean): Promise<MenuBody | null> {
   const definition = getCharacterById(look.characterId);
-  const [source, clips, { clone }] = await Promise.all([
+  const [source, { clone }] = await Promise.all([
     loadGlbAsset(definition.modelUrl),
-    definition.animationUrl ? loadCharacterClipSet(definition.animationUrl) : null,
     import("three/examples/jsm/utils/SkeletonUtils.js"),
   ]);
   if (!source || !definition.weaponAttach || stopped()) return null;
@@ -139,7 +134,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
   root.add(model, ground, gunGroup);
 
   const attach = createWeaponHandAttach(definition.weaponAttach);
-  const human = new HumanBody(model, attach, firstFrameTurns(clips?.get("rifleIdle"), FINGERS));
+  const human = new HumanBody(model, attach);
   const motion = new HumanMotion(human);
   const input: HumanMotionInput = {
     velocityRight: 0, velocityForward: 0, verticalSpeed: 0, grounded: true, sliding: false, crouch: 0, lean: 0,
@@ -154,7 +149,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
   const chest = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
   const pistol = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
   const placement: WeaponStancePlacement = {
-    pistolPose: null, chestQuaternion: null, holster: null, firstPersonSprint: 0, step: new THREE.Vector3(),
+    pistolPose: null, chestQuaternion: null, firstPersonSprint: 0, step: new THREE.Vector3(),
   };
   const forward = new THREE.Vector3();
   let held: Held = null;
@@ -256,7 +251,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       ? pistol
       : null;
     updateCharacterWeaponMesh(
-      gunGroup, guns, null, weapon.getSwitchState(now), anchor, DEFAULT_GAME_SETTINGS.weaponAlignment,
+      gunGroup, guns, null, weapon.getSwitchState(now), anchor,
       false, 0, view.camera, "slotA", false, attach, scale, placement,
     );
     beginStanceFrame(handDt);
@@ -266,7 +261,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
     const { pull, share } = gun.stance === "heavy" ? REACH.heavy : REACH.long;
     fitGunToReach(skeleton, gun, gunGroup, attach, scale, null, forward, 1, targets, pull, share);
     if (long) swingGunToReach(skeleton, gun, gunGroup, attach, scale, null, targets, REACH.swing);
-    applyStanceArmIK(skeleton, gun.stance, targets, 1, 1, 0, long ? SHOULDERED_ELBOW_OUT : undefined);
+    applyStanceArmIK(skeleton, gun.stance, targets, 1, 1, long ? SHOULDERED_ELBOW_OUT : undefined);
     const grip = fingers.get(gun.id);
     if (grip) fingers.apply(grip, 1, 1, false, null, gun.parts.reload, handDt);
   };
