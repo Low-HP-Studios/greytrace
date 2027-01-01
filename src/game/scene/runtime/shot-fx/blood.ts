@@ -12,19 +12,19 @@ export const BLOOD = {
   /** Of all of it. The slider "Blood" of the tuning menu; 0 is none. */
   amount: 1,
   /** The damage of a hit in the body that counts as 1, ... */
-  usual: 24,
+  usual: 20,
   /** ... and how the amount grows with it: 0.4 is twice as much for six times the damage. */
   grows: 0.4,
   /** Sizes and speeds go by this power of the amount: eight times as much of it is twice as large. */
   size: 0.35,
   /** On top of the damage, which for a head is higher already. */
-  head: 1.35,
+  head: 1.3,
   body: 1,
   leg: 0.6,
   /** What the hit that kills adds, whatever it was. */
   kill: 0.7,
   /** Never more than this. */
-  most: 2.6,
+  most: 2.5,
   /** A hand opens no hole. */
   hand: 0.6,
   /** The mist behind a body counts as still there for so long, and a spray at him never has more of it than so many of its hits. The one that kills is free of that. */

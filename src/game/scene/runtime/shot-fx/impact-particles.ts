@@ -18,7 +18,7 @@ import { fxQuad, fxSeconds, fxTime, InstanceRing } from "./instance-ring";
  * material; their whole flight is worked out by the shader from the moment of the hit.
  */
 
-/** The fastest gun at a body keeps about 350 alive; one shotgun shot starts about 150. */
+/** The fastest gun at a body keeps about 220 alive; one shotgun shot starts about 60. */
 const MAX_PARTICLES = isPhone ? 320 : 768;
 /** Spots and puddles lie for seconds: they have a buffer of their own, or a spray would take the drops in the air away. */
 const MAX_SPOTS = isPhone ? 64 : 192;
@@ -348,14 +348,14 @@ const SHOE_SPRAY: readonly Spray[] = [
  */
 const WOUND: readonly Spray[] = [
   spray(SPLASH, 1, COOLANT, { opacity: 1, size: [0.05, 0.225], length: 1, speed: 0.3, cone: 0, lift: 0, fall: 0, drag: 6, life: 0.18, glow: 0 }),
-  spray(DROP, 11, COOLANT, { opacity: 1, size: [0.011, 0.0075], length: 0.02, speed: 3.6, cone: 1.5, rim: 0.3, lift: 1.3, fall: 9.8, drag: 1.3, life: 0.45, glow: 0 }),
+  spray(DROP, 10, COOLANT, { opacity: 1, size: [0.011, 0.0075], length: 0.02, speed: 3.6, cone: 1.5, rim: 0.3, lift: 1.3, fall: 9.8, drag: 1.3, life: 0.45, glow: 0 }),
   spray(STREAK, 2, "#fff0c0", { opacity: 1, size: [0.0026, 0.0018], length: 0.012, speed: 6, cone: 1, lift: 0.5, fall: 9, drag: 3, life: 0.11, glow: 1 }),
 ];
 /** A head shows one white flash besides. */
 const HEAD_FLASH = spray(PUFF, 1, "#d8f4ff", { opacity: 1, size: [0.05, 0.075], length: 1, speed: 0.01, cone: 0, lift: 0, fall: 0, drag: 1, life: 0.07, glow: 0.8 });
 /** What the bullet drives out behind: some drops, and a mist that stands round the body for a moment. */
-const EXIT = spray(DROP, 4, COOLANT, { opacity: 1, size: [0.011, 0.0075], length: 0.02, speed: 3.4, cone: 1.7, rim: 0.5, lift: 1.1, fall: 9.8, drag: 1.3, life: 0.45, glow: 0 });
-const EXIT_MIST = spray(MIST, 3.2, MIST_BLUE, { opacity: 0.7, size: [0.13, 0.34], length: 1, speed: 2, cone: 1.7, rim: 0.6, lift: 0.5, fall: 0.6, drag: 5, life: 0.34, glow: 0.2 });
+const EXIT = spray(DROP, 3, COOLANT, { opacity: 1, size: [0.011, 0.0075], length: 0.02, speed: 3.4, cone: 1.7, rim: 0.5, lift: 1.1, fall: 9.8, drag: 1.3, life: 0.45, glow: 0 });
+const EXIT_MIST = spray(MIST, 3.2, MIST_BLUE, { opacity: 0.7, size: [0.13, 0.36], length: 1, speed: 2, cone: 1.7, rim: 0.6, lift: 0.5, fall: 0.6, drag: 5, life: 0.34, glow: 0.2 });
 /** Drops that reach the floor and leave a spot there. */
 const HEAVY_DROPS = 2;
 /** This far behind the wound the mist comes out. */
@@ -495,8 +495,9 @@ const _behind = new THREE.Vector3();
 const about = (count: number) => Math.floor(count * COUNT_SHARE + Math.random());
 
 /**
- * How much it is comes from blood.ts: each pellet has a splash of its own size, all else is as large as their whole shot. `way`: where the bullet flew, null: a hand, and nothing comes out
- * behind. `floorY`: what the target stands on.
+ * How much it is comes from blood.ts: each pellet has a splash of its own size, all else is
+ * as large as their whole shot. `way`: where the bullet flew, null: a hand, and nothing
+ * comes out behind. `floorY`: what the target stands on.
  */
 export function sprayFromBody(zone: "head" | "body" | "leg", point: THREE.Vector3, normal: THREE.Vector3, way: THREE.Vector3 | null, floorY: number, { amount, mist, shot }: Pick<Bleeder, "amount" | "mist" | "shot">, nowMs: number): void {
   if (amount <= 0) return;
