@@ -764,8 +764,23 @@ html {
 }
 
 .gt-settings-run .gt-btn {
+  gap: 0.5rem;
   padding: 0 0.4rem;
   white-space: nowrap;
+}
+
+/* The key that does it in play. */
+.gt-settings-run small {
+  color: var(--gt-steel);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* No room for it beside both buttons. */
+@media (max-width: 1279px) {
+  .gt-settings-run small {
+    display: none;
+  }
 }
 
 .gt-settings-main {

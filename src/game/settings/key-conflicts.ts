@@ -1,12 +1,13 @@
 import type { ActionKeys, BindingKey } from "./bindings";
 import { BINDING_ROWS } from "./settings-constants";
 
-/** Keys the game listens to that cannot be changed (PlaygroundController, use-persisted-settings). */
+/** Keys the game listens to that cannot be changed (PlayKeys, use-persisted-settings). */
 export const FIXED_KEYS: readonly { code: string; label: string }[] = [
   { code: "KeyB", label: "Guns" },
   { code: "KeyH", label: "Help" },
   { code: "KeyN", label: "Bot level" },
   { code: "KeyP", label: "Stats bar" },
+  { code: "Backspace", label: "End run" },
 ];
 
 export type KeyConflict = { code: string; others: readonly string[] };

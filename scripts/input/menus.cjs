@@ -274,6 +274,18 @@ const scenes = {
       await end();
       await tap("east");
       check("back is free practice", (await run()).phase === "idle");
+      // The button of the help, held, leads out of the count and out of the run; a tap does nothing.
+      for (const where of [".run-count", ".run-bar"]) {
+        await game.inModule("/challenges/next-run.ts", ({ startRun }) => startRun("strafers", "forge"));
+        await until((name) => document.querySelector(`${name} .run-end .pad-print`), where, 15_000);
+        await wait(200);
+        await shoot(game, `end${where.replace(".", "-")}`);
+        await tap("right");
+        check(`${where}: a tap ends nothing`, (await run()).phase !== "idle");
+        await pad.tap("right", 450);
+        await wait(150);
+        check(`${where}: held it ends the run`, (await run()).phase === "idle", (await run()).phase);
+      }
       await game.inModule("/challenges/next-run.ts", ({ startRun }) => startRun("strafers", "forge"));
       await underWay();
       await end();
