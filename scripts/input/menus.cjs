@@ -132,8 +132,8 @@ const scenes = {
         return standsOn(selector);
       };
       /** What opens over a page or in it: every control, and back leads to the button that opened it. */
-      const openAndBack = async (name, button, opened) => {
-        await goTo(button, "up", "right", "down");
+      const openAndBack = async (name, button, opened, ...ways) => {
+        check(`${name}: he gets to its button`, await goTo(button, ...ways));
         await tap("south");
         await wait(300);
         await walk(name);
@@ -146,7 +146,7 @@ const scenes = {
       await wait(300);
       await tap("up");
       await walk("play");
-      await openAndBack("account", ".gt-account-btn", ".gt-account-board");
+      await openAndBack("account", ".gt-account-btn", ".gt-account-board", "up", "right");
       await goTo(".gt-play", "down", "left", "up");
       // Every page leaves its place to the next one in that very moment, or he comes back to a tab instead of to Play.
       await game.inModule("/focus/focus-move.ts", readAtOnce);
@@ -162,7 +162,7 @@ const scenes = {
         await wait(1200);
         if (name !== "customize") {
           await walk(name);
-          if (name === "challenges") await openAndBack("guns for a run", ".gt-ch-gun", ".gt-ch-guns");
+          if (name === "challenges") await openAndBack("guns for a run", ".gt-ch-gun", ".gt-ch-guns", "down", "right");
           continue;
         }
         await walk("guns");
