@@ -19,6 +19,7 @@ import { createFirstPersonBody, disposeFirstPersonBody } from "../../scene/runti
 import { GripFingers } from "../../scene/runtime/grip-fingers";
 import { FistWays } from "../../scene/runtime/fist-ways";
 import { createGuardBody, GuardHands } from "../../scene/runtime/guard-hands";
+import { gunSide } from "../../scene/runtime/gun-side";
 import { createKnifeBody, KnifeHand } from "../../scene/runtime/knife-hand";
 import { firstFrameTurns } from "../../scene/runtime/kept-pose";
 import { shareCharacterSkeletons } from "../../scene/runtime/skeleton-share";
@@ -63,6 +64,9 @@ export type MenuBody = {
   wear: (look: BodyLook) => Promise<void>;
   /** Puts a gun in his hands, a knife in the right one, or both fists up. `aims`: the gun is up and level, as in play. */
   hold: (thing: Held, aims?: boolean) => void;
+  /** Straps the sheath of this knife to his thigh, over what he wears now; the knife is in it unless he holds it. */
+  strap: (knife: MenuKnife | null) => void;
+  readonly strapped: MenuKnife | null;
   readonly held: Held;
   /** What the key for a look does in play: a round of boxing or the next move of it, or the next trick of a knife, whose sounds go to `onCue`. `rested`: he has stopped. */
   play: (rested?: () => void, onCue?: (cue: KnifeCue) => void) => void;
@@ -147,6 +151,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
   /** Of what he holds, the gun; and the knife. */
   let armed: MenuGun | null = null;
   let knife: MenuKnife | null = null;
+  let strapped: MenuKnife | null = null;
   const guard = new PunchMotion().cue;
   guard.guard = guard.fists = 1;
   const guardHands = new GuardHands();
@@ -203,8 +208,19 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
     if (onCue) for (const cue of knifeHand.out.sounds) onCue(cue);
   };
 
+  /** The hand the views below are for. */
+  let side = gunSide.value;
   /** One step of him, standing unturned in the world. `handDt`: seconds for the smoothing of the hand code. */
   const stand = (dt: number, now: number, handDt = dt) => {
+    if (side !== gunSide.value) {
+      placeViews();
+      placeNearViews();
+    }
+    pose(dt, now, handDt);
+    strapped?.sheath?.place(true, knife !== strapped);
+  };
+
+  const pose = (dt: number, now: number, handDt = dt) => {
     knifeHand.undo();
     guardHands.undo();
     guardHands.show = ways;
@@ -260,22 +276,23 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
 
   const views: Subject["views"] = {};
   const placeViews = () => {
+    side = gunSide.value;
     const sidearm = armed !== null && !isShoulderedStance(armed.loaded.stance);
-    const front = FACES_CAMERA + (armed ? ASIDE.armed : ASIDE.empty);
+    const front = FACES_CAMERA + (armed ? ASIDE.armed : ASIDE.empty) * gunSide.value;
     Object.assign(views, {
       front: { yaw: front, tilt: 0.04, zoom: 1 },
       back: { yaw: front + Math.PI, tilt: 0.04, zoom: 1 },
       head: { yaw: FACES_CAMERA + 0.4, tilt: 0.03, zoom: 3.9, focus: [0, headAt.y + 0.05, headAt.z] },
       hands: armed
         ? sidearm
-          ? { yaw: FACES_CAMERA + 0.9, tilt: 0.1, zoom: 3.4, focus: [0, headAt.y - 0.16, 0.42] }
-          : { yaw: FACES_CAMERA + 0.6, tilt: 0.14, zoom: 2.9, focus: [0, headAt.y - 0.3, 0.14] }
+          ? { yaw: FACES_CAMERA + 0.9 * gunSide.value, tilt: 0.1, zoom: 3.4, focus: [0, headAt.y - 0.16, 0.42] }
+          : { yaw: FACES_CAMERA + 0.6 * gunSide.value, tilt: 0.14, zoom: 2.9, focus: [0, headAt.y - 0.3, 0.14] }
         : knife
-          ? { yaw: FACES_CAMERA + 0.55, tilt: 0.12, zoom: 3, focus: [0, headAt.y - 0.3, 0.3] }
+          ? { yaw: FACES_CAMERA + 0.55 * gunSide.value, tilt: 0.12, zoom: 3, focus: [0, headAt.y - 0.3, 0.3] }
         : held === "fists"
-          ? { yaw: FACES_CAMERA + 0.75, tilt: 0.1, zoom: 3.6, focus: [0, headAt.y - 0.12, 0.24] }
-        // His right one, from its own side.
-        : { yaw: FACES_CAMERA + 1.05, tilt: 0.1, zoom: 5, focus: [handAt.x, handAt.y - 0.03, handAt.z] },
+          ? { yaw: FACES_CAMERA + 0.75 * gunSide.value, tilt: 0.1, zoom: 3.6, focus: [0, headAt.y - 0.12, 0.24] }
+        // The one that has the gun, from its own side.
+        : { yaw: FACES_CAMERA + 1.05 * gunSide.value, tilt: 0.1, zoom: 5, focus: [handAt.x * gunSide.value, handAt.y - 0.03, handAt.z] },
     });
   };
   placeViews();
@@ -283,7 +300,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
   /** From near by: his fists, or a knife and both hands that play with it. */
   const placeNearViews = () => Object.assign(nearViews, {
     front: knife
-      ? { yaw: FACES_CAMERA + 0.5, tilt: 0.08, zoom: 1.75, focus: [0, headAt.y - 0.2, 0.2] }
+      ? { yaw: FACES_CAMERA + 0.5 * gunSide.value, tilt: 0.08, zoom: 1.75, focus: [0, headAt.y - 0.2, 0.2] }
       : { yaw: FACES_CAMERA + 0.5, tilt: 0.05, zoom: 1 },
     back: { yaw: FACES_CAMERA + Math.PI + 0.5, tilt: 0.05, zoom: 1 },
   });
@@ -325,6 +342,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       maxZoom: 6,
       sway: 0,
       start: "front",
+      handed: true,
       views,
       step: stand,
     },
@@ -338,6 +356,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       maxZoom: 4,
       sway: 0,
       start: "front",
+      handed: true,
       views: nearViews,
       step: stand,
     },
@@ -388,6 +407,22 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       parent?.remove(root);
       stand(0, 0, SETTLE_S);
       stand(0, 0, SETTLE_S);
+      parent?.add(root);
+    },
+    get strapped() {
+      return strapped;
+    },
+    strap: (next) => {
+      if (strapped !== next) strapped?.sheath?.root.removeFromParent();
+      strapped = next;
+      const sheath = next?.sheath;
+      if (!sheath) return;
+      root.add(sheath.root);
+      const { parent } = root;
+      parent?.remove(root);
+      root.updateMatrixWorld(true);
+      sheath.fit(model);
+      sheath.place(true, knife !== next);
       parent?.add(root);
     },
     play: (rested, cue) => {

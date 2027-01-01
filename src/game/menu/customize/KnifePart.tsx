@@ -57,7 +57,7 @@ export function KnifePart({ loadout, onWear, characterId, suit, keys }: {
     const body = { characterId, suit };
     if (!knife) return followShown(inspector.showBody(body, "fists"), setStatus);
     if (!inHand) return followShown(inspector.showKnife(knife.id), setStatus);
-    return followShown(inspector.showBody(body, knife.id, true), (next) => {
+    return followShown(inspector.showBody(body, knife.id, { near: true, melee: knife.id }), (next) => {
       setStatus(next);
       if (next === "shown") doTrick();
     });

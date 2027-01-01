@@ -19,7 +19,7 @@ type GunTileProps = {
   tag: string;
   inHand: boolean;
   looked: boolean;
-  /** On a phone one button, large enough for a finger, that takes the next sight; else a button for each. */
+  /** On a phone or tablet one button, large enough for a finger, that takes the next sight; else a button for each. */
   oneSight: boolean;
   stepLook: (event: RackLookEvent) => void;
   onPick: (gun: WeaponId) => void;
@@ -75,7 +75,7 @@ export const GunTile = memo(function GunTile({
           <button
             type="button"
             data-sight={sight}
-            className="gt-rack-sight is-on"
+            className="gt-rack-sight is-on is-step"
             aria-label={`${name}: ${SIGHT_NAMES[sight]}, change`}
             onClick={() => {
               stepLook({ type: "look", gun });

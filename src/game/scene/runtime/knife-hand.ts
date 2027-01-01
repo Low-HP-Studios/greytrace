@@ -11,12 +11,14 @@ import { normalizeBoneName } from "../CharacterModel";
 import { type ArmChain, solveArmIK } from "./arm-ik";
 import { createKnifePose, type KnifeFrame, type KnifePose } from "./knife-pose";
 import { ClawStrikes } from "./claw-strikes";
+import { mirrorPoint } from "./gun-side";
 import { KnifeCarry } from "./knife-carry";
 import { KnifeFan } from "./knife-fan";
 import { KnifeFlow } from "./knife-flow";
 import { KnifeLeft, restLeft } from "./knife-left";
 import type { KnifeTrail } from "./knife-trail";
 import { handOnKnife, type MeleeModel } from "./melee-model";
+import type { KnifeSheath } from "./knife-sheath";
 import type { RibRoom } from "./rib-room";
 import { bringShoulder } from "./shoulder-reach";
 import { TrickShow } from "./trick-show";
@@ -38,6 +40,8 @@ export type LoadedKnife = {
   look: MeleeLook;
   model: MeleeModel;
   trail: KnifeTrail & { spins?: number };
+  /** Where it is while no hand has it. */
+  sheath?: KnifeSheath | null;
 };
 
 /** What the hand asks of a streak: the menu has none that is drawn. */
@@ -156,7 +160,7 @@ const _laid = new THREE.Vector3();
 export class KnifeHand {
   /** 0-1: his shoulder came so far ahead that the sleeve goes out of the picture. */
   sleeve = 0;
-  readonly fingers: { readonly fingers: readonly THREE.Quaternion[]; share: number; left: number; spread: number; grips: number; leftFingers: readonly THREE.Quaternion[] | null };
+  readonly fingers: { readonly fingers: readonly THREE.Quaternion[]; share: number; left: number; spread: number; grips: number; cups: number; leftFingers: readonly THREE.Quaternion[] | null };
   /** The left hand as it is shown in this frame. */
   readonly left = new KnifeLeft();
   /** What the last `pose` came to, for tests. */
@@ -165,6 +169,8 @@ export class KnifeHand {
   readonly tricks = new TrickShow();
   readonly carry = new KnifeCarry();
   readonly fan = new KnifeFan();
+  /** 0-1: the knife is in this hand, and not on its way from the sheath (sheath-draw.ts): so far the fingers are round it. */
+  has = 1;
   /** 0-1: a strike has the arm across his chest, or soon will: the left fist goes down out of its way (`GuardBody.clears`). */
   crosses = 0;
 
@@ -223,7 +229,7 @@ export class KnifeHand {
   private legs: (readonly [THREE.Object3D, THREE.Object3D, number, number])[] = [];
 
   constructor() {
-    this.fingers = { fingers: this.shown.fingers, share: 0, left: 0, spread: 0, grips: 0, leftFingers: null };
+    this.fingers = { fingers: this.shown.fingers, share: 0, left: 0, spread: 0, grips: 0, cups: 0, leftFingers: null };
     this.frame = {
       look: null as unknown as MeleeLook, rest: null as unknown as KnifeFrame["rest"], holds: null as unknown as KnifeFrame["holds"], down: new THREE.Vector3(0, -1, 0), speed: 0, dt: 0, own: 1, stance: null as unknown as KnifeStance, moving: this.carry.moving, aim: new THREE.Vector3(), meets: "none",
       shoulder: new THREE.Vector3(), arm: 0.5, last: null,
@@ -248,7 +254,7 @@ export class KnifeHand {
     this.carry.reset();
     this.fan.reset();
     this.left.reset();
-    this.fingers.left = this.fingers.spread = this.fingers.grips = 0;
+    this.fingers.left = this.fingers.spread = this.fingers.grips = this.fingers.cups = 0;
     this.shown.hand = this.fingers.share = this.sleeve = this.crosses = 0;
     this.t = 1;
     this.serial = -1;
@@ -329,7 +335,7 @@ export class KnifeHand {
     frame.dt = dt;
     frame.own = body.own;
     frame.stance = body.stance;
-    frame.aim.subVectors(strike.aim, body.eye).applyQuaternion(_back);
+    mirrorPoint(frame.aim.copy(strike.aim)).sub(body.eye).applyQuaternion(_back);
     frame.meets = strike.meets;
     frame.last = this.shown.hand >= 1 ? this.lastHands : null;
     right.hand.updateWorldMatrix(true, false);
@@ -354,6 +360,7 @@ export class KnifeHand {
     this.fingers.left = this.left.hands[0].weight;
     this.fingers.spread = this.left.hands[0].spread;
     this.fingers.grips = this.left.hands[0].grips;
+    this.fingers.cups = this.left.hands[0].cups;
     this.fingers.leftFingers = getLeftHold(holds)?.fingers ?? null;
     let begins = 0;
     if (view.serial !== this.serial || body.firstPerson !== this.firstPerson) {
@@ -384,7 +391,7 @@ export class KnifeHand {
     this.flow.step(this.shown, begins, dt);
     if (body.own < 1 && out.shown) this.keepOffLegs(body);
     else this.push.set(0, 0, 0);
-    this.fingers.share = this.shown.hand;
+    this.fingers.share = this.shown.hand * this.has;
     this.crosses = smoothstep((CROSSES.from - this.shown.wrist.x) / CROSSES.over) * this.shown.hand * out.arm;
     if (look.fan) this.fan.step(this.shown.inHandTurn, out.grown, out.claps, out.opens, nowMs, dt);
   }

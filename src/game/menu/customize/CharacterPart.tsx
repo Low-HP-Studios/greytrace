@@ -83,10 +83,11 @@ export function CharacterPart({ characterId, suit, hairOf, loadout, onWear }: {
     if (!inspector) return;
     const { primary } = loadout;
     // On a phone his clothes need the memory of a gun.
+    const melee = getMeleeLook(loadout.melee)?.id ?? null;
     const held = isPhone
-      ? getMeleeLook(loadout.melee)?.id ?? "guard"
+      ? melee ?? "guard"
       : { id: primary, finish: getLoadoutFinish(loadout, primary), sight: getLoadoutSight(loadout, primary) };
-    return followShown(inspector.showBody({ characterId: body, suit: seen }, held), (next) => {
+    return followShown(inspector.showBody({ characterId: body, suit: seen }, held, { melee }), (next) => {
       setStatus(next);
       if (next === "shown") setStanding({ inspector, characterId: body });
     });

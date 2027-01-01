@@ -6,7 +6,8 @@ import { loadModule } from "../scripts/load-module.mjs";
 const { getSwitchMs, WeaponSystem } = await loadModule("/src/game/Weapon.ts");
 const { getWeapon, WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
 
-const START_MS = 100_000;
+/** Far ahead of the game clock, which starts with the process: isEquipped() goes by that one, and a slow run took 100 s to get here. */
+const START_MS = 100_000_000;
 const camera = new THREE.PerspectiveCamera();
 camera.updateMatrixWorld();
 

@@ -68,14 +68,22 @@ export class MeleeHit {
    * `way` (length 1): the player's aim from his own eye. `side`: +1 for the right hand, -1 for the
    * left one. `share`: how much of this frame's step the targets have done by this moment, 0 to 1.
    * `targets`: false looks for walls only. `below`: with nobody on his aim, somebody so far under the end of it counts, too.
+   * `beside`: and somebody so far to either side of it, for a blade that goes all the way across (radians).
    */
   find(
-    eye: THREE.Vector3, way: THREE.Vector3, side: number, reach: number, share: number, targets = true, below = 0,
+    eye: THREE.Vector3, way: THREE.Vector3, side: number, reach: number, share: number, targets = true, below = 0, beside = 0,
   ): "target" | "wall" | null {
     const met = this.findOn(eye, way, side, reach, share, targets);
-    if (met === "target" || !targets || below <= 0) return met;
+    if (met === "target" || !targets || (below <= 0 && beside <= 0)) return met;
+    // In two steps, each less than the ball is wide: first those nearer to his aim.
+    for (let step = 1; beside > 0 && step <= 2; step += 1) {
+      for (let to = 1; to >= -1; to -= 2) {
+        _lower.copy(way).applyAxisAngle(UP, (to * beside * step) / 2);
+        if (this.findOn(eye, _lower, side, reach, share, true) === "target") return "target";
+      }
+    }
     // In two steps, each less than the ball is wide, so nobody is missed between them.
-    for (let step = 1; step <= 2; step += 1) {
+    for (let step = 1; below > 0 && step <= 2; step += 1) {
       _lower.copy(way).multiplyScalar(reach);
       _lower.y -= (below * step) / 2;
       _lower.normalize();

@@ -1,6 +1,6 @@
 import type { RandomSource } from "../../sim/contracts";
 import { gameRandom } from "../game-random";
-import { isLongLook, isPlay, nextBeat, PLAY_WAITS, PRESS_WAITS_MS, ROW, TRICK_TIMES, TRICKS, type TimedTrickId, type TrickId, TrickRow } from "./knife-tricks";
+import { isLongLook, isPlay, nextBeat, PLAY_WAITS, PRESS_WAITS_MS, ROW, type Trick, TRICK_TIMES, TRICKS, type TimedTrickId, type TrickId, TrickRow } from "./knife-tricks";
 import { KnifeSpin, SPIN, type SpinView } from "./knife-spin";
 import type { KnifeStance } from "./knife-stance";
 import type { MeleeView } from "./melee";
@@ -31,6 +31,8 @@ export type KnifeView = {
   /** Since it began, and how long it takes: 0 for what has no end of its own (ms). */
   readonly ms: number;
   readonly wholeMs: number;
+  /** ... and how far in it began: 0, but for a look that goes on from a later moment of it. */
+  readonly startMs: number;
   /** Of a look: the one he sees seldom. */
   readonly rare: boolean;
   /** Another number from 0 to 1 for each time. */
@@ -64,13 +66,14 @@ export type KnifeSituation = {
 /** Which one the next look is, whatever chance says: for trying it on the dev server (`__trick` in trick-show.ts). */
 export const nextLook: { rare: boolean | null; trick: TimedTrickId | null } = { rare: null, trick: null };
 
+const NO_BREAK: Pick<Trick, "away"> = {};
 /** Slower than this he stands (m/s). */
 const STANDS = 0.3;
 
 export class KnifeState {
   private readonly spin = new KnifeSpin();
   private readonly now: { -readonly [K in keyof KnifeView]: KnifeView[K] } = {
-    doing: "away", from: "away", fromMs: 0, cut: false, serial: 0, ms: 0, wholeMs: 0, rare: false, chance: 0,
+    doing: "away", from: "away", fromMs: 0, cut: false, serial: 0, ms: 0, wholeMs: 0, startMs: 0, rare: false, chance: 0,
     trick: "wheel", pace: 1, spin: this.spin, inRow: 0, grown: 0, short: false, other: true,
   };
   readonly view: KnifeView = this.now;
@@ -188,7 +191,14 @@ export class KnifeState {
     } else if (now.doing === "looking") {
       // (A slow press lets the spin come to its end.)
       const beat = now.trick === "spin" ? Number.POSITIVE_INFINITY : nextBeat(TRICKS[now.trick], this.askedInto * now.pace) / now.pace;
+      const { away } = now.trick === "spin" ? NO_BREAK : TRICKS[now.trick];
+      const into = now.ms * now.pace;
       if (goesOn) this.begin("held", 0, nowMs);
+      else if (this.asked && away && into >= away.from && into < away.to) {
+        // The other hand has it, and gives it back first.
+        if (into >= away.leaves && into < away.back) this.giveBack(away, nowMs);
+        this.askedInto = (away.to - 1) / now.pace;
+      }
       // (Quickly pressed it waits for no beat.)
       else if (this.asked && this.quick) this.goRound(nowMs);
       else if (this.asked && now.ms >= beat) this.play(nowMs, this.sinceMs + beat);
@@ -242,6 +252,13 @@ export class KnifeState {
     now.cut = false;
   }
 
+  /** The same look goes on where the knife comes back. */
+  private giveBack({ back, pace }: NonNullable<Trick["away"]>, nowMs: number): void {
+    const { now } = this;
+    now.pace = pace;
+    this.begin("looking", TRICKS[now.trick as TimedTrickId].ms / pace, nowMs, nowMs, back / pace);
+  }
+
   private playAlone(nowMs: number): void {
     const { now, row } = this;
     this.playsAfterMs = PLAY_WAITS.least + PLAY_WAITS.more * this.random();
@@ -253,8 +270,8 @@ export class KnifeState {
     this.begin("looking", TRICKS[trick].ms, nowMs);
   }
 
-  /** `atMs`: when it really began, a little before this frame. */
-  private begin(doing: KnifeDoing, wholeMs: number, nowMs: number, atMs = nowMs): void {
+  /** `atMs`: when it really began, a little before this frame. `startMs`: so far into it. */
+  private begin(doing: KnifeDoing, wholeMs: number, nowMs: number, atMs = nowMs, startMs = 0): void {
     const { now } = this;
     // Two changes in one frame are one.
     if (!this.began) {
@@ -265,9 +282,10 @@ export class KnifeState {
     now.doing = doing;
     now.wholeMs = wholeMs;
     now.serial += 1;
-    now.ms = nowMs - atMs;
+    now.ms = nowMs - atMs + startMs;
+    now.startMs = startMs;
     now.chance = this.random();
-    this.sinceMs = atMs;
+    this.sinceMs = atMs - startMs;
     this.began = true;
     this.asked = this.asked && (doing === "coming" || this.waits);
   }

@@ -133,6 +133,16 @@ export class ViewChange {
     this.chestTurn.identity();
   }
 
+  /** It is still on its way from the other view, with another gun than this one. */
+  leaves(gun: object): boolean {
+    return this.t < 1 && this.gun !== null && this.gun !== gun;
+  }
+
+  /** It is on its way from the other view, or sets off in this frame. */
+  isOnWay(firstPerson: boolean): boolean {
+    return this.gun !== null && (this.t < 1 || firstPerson !== this.firstPerson);
+  }
+
   /** The chest as the body has it, before this view turns it after the arms. */
   readChest(chest: THREE.Object3D | null): void {
     if (chest) this.chestPose.copy(chest.quaternion);
@@ -223,11 +233,12 @@ export class ViewChange {
    * Once per frame, when `held` (the gun's group) is where this view wants it and before the
    * hands go on it. `aim` 0-1: down the sights the gun is exactly where the sight needs it.
    * `arm`: the right one, and `wrist` where it holds the gun there.
+   * `anew`: the place it goes to is another one from here on, so it sets off again, if it is still on its way.
    * Returns whether it moved the gun.
    */
   step(
     held: THREE.Object3D, gun: object, firstPerson: boolean, player: THREE.Vector3, yaw: number, aim: number, dt: number,
-    arm: ArmChain | null = null, wrist: THREE.Vector3 | null = null,
+    arm: ArmChain | null = null, wrist: THREE.Vector3 | null = null, anew = false,
   ): boolean {
     _yaw.setFromAxisAngle(UP, yaw);
     _back.copy(_yaw).invert();
@@ -244,7 +255,7 @@ export class ViewChange {
       this.t = 1;
       this.swapped = true;
     }
-    else if (firstPerson !== this.firstPerson) {
+    else if (firstPerson !== this.firstPerson || (anew && this.t < 1)) {
       this.way.subVectors(this.place, _place);
       this.wayTurn.copy(_turn).invert().premultiply(this.turn);
       this.t = 0;

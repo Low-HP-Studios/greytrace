@@ -164,7 +164,7 @@ describe("the knife round the finger", () => {
     for (const rate of [30, 60, 144]) {
       const cases = [
         () => {},
-        (he, wait) => { he.trick("bothHands"); wait(5200); },
+        (he, wait) => { he.trick("bothHands"); wait(4600); },
         (he, wait) => { he.trick("chain"); wait(900); },
         (he, wait) => { he.trick("toss"); wait(300); },
         (he, wait) => { he.trick("sail"); wait(500); },

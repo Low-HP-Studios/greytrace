@@ -271,6 +271,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   keybinds: { ...DEFAULT_CONTROL_BINDINGS },
   secondKeys: { ...DEFAULT_SECOND_KEYS },
   characterMotion: DEFAULT_CHARACTER_MOTION,
+  gunHand: "right",
   missRing: true,
   voice: true,
   fov: DEFAULT_FOV,
@@ -613,6 +614,7 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
           settings.characterMotion === "new"
         ? settings.characterMotion
         : defaults.settings.characterMotion,
+      gunHand: settings.gunHand === "left" ? "left" : "right",
       missRing: readBoolean(settings.missRing, defaults.settings.missRing),
       voice: readBoolean(settings.voice, defaults.settings.voice),
       sensitivity: {

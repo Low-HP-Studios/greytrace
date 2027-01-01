@@ -218,7 +218,7 @@ async function open({ port, chrome, query = "phone&touch" }) {
       await page.waitForFunction(() => document.querySelector(".app-shell.phase-playing"), { timeout: 60_000, polling: 100 });
     },
     leave: async () => {
-      await page.keyboard.press("Escape");
+      await tap('.touch-hud [data-place="pause"]');
       await wait(700);
       // A click: a tap just after the pause does nothing here.
       await page.evaluate(() => [...document.querySelectorAll("button")].find((each) => /back to menu/i.test(each.textContent)).click());

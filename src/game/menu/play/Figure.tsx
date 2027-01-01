@@ -3,6 +3,7 @@ import { isPhone } from "../../phone/phone-profile";
 import { whenIdle } from "../../scene/gun-readiness";
 import type { SuitChoice } from "../../suits/catalog";
 import { getLoadoutFinish, type WeaponLoadout } from "../../weapons/catalog";
+import { getMeleeLook } from "../../weapons/melee-looks";
 import { getLoadoutSight } from "../../weapons/sight-choice";
 import type { MapId } from "../../types";
 import { cutPicture } from "../inspector/place-view";
@@ -67,6 +68,8 @@ export function Figure({ place, characterId, suit, loadout, canLoad }: {
   const id = loadout.primary;
   const finish = getLoadoutFinish(loadout, id);
   const sight = getLoadoutSight(loadout, id);
+  /** Its sheath is on his thigh. */
+  const melee = getMeleeLook(loadout.melee)?.id ?? null;
   const stoodRef = useRef(false);
   useEffect(() => {
     if (!inspector) return;
@@ -76,7 +79,7 @@ export function Figure({ place, characterId, suit, loadout, canLoad }: {
     const stand = async () => {
       if (stoodRef.current) await new Promise((resolve) => { timer = window.setTimeout(resolve, LIGHT_AFTER_MS); });
       if (over) return;
-      const result = await inspector.standIn(PLAY_PLACES[place], { characterId, suit }, { id, finish, sight });
+      const result = await inspector.standIn(PLAY_PLACES[place], { characterId, suit }, { id, finish, sight }, melee);
       // He has left the page meanwhile, and nobody else has asked for the view.
       if (over && result === "shown" && !host.current) view.clear();
       if (over || result === "outdated") return;
@@ -92,7 +95,7 @@ export function Figure({ place, characterId, suit, loadout, canLoad }: {
       over = true;
       window.clearTimeout(timer);
     };
-  }, [inspector, place, characterId, suit, id, finish, sight]);
+  }, [inspector, place, characterId, suit, id, finish, sight, melee]);
 
   useEffect(() => inspector
     ? () => {

@@ -5,6 +5,7 @@ import type { GunPlace, RunKind } from "../../anim/run-carry";
 import type { MeleeView } from "../../melee/melee";
 import type { FistRowId, MeleeRow } from "../../melee/melee-data";
 import { type ArmChain, palmQuaternion, solveArmIK } from "./arm-ik";
+import { mirrorPoint } from "./gun-side";
 import { HandTurn } from "./hand-turn";
 import { bringShoulder } from "./shoulder-reach";
 import type { StanceSkeleton } from "./weapon-stance";
@@ -294,7 +295,7 @@ export class PunchHand {
     _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
 
     // Where it goes: with him until it lands, then the place it struck. He sees it stop where his arm ends, on the way there.
-    _to.subVectors(view.aim, body.eye);
+    mirrorPoint(_to.copy(view.aim)).sub(body.eye);
     _to.multiplyScalar(lerp(1, Math.min(1, OWN_REACH[view.kind] / Math.max(_to.length(), 0.1)), own));
     // Out to the hand's side, up and along the aim.
     _right.set(Math.cos(body.yaw), 0, -Math.sin(body.yaw));
@@ -451,6 +452,6 @@ export function viewNod(beat: PunchBeat, view: MeleeView): number {
   if (beat.since < 0 || view.strike.kind === "none") return 0;
   const at = beat.since / PUSH_VIEW_MS;
   // There and back: 1 after `PUSH_VIEW_MS`.
-  return at * Math.exp(1 - at) * view.share * (view.row === "punch" || view.row === "knife" ? 0.7 : 1);
+  return at * Math.exp(1 - at) * view.share * (view.kind === "punch" && view.weight === "light" ? 0.7 : 1);
 }
 

@@ -10,6 +10,7 @@ const { Melee } = await loadModule("/src/game/melee/melee.ts");
 const { KnifeCount, KnifeState } = await loadModule("/src/game/melee/knife-state.ts");
 const { createKnifeBody, KnifeHand } = await loadModule("/src/game/scene/runtime/knife-hand.ts");
 const { createGuardBody, GuardHands } = await loadModule("/src/game/scene/runtime/guard-hands.ts");
+const { GripFingers } = await loadModule("/src/game/scene/runtime/grip-fingers.ts");
 const { Parkour } = await loadModule("/src/game/scene/runtime/parkour.ts");
 const { ViewChange } = await loadModule("/src/game/scene/runtime/view-change.ts");
 const { solveArmIK } = await loadModule("/src/game/scene/runtime/arm-ik.ts");
@@ -29,7 +30,8 @@ const EYE = 1.6;
 const EYE_BELOW_HEAD = 0.085;
 const loaded = new Map();
 
-export async function createClawFencer(id, own) {
+/** `height`: as tall as in the game (1.65 m), for what goes by the skin of his hands; without it he is as he was made. */
+export async function createClawFencer(id, own, height = 0) {
   if (!loaded.has(id)) loaded.set(id, loadBody(FIGHTERS[id]));
   const { clone } = await import("three/addons/utils/SkeletonUtils.js");
   const model = clone(await loaded.get(id));
@@ -37,6 +39,11 @@ export async function createClawFencer(id, own) {
   root.rotation.y = Math.PI;
   root.add(model);
   root.updateMatrixWorld(true);
+  if (height > 0) {
+    const box = new THREE.Box3().setFromObject(model, true);
+    root.scale.setScalar(height / (box.max.y - box.min.y));
+    root.updateMatrixWorld(true);
+  }
   const motion = new HumanMotion(new HumanBody(model, null));
   const skeleton = createStanceSkeleton(model);
   const bones = new Map();
@@ -66,13 +73,14 @@ export async function createClawFencer(id, own) {
   const frame = { far: 0, low: 0, inAir: false, empty: true, carried: true, knife: true, dash: 0, sliding: false };
   const parkour = new Parkour();
   const elbows = new ViewChange();
+  const fingers = new GripFingers(model, null);
   const sim = new MovementSim(LAB_WORLD);
   sim.reset(0, 0, 0, 0);
   const stands = sim.advance(1000, 0);
   const [gun, feet, hold, down] = [{}, new THREE.Vector3(), new THREE.Vector3(0.14, 1.36, -0.22), new THREE.Vector3(0.3, -1, 0)];
   const turn = new THREE.Quaternion();
   const he = {
-    melee, hand, guard, trunk, state, knife, body, input, skeleton, motion, opened, opening: 1, chance: 0.5, has: true, had: true, drawsUntil: 0, /** As on Classic: the arms go over joint by joint. */ clips: false, free: true, meets: "target", waits: undefined, sounds: [],
+    melee, hand, guard, trunk, state, knife, body, input, skeleton, motion, opened, opening: 1, chance: 0.5, has: true, had: true, drawsUntil: 0, /** As on Classic: the arms go over joint by joint. */ clips: false, free: true, meets: "target", waits: undefined, sounds: [], /** Both hands have their fingers as in the game: for what goes by their skin. */ fingers: false,
     aim: new THREE.Vector3(0, EYE - 0.12, -0.95),
     step(now, dt) {
       // (While a gun is drawn the hand is not free, as in the game.)
@@ -124,6 +132,10 @@ export async function createClawFencer(id, own) {
         elbows.keepElbows(skeleton, 0, dt, !he.has);
       }
       if (!he.has && state.view.doing !== "away") hand.pose(knife, body, skeleton);
+      if (he.fingers && he.has) {
+        fingers.setFists(guard.closed[0], 0, dt, melee.view.active ? 0.045 : undefined);
+        fingers.loose(0, 0, 1, dt, state.view.doing !== "away" ? hand.fingers : null);
+      }
       root.updateMatrixWorld(true);
       hand.draw(knife, body, state.view.doing !== "away");
       he.sounds.push(...hand.out.sounds.map(({ sound }) => sound));

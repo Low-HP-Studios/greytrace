@@ -8,6 +8,7 @@ import { holdPlay } from "./play-readiness";
 import { readAhead } from "./runtime/compile-ahead";
 import { drawForPlay } from "./runtime/compile-for-play";
 import type { LoadedKnife } from "./runtime/knife-hand";
+import { createKnifeSheath } from "./runtime/knife-sheath";
 import { createMeleeModel } from "./runtime/melee-model";
 import { requestStillStep } from "./runtime/range-frame";
 import { SpinTrail } from "./runtime/spin-trail";
@@ -21,8 +22,9 @@ export type MeleeKnife = {
 };
 
 /** Whose model it is: thrown away with the choice. The loaded file stays in the cache of `AssetLoader`, without its place on the graphics card. */
-function letGo({ model, trail }: LoadedKnife): void {
+function letGo({ model, trail, sheath }: LoadedKnife): void {
   trail.dispose();
+  sheath?.dispose();
   model.root.traverse((object) => {
     const { isMesh, geometry, material } = object as THREE.Mesh;
     if (!isMesh) return;
@@ -34,11 +36,11 @@ function letGo({ model, trail }: LoadedKnife): void {
   });
 }
 
-/** Its textures, its shaders and one draw that nobody sees, of the knife and of its trail. */
-async function readyKnife(stage: Stage & { shadows: boolean }, { model, trail }: LoadedKnife, pause: Pause, stopped: () => boolean): Promise<void> {
+/** Its textures, its shaders and one draw that nobody sees, of the knife, its trail and its sheath. */
+async function readyKnife(stage: Stage & { shadows: boolean }, { model, trail, sheath }: LoadedKnife, pause: Pause, stopped: () => boolean): Promise<void> {
   const { gl, scene, shadows } = stage;
   await uploadTextures(gl, model.root, pause, stopped);
-  for (const root of [model.root, trail.root]) {
+  for (const root of [model.root, trail.root, ...(sheath ? [sheath.root] : [])]) {
     if (stopped()) return;
     // If this fails the shaders are built at the first draw instead.
     await compileForStage(stage, root).catch(() => undefined);
@@ -93,7 +95,7 @@ export function useMeleeKnife(id: MeleeLookId | undefined, shadows: boolean): Me
         mesh.frustumCulled = false;
       });
       model.root.visible = false;
-      made = { look, model, trail: new SpinTrail() };
+      made = { look, model, trail: new SpinTrail(), sheath: createKnifeSheath(look, source) };
       setKnife(made);
     })();
     return () => {

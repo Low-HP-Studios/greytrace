@@ -66,27 +66,57 @@ function evenly() {
   return () => (n = (n + 0.618034) % 1);
 }
 
-/** Places all over the knife, in its own frame, with its boards as wide open as they go: every so many of its real points. */
-export async function readKnifePoints(every = 23) {
+/** Every triangle of the knife in its own frame, with its boards open by this share from rest (0) to wide (1). */
+function readKnife(open) {
   const glb = readFileSync(new URL(`../public${TRICK_LOOK.model}`, import.meta.url));
   const length = glb.readUInt32LE(12);
   const json = JSON.parse(glb.toString("utf8", 20, 20 + length));
   const bytes = glb.subarray(28 + length);
-  const boards = new Map(TRICK_LOOK.fan.boards.map(({ node, wide }) => [node, wide]));
-  const points = [];
+  const boards = new Map(TRICK_LOOK.fan.boards.map(({ node, rest, wide }) => [node, rest + (wide - rest) * open]));
+  const parts = [];
   const visit = (index, above) => {
     const { name, translation = [0, 0, 0], children = [], mesh } = json.nodes[index];
     const own = new THREE.Matrix4().makeRotationX(-(boards.get(name) ?? 0) * Math.PI / 180).setPosition(...translation).premultiply(above);
-    for (const { attributes } of mesh === undefined ? [] : json.meshes[mesh].primitives) {
+    for (const { attributes, indices } of mesh === undefined ? [] : json.meshes[mesh].primitives) {
       const { bufferView, byteOffset = 0, count } = json.accessors[attributes.POSITION];
       const { byteOffset: from = 0, byteStride = 12 } = json.bufferViews[bufferView];
-      for (let i = 0; i < count; i += every) {
+      const points = Array.from({ length: count }, (_, i) => {
         const at = from + byteOffset + i * byteStride;
-        points.push(new THREE.Vector3(bytes.readFloatLE(at), bytes.readFloatLE(at + 4), bytes.readFloatLE(at + 8)).applyMatrix4(own).toArray());
-      }
+        return new THREE.Vector3(bytes.readFloatLE(at), bytes.readFloatLE(at + 4), bytes.readFloatLE(at + 8)).applyMatrix4(own);
+      });
+      const of = json.accessors[indices];
+      const start = (json.bufferViews[of.bufferView].byteOffset ?? 0) + (of.byteOffset ?? 0);
+      const order = Array.from({ length: of.count }, (_, i) => (of.componentType === 5125 ? bytes.readUInt32LE(start + i * 4) : bytes.readUInt16LE(start + i * 2)));
+      parts.push({ name, points, order });
     }
     for (const child of children) visit(child, own);
   };
   for (const root of json.scenes[0].nodes) visit(root, new THREE.Matrix4());
-  return points;
+  return parts;
+}
+
+/** Places all over the knife, with its boards as wide open as they go: every so many of its real points. */
+export async function readKnifePoints(every = 23) {
+  return readKnife(1).flatMap(({ points }) => points.filter((_, i) => i % every === 0).map((point) => point.toArray()));
+}
+
+/** Places on its skin no further than about `apart` from each other, one for each cube of that size, with the boards as at rest. */
+export async function knifeSurface(apart) {
+  const cells = new Map();
+  for (const { name, points, order } of readKnife(0)) {
+    // (Light is no metal.)
+    if (name.startsWith("skin_light")) continue;
+    for (let i = 0; i < order.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((n) => points[order[i + n]]);
+      const n = Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / apart));
+      for (let u = 0; u <= n; u += 1) {
+        for (let v = 0; v <= n - u; v += 1) {
+          const at = a.clone().multiplyScalar(1 - (u + v) / n).addScaledVector(b, u / n).addScaledVector(c, v / n);
+          const cell = at.toArray().map((value) => Math.round(value / apart)).join();
+          if (!cells.has(cell)) cells.set(cell, at.toArray());
+        }
+      }
+    }
+  }
+  return [...cells.values()];
 }

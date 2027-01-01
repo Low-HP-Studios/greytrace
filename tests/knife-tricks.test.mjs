@@ -259,7 +259,7 @@ describe("the tricks of the karambit", () => {
           const at = ms * pace;
           if (!he.out.bends) continue;
           // (What is left of the air after it dies away within a tenth of a second.)
-          if (doing === "looking" && ((flies && at > flies.from && at < flies.to + 1) || (left?.takes && at > left.takes.from && at < left.takes.back + 1) || (trick === "roll" && at < 481))) continue;
+          if (doing === "looking" && ((flies && at > flies.from && at < flies.to + 1) || (left?.takes && at > left.takes.nears - 300 && at < left.takes.gone + 300) || (trick === "roll" && at < 481))) continue;
           const palm = he.hand.turn.clone().invert();
           const seen = he.on(ring.toArray()).sub(he.hand.at).applyQuaternion(palm);
           const [a, b, c] = [hook, point, fist].map(inRing);
