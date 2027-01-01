@@ -18,6 +18,7 @@ import { createFirstPersonBody, disposeFirstPersonBody } from "../../scene/runti
 import { GripFingers } from "../../scene/runtime/grip-fingers";
 import { FistWays } from "../../scene/runtime/fist-ways";
 import { createGuardBody, GuardHands } from "../../scene/runtime/guard-hands";
+import { gunSide } from "../../scene/runtime/gun-side";
 import { createKnifeBody, KnifeHand } from "../../scene/runtime/knife-hand";
 import { firstFrameTurns } from "../../scene/runtime/kept-pose";
 import { shareCharacterSkeletons } from "../../scene/runtime/skeleton-share";
@@ -211,8 +212,11 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
     carried.subject.step?.(dt, 0);
   };
 
+  /** The hand the views below are for. */
+  let side = gunSide.value;
   /** One step of him, standing unturned in the world. `handDt`: seconds for the smoothing of the hand code. */
   const stand = (dt: number, now: number, handDt = dt) => {
+    if (side !== gunSide.value) placeViews();
     pose(dt, now, handDt);
     strapped?.sheath?.place(true, knife !== strapped);
   };
@@ -273,22 +277,23 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
 
   const views: Subject["views"] = {};
   const placeViews = () => {
+    side = gunSide.value;
     const sidearm = armed !== null && !isShoulderedStance(armed.loaded.stance);
-    const front = FACES_CAMERA + (armed ? ASIDE.armed : ASIDE.empty);
+    const front = FACES_CAMERA + (armed ? ASIDE.armed : ASIDE.empty) * gunSide.value;
     Object.assign(views, {
       front: { yaw: front, tilt: 0.04, zoom: 1 },
       back: { yaw: front + Math.PI, tilt: 0.04, zoom: 1 },
       head: { yaw: FACES_CAMERA + 0.4, tilt: 0.03, zoom: 3.9, focus: [0, headAt.y + 0.05, headAt.z] },
       hands: armed
         ? sidearm
-          ? { yaw: FACES_CAMERA + 0.9, tilt: 0.1, zoom: 3.4, focus: [0, headAt.y - 0.16, 0.42] }
-          : { yaw: FACES_CAMERA + 0.6, tilt: 0.14, zoom: 2.9, focus: [0, headAt.y - 0.3, 0.14] }
+          ? { yaw: FACES_CAMERA + 0.9 * gunSide.value, tilt: 0.1, zoom: 3.4, focus: [0, headAt.y - 0.16, 0.42] }
+          : { yaw: FACES_CAMERA + 0.6 * gunSide.value, tilt: 0.14, zoom: 2.9, focus: [0, headAt.y - 0.3, 0.14] }
         : knife
-          ? { yaw: FACES_CAMERA + 0.55, tilt: 0.12, zoom: 3, focus: [0, headAt.y - 0.3, 0.3] }
+          ? { yaw: FACES_CAMERA + 0.55 * gunSide.value, tilt: 0.12, zoom: 3, focus: [0, headAt.y - 0.3, 0.3] }
         : held === "fists"
-          ? { yaw: FACES_CAMERA + 0.75, tilt: 0.1, zoom: 3.6, focus: [0, headAt.y - 0.12, 0.24] }
-        // His right one, from its own side.
-        : { yaw: FACES_CAMERA + 1.05, tilt: 0.1, zoom: 5, focus: [handAt.x, handAt.y - 0.03, handAt.z] },
+          ? { yaw: FACES_CAMERA + 0.75 * gunSide.value, tilt: 0.1, zoom: 3.6, focus: [0, headAt.y - 0.12, 0.24] }
+        // The one that has the gun, from its own side.
+        : { yaw: FACES_CAMERA + 1.05 * gunSide.value, tilt: 0.1, zoom: 5, focus: [handAt.x * gunSide.value, handAt.y - 0.03, handAt.z] },
     });
   };
   placeViews();
@@ -328,6 +333,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       maxZoom: 6,
       sway: 0,
       start: "front",
+      handed: true,
       views,
       step: stand,
     },
@@ -341,6 +347,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       maxZoom: 4,
       sway: 0,
       start: "front",
+      handed: true,
       views: {
         front: { yaw: FACES_CAMERA + 0.5, tilt: 0.05, zoom: 1 },
         back: { yaw: FACES_CAMERA + Math.PI + 0.5, tilt: 0.05, zoom: 1 },

@@ -269,6 +269,9 @@ export const DEFAULT_MOVEMENT_SETTINGS: MovementProfileSettings = {
 export type CharacterMotion = 'new' | 'classic';
 export const DEFAULT_CHARACTER_MOTION: CharacterMotion = 'new';
 
+/** The hand that holds the gun, in both views (scene/runtime/gun-side.ts). */
+export type GunHand = 'right' | 'left';
+
 /** Clothing colour of the range dummies and bots (settings/target-colors.ts). */
 export type TargetColor = 'red' | 'purple' | 'blue';
 export const DEFAULT_TARGET_COLOR: TargetColor = 'red';
@@ -292,6 +295,7 @@ export type GameSettings = {
   /** A second key for every action (`settings/bindings.ts`). */
   secondKeys: ControlBindings;
   characterMotion: CharacterMotion;
+  gunHand: GunHand;
   /** A thin ring where a bullet went past a target it did not hit. */
   missRing: boolean;
   /** The body he plays is heard when he punches (audio/fight-voice.ts). */
