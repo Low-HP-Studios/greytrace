@@ -16,7 +16,7 @@ import { stepBack } from "./back";
 import { FullscreenPrompt } from "./FullscreenPrompt";
 import { useFullscreen } from "./fullscreen";
 import { FullscreenIcon, SettingsIcon } from "./kit/icons";
-import { MENU_TABS, type MenuTab } from "./menu-tabs";
+import { MENU_TABS, type MenuTab, tabOf } from "./menu-tabs";
 import { useLean } from "./play/use-lean";
 import "./menu.css";
 import "./hall.css";
@@ -103,7 +103,8 @@ export function MenuFrame({ tab, onTabChange, pageId, start, backdrop, figure, a
     if (focus) tabRefs.current[next]?.focus();
   }, [onTabChange]);
 
-  const at = MENU_TABS.findIndex((page) => page.id === tab);
+  const litTab = tabOf(tab);
+  const at = MENU_TABS.findIndex((page) => page.id === litTab);
   const tabAt = (index: number) => MENU_TABS[(index + MENU_TABS.length) % MENU_TABS.length].id;
 
   useFocusLayer({
@@ -164,10 +165,10 @@ export function MenuFrame({ tab, onTabChange, pageId, start, backdrop, figure, a
               type="button"
               role="tab"
               id={`gt-tab-${id}`}
-              aria-selected={id === tab}
+              aria-selected={id === litTab}
               aria-controls="gt-menu-panel"
-              tabIndex={id === tab ? 0 : -1}
-              className={`gt-nav-tab${id === tab ? " is-active" : ""}`}
+              tabIndex={id === litTab ? 0 : -1}
+              className={`gt-nav-tab${id === litTab ? " is-active" : ""}`}
               onClick={() => selectTab(id)}
             >
               {label}
@@ -203,7 +204,7 @@ export function MenuFrame({ tab, onTabChange, pageId, start, backdrop, figure, a
         id="gt-menu-panel"
         className={`gt-stage${tab === "career" ? " gt-stage--scroll" : ""}`}
         role="tabpanel"
-        aria-labelledby={`gt-tab-${tab}`}
+        aria-labelledby={`gt-tab-${litTab}`}
       >
         {children}
       </main>

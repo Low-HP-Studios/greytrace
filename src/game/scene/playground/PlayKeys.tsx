@@ -1,21 +1,25 @@
 import { useEffect, useRef } from "react";
-import { openGunRack } from "../../session";
+import { openGunRack, setPlayHasGuns } from "../../session";
+import { movesCard } from "../moves/moves-play";
 import { pressBotLevel, pressEndRun, pressHelp, setPlayHasBots } from "./play-actions";
 import { getPlaygroundHud, setPlaygroundActive, setPlaygroundSection } from "./playground-store";
 
 /**
  * The keys of play that are the same on every map: H help, B gun rack, N for
- * the bot level where there are bots, and Backspace out of a challenge. Also says that play is on, for the HUD.
+ * the bot level where there are bots, or the next map on the card of a run on a
+ * movement map, and Backspace out of a challenge. Also says that play is on, for the HUD.
  */
-export function PlayKeys({ enabled, bots }: {
+export function PlayKeys({ enabled, bots, guns }: {
   /** Gameplay is live (playing, input enabled). */
   enabled: boolean;
   bots: boolean;
+  guns: boolean;
 }) {
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
 
   useEffect(() => setPlayHasBots(bots), [bots]);
+  useEffect(() => setPlayHasGuns(guns), [guns]);
 
   useEffect(() => {
     setPlaygroundActive(enabled);
@@ -47,7 +51,9 @@ export function PlayKeys({ enabled, bots }: {
         pressEndRun();
         return;
       }
-      if (event.code === "KeyN") pressBotLevel();
+      if (event.code !== "KeyN") return;
+      if (movesCard.next) movesCard.next();
+      else pressBotLevel();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);

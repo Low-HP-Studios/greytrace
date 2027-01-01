@@ -4,10 +4,12 @@
  * To add a mode, append an entry. A mode with a `mapId` is playable and
  * selecting it selects that practice map; a mode without one shows as
  * "In development" and cannot be picked. Mark a mode `internal` to list it
- * only on the dev server or with `?internal` in the URL.
+ * only on the dev server or with `?internal` in the URL. The movement maps have
+ * a page of their own (movement/MovementPage.tsx), which a card beside these opens.
  */
-import { INTERNAL_CONTENT, MOVEMENT_MAP_OPEN, SALTERN_OPEN } from "../internal";
+import { INTERNAL_CONTENT, SALTERN_OPEN } from "../internal";
 import type { MapId } from "../types";
+import type { PlaceId } from "./play/play-places";
 
 export type MenuMode = {
   id: string;
@@ -20,7 +22,7 @@ export type MenuMode = {
   /** Two or three words under the name on its picture. */
   short: string;
   /** Practice map this mode loads; leave out while the mode is not built. */
-  mapId?: MapId;
+  mapId?: PlaceId;
   /** Listed only on the dev server or with `?internal` in the URL. */
   internal?: boolean;
 };
@@ -46,15 +48,6 @@ export const MENU_MODES: readonly MenuMode[] = [
     summary: "Eight slow drones, close together. Pull your spray from one to the next.",
     short: "Flying targets",
     mapId: "drones",
-  },
-  {
-    id: "movement-lab",
-    name: "Movement",
-    summary: "Eighteen short stations teach you to slide, climb and bounce. Then a course against the clock.",
-    short: "Slide and climb",
-    mapId: "lab",
-    // Listed for everybody once the switch in internal.ts says so.
-    internal: !MOVEMENT_MAP_OPEN,
   },
   {
     id: "saltern",

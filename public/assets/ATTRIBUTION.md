@@ -36,6 +36,9 @@ Cut and levelled from Freesound recordings by `scripts/audio/make_hit_sounds.py`
 | `footsteps/hall/*.ogg`, `footsteps/moves.flac` (steps, jump, landing, slide, kick off a wall, throw off a ledge) | [465299, concrete footsteps](https://freesound.org/s/465299/) | SoftDistortionFX | CC0 1.0 |
 | `footsteps/moves.flac` (the sleeve in the kick and the throw) | [719963, grab leather, soft](https://freesound.org/s/719963/) | Kinoton | CC0 1.0 |
 | `footsteps/moves.flac` (the air in the throw) | [181906, short swooshes 2](https://freesound.org/s/181906/) | CapsLok | CC0 1.0 |
+| `moves/run.flac` (checkpoint and finish of a movement map) | [854142, carabiner](https://freesound.org/s/854142/) | Oldome | CC0 1.0 |
+| `moves/run.flac` (the finish) | [262516, metal sheet hit](https://freesound.org/s/262516/) | stereo-surgeon | CC0 1.0 |
+| `moves/run.flac` (the weight of the checkpoint; the air and the clothes of a fall) | [465299](https://freesound.org/s/465299/), [181906](https://freesound.org/s/181906/), [719963](https://freesound.org/s/719963/) | SoftDistortionFX, CapsLok, Kinoton | CC0 1.0 |
 | `footsteps/moves.flac` (crouch), out of `weapons/reload/common/magPouch_1..2.wav` | [435404](https://freesound.org/s/435404/), [536231](https://freesound.org/s/536231/), [555153](https://freesound.org/s/555153/) | moosegravy, Rudmer_Rotteveel, nomerodin1 | CC0 1.0 |
 | `ui/hover.flac`, `ui/press.flac`, out of `weapons/reload/pistol/dryfire.wav` and `weapons/reload/boltAction/dryfire.wav` | [589848](https://freesound.org/s/589848/), [249161](https://freesound.org/s/249161/) | NoonerBear, MHockett | CC0 1.0 |
 

@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { isCardPhase, useRun } from "../challenges/run-store";
 import type { ControlBindings, CrosshairSettings, HudOverlayToggles } from "../types";
 import { useDevice } from "../input/hands";
 import type { WeaponLoadout } from "../weapons/catalog";
 import { getLoadoutSight, isScope } from "../weapons/sight-choice";
+import { useIsCardUp } from "./card-up";
 import type { CombatHudState } from "./combat-hud-state";
 import { Crosshair, GunCrosshairs } from "./Crosshair";
 import { GunHud } from "./GunHud";
@@ -28,6 +28,8 @@ type CombatHudProps = {
   /** The gun menu is open. */
   pickingGuns: boolean;
   isAimingDownSight: boolean;
+  /** The map has guns; else their plates and the word how to get one are not there. */
+  guns: boolean;
   /** The settings window: it sits in the middle of the screen. */
   children?: ReactNode;
 };
@@ -43,11 +45,11 @@ export function CombatHud({
   paused,
   pickingGuns,
   isAimingDownSight,
+  guns,
   children,
 }: CombatHudProps) {
   const { activeWeapon, boltCycle, aimingState } = state;
-  // The result of a challenge stands in the middle of the screen.
-  const cardUp = isCardPhase(useRun().phase);
+  const cardUp = useIsCardUp();
   // The buttons on the glass have the guns and the stance on them (hud/touch/TouchHud.tsx).
   const onGlass = useDevice() === "touch";
   const scopeVisible = isAimingDownSight && aimingState.scoped;
@@ -90,9 +92,9 @@ export function CombatHud({
         {visible && !paused && panels.stanceSign && !onGlass
           ? <StanceSign walkKey={keybinds.walkModifier} />
           : null}
-        {visible && !paused && !onGlass ? <GunHud keybinds={keybinds} loadout={loadout} /> : null}
+        {guns && visible && !paused && !onGlass ? <GunHud keybinds={keybinds} loadout={loadout} /> : null}
         {/* Mounted for the whole run, also behind a pause: a new start is a new one. */}
-        {visible ? <GunPrompt hidden={paused} menuOpen={pickingGuns} /> : null}
+        {guns && visible ? <GunPrompt hidden={paused} menuOpen={pickingGuns} /> : null}
       </div>
       {visible && !paused ? <KillPulse /> : null}
     </>

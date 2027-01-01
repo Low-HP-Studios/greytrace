@@ -69,10 +69,10 @@ test("target colour and window mode are kept, unknown values are not", () => {
   assert.equal(parse({ windowMode: "borderless" }).windowMode, "fullscreen");
 });
 
-test("a save that ended on the old movement course starts on the range", () => {
+test("a save that ended on a movement map starts on the range: they have a page of their own", () => {
   const read = (selectedMapId) => parsePersistedSettings({ settings: {}, selectedMapId }).selectedMapId;
   assert.equal(read("course"), "range");
-  assert.equal(read("lab"), "lab");
+  for (const id of ["lab", "inlet", "standpipe"]) assert.equal(read(id), "range");
   assert.equal(read("saltern"), "saltern");
 });
 

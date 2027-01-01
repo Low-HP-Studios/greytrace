@@ -240,6 +240,11 @@ html {
   font-weight: 500;
 }
 
+/* A movement map has no End run: the other one takes the row. */
+.gt-settings-run > :only-child {
+  grid-column: 1 / -1;
+}
+
 /* No room for it beside both buttons. */
 @media (max-width: 1279px) {
   .gt-settings-run small {

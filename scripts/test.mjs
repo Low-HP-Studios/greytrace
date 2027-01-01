@@ -19,7 +19,7 @@ const RUN_LIMIT_MS = 240_000;
 const [, part, parts] = process.argv[2]?.match(/^--part=(\d+)\/(\d+)$/) ?? [];
 const filter = part ? "" : process.argv[2] ?? "";
 /** These play whole runs of the body or the hands: about eight times as long for their size. */
-const LONG = /claw|knife|trick|movement-lab|live-maps|map-walk|punch|parkour|footing|third-camera/;
+const LONG = /claw|knife|trick|movement-lab|live-maps|map-walk|punch|parkour|footing|third-camera|moves/;
 const folder = fileURLToPath(new URL("../tests/", import.meta.url));
 let files = (await readdir(folder))
   .filter((name) => name.endsWith(".test.mjs") && name.includes(filter))

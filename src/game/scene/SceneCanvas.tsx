@@ -12,6 +12,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
+import { getMovementMap } from "../../sim/maps/moves";
+import type { MovementMapId } from "../../sim/maps/moves/movement-map";
 import type { AudioVolumeSettings } from "../Audio";
 import { markBootEvent } from "../boot-trace";
 import { CareerCounter } from "../career/CareerCounter";
@@ -37,7 +39,7 @@ import {
   RANGE_PRACTICE_MAP,
   type PracticeMapDefinition,
 } from "./practice-maps";
-import { CANVAS_CAMERA, CANVAS_GL } from "./scene-constants";
+import { CANVAS_CAMERA, CANVAS_GL, CHARACTER_MODEL_URL } from "./scene-constants";
 import { compileAhead } from "./runtime/compile-ahead";
 import { KeptPlay } from "./runtime/kept-play";
 import { countProbeRender } from "./runtime/perf-probe";
@@ -60,6 +62,9 @@ import { isPhone } from "../phone/phone-profile";
 import { useCalmSize } from "../phone/use-calm-size";
 import { LabController } from "./lab/LabController";
 import { LabStatic } from "./lab/LabStatic";
+import { MovesController } from "./moves/MovesController";
+import { MovesGhost } from "./moves/MovesGhost";
+import { MovesStatic } from "./moves/MovesStatic";
 import { RANGE_BOTS } from "./playground/bot-arena";
 import { PlaygroundBots } from "./playground/PlaygroundBots";
 import { PlaygroundController } from "./playground/PlaygroundController";
@@ -269,7 +274,10 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   // Sea, sky, palms and sand belong to the two maps outdoors: they come with the first of them that is picked.
   const [outdoorMap, setOutdoorMap] = useState<PracticeMapDefinition | null>(null);
   if (renderedPracticeMap.land && outdoorMap !== renderedPracticeMap) setOutdoorMap(renderedPracticeMap);
-  const indoors = renderedPracticeMap.world === "range";
+  const onRange = renderedPracticeMap.world === "range";
+  /** Under a roof: the halls of the range and those of the movement maps. */
+  const indoors = !renderedPracticeMap.land;
+  const movesMap = renderedPracticeMap.world === "moves" ? getMovementMap(renderedPracticeMap.id as MovementMapId) : null;
   // The range is always built, its dummies and shaders are loaded behind the loading screen;
   // the movement map from the first time it is picked.
   const [movementBuilt, setMovementBuilt] = useState(false);
@@ -318,7 +326,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   useEffect(() => {
     // On another map the range's targets only rest, with all sections off: taking them out would
     // cost their models and shaders, and a long way back.
-    targetStore.load((practiceMap.world === "movement" ? RANGE_PRACTICE_MAP : practiceMap).targets);
+    targetStore.load((practiceMap.world === "movement" || practiceMap.world === "moves" ? RANGE_PRACTICE_MAP : practiceMap).targets);
     return () => targetStore.cancelRespawns();
   }, [practiceMap, targetStore]);
 
@@ -396,7 +404,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
           </WorldGroup>
         )
         : null}
-      <WorldGroup name="range-world" shown={indoors}>
+      <WorldGroup name="range-world" shown={onRange}>
         <RangeHall
           quality={environmentQuality}
           shadows={sunShadows}
@@ -452,7 +460,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
           </WorldGroup>
         )
         : null}
-      <PlayKeys enabled={isPlaying && gameplayInputEnabled} bots={practiceMap.world !== "movement"} />
+      <PlayKeys enabled={isPlaying && gameplayInputEnabled} bots={practiceMap.world !== "movement" && practiceMap.world !== "moves"} guns={practiceMap.world !== "moves"} />
       {practiceMap.world === "range"
         ? (
           <PlaygroundController
@@ -477,6 +485,29 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         : null}
       {practiceMap.world === "saltern" && salternBots
         ? <SalternController kept={kept} map={practiceMap.id} bots={salternBots} phase={presentation.phase} />
+        : null}
+      {movesMap
+        ? (
+          <>
+            <WorldGroup name="moves-world" shown>
+              <MovesStatic
+                map={movesMap}
+                quality={environmentQuality}
+                shadows={settings.shadows}
+                blockShadows={sunShadows}
+                playing={isPlaying}
+                runtimeRef={runtimeRef}
+              />
+            </WorldGroup>
+            <MovesController key={movesMap.id} kept={kept} map={movesMap} runtimeRef={runtimeRef} phase={presentation.phase} />
+            <MovesGhost
+              map={movesMap}
+              choice={settings.movesGhost}
+              modelUrl={characterOverride?.modelUrl ?? CHARACTER_MODEL_URL}
+              shadows={settings.shadows}
+            />
+          </>
+        )
         : null}
       <GameplayRuntime
         ref={runtimeRef}
@@ -514,7 +545,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         targetVisualRegistryRef={targetVisualRegistryRef}
         // Contact shadow under the feet: the cheap shadow map loses them.
         contact={sunShadows ? (indoors ? 0.95 : sunProfile.fullScene ? 0.5 : 0.85) : 0}
-        polished={indoors}
+        polished={renderedPracticeMap.world === "range"}
       />
       <RunDirector kept={kept} runtimeRef={runtimeRef} store={targetStore} loadout={settings.loadout} />
       <CareerCounter runtimeRef={runtimeRef} enabled={isPlaying && gameplayInputEnabled} />

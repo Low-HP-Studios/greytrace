@@ -45,8 +45,8 @@ type SettingsModalProps = {
   resumeKey: string;
   onResume: () => void;
   onReturnToLobby: () => void;
-  /** Behind the pause menu a challenge waits; null: none. */
-  run: { onRestart: () => void; onEnd: () => void } | null;
+  /** Behind the pause menu a challenge or a run on a movement map waits, which has no free play to end it for; null: none. */
+  run: { onRestart: () => void; onEnd: (() => void) | null } | null;
   onClose: () => void;
 };
 
@@ -358,9 +358,13 @@ export function SettingsModal({
                   ? (
                     <div className="gt-settings-run">
                       <button type="button" className="gt-btn" onClick={run.onRestart}>Restart run</button>
-                      <button type="button" className="gt-btn gt-btn--quiet" onClick={run.onEnd}>
-                        End run{hasKeys && device === "mouse" ? <small>Backspace</small> : null}
-                      </button>
+                      {run.onEnd
+                        ? (
+                          <button type="button" className="gt-btn gt-btn--quiet" onClick={run.onEnd}>
+                            End run{hasKeys && device === "mouse" ? <small>Backspace</small> : null}
+                          </button>
+                        )
+                        : null}
                     </div>
                   )
                   : (

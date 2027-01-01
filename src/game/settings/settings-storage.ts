@@ -22,6 +22,7 @@ import {
   type PixelRatioScale,
   type SightSettings,
 } from "../types";
+import { GHOST_CHOICES } from "../moves/ghost-choice";
 import { isPhone } from "../phone/phone-profile";
 import { FIXED_KEYS } from "./key-conflicts";
 import { PIXEL_RATIO_OPTIONS } from "./settings-constants";
@@ -269,6 +270,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   gunHand: "right",
   missRing: true,
   boostTiming: true,
+  movesGhost: "best",
   voice: true,
   fov: DEFAULT_FOV,
   pictureShape: "screen",
@@ -588,6 +590,7 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
       gunHand: settings.gunHand === "left" ? "left" : "right",
       missRing: readBoolean(settings.missRing, defaults.settings.missRing),
       boostTiming: readBoolean(settings.boostTiming, defaults.settings.boostTiming),
+      movesGhost: GHOST_CHOICES.find((choice) => choice === settings.movesGhost) ?? defaults.settings.movesGhost,
       voice: readBoolean(settings.voice, defaults.settings.voice),
       sensitivity: {
         look: readClampedNumber(

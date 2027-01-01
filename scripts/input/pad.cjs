@@ -345,9 +345,9 @@ const scenes = {
   },
 
   async melee(options, check, shoot) {
-    const saved = (loadout, selectedMapId = "range") => ({
+    const saved = (loadout) => ({
       "greytrace.settings.v2": JSON.stringify({
-        selectedMapId, settings: { graphicsPreset: "low", windowMode: "windowed", loadout: { primary: "forge", sidearm: "wren", ...loadout } },
+        settings: { graphicsPreset: "low", windowMode: "windowed", loadout: { primary: "forge", sidearm: "wren", ...loadout } },
       }),
     });
     /** Right before the nearest dummy, or on the free sand behind it. */
@@ -586,9 +586,13 @@ const scenes = {
       await cutter.close();
     }
 
-    const lab = await start({ ...options, storage: saved({}, "lab") });
+    const lab = await start({ ...options, storage: saved({}) });
     try {
       const { pad, page, wait } = lab;
+      for (const button of [".gt-mode-option.is-page", '.gt-mv [data-option="lab"]']) {
+        await page.evaluate((selector) => document.querySelector(selector).click(), button);
+        await wait(500);
+      }
       await lab.play();
       const hud = () => page.evaluate(() => { const { helpOpen, botDifficulty } = window.__playground.hud(); return { helpOpen, botDifficulty }; });
       const first = await hud();

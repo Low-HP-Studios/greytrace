@@ -29,6 +29,7 @@ export async function preloadPracticeMapAssets(
     case "range":
     case "movement":
     case "saltern":
+    case "moves":
       break;
   }
 

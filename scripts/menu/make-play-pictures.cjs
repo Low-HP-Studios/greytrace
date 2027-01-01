@@ -1,6 +1,6 @@
 /**
  * Takes the pictures of the menu's Play page out of the game itself, without a window: for every place a large one
- * to stand behind the page and a small one for its card (public/assets/menu/hero-*.webp, tile-*.webp), and the drone
+ * to stand behind the page and a small one for its card (public/assets/menu/hero-*.webp, tile-*.webp; the movement maps have a script of their own, scripts/moves/make-pictures.cjs), and the drone
  * one can shoot there (drone.webp). Nobody is in the large ones: the menu draws the player's own figure into them,
  * with the camera they were taken with. Cameras and places: src/game/menu/play/play-places.ts.
  *
@@ -133,13 +133,19 @@ async function takePlace(browser, address, place, { map, hero, tile, wanted }) {
   }, SETTINGS, map);
   await page.goto(`${address}?picture&movedebug&movement&saltern`);
   await page.waitForSelector(".gt-play.is-go:not(:disabled)", { timeout: 90_000 });
-  // The map he had picked last time is picked again.
+  // The map he had picked last time is picked again; the stations are on the page of the movement maps.
+  if (map === "lab") {
+    await page.$eval(".gt-mode-option.is-page", (card) => card.click());
+    await page.waitForSelector('.gt-mv [data-option="lab"]');
+    await page.$eval('.gt-mv [data-option="lab"]', (row) => row.click());
+  }
   await page.$eval(".gt-play.is-go", (button) => button.click());
   await page.waitForFunction(() => window.__picture && window.__moveDebug && document.querySelector(".phase-playing"), { timeout: 60_000 });
   await page.addStyleTag({ content: ".app-shell > :not(.game-canvas), .app-shell > :not(.game-canvas) * { visibility: hidden !important }" });
 
   const made = {};
   for (const [kind, shot] of Object.entries({ hero, tile })) {
+    if (!shot) continue;
     await page.evaluate((to, behind) => {
       window.__picture.aim(to);
       const [x, y, z] = to.at;

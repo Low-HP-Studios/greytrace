@@ -220,7 +220,8 @@ const parts = {
       await time("body Male", () => tapPage("Male"), 4000);
       await tapPage("Play");
       await wait(800);
-      for (const map of ["Saltern", "Movement"]) {
+      for (const map of ["Saltern", "Stations"]) {
+        if (map === "Stations") await tapPage("Movement");
         await tapPage(map);
         const from = Date.now();
         await tapPage(".gt-play");

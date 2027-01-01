@@ -1,4 +1,5 @@
 import type { PadSettings } from './input/pad/pad-settings';
+import type { GhostChoice } from './moves/ghost-choice';
 import type { TouchSettings } from './settings/touch/touch-settings';
 import type { SuitChoice } from './suits/catalog';
 import type { WeaponLoadout } from './weapons/catalog';
@@ -16,11 +17,13 @@ export type WindowMode = "windowed" | "fullscreen";
 export type PictureShape = "screen" | "16:10" | "4:3" | "5:4";
 /**
  * "range" is the range with the default spawn; "bots" and "drones" are the same
- * map spawning in that area. "lab" is the movement map, "saltern" the salt works (practice-maps.ts).
+ * map spawning in that area. "lab" is the movement map, "saltern" the salt works,
+ * "inlet" and "standpipe" the movement maps against the clock (practice-maps.ts).
  */
-export type MapId = "range" | "bots" | "drones" | "lab" | "saltern";
+export type MapId = "range" | "bots" | "drones" | "lab" | "saltern" | "inlet" | "standpipe";
 export const DEFAULT_PRACTICE_MAP_ID: MapId = "range";
-export const PRACTICE_MAP_IDS: readonly MapId[] = ["range", "bots", "drones", "lab", "saltern"];
+/** What can be picked under Play and is saved. The movement maps have a page of their own (menu/movement/). */
+export const PRACTICE_MAP_IDS: readonly MapId[] = ["range", "bots", "drones", "saltern"];
 
 export type ExperiencePhase = 'menu' | 'playing';
 
@@ -271,6 +274,8 @@ export type GameSettings = {
   missRing: boolean;
   /** The sign round the crosshair that says when to press jump again for the boost off a ledge (hud/boost-timing.ts). */
   boostTiming: boolean;
+  /** Whom he races on the movement maps (moves/ghost-choice.ts). */
+  movesGhost: GhostChoice;
   /** The body he plays is heard when he punches (audio/fight-voice.ts). */
   voice: boolean;
   /** Up and down, in degrees; the settings show it from side to side (settings/view-size.ts). */

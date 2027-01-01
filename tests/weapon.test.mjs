@@ -6,6 +6,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 const { getSwitchMs, WeaponSystem } = await loadModule("/src/game/Weapon.ts");
 const { getWeapon, WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
 
+/** Far ahead of the real clock, which the gun asks, too: a test process can be older than 100 s. */
 const START_MS = 10_000_000;
 const camera = new THREE.PerspectiveCamera();
 camera.updateMatrixWorld();

@@ -6,7 +6,7 @@ import { useFocusLayer } from "../../input/focus/use-focus-layer";
 import { useDevice } from "../../input/hands";
 import { ASSIST_STRENGTHS } from "../../input/pad/pad-settings";
 import { REPORT_OPEN } from "../../internal";
-import { openGunRack, resumeSession } from "../../session";
+import { openGunRack, playHasGuns, resumeSession } from "../../session";
 import { ChipField } from "../../settings/pad/ChipField";
 import { SettingsModal } from "../../settings/SettingsModal";
 import { DEFAULT_TOUCH_SETTINGS, getButtonHint, TOUCH_LIMITS, type TouchSettings } from "../../settings/touch/touch-settings";
@@ -36,9 +36,9 @@ export function PhonePause(props: PhonePauseProps) {
   const device = useDevice();
   // As he paused: a finger after a key would else move the button away from under itself.
   const [hasEditor] = useState(device === "touch");
-  const [hasGuns] = useState(device !== "mouse");
+  const [hasGuns] = useState(device !== "mouse" && playHasGuns());
   /** Two in a row: with an even number before it the last one has a row of its own. */
-  const isBackAlone = (Number(hasGuns) + 1 + (run ? 2 : 1) + Number(hasEditor)) % 2 === 0;
+  const isBackAlone = (Number(hasGuns) + 1 + (run?.onEnd ? 2 : 1) + Number(hasEditor)) % 2 === 0;
   const setTouch = (part: Partial<TouchSettings>) =>
     setSettings((prev) => ({ ...prev, touch: { ...prev.touch, ...part } }));
   const tilt = useTiltChoice(touch.tilt, setTouch);
@@ -101,7 +101,7 @@ export function PhonePause(props: PhonePauseProps) {
           ? (
             <>
               <button type="button" className="gt-btn" onClick={run.onRestart}>Restart run</button>
-              <button type="button" className="gt-btn" onClick={run.onEnd}>End run</button>
+              {run.onEnd ? <button type="button" className="gt-btn" onClick={run.onEnd}>End run</button> : null}
             </>
           )
           : null}

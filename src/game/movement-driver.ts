@@ -153,6 +153,11 @@ export class MovementDriver {
   /** Spawn or teleport. `keepKeys`: held keys and crouch stay. */
   place(x: number, y: number, z: number, yaw: number, keepKeys: boolean) {
     this.sim.reset(x, y, z, yaw, keepKeys);
+    this.forget();
+  }
+
+  /** Nothing of the way here counts for the view any more. */
+  private forget() {
     this.slideLeftAtMs = -Infinity;
     this.dipDepth = this.kickDepth = 0;
     this.actionKind = "none";
@@ -177,6 +182,8 @@ export class MovementDriver {
     const wasSliding = this.sim.view.slide.active;
     const view = this.sim.advance(nowMs, yaw);
     this.fellOut = false;
+    // The rules of a map put him somewhere else (a fall on a movement map).
+    if (this.sim.placedYaw !== null) this.forget();
     const { items, count } = this.sim.events;
     for (let i = 0; i < count; i += 1) {
       const event = items[i];

@@ -3,6 +3,7 @@
  * and where the player's own figure stands in them, which the menu draws over the picture with the same camera
  * (menu/inspector/place-view.ts). Plain numbers, in the metres and directions of the maps.
  */
+import type { MovementMapId } from "../../../sim/maps/moves/movement-map";
 import type { MapId } from "../../types";
 
 /** Width by height of every picture here. */
@@ -25,13 +26,17 @@ export type Wanted = { count: number; from: number; to: number; metres: number }
 /** `feet`: where he stands; `yaw`: where he looks. */
 export type Standing = { feet: readonly [x: number, y: number, z: number]; yaw: number };
 
+/** The places with pictures of their own; those of the movement maps are made by scripts/moves/make-pictures.cjs. */
+export type PlaceId = Exclude<MapId, MovementMapId>;
+
 export type PlayPlace = {
   /** The map the pictures are taken on. */
-  map: MapId;
+  map: PlaceId;
   light: "hall" | "day";
   hero: PictureShot;
   man: Standing;
-  tile: PictureShot;
+  /** For its card on Play. */
+  tile?: PictureShot;
   wanted?: { hero: Wanted; tile: Wanted };
 };
 
@@ -57,7 +62,7 @@ function beside(feet: Standing["feet"], yaw: number): Pick<PlayPlace, "hero" | "
   };
 }
 
-export const PLAY_PLACES: Record<MapId, PlayPlace> = {
+export const PLAY_PLACES: Record<PlaceId, PlayPlace> = {
   range: { map: "range", light: "hall", ...beside([0, 0, 0], -39.3), tile: shot([0.6, 1.5, -4], 3, -5, 27) },
   bots: {
     map: "bots",
@@ -67,8 +72,8 @@ export const PLAY_PLACES: Record<MapId, PlayPlace> = {
     wanted: { hero: { count: 3, from: 0.36, to: 0.7, metres: 30 }, tile: { count: 3, from: 0.15, to: 0.85, metres: 26 } },
   },
   drones: { map: "drones", light: "hall", ...beside([-56, 0, -4.5], -18), tile: shot([-57, 2.1, -5.5], -2, 0, 38) },
-  // Inlet takes its place once it is there: give its map here and another spot, and run the script again.
-  lab: { map: "lab", light: "day", ...beside([-45.5, 0, 76], -33), tile: shot([-45.5, 1.5, 76], -18, -4, 36) },
+  // Behind the stations on the page of the movement maps.
+  lab: { map: "lab", light: "day", ...beside([-45.5, 0, 76], -33) },
   saltern: {
     map: "saltern",
     light: "day",

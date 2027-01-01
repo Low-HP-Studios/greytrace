@@ -4,7 +4,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 
 const look = await loadModule("/src/game/menu/customize/looking-at.ts");
 const { addBack, stepBack } = await loadModule("/src/game/menu/back.ts");
-const { MENU_TABS } = await loadModule("/src/game/menu/menu-tabs.ts");
+const { MENU_TABS, tabOf } = await loadModule("/src/game/menu/menu-tabs.ts");
 const { DEFAULT_SUIT } = await loadModule("/src/game/suits/catalog.ts");
 
 const LOADOUT = { primary: "arc", sidearm: "wren", finishes: { arc: "regatta" }, sights: { arc: "dot" } };
@@ -81,6 +81,8 @@ describe("a step back in the menu", () => {
 describe("the pages of the menu", () => {
   it("has the five of them, Play first", () => {
     assert.deepEqual(MENU_TABS.map(({ label }) => label), ["Play", "Challenges", "Customize", "Store", "Career"]);
+    assert.ok(MENU_TABS.every(({ id }) => tabOf(id) === id));
+    assert.equal(tabOf("movement"), "play", "its page is opened by a card on Play");
     assert.equal(MENU_TABS[0].id, "play");
   });
 });

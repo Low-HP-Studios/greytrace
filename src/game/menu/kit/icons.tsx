@@ -19,4 +19,7 @@ export const FullscreenIcon = ({ active }: { active: boolean }) => (
 
 export const TickIcon = () => <Icon className="is-tick"><path d="M4.5 12.5l5 5L19.5 7" /></Icon>;
 
+/** To a page of its own, or `back` from it. */
+export const ArrowIcon = ({ back }: { back?: boolean }) => <Icon><path d={back ? "M20 12H5M11 5.5L4.5 12l6.5 6.5" : "M4 12h15M13 5.5l6.5 6.5-6.5 6.5"} /></Icon>;
+
 export const PersonIcon = () => <Icon><path d="M12 12a4 4 0 100-8 4 4 0 000 8zM4.5 20c.7-3.6 3.7-5.5 7.5-5.5s6.8 1.9 7.5 5.5" /></Icon>;

@@ -5,10 +5,9 @@ import type { SuitChoice } from "../../suits/catalog";
 import { getLoadoutFinish, type WeaponLoadout } from "../../weapons/catalog";
 import { getMeleeLook } from "../../weapons/melee-looks";
 import { getLoadoutSight } from "../../weapons/sight-choice";
-import type { MapId } from "../../types";
 import { cutPicture } from "../inspector/place-view";
 import { useInspector } from "../inspector/use-inspector";
-import { MAN_FROM, PLAY_PLACES } from "./play-places";
+import { MAN_FROM, type PlaceId, PLAY_PLACES } from "./play-places";
 
 /** Whoever presses Play at once does not pay for him, ms. */
 const HEAD_START_MS = 500;
@@ -25,7 +24,7 @@ const isStill = () => isPhone || window.matchMedia("(prefers-reduced-motion: red
  * On a phone he is drawn once and then stands still.
  */
 export function Figure({ place, characterId, suit, loadout, canLoad }: {
-  place: MapId;
+  place: PlaceId;
   characterId: string;
   suit: SuitChoice;
   loadout: WeaponLoadout;

@@ -417,6 +417,18 @@ html[data-hall]:not([data-phone]) {
   cursor: pointer;
 }
 
+/* The places are one group of choices; the card beside them opens a page. */
+.gt-mode-select > [role='radiogroup'] {
+  display: contents;
+}
+
+.gt-mode-option > .gt-icon {
+  position: absolute;
+  right: 0.9rem;
+  bottom: 0.9rem;
+  z-index: 1;
+}
+
 /* Its picture comes a little nearer under the mouse. */
 .gt-mode-option > i {
   position: absolute;

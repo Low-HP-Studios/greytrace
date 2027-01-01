@@ -156,6 +156,7 @@ import { gunAside, gunIsFree, PunchHand, viewNod } from "./runtime/punch-hand";
 import { isReallyInAir, type PunchLook, type PunchSituation, Punches } from "./runtime/punches";
 import { footstepSurfaceAt } from "./beach/beach-layout";
 import { hallStepAt } from "./hall/halls";
+import { takeMovesAction } from "./moves/moves-play";
 import { publishSpread, showCrosshairAhead } from "../hud/spread-readout";
 import { showBoost } from "../hud/boost-events";
 import { boostTiming, countBoost, drawBoostSign } from "../hud/boost-sign";
@@ -367,7 +368,8 @@ const loadGunSounds = (id: LoadedGun["id"], look: GunLook | null) =>
   sharedAudioManager.loadGunSounds(id, look?.sounds ?? null, look?.hitSound ?? null);
 
 /** What his feet sound like there: steps, jumps, landings and slides all ask here. */
-const groundUnder = (world: PracticeMapDefinition["world"], y: number, z: number) => world === "range" ? hallStepAt(y, z) : footstepSurfaceAt(y);
+const groundUnder = (world: PracticeMapDefinition["world"], y: number, z: number) =>
+  world === "moves" ? "concrete" : world === "range" ? hallStepAt(y, z) : footstepSurfaceAt(y);
 
 export const GameplayRuntime = forwardRef<
   GameplayRuntimeHandle,
@@ -1010,6 +1012,7 @@ export const GameplayRuntime = forwardRef<
 
   const handleAction = useCallback(
     (action: string) => {
+      if (takeMovesAction(action)) return;
       const weapon = weaponRef.current;
       if (action === "equipRifle" || action === "equipSniper" || action === "unarm" || action === "otherGun") {
         if (runKeys.current.otherGun()) return;
@@ -1147,8 +1150,9 @@ export const GameplayRuntime = forwardRef<
   const realController = usePlayerController({
     kept,
     collisionRects: practiceMap.collisionRects,
-    collisionCircles: targetBlockers,
+    collisionCircles: practiceMap.circles ?? targetBlockers,
     blockingVolumes: practiceMap.blockingVolumes,
+    cameraVolumes: practiceMap.cameraVolumes,
     jumpPads: practiceMap.jumpPads,
     worldBounds: practiceMap.playerBounds ?? practiceMap.worldBounds,
     spawnPosition,
@@ -2430,7 +2434,9 @@ export const GameplayRuntime = forwardRef<
     const worldState = weapon.getWorldState();
     const displayedSlot = resolveDisplayedSlot(switchState, forcedDisplaySlot);
     // On the way into the eye as long as the back they hang on is in the picture.
-    const showBackSlots = presentation.phase === "playing" && (!firstPerson || viewLerp < BACK_GONE_FROM);
+    // On a movement map he carries none.
+    const carries = presentation.phase === "playing" && practiceMap.world !== "moves";
+    const showBackSlots = carries && (!firstPerson || viewLerp < BACK_GONE_FROM);
     const backWeaponAttach = backWeaponAttachRef.current;
     const slingBone = characterBackBoneRef.current;
     let backWeaponAnchor = backWeaponAnchorRef.current;
@@ -2466,7 +2472,7 @@ export const GameplayRuntime = forwardRef<
     const slotBOnThigh = holstersOnThigh(gunsRef.current.slotB, thighAttach);
     // The legs stay solid in first person (runtime/fp-body.ts), so the thigh
     // holster stays too; back slings would hang over the camera there.
-    const showThigh = presentation.phase === "playing";
+    const showThigh = carries;
     const showBackSlotA =
       (slotAOnThigh ? showThigh : showBackSlots && backWeaponAttach !== null) &&
       worldState.loadout.slotA.hasWeapon &&

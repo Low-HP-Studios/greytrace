@@ -1,12 +1,12 @@
 import { type GlassArea, type Placed, placeSign, type SignPlace } from "../../../sim/input/touch/layout";
-import { isRunCardUp } from "../../challenges/run-store";
 import { gameNow } from "../../game-clock";
+import { isCardUp } from "../../hud/card-up";
 import { getLoadoutHud, subscribeLoadoutHud } from "../../hud/loadout-hud-store";
-import { getSession, isHeldByHands } from "../../session";
+import { getSession, isHeldByHands, playHasGuns } from "../../session";
 import { handSettings, onHandSettings } from "../hand-settings";
 import { hands } from "../hands";
 import { setTouchLayer } from "../poll";
-import { getSeenShare, placePlates, splitPlates } from "./layouts";
+import { getSeenShare, placePlates, splitPlates, splitRunPlates } from "./layouts";
 import { TiltReader } from "./tilt-reader";
 import { TOUCH } from "./touch-numbers";
 import { type GlassPlace, TouchPlay } from "./touch-play";
@@ -71,7 +71,7 @@ export type GlassParts = {
 
 const isOpen = () => {
   const session = getSession();
-  return session.by === "touch" && isHeldByHands(session) && !isRunCardUp();
+  return session.by === "touch" && isHeldByHands(session) && !isCardUp();
 };
 
 /** Listens and paints until the returned function is called. */
@@ -84,7 +84,9 @@ export function attachGlass({ root, safe, ring, nub, sign, zoom }: GlassParts): 
     if (!area) return;
     const { touch } = handSettings;
     whole = area;
-    touchPlay.lay(area, splitPlates(placePlates(area, touchPlay.perMm, touch), isShortWide()));
+    const plates = placePlates(area, touchPlay.perMm, touch);
+    const hasGuns = playHasGuns();
+    touchPlay.lay(area, hasGuns ? splitPlates(plates, isShortWide()) : splitRunPlates(plates), !hasGuns);
     glass = touchPlay.placed.map((button) => {
       const { place } = button;
       const seen = getSeenShare(touch, place === "longGun" || place === "shortGun" ? "plates" : place);

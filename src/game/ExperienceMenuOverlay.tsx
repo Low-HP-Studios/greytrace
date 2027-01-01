@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react
 import { MenuFrame } from "./menu/MenuFrame";
 import { CareerPage } from "./career/CareerPage";
 import { type ChallengePick, ChallengesPage } from "./challenges/ChallengesPage";
+import { hands } from "./input/hands";
 import { padFocus } from "./input/focus/focus-move";
 import { askToLook } from "./menu/customize/ask-to-look";
 import { CharacterPart } from "./menu/customize/CharacterPart";
@@ -15,6 +16,8 @@ import { holdInspector } from "./menu/inspector/use-inspector";
 import { getListedMenuModes, getModeForMap, isModePlayable, type MenuMode } from "./menu/menu-modes";
 import { getBackdrop } from "./menu/menu-pictures";
 import type { CustomizePart, MenuTab } from "./menu/menu-tabs";
+import { MovementPage, type MovementPick } from "./menu/movement/MovementPage";
+import type { GhostChoice } from "./moves/ghost-choice";
 import { Figure } from "./menu/play/Figure";
 import { PlayPage } from "./menu/play/PlayPage";
 import { type StorePiece, StorePage } from "./menu/store/StorePage";
@@ -34,6 +37,11 @@ type ExperienceMenuOverlayProps = {
   challengePick: ChallengePick;
   onChallengePick: (pick: ChallengePick) => void;
   onStartChallenge: () => void;
+  movementPick: MovementPick;
+  onMovementPick: (pick: MovementPick) => void;
+  onStartMovement: (pick: MovementPick) => void;
+  movesGhost: GhostChoice;
+  onMovesGhost: (ghost: GhostChoice) => void;
   onOpenSettings: () => void;
   /** The settings window covers it: no key or Tab reaches the menu. */
   behindSettings: boolean;
@@ -57,6 +65,7 @@ type ExperienceMenuOverlayProps = {
 const STARTS: Record<Exclude<MenuTab, "customize"> | CustomizePart, string> = {
   play: ".gt-playpage .gt-play",
   challenges: '.gt-ch-list [aria-checked="true"]',
+  movement: '.gt-mv [role="radio"][aria-checked="true"]',
   store: ".gt-locker .gt-play",
   career: '.gt-cr-kinds [role="radio"]',
   guns: '.gt-cz-list [aria-checked="true"]',
@@ -73,6 +82,11 @@ export function ExperienceMenuOverlay({
   challengePick,
   onChallengePick,
   onStartChallenge,
+  movementPick,
+  onMovementPick,
+  onStartMovement,
+  movesGhost,
+  onMovesGhost,
   onOpenSettings,
   behindSettings,
   selectedCharacterId,
@@ -130,6 +144,12 @@ export function ExperienceMenuOverlay({
     document.getElementById("gt-tab-challenges")?.focus();
   };
 
+  /** To the page of the movement maps and back, with the button he pressed gone. A controller finds its place by itself. */
+  const goTo = (page: "play" | "movement") => {
+    onTabChange(page);
+    if (hands.device !== "pad") document.getElementById("gt-tab-play")?.focus();
+  };
+
   const place = selectedMode.mapId ?? "range";
 
   /** From the store: he only looks at it, on the gun he has looked at there. */
@@ -149,7 +169,7 @@ export function ExperienceMenuOverlay({
       onTabChange={onTabChange}
       pageId={`page-${page}`}
       start={STARTS[page]}
-      backdrop={getBackdrop(tab, place, part)}
+      backdrop={getBackdrop(tab, tab === "movement" ? movementPick : place, part)}
       figure={tab === "play"
         ? <Figure place={place} characterId={selectedCharacterId} suit={suit} loadout={loadout} canLoad={deferredAssetsEnabled} />
         : null}
@@ -158,7 +178,7 @@ export function ExperienceMenuOverlay({
       behindSettings={behindSettings}
       playOpensFullscreen={playOpensFullscreen}
     >
-      {tab === "play" ? <PlayPage modes={modes} mode={selectedMode} onSelectMode={handleModeSelect} onEnter={onEnterPractice} /> : null}
+      {tab === "play" ? <PlayPage modes={modes} mode={selectedMode} onSelectMode={handleModeSelect} onEnter={onEnterPractice} onShowMovement={() => goTo("movement")} /> : null}
 
       {tab === "challenges"
         ? (
@@ -168,6 +188,19 @@ export function ExperienceMenuOverlay({
             pick={challengePick}
             onPick={onChallengePick}
             onStart={onStartChallenge}
+          />
+        )
+        : null}
+
+      {tab === "movement"
+        ? (
+          <MovementPage
+            pick={movementPick}
+            onPick={onMovementPick}
+            onStart={onStartMovement}
+            onBack={() => goTo("play")}
+            ghost={movesGhost}
+            onGhost={onMovesGhost}
           />
         )
         : null}
