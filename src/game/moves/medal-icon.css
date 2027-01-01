@@ -1,0 +1,40 @@
+.gt-medal {
+  flex: none;
+  height: 1.3em;
+  overflow: visible;
+  vertical-align: -0.28em;
+}
+
+.gt-medal .plate {
+  fill: var(--medal);
+}
+
+.gt-medal .light {
+  fill: #fff;
+  opacity: 0.22;
+}
+
+.gt-medal .stripe {
+  stroke: #0a1317;
+  stroke-width: 2.1;
+}
+
+.gt-medal.is-bronze {
+  --medal: #c57a45;
+}
+
+.gt-medal.is-silver {
+  --medal: #c9d3d8;
+}
+
+.gt-medal.is-gold {
+  --medal: #f0c044;
+}
+
+.gt-medal.is-none .plate {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2.6;
+  opacity: 0.55;
+}

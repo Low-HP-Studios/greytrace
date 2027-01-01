@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { isCardPhase, useRun } from "../challenges/run-store";
 import type { ControlBindings, CrosshairSettings, HudOverlayToggles } from "../types";
 import { useDevice } from "../input/hands";
 import type { WeaponLoadout } from "../weapons/catalog";
 import { getLoadoutSight, isScope } from "../weapons/sight-choice";
+import { useIsCardUp } from "./card-up";
 import type { CombatHudState } from "./combat-hud-state";
 import { Crosshair, GunCrosshairs } from "./Crosshair";
 import { GunHud } from "./GunHud";
@@ -49,8 +49,7 @@ export function CombatHud({
   children,
 }: CombatHudProps) {
   const { activeWeapon, boltCycle, aimingState } = state;
-  // The result of a challenge stands in the middle of the screen.
-  const cardUp = isCardPhase(useRun().phase);
+  const cardUp = useIsCardUp();
   // The buttons on the glass have the guns and the stance on them (hud/touch/TouchHud.tsx).
   const onGlass = useDevice() === "touch";
   const scopeVisible = isAimingDownSight && aimingState.scoped;

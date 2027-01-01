@@ -5,11 +5,13 @@ import { FightVoice, type PunchWeight, type VoiceBody } from './audio/fight-voic
 import { HitSounds, type SkinHitSoundId, type WallKind } from './audio/hit-sounds';
 import { type KnifeCue, type KnifeHit, KnifeSounds, type KnifeSwing } from './audio/knife-sounds';
 import { MeleeSounds, SWING_LANDS_MS } from './audio/melee-sounds';
+import { MOVES_SHEET, type MovesCue } from './audio/moves-sounds';
 import type { FistCue } from './melee/fist-show';
 import type { MeleeLookId } from './weapons/melee-looks';
 import { MenuSounds } from './audio/menu-sounds';
 import { RangeHold } from './audio/range-hold';
 import { type Foot, type StepSurface, SurfaceStepPlayer } from './audio/surface-steps';
+import { TakeSheet } from './audio/take-sheet';
 import { onGameFreeze } from './game-clock';
 import type { WeaponKind } from './Weapon';
 import type { WeaponId } from './weapons/catalog';
@@ -107,6 +109,7 @@ export class AudioManager {
   private readonly meleeSounds = new MeleeSounds();
   private readonly knifeSounds = new KnifeSounds();
   private readonly fightVoice = new FightVoice();
+  private readonly movesSounds = new TakeSheet(MOVES_SHEET);
   private knife: MeleeLookId | null = null;
   private uiGain: GainNode | null = null;
   private gunVoicePool: GainNode[] = [];
@@ -350,6 +353,18 @@ export class AudioManager {
 
   playLanding(surface: FootstepSurfaceKind = 'default') {
     this.feet?.land(groundOf(surface));
+  }
+
+  /** Loaded only where they are heard, on the movement maps. */
+  async prepareMovesSounds(): Promise<void> {
+    const context = this.ensureContext();
+    if (context) await this.movesSounds.load(context);
+  }
+
+  /** A run on a movement map: a checkpoint, the finish, a fall. */
+  playMovesCue(kind: MovesCue) {
+    if (!this.context || !this.hold?.canPlay || !this.footstepGain) return;
+    this.movesSounds.play(this.context, this.footstepGain, kind, { rate: 0.98 + Math.random() * 0.04 });
   }
 
   /** Null: the range cannot be heard now. */

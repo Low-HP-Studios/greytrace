@@ -255,9 +255,10 @@ export function takeInHand(slot: WeaponSlotId, gunId?: WeaponId) {
 /** The slot in the hands, or on its way there; null with empty hands. */
 export const getSlotInHand = () => scene?.getSlotInHand() ?? null;
 
-export function quitToMenu() {
+/** `keepsMouse`: another map begins at once, and the browser may not give the mouse back so soon. */
+export function quitToMenu({ keepsMouse = false } = {}) {
   dispatch("quit");
-  scene?.releasePointerLock();
+  if (!keepsMouse) scene?.releasePointerLock();
   scene?.resetForMenu();
 }
 

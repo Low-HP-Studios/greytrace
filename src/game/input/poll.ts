@@ -4,6 +4,7 @@ import { feel } from "../feel/feel";
 import { gameNow } from "../game-clock";
 import { PAD_OPEN, TOUCH_PLAY } from "../internal";
 import { isPhone } from "../phone/phone-profile";
+import { isMovesCardUp, subscribeMovesHud } from "../scene/moves/moves-play";
 import { getSession, isRangeFrozen, loseHands, subscribeSession } from "../session";
 import { assist } from "./aim-assist";
 import { type DoubleInput, watchDevices } from "./double-input";
@@ -150,10 +151,17 @@ export function attachHands(signal: AbortSignal, { pads, touches }: { pads: bool
     if (run === "running") hands.letGo(gameNow(), GO_KEEPS, true);
     else if (isRunCardUp() || before === "result" || before === "stopped") hands.letGo(gameNow(), [], true);
   });
+  let hasCard = isMovesCardUp();
+  const removeMoves = subscribeMovesHud(() => {
+    if (isMovesCardUp() === hasCard) return;
+    hasCard = !hasCard;
+    hands.letGo(gameNow(), [], true);
+  });
   const removeSettings = onHandSettings(checkLoop);
   signal.addEventListener("abort", () => {
     removeSession();
     removeRun();
+    removeMoves();
     removeSettings();
   });
   window.addEventListener("pagehide", () => feel.stop(), { signal });

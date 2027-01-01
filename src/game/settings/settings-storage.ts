@@ -25,6 +25,7 @@ import {
   type SightSettings,
   type StressModeCount,
 } from "../types";
+import { GHOST_CHOICES } from "../moves/ghost-choice";
 import { isPhone } from "../phone/phone-profile";
 import { FIXED_KEYS } from "./key-conflicts";
 import { PIXEL_RATIO_OPTIONS, STRESS_STEPS } from "./settings-constants";
@@ -272,6 +273,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   secondKeys: { ...DEFAULT_SECOND_KEYS },
   characterMotion: DEFAULT_CHARACTER_MOTION,
   missRing: true,
+  movesGhost: "best",
   voice: true,
   fov: DEFAULT_FOV,
   pictureShape: "screen",
@@ -614,6 +616,7 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         ? settings.characterMotion
         : defaults.settings.characterMotion,
       missRing: readBoolean(settings.missRing, defaults.settings.missRing),
+      movesGhost: GHOST_CHOICES.find((choice) => choice === settings.movesGhost) ?? defaults.settings.movesGhost,
       voice: readBoolean(settings.voice, defaults.settings.voice),
       sensitivity: {
         look: readClampedNumber(

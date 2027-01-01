@@ -42,7 +42,7 @@ import {
   RANGE_PRACTICE_MAP,
   type PracticeMapDefinition,
 } from "./practice-maps";
-import { CANVAS_CAMERA, CANVAS_GL } from "./scene-constants";
+import { CANVAS_CAMERA, CANVAS_GL, CHARACTER_MODEL_URL } from "./scene-constants";
 import { compileAhead } from "./runtime/compile-ahead";
 import { KeptPlay } from "./runtime/kept-play";
 import { countProbeRender } from "./runtime/perf-probe";
@@ -66,6 +66,7 @@ import { useCalmSize } from "../phone/use-calm-size";
 import { LabController } from "./lab/LabController";
 import { LabStatic } from "./lab/LabStatic";
 import { MovesController } from "./moves/MovesController";
+import { MovesGhost } from "./moves/MovesGhost";
 import { MovesStatic } from "./moves/MovesStatic";
 import { RANGE_BOTS } from "./playground/bot-arena";
 import { PlaygroundBots } from "./playground/PlaygroundBots";
@@ -502,6 +503,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
               <MovesStatic map={movesMap} practiceMap={renderedPracticeMap} shadows={settings.shadows} blockShadows={sunShadows} />
             </WorldGroup>
             <MovesController key={movesMap.id} kept={kept} map={movesMap} runtimeRef={runtimeRef} phase={presentation.phase} />
+            <MovesGhost map={movesMap} choice={settings.movesGhost} modelUrl={characterOverride?.modelUrl ?? CHARACTER_MODEL_URL} />
           </>
         )
         : null}

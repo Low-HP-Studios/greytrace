@@ -1,11 +1,13 @@
 import { useEffect, useRef } from "react";
 import { openGunRack, setPlayHasGuns } from "../../session";
+import { movesCard } from "../moves/moves-play";
 import { pressBotLevel, pressHelp, setPlayHasBots } from "./play-actions";
 import { getPlaygroundHud, setPlaygroundActive, setPlaygroundSection } from "./playground-store";
 
 /**
  * The keys of play that are the same on every map: H help, B gun rack, and N for
- * the bot level where there are bots. Also says that play is on, for the HUD.
+ * the bot level where there are bots, or the next map on the card of a run on a
+ * movement map. Also says that play is on, for the HUD.
  */
 export function PlayKeys({ enabled, bots, guns }: {
   /** Gameplay is live (playing, input enabled). */
@@ -45,7 +47,9 @@ export function PlayKeys({ enabled, bots, guns }: {
         openGunRack();
         return;
       }
-      if (event.code === "KeyN") pressBotLevel();
+      if (event.code !== "KeyN") return;
+      if (movesCard.next) movesCard.next();
+      else pressBotLevel();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);

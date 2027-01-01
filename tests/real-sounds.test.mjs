@@ -6,11 +6,12 @@ import { loadModule } from "../scripts/load-module.mjs";
 
 const { HIT_SHEET, SKIN_HIT_SHEETS, WALL_HEARD, WALL_SHEET, WallSpacing } = await loadModule("/src/game/audio/hit-sounds.ts");
 const { MOVE_SHEET, SurfaceStepPlayer } = await loadModule("/src/game/audio/surface-steps.ts");
+const { MOVES_SHEET } = await loadModule("/src/game/audio/moves-sounds.ts");
 const { CASE_SHEETS, CASE_SOUNDS, caseSheetsOf } = await loadModule("/src/game/audio/case-sounds.ts");
 const { TakeSheet } = await loadModule("/src/game/audio/take-sheet.ts");
 const { WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
 
-const SHEETS = [HIT_SHEET, ...Object.values(SKIN_HIT_SHEETS), WALL_SHEET, MOVE_SHEET, ...Object.values(CASE_SHEETS)];
+const SHEETS = [HIT_SHEET, ...Object.values(SKIN_HIT_SHEETS), WALL_SHEET, MOVE_SHEET, MOVES_SHEET, ...Object.values(CASE_SHEETS)];
 
 /** Rate, channels and samples of a FLAC, out of its first block. */
 function readFlac(url) {

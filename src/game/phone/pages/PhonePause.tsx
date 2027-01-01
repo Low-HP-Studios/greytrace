@@ -97,7 +97,7 @@ export function PhonePause(props: PhonePauseProps) {
           ? (
             <>
               <button type="button" className="gt-btn" onClick={run.onRestart}>Restart run</button>
-              <button type="button" className="gt-btn" onClick={run.onEnd}>End run</button>
+              {run.onEnd ? <button type="button" className="gt-btn" onClick={run.onEnd}>End run</button> : null}
             </>
           )
           : null}

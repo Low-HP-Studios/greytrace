@@ -154,5 +154,5 @@ export function playMap(map, route, {
     // Stuck somewhere: he asks for the checkpoint.
     if (!done && state.t - stepAt > 12) run.askBack();
   }
-  return { done, timeS: done && from === 0 && run.phase === "finished" ? run.splitsS.at(-1) : done ? state.t : null, falls, fallsAt, splits: run.splitsS, events, last: { ...state } };
+  return { done, timeS: done && from === 0 && run.phase === "finished" ? run.splitsS.at(-1) : done ? state.t : null, falls, fallsAt, splits: run.splitsS, path: run.path, events, last: { ...state } };
 }

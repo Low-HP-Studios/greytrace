@@ -1,6 +1,7 @@
 import { placeState, type MoveInput, type MoveState } from "../../movement/state";
 import { inside, type Rect } from "../../movement/world";
 import type { MovementMap } from "./movement-map";
+import { RunPath } from "./run-path";
 
 /**
  * The rules of a run on a movement map, without three or React: the clock from
@@ -8,6 +9,9 @@ import type { MovementMap } from "./movement-map";
  * again. MovementSim asks it before and after every tick, so a run is the same at
  * any frame rate, and the time at a gate is worked out inside the tick.
  */
+
+/** Times of other rules do not count: up when a run becomes shorter or longer by them, or by how fast he moves. */
+export const MOVES_RULES = 1;
 
 /** A fall costs this long, standing at the last checkpoint. The clock runs on. */
 export const FALL_WAIT_S = 0.3;
@@ -55,6 +59,8 @@ export class MovesRun {
   splitsS: number[] = [];
   /** What happened since somebody last took them (`events.length = 0`). */
   readonly events: MovesEvent[] = [];
+  /** His way since the start, for the ghost of this run. */
+  readonly path = new RunPath();
   private startedAt = 0;
   private endedAt = 0;
   private waitsUntil = -Infinity;
@@ -65,6 +71,7 @@ export class MovesRun {
   private z = 0;
   private vy = 0;
   private stood = true;
+  private yaw = 0;
 
   constructor(readonly map: MovementMap) {}
 
@@ -94,6 +101,7 @@ export class MovesRun {
     this.phase = "ready";
     this.gate = this.falls = 0;
     this.splitsS = [];
+    this.path.clear();
     this.waitsUntil = -Infinity;
     this.asked = null;
   }
@@ -110,14 +118,19 @@ export class MovesRun {
       input.jumpPresses = input.crouchPresses = input.togglePresses = input.movePresses = 0;
       input.flicks = input.wheelNotches = 0;
     }
+    this.yaw = input.yaw;
     this.remember(state);
   }
 
   /** After a tick. If he was put somewhere else it says where he looks there (radians), else null. */
   afterTick(state: MoveState, dt: number): number | null {
+    const { phase } = this;
     const placed = this.step(state, dt);
     this.asked = null;
-    return placed ? (this.map.gates[this.gate].back.yaw * Math.PI) / 180 : null;
+    const yaw = placed ? (this.map.gates[this.gate].back.yaw * Math.PI) / 180 : null;
+    if (placed) this.path.place();
+    if (phase === "running" || this.phase === "running") this.path.record(state, yaw ?? this.yaw);
+    return yaw;
   }
 
   private step(state: MoveState, dt: number): boolean {

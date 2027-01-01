@@ -10,6 +10,7 @@ import {
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { flushSync as flushSyncScene } from "@react-three/fiber";
+import { getNextMap } from "../sim/maps/moves";
 import type { MovementMapId } from "../sim/maps/moves/movement-map";
 import { sharedAudioManager } from "./Audio";
 import { padFocus } from "./input/focus/focus-move";
@@ -41,6 +42,8 @@ import { useCombatHudState } from "./hud/combat-hud-state";
 import { ContinueOverlay } from "./hud/ContinueOverlay";
 import { preloadGunMarks } from "./hud/gun-marks";
 import { HitFeedbackAhead } from "./hud/HitFeedback";
+import { MovesHudView } from "./hud/moves/MovesHud";
+import { restartMoves } from "./scene/moves/moves-play";
 import { RunHud } from "./hud/RunHud";
 import { GunRack } from "./hud/rack/GunRack";
 import { preloadRackPictures } from "./hud/rack/preload-pictures";
@@ -503,6 +506,16 @@ export function GameRoot({
     resumeSession();
   }, []);
 
+  const handleRestartMoves = useCallback(() => {
+    restartMoves();
+    resumeSession();
+  }, []);
+  const pausedRun = runUp
+    ? { onRestart: handleRestartRun, onEnd: handleEndRun }
+    : selectedMap.world === "moves"
+    ? { onRestart: handleRestartMoves, onEnd: null }
+    : null;
+
   const handleQuitToMenu = useCallback(() => {
     const { challenge } = getRun();
     if (challenge) {
@@ -513,6 +526,19 @@ export function GameRoot({
     setLayoutEditor("closed");
     quitToMenu();
   }, []);
+
+  // From the card of a run: through the menu, which nobody sees, because the dark is there at once.
+  const nextMap = getNextMap(movementPick);
+  const handleNextMap = useCallback(() => {
+    flushSyncScene(() => flushSync(() => {
+      setMovementPick(nextMap.id);
+      setMenuTabShown("movement");
+      setPlayedMapId(null);
+      setLeavingMenu(true);
+      quitToMenu({ keepsMouse: true });
+    }));
+    enterPractice(getPracticeMapById(nextMap.id));
+  }, [enterPractice, nextMap.id]);
 
   useEffect(() => {
     const appShell = appShellRef.current;
@@ -667,7 +693,7 @@ export function GameRoot({
               resuming={resuming}
               onResume={resumeSession}
               onReturnToLobby={handleQuitToMenu}
-              run={runUp ? { onRestart: handleRestartRun, onEnd: handleEndRun } : null}
+              run={pausedRun}
               help={{ keys: actionKeys, keybinds: shownKeys, loadout: settings.loadout, world: selectedMap.world }}
             />
           )
@@ -682,7 +708,7 @@ export function GameRoot({
               resumeKey={resumeKey}
               onResume={resumeSession}
               onReturnToLobby={handleQuitToMenu}
-              run={showPauseMenu && runUp ? { onRestart: handleRestartRun, onEnd: handleEndRun } : null}
+              run={showPauseMenu ? pausedRun : null}
               onClose={handleCloseSettingsModal}
             />
           )
@@ -692,6 +718,18 @@ export function GameRoot({
       {Report ? <Report paused={showPauseMenu} settings={settings} /> : null}
       {phase === "playing" ? <TouchSlot paused={isGameplayPaused} loadout={settings.loadout} /> : null}
       {phase === "playing" ? <RunHud keys={actionKeys} hidden={isGameplayPaused} onMenu={handleQuitToMenu} /> : null}
+      {phase === "playing" && selectedMap.world === "moves"
+        ? (
+          <MovesHudView
+            keys={actionKeys}
+            shownKeys={shownKeys}
+            hidden={isGameplayPaused}
+            onMenu={handleQuitToMenu}
+            onNext={handleNextMap}
+            nextName={nextMap.name}
+          />
+        )
+        : null}
       {isTrying && overlay === "none"
         ? <button type="button" className="gt-le-back" onClick={pauseSession}>Back to editing</button>
         : null}

@@ -3445,7 +3445,8 @@ export const GameplayRuntime = forwardRef<
     const worldState = weapon.getWorldState();
     const displayedSlot = resolveDisplayedSlot(switchState, forcedDisplaySlot);
     // On the way into the eye as long as the back they hang on is in the picture.
-    const showBackSlots = presentation.phase === "playing" && (!firstPerson || viewLerp < BACK_GONE_FROM);
+    const wearsGuns = presentation.phase === "playing" && practiceMap.world !== "moves";
+    const showBackSlots = wearsGuns && (!firstPerson || viewLerp < BACK_GONE_FROM);
     const backWeaponAttach = backWeaponAttachRef.current;
     const slingBone = characterBackBoneRef.current;
     let backWeaponAnchor = backWeaponAnchorRef.current;
@@ -3481,7 +3482,7 @@ export const GameplayRuntime = forwardRef<
     const slotBOnThigh = holstersOnThigh(gunsRef.current.slotB, thighAttach);
     // The legs stay solid in first person (runtime/fp-body.ts), so the thigh
     // holster stays too; back slings would hang over the camera there.
-    const showThigh = presentation.phase === "playing";
+    const showThigh = wearsGuns;
     const showBackSlotA =
       (slotAOnThigh ? showThigh : showBackSlots && backWeaponAttach !== null) &&
       worldState.loadout.slotA.hasWeapon &&

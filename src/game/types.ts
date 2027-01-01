@@ -1,4 +1,5 @@
 import type { PadSettings } from './input/pad/pad-settings';
+import type { GhostChoice } from './moves/ghost-choice';
 import type { TouchSettings } from './settings/touch/touch-settings';
 import type { SuitChoice } from './suits/catalog';
 import type { WeaponLoadout } from './weapons/catalog';
@@ -296,6 +297,8 @@ export type GameSettings = {
   characterMotion: CharacterMotion;
   /** A thin ring where a bullet went past a target it did not hit. */
   missRing: boolean;
+  /** Whom he races on the movement maps (moves/ghost-choice.ts). */
+  movesGhost: GhostChoice;
   /** The body he plays is heard when he punches (audio/fight-voice.ts). */
   voice: boolean;
   /** Up and down, in degrees; the settings show it from side to side (settings/view-size.ts). */
