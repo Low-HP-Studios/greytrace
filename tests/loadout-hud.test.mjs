@@ -13,7 +13,7 @@ const { StanceTracker } = await loadModule("/src/game/hud/stance.ts");
 const camera = new THREE.PerspectiveCamera();
 camera.updateMatrixWorld();
 const FRAME_MS = 1000 / 60;
-let now = 100_000;
+let now = 10_000_000;
 let writes = 0;
 subscribeLoadoutHud(() => { writes += 1; });
 

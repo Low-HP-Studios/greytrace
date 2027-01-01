@@ -6,7 +6,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 const { getSwitchMs, WeaponSystem } = await loadModule("/src/game/Weapon.ts");
 const { getWeapon, WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
 
-const START_MS = 100_000;
+const START_MS = 10_000_000;
 const camera = new THREE.PerspectiveCamera();
 camera.updateMatrixWorld();
 
