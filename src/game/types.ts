@@ -1,4 +1,3 @@
-import type { KillSoundId } from './audio/kill-sounds';
 import type { PadSettings } from './input/pad/pad-settings';
 import type { TouchSettings } from './settings/touch/touch-settings';
 import type { SuitChoice } from './suits/catalog';
@@ -295,10 +294,6 @@ export type GameSettings = {
   characterMotion: CharacterMotion;
   /** A thin ring where a bullet went past a target it did not hit. */
   missRing: boolean;
-  /** What a kill sounds like (audio/kill-sounds.ts). */
-  killSound: KillSoundId;
-  /** A gun in a skin with a kill sound of its own plays that one (weapons/collections/). */
-  skinKillSounds: boolean;
   /** The body he plays is heard when he punches (audio/fight-voice.ts). */
   voice: boolean;
   /** Up and down, in degrees; the settings show it from side to side (settings/view-size.ts). */

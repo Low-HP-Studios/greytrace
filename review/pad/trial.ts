@@ -161,7 +161,7 @@ export class Trial {
 
   kill(head: boolean, count = 1): void {
     for (let i = 0; i < count; i += 1) this.player.kill(head, gameNow());
-    if (this.state.sound) audio.playKill(head);
+    if (this.state.sound) audio.playHit(head ? "head" : "body");
   }
 
   hit = () => this.player.hit(gameNow());

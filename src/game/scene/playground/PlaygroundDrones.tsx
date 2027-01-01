@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { RandomSource } from "../../../sim/contracts";
 import { createRandom, hashSeed } from "../../../sim/random";
-import { sharedAudioManager } from "../../Audio";
 import { gameNow } from "../../game-clock";
 import { gameRandom } from "../../game-random";
 import { TARGET_HP_BAR_Y, type TargetRaycastHit, type TargetVisualHandle, type TargetVisualRegistryRef } from "../../target-logic";
@@ -286,7 +285,6 @@ export function PlaygroundDrones({
       if (target.disabled && drone.alive) {
         drone.alive = false;
         drone.handle.root.visible = false;
-        sharedAudioManager.playPlaygroundCue("droneBreak");
         // Away from the pad it looks at.
         pieces.scatter(index, drone.shown, drone.shownQuat, Math.sin(drone.sim.faces), Math.cos(drone.sim.faces));
         shotVisuals.breakDrone(drone.shown, 0.8, now);

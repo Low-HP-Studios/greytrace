@@ -65,7 +65,7 @@ const TRIGGER = { 0x05: "loose", 0x25: "wall", 0x21: "push", 0x26: "beat" };
 /** Writes down when the game makes its sounds, so that what is felt can be laid beside them. */
 const listen = (game) => game.inModule("/game/Audio.ts", ({ sharedAudioManager: audio }) => {
   const heard = window.__heard = [];
-  for (const name of ["playGunShot", "playReloadCue", "playKill", "playLanding", "playSlide", "playDryFire"]) {
+  for (const name of ["playGunShot", "playReloadCue", "playHit", "playLanding", "playSlide", "playDryFire"]) {
     const play = audio[name];
     audio[name] = function heardToo(...how) {
       heard.push({ at: performance.now(), name, what: String(how[1] ?? "") });
@@ -266,11 +266,11 @@ const scenes = {
         await pad.tap("r2", 60);
         await wait(260);
         const { felt, heard } = await take(game);
-        const at = heard.find(({ name }) => name === "playKill")?.at;
-        if (at !== undefined) kill = { at, felt };
+        const at = heard.findLast(({ name }) => name === "playHit")?.at;
+        const seen = felt.find(({ weak }) => Math.abs(weak - 0.6) < 0.001);
+        if (at !== undefined && seen) kill = { at, seen };
       }
-      const seen = kill?.felt.find(({ weak }) => Math.abs(weak - 0.6) < 0.001);
-      check("a kill is felt over the shot", Boolean(seen) && seen.at - kill.at < 8, JSON.stringify(seen));
+      check("a kill is felt over the shot", kill !== null && kill.seen.at - kill.at < 8, JSON.stringify(kill));
       await pad.set("l2", 0);
       check("he plays with the controller all along", (await state()).device === "pad" && (await state()).mouseAsked === 0);
       check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));

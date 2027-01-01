@@ -17,7 +17,6 @@ export const look: MeleeLook = {
   model: "/assets/weapons/melee/gt_melee_fantail.glb",
   picture: "/assets/weapons/melee/fantail.webp",
   mark: "/assets/weapons/melee/fantail-mark.png",
-  killSound: "squash",
   collar: { at: 0.0297, leans: 0.186 },
   sockets: {
     ring: { node: "socket_ring", at: [0, -0.012, -0.058] },

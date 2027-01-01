@@ -7,7 +7,7 @@ import { MOVE } from "../sim/movement/tuning";
  * joins the two.
  */
 
-/** How the view answers to a crouch, a landing and a slide. */
+/** How the view answers to a crouch, a landing, a kick off a wall and a slide. */
 export const VIEW_TUNING = {
   /** Crouching with the motion New: time to about halfway (seconds). */
   crouchDownS: 0.1,
@@ -18,6 +18,8 @@ export const VIEW_TUNING = {
   landDipPeakS: 0.045,
   /** Impacts slower than this give no dip (small steps). */
   landDipMinImpact: 2.5,
+  /** The same for a kick off a wall, a perfect one (metres). */
+  kickDip: 0.022,
   /**
    * Slide: extra camera drop (on top of the crouch height) and a small roll.
    * The drop puts the eye where the rifleSlide clip's head is (about 0.8 m),

@@ -262,6 +262,13 @@ const SURFACE_SPRAYS: Record<BulletSurface, readonly Spray[]> = {
   ],
 };
 
+/** What a shoe knocks off a wall: dust that rolls off it and hangs for a moment, and a few crumbs. */
+const SHOE_SPRAY: readonly Spray[] = [
+  spray(MIST, 3, "#8a867c", { opacity: 0.75, size: [0.09, 0.3], length: 1, speed: 1.4, cone: 1, lift: 0.8, fall: 0.2, drag: 4, life: 0.75, glow: 0 }),
+  spray(MIST, 2, "#e6e2d8", { opacity: 0.65, size: [0.08, 0.34], length: 1, speed: 2, cone: 0.9, lift: 0.8, fall: 0.2, drag: 4, life: 0.8, glow: 0 }),
+  spray(BIT, 5, "#6f6d67", { opacity: 1, size: [0.008, 0.005], length: 1.3, speed: 1.8, cone: 0.9, lift: 0.3, fall: 9, drag: 1, life: 0.45, glow: 0 }),
+];
+
 /** Mist and drops of coolant; the mist goes home into the hit, so one sees where that was. */
 const coolant = (mists: number, drops: number, speed: number, larger: number): readonly Spray[] => [
   spray(MIST, mists, COOLANT, { opacity: 0.9, size: [0.022 * larger, 0.1 * larger], length: 1, speed: speed * 0.42, cone: 0.45, lift: 0.1, fall: 1.2, drag: 11, life: 0.24, glow: 0.6 }),
@@ -343,6 +350,10 @@ function emit(sprays: readonly Spray[], point: THREE.Vector3, normal: THREE.Vect
 /** `share` below 1 thins it out: one of many pellets. */
 export function sprayFromSurface(surface: BulletSurface, point: THREE.Vector3, normal: THREE.Vector3, share: number, nowMs: number): void {
   emit(SURFACE_SPRAYS[surface], point, normal, share, nowMs);
+}
+
+export function sprayFromShoe(point: THREE.Vector3, normal: THREE.Vector3, nowMs: number): void {
+  emit(SHOE_SPRAY, point, normal, 1, nowMs);
 }
 
 export function sprayFromBody(zone: "head" | "body" | "leg", point: THREE.Vector3, normal: THREE.Vector3, share: number, nowMs: number): void {

@@ -1,12 +1,8 @@
 import { loadAudioBuffer } from './AssetLoader';
 import { GunSoundPlayer, type ReloadCue } from './audio/gun-sounds';
 import type { LookCue } from './weapons/collections';
-import {
-  chooseKillSound, DEFAULT_KILL_SOUND, type KillSoundId, KillSoundBank, KillSpacing, KillVoice, playClassicKill, readKillSound,
-  type SkinKillSoundId,
-} from './audio/kill-sounds';
 import { FightVoice, type PunchWeight, type VoiceBody } from './audio/fight-voice';
-import { HitSounds, type WallKind } from './audio/hit-sounds';
+import { HitSounds, type SkinHitSoundId, type WallKind } from './audio/hit-sounds';
 import { type KnifeCue, type KnifeHit, KnifeSounds, type KnifeSwing } from './audio/knife-sounds';
 import { MeleeSounds, SWING_LANDS_MS } from './audio/melee-sounds';
 import type { FistCue } from './melee/fist-show';
@@ -14,7 +10,7 @@ import type { MeleeLookId } from './weapons/melee-looks';
 import { MenuSounds } from './audio/menu-sounds';
 import { RangeHold } from './audio/range-hold';
 import { type Foot, type StepSurface, SurfaceStepPlayer } from './audio/surface-steps';
-import { gameNow, onGameFreeze } from './game-clock';
+import { onGameFreeze } from './game-clock';
 import type { WeaponKind } from './Weapon';
 import type { WeaponId } from './weapons/catalog';
 
@@ -27,7 +23,6 @@ export type AudioVolumeSettings = {
   gunshot: number;
   footsteps: number;
   hit: number;
-  kill: number;
   ui: number;
 };
 
@@ -63,8 +58,6 @@ export type AudioBufferKey = keyof LoadedBuffers;
 const AUDIO_DEBUG = import.meta.env.DEV;
 const RIFLE_SHOT_FADE_TAIL_SECONDS = 0.12;
 const SNIPER_SHOT_FADE_TAIL_SECONDS = 0.18;
-/** Of the sound of a drone that breaks. */
-const DRONE_BREAK_LEVEL = 0.25;
 const AUDIO_BUFFER_KEYS: AudioBufferKey[] = [
   'rifleShot',
   'sniperShot',
@@ -76,10 +69,9 @@ const AUDIO_BUFFER_KEYS: AudioBufferKey[] = [
   'uiPress',
 ];
 
-// Gun shots, reloads, dry fire and the kill confirm have no bundled file here:
+// Gun shots, reloads and dry fire have no bundled file here:
 // each gun's own set (audio/gun-sounds.ts) covers shots, reload cues and dry
-// fire; dry fire before a set loads uses the synth fallback below. The kill
-// sounds are in audio/kill-sounds.ts.
+// fire; dry fire before a set loads uses the synth fallback below.
 const AUDIO_URL_CANDIDATES: Record<AudioBufferKey, readonly string[]> = {
   rifleShot: [],
   sniperShot: [],
@@ -96,7 +88,6 @@ export const DEFAULT_AUDIO_VOLUMES: AudioVolumeSettings = {
   gunshot: 1,
   footsteps: 0.1,
   hit: 1,
-  kill: 1,
   ui: 0.5,
 };
 
@@ -110,24 +101,14 @@ export class AudioManager {
   private gunGain: GainNode | null = null;
   private footstepGain: GainNode | null = null;
   private hitGain: GainNode | null = null;
-  private killGain: GainNode | null = null;
-  private killSound: KillSoundId = DEFAULT_KILL_SOUND;
-  /** Skins use their own kill sound. */
-  private skinsOwnKill = true;
   /** Of the skins the carried guns wear. */
-  private skinKills: readonly SkinKillSoundId[] = [];
-  private readonly killSounds = new KillSoundBank();
-  private readonly killSpacing = new KillSpacing();
-  private readonly killVoice = new KillVoice();
-  private previewTurn = 0;
+  private skinHits: readonly SkinHitSoundId[] = [];
   private readonly hitSounds = new HitSounds();
   private readonly meleeSounds = new MeleeSounds();
   private readonly knifeSounds = new KnifeSounds();
   private readonly fightVoice = new FightVoice();
   private knife: MeleeLookId | null = null;
   private uiGain: GainNode | null = null;
-  /** Noise burst of the drone break cue, made on first use. */
-  private droneNoiseBuffer: AudioBuffer | null = null;
   private gunVoicePool: GainNode[] = [];
   private nextGunVoiceIndex = 0;
   /** Each gun's own sound set; until one is loaded the gun uses playGunshot. */
@@ -178,18 +159,25 @@ export class AudioManager {
     await Promise.all([
       ...AUDIO_BUFFER_KEYS.map((key) => this.prepareBuffer(key)),
       this.prepareSteps(),
-      this.hitSounds.load(context),
-      this.prepareKillSound(),
+      this.prepareHits(),
       this.meleeSounds.load(context),
       this.fightVoice.load(context),
       this.prepareKnife(),
     ]);
   }
 
-  /** Hits and bullets in walls. */
+  /** Hits, those of the skins carried too, and bullets in walls. */
   async prepareHits(): Promise<boolean> {
     const context = this.ensureContext();
-    return context !== null && this.hitSounds.load(context);
+    if (!context) return false;
+    const loaded = await Promise.all([this.hitSounds.load(context), ...this.skinHits.map((skin) => this.hitSounds.loadSkin(context, skin))]);
+    return loaded.every(Boolean);
+  }
+
+  /** What hits sound like with the skins the carried guns wear. */
+  async preloadSkinHits(skins: readonly SkinHitSoundId[]): Promise<void> {
+    this.skinHits = skins;
+    if (skins.length > 0) await this.prepareHits();
   }
 
   /** Steps, jumps, landings, slides and crouches. */
@@ -215,47 +203,6 @@ export class AudioManager {
     if (!this.knife) return;
     const context = this.ensureContext();
     if (context) await this.knifeSounds.load(context, this.knife);
-  }
-
-  /** Loads the chosen kill sound and those of the skins carried before they are needed. */
-  async prepareKillSound(): Promise<boolean> {
-    const loaded = await Promise.all([this.killSound, ...(this.skinsOwnKill ? this.skinKills : [])].map((id) => this.loadKillSound(id)));
-    return loaded.every(Boolean);
-  }
-
-  private async loadKillSound(id: KillSoundId | SkinKillSoundId): Promise<boolean> {
-    const context = this.ensureContext();
-    return context !== null && this.killSounds.load(context, id);
-  }
-
-  /** `skinsOwn`: a gun in a skin with a kill sound of its own plays that one. */
-  setKillSound(id: KillSoundId, skinsOwn: boolean) {
-    this.killSound = id;
-    this.skinsOwnKill = skinsOwn;
-    // Before the first click nothing is loaded yet; `prepare` does it then.
-    if (this.context) void this.prepareKillSound();
-  }
-
-  /** The kill sounds of the skins the carried guns wear. */
-  async preloadSkinKills(ids: readonly SkinKillSoundId[]): Promise<void> {
-    this.skinKills = ids;
-    if (ids.length > 0) await this.prepareKillSound();
-  }
-
-  /** The settings page plays a kill sound, also while the range stands still. */
-  async previewKill(id: KillSoundId | SkinKillSoundId, head = false) {
-    const turn = ++this.previewTurn;
-    if (id === 'off') return this.menuSounds.endPreview();
-    // Where a file of a skin's sound is missing, the chosen one is heard, as on the range.
-    const chosen = readKillSound(id) === id ? id : this.killSound;
-    if (!await this.loadKillSound(id)) await this.loadKillSound(chosen);
-    // Another button was pressed while this one was loading.
-    if (turn !== this.previewTurn) return;
-    this.menuSounds.preview(this.volumes.kill, (context, output) => {
-      const buffer = this.killSounds.pick(id, head, chosen);
-      if (buffer) new KillVoice().play(context, output, buffer, context.currentTime);
-      else playClassicKill(context, output, context.currentTime);
-    });
   }
 
   async prepareBuffer(key: AudioBufferKey): Promise<boolean> {
@@ -336,10 +283,6 @@ export class AudioManager {
   setHeld(held: boolean) {
     this.held = held;
     this.hold?.set(held);
-    if (held) return;
-    // A kill tried out in the pause menu must not pass for one on the range.
-    this.previewTurn += 1;
-    this.menuSounds.endPreview();
   }
 
   /** Back to the menu: nothing of the range is heard any more. What was cut off by the pause must not go on there. */
@@ -347,7 +290,6 @@ export class AudioManager {
     this.cancelReload();
     this.cancelSniperShelling();
     this.gunSounds?.stopAll();
-    this.killSpacing.reset();
     this.hitSounds.forget();
     this.meleeSounds.forget();
     this.fightVoice.forget();
@@ -356,7 +298,6 @@ export class AudioManager {
     if (!this.context || !this.masterGain) return;
     this.footstepGain?.disconnect();
     this.hitGain?.disconnect();
-    this.killGain?.disconnect();
     this.uiGain?.disconnect();
     this.createShortBuses(this.context, this.masterGain);
     this.applyVolumeSettings();
@@ -365,9 +306,8 @@ export class AudioManager {
   private createShortBuses(context: AudioContext, master: GainNode) {
     this.footstepGain = context.createGain();
     this.hitGain = context.createGain();
-    this.killGain = context.createGain();
     this.uiGain = context.createGain();
-    for (const bus of [this.footstepGain, this.hitGain, this.killGain, this.uiGain]) bus.connect(master);
+    for (const bus of [this.footstepGain, this.hitGain, this.uiGain]) bus.connect(master);
     if (this.surfaceSteps) this.surfaceSteps.destination = this.footstepGain;
   }
 
@@ -396,6 +336,16 @@ export class AudioManager {
 
   playJump(surface: FootstepSurfaceKind = 'default') {
     this.feet?.jump(groundOf(surface));
+  }
+
+  /** He kicks himself off a wall; `quality`: how well it was timed, 1 is perfect. */
+  playWallKick(quality = 1) {
+    this.feet?.kick(quality);
+  }
+
+  /** Jump in the last moment of a pull-up: he is thrown on. Instead of `playJump`. */
+  playLedgeThrow() {
+    this.feet?.throwOn();
   }
 
   playLanding(surface: FootstepSurfaceKind = 'default') {
@@ -476,10 +426,10 @@ export class AudioManager {
     await Promise.all(this.wantedGunSounds.map(([id, dir]) => this.gunSounds?.preload(id, dir)));
   }
 
-  /** One gun with the sounds of its collection, and what its kills sound like. */
-  async loadGunSounds(id: WeaponId, dir: string | null, kill: SkinKillSoundId | null): Promise<void> {
-    this.ensureContext();
-    await Promise.all([this.gunSounds?.preload(id, dir), kill && this.skinsOwnKill ? this.loadKillSound(kill) : null]);
+  /** One gun with the sounds of its collection, and what its hits sound like. */
+  async loadGunSounds(id: WeaponId, dir: string | null, hit: SkinHitSoundId | null): Promise<void> {
+    const context = this.ensureContext();
+    await Promise.all([this.gunSounds?.preload(id, dir), hit && context ? this.hitSounds.loadSkin(context, hit) : null]);
   }
 
   /** What the gun in the picture wears: so sound and shape change together. */
@@ -929,10 +879,10 @@ export class AudioManager {
     click.stop(now + 0.08);
   }
 
-  /** In the frame a bullet meets somebody. */
-  playHit(kind: 'body' | 'head' = 'body') {
+  /** In the frame a bullet meets somebody, a drone too; a kill is heard as the hit it was. `skin`: what the gun that fired has of its own. */
+  playHit(kind: 'body' | 'head' = 'body', skin: SkinHitSoundId | null = null) {
     if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
-    this.hitSounds.hit(this.context, this.hitGain, kind);
+    this.hitSounds.hit(this.context, this.hitGain, kind, skin);
   }
 
   /** In the frame a bullet stops in a wall `metres` from the player: near ones only, and of a spray only some. */
@@ -1009,78 +959,20 @@ export class AudioManager {
     this.meleeSounds.land(this.context, this.hitGain, on, weight);
   }
 
-  /** In the frame the target dies, for bots, dummies and drones alike. `skin`: the kill sound of the gun that fired, if it has one. */
-  playKill(head = false, skin: SkinKillSoundId | null = null) {
-    if (!this.context || !this.hold?.canPlay || !this.killGain || this.killSound === 'off') {
-      return;
-    }
-
-    const now = this.context.currentTime;
-    const buffer = this.killSounds.pick(chooseKillSound(this.killSound, skin, this.skinsOwnKill), head, this.killSound);
-    if (!buffer) {
-      playClassicKill(this.context, this.killGain, now);
-      return;
-    }
-    const delayMs = this.killSpacing.next(gameNow());
-    if (delayMs === null) return;
-    this.killVoice.play(this.context, this.killGain, buffer, now + delayMs / 1000);
-  }
-
   /**
    * Synthesized playground cues (no sound files): checkpoint, finish and a
-   * missed gate of the lab's course, a drone breaking apart (a short crackle and falling chirp), a
-   * section powering up or down (a rising or falling sweep) and an option
+   * missed gate of the lab's course, a section powering up or down (a rising or falling sweep) and an option
    * plate click.
    */
   playPlaygroundCue(
-    kind: 'checkpoint' | 'finish' | 'fail' | 'droneBreak' | 'sectionOn' | 'sectionOff' | 'option',
+    kind: 'checkpoint' | 'finish' | 'fail' | 'sectionOn' | 'sectionOff' | 'option',
   ) {
     const context = this.context;
-    const output = kind === 'droneBreak' ? this.hitGain : this.uiGain;
+    const output = this.uiGain;
     if (!context || !this.hold?.canPlay || !output) {
       return;
     }
     const now = context.currentTime;
-
-    if (kind === 'droneBreak') {
-      if (!this.droneNoiseBuffer) {
-        const length = Math.floor(context.sampleRate * 0.18);
-        const buffer = context.createBuffer(1, length, context.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < length; i += 1) {
-          const fade = 1 - i / length;
-          data[i] = (Math.random() * 2 - 1) * fade * fade;
-        }
-        this.droneNoiseBuffer = buffer;
-      }
-      const noise = context.createBufferSource();
-      noise.buffer = this.droneNoiseBuffer;
-      noise.playbackRate.value = 0.9 + Math.random() * 0.2;
-      const filter = context.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.value = 2600;
-      filter.Q.value = 0.8;
-      const noiseGain = context.createGain();
-      noiseGain.gain.value = 0.32 * DRONE_BREAK_LEVEL;
-      noise.connect(filter);
-      filter.connect(noiseGain);
-      noiseGain.connect(output);
-      noise.start(now);
-
-      const chirp = context.createOscillator();
-      chirp.type = 'square';
-      chirp.frequency.setValueAtTime(1500, now);
-      chirp.frequency.exponentialRampToValueAtTime(170, now + 0.16);
-      const chirpGain = context.createGain();
-      chirpGain.gain.setValueAtTime(0.0001, now);
-      chirpGain.gain.exponentialRampToValueAtTime(0.07 * DRONE_BREAK_LEVEL, now + 0.006);
-      chirpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
-      chirp.connect(chirpGain);
-      chirpGain.connect(output);
-      chirp.start(now);
-      chirp.stop(now + 0.18);
-      return;
-    }
 
     if (kind === 'sectionOn' || kind === 'sectionOff' || kind === 'option') {
       const on = kind === 'sectionOn';
@@ -1169,9 +1061,7 @@ export class AudioManager {
     this.gunGain = null;
     this.footstepGain = null;
     this.hitGain = null;
-    this.killGain = null;
     this.uiGain = null;
-    this.droneNoiseBuffer = null;
     this.whiteNoiseBuffer = null;
   }
 
@@ -1232,7 +1122,6 @@ export class AudioManager {
       !this.gunGain ||
       !this.footstepGain ||
       !this.hitGain ||
-      !this.killGain ||
       !this.uiGain
     ) {
       return;
@@ -1242,7 +1131,6 @@ export class AudioManager {
     this.gunGain.gain.value = this.volumes.gunshot;
     this.footstepGain.gain.value = this.volumes.footsteps;
     this.hitGain.gain.value = this.volumes.hit;
-    this.killGain.gain.value = this.volumes.kill;
     this.uiGain.gain.value = this.volumes.ui;
   }
 }

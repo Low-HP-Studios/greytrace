@@ -46,7 +46,7 @@ export const FEEL = {
   /** Above every gun's own "weak", so it comes through a spray. */
   kill: { strong: 0.25, weak: 1, ms: 45 },
   headKill: { strong: 0.45, weak: 1, ms: 70 },
-  /** Kills of one shot: this far apart and this many, like their sound. */
+  /** Kills of one shot: this far apart and this many. */
   kills: { apartMs: 70, most: 3 },
   /** What a reload's touches feel like; `CUE_TOUCH` says which is which. */
   reload: {

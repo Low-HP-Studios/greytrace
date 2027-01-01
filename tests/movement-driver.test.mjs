@@ -166,6 +166,34 @@ describe("MovementDriver", () => {
     }
   });
 
+  test("a kick off a wall gives the eye a small push and turns nothing, and a teleport takes it away", () => {
+    const wall = createMoveWorld({
+      walkableSurfaces: [{ kind: "slab", ...wide, y: 0 }], bounds: wide,
+      blockingVolumes: [{ center: [0, 2, -3.5], size: [10, 4, 1], noClimb: true }],
+    });
+    const game = play(wall);
+    game.key("KeyW", true);
+    game.key("ShiftLeft", true);
+    game.run(180);
+    const jump = (down) => game.key("Space", down);
+    jump(true);
+    game.run(50);
+    jump(false);
+    let kicked = false;
+    let deepest = 0;
+    game.run(900, (view) => {
+      if (view.wall.touching && !kicked) {
+        kicked = true;
+        jump(true);
+      }
+      if (view.kick.ageS < 0.2) deepest = Math.max(deepest, game.driver.landingDip(game.now()));
+    });
+    assert.ok(kicked && game.driver.view.kick.ageS < 2);
+    assert.ok(deepest > 0.01 && deepest < 0.03, `${deepest}`);
+    game.driver.place(0, 0, 0, 0, false);
+    assert.equal(game.driver.landingDip(game.now()), 0);
+  });
+
   test("in the three areas nobody gets on anything high, and what stands at the back wall is not run over", async () => {
     const { PRACTICE_MAPS } = await loadModule("/src/game/scene/practice-maps.ts");
     const { FURNITURE } = await loadModule("/src/game/scene/hall/halls.ts");

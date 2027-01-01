@@ -185,9 +185,9 @@ describe("the files of a phone", () => {
 
   test("everything he can click is in the plan, what he carries first", async () => {
     const { list } = await listPhoneFiles(fileURLToPath(new URL("../public/assets", import.meta.url)));
-    const { loadout, suit, killSound } = DEFAULT_GAME_SETTINGS;
+    const { loadout, suit } = DEFAULT_GAME_SETTINGS;
     for (const characterId of ["m-noedge", "f-swat"]) {
-      const plan = planFiles(list, { loadout, suit, killSound, characterId });
+      const plan = planFiles(list, { loadout, suit, characterId });
       const urls = plan.map(({ url }) => url);
       const inPlan = new Set(urls.map((url) => url.split("?")[0]));
       // The whole list, so nothing a phone has files of is left out.
@@ -196,7 +196,7 @@ describe("the files of a phone", () => {
       const at = (part) => urls.findIndex((url) => url.includes(part));
       assert.ok(at(`gt_wpn_${loadout.primary}.glb`) < 20);
       // The knife he has chosen comes with what he carries, else just before the collections.
-      const withKnife = planFiles(list, { loadout: { ...loadout, melee: "fantail" }, suit, killSound, characterId }).map(({ url }) => url);
+      const withKnife = planFiles(list, { loadout: { ...loadout, melee: "fantail" }, suit, characterId }).map(({ url }) => url);
       const knifeAt = (all) => all.findIndex((url) => url.includes("gt_melee_fantail.glb"));
       assert.ok(knifeAt(withKnife) < 60 && knifeAt(urls) > 200, `${knifeAt(withKnife)}, ${knifeAt(urls)}`);
       assert.deepEqual([...withKnife].sort(), [...urls].sort());

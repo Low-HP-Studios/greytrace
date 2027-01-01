@@ -113,7 +113,7 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
         await whenIdle();
         if (cancelled) return;
         const look = getGunLook(id, finish);
-        await sharedAudioManager.loadGunSounds(id, look?.sounds ?? null, look?.killSound ?? null);
+        await sharedAudioManager.loadGunSounds(id, look?.sounds ?? null, look?.hitSound ?? null);
       }
     };
 

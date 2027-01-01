@@ -460,7 +460,7 @@ const DEBUG_SHOT_TEMPLATE: WeaponShotEvent = {
 
 /** What a gun is heard with, for a pick in play. */
 const loadGunSounds = (id: LoadedGun["id"], look: GunLook | null) =>
-  sharedAudioManager.loadGunSounds(id, look?.sounds ?? null, look?.killSound ?? null);
+  sharedAudioManager.loadGunSounds(id, look?.sounds ?? null, look?.hitSound ?? null);
 
 /** What his feet sound like there: steps, jumps, landings and slides all ask here. */
 const groundUnder = (world: PracticeMapDefinition["world"], y: number, z: number) => world === "range" ? hallStepAt(y, z) : footstepSurfaceAt(y);
@@ -657,7 +657,7 @@ export const GameplayRuntime = forwardRef<
     getStore: () => targetStoreRef.current,
     getHandles: () => targetVisualRegistryRef.current,
     getAudio: () => audioRef.current,
-    getSkinKill: (id) => getGunLook(id, getLoadoutFinish(loadout, id))?.killSound ?? null,
+    getSkinHit: (id) => getGunLook(id, getLoadoutFinish(loadout, id))?.hitSound ?? null,
   };
   const [leavings] = useState(() => kept.get("gun.leavings", () => new GunLeavings()));
   const [punches] = useState(() => kept.get("melee", () => new Punches(gunfire)));
@@ -1104,7 +1104,7 @@ export const GameplayRuntime = forwardRef<
     };
   }, [kept]);
 
-  // Each gun's own sounds: the loadout's two sets, and the kill sounds of their skins. Play waits for them, so the
+  // Each gun's own sounds: the loadout's two sets, and the hits of their skins. Play waits for them, so the
   // first shot is never heard with another sound; a gun picked in play waits in useLoadoutGuns. On a phone the menu
   // comes before them, 2 seconds earlier for it.
   const soundsLoad = !isPhone || (booted && guns.ready);
@@ -1112,22 +1112,21 @@ export const GameplayRuntime = forwardRef<
   const sidearmLook = getGunLook(loadout.sidearm, getLoadoutFinish(loadout, loadout.sidearm));
   const primarySounds = primaryLook?.sounds ?? null;
   const sidearmSounds = sidearmLook?.sounds ?? null;
-  const primaryKill = primaryLook?.killSound ?? null;
-  const sidearmKill = sidearmLook?.killSound ?? null;
+  const primaryHit = primaryLook?.hitSound ?? null;
+  const sidearmHit = sidearmLook?.hitSound ?? null;
   const knifeLook = getMeleeLook(loadout.melee);
-  const knifeKill = knifeLook?.killSound ?? null;
   useEffect(() => {
     const { current: audio } = audioRef;
     const letGo = holdPlay();
     if (soundsLoad) {
       void Promise.all([
         audio.preloadGunSounds([loadout.primary, loadout.sidearm], [primarySounds, sidearmSounds]),
-        audio.preloadSkinKills([primaryKill, sidearmKill, knifeKill].filter((id) => id !== null)),
+        audio.preloadSkinHits([primaryHit, sidearmHit].filter((id) => id !== null)),
         audio.preloadKnife(knifeLook?.id ?? null),
       ]).finally(letGo);
     }
     return letGo;
-  }, [loadout.primary, loadout.sidearm, primarySounds, sidearmSounds, primaryKill, sidearmKill, knifeKill, knifeLook, soundsLoad]);
+  }, [loadout.primary, loadout.sidearm, primarySounds, sidearmSounds, primaryHit, sidearmHit, knifeLook, soundsLoad]);
   // A gun is heard as it is seen: not before its new model is in the picture.
   useLayoutEffect(() => {
     for (const gun of [guns.slotA, guns.slotB]) if (gun) audioRef.current.setGunLook(gun.id, gun.look?.sounds ?? null);
@@ -1628,6 +1627,10 @@ export const GameplayRuntime = forwardRef<
       else if (event.type === "padLaunched") jumpPadLaunchIndex = event.index;
       // After a drop the same slide goes on, and so does its sound.
       else if (event.type === "slideStarted" && !event.goesOn) audio.playSlide(event.pushed, groundUnder(practiceMap.world, event.y, playerPosition.z));
+      else if (event.type === "kicked") {
+        audio.playWallKick(event.quality);
+        shotVisuals.kickWall(mover.view.kick, event.y, nowMs);
+      } else if (event.type === "jumped" && event.boosted) audio.playLedgeThrow();
       else if (event.type === "jumped") audio.playJump(groundUnder(practiceMap.world, event.y, playerPosition.z));
       feel.moved(event);
     }
