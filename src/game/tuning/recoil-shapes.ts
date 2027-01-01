@@ -41,7 +41,7 @@ const SLIDER_PATHS: Readonly<Record<WeaponId, readonly RecoilPoint[]>> = {
 /** Guns that are not listed have the path of the sliders as it is. */
 const OWN_SHAPES: Partial<Record<WeaponId, Partial<PathShape>>> = {
   hornet: { up: 80, side: 0.7 },
-  anvil: { up: 45 },
+  anvil: { up: 35 },
   viper: { up: 95, side: -1.5, bend: 2, first: 30 },
   hush: { up: 120, side: 0.8, bend: 2, first: 190 },
   breach: { up: 110, side: -0.22, first: 120 },
