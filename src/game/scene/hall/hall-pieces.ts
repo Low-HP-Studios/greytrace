@@ -385,7 +385,7 @@ function runPiece(mesh: HallMesh, { kind, minX, maxX, minZ, maxZ, height }: RunP
       for (const [z, out, face] of [[minZ, -1, "z-"], [maxZ, 1, "z+"]] as const) {
         const rail = (look: Look, deep: number, y0: number, y1: number, color: string) => mesh.box(
           look, [minX + 0.06, y0, Math.min(z, z + out * deep)], [maxX - 0.06, y1, Math.max(z, z + out * deep)],
-          { ...thin, color, faces: [face, "y+", "y-", "x-", "x+"] },
+          { ...thin, color, faces: [face, "y+", "x-", "x+"] },
         );
         rail("steel", 0.02, y, y + 0.24, STEEL);
         rail("rubber", 0.04, y + 0.04, y + 0.2, DARK_STEEL);

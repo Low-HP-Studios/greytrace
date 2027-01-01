@@ -74,10 +74,10 @@
 .boost-ahead {
   position: absolute;
   inset: 0;
-  opacity: 0.01;
 }
 
 .boost-ahead > div {
+  opacity: 0.01;
   visibility: visible;
 }
 

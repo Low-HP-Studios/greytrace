@@ -33,9 +33,9 @@ type MoveKey = "sprint" | "crouch" | "jump" | "moveLeft" | "moveRight" | "moveFo
 type HelpMove = { keys: readonly MoveKey[]; text: string; padText?: string; stickText?: string; onlyIn?: WorldId };
 const MOVES: readonly HelpMove[] = [
   { keys: ["sprint", "crouch"], text: "Slide" },
-  { keys: ["jump"], text: "Over and onto blocks: it always takes a jump" },
+  { keys: ["jump"], text: "Over and onto blocks: always a jump" },
   { keys: ["jump"], text: "Jump off a wall, just as you touch it" },
-  { keys: ["jump"], text: "Again just as you come onto the top: boost" },
+  { keys: ["jump"], text: "Again as you come onto the top: boost" },
   {
     keys: ["moveLeft", "moveRight"], text: "Right after a jump: turn in the air",
     stickText: "In a jump, look round and push the stick anew: you turn with it",

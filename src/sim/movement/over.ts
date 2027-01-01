@@ -282,7 +282,7 @@ function throwOn(state: MoveState, lateS: number) {
   event.late = lateS;
 }
 
-const throwsFrom = (height: number) => MOVE.ledgeBoost > 0 && height >= MOVE.ledgeFrom;
+const throwsFrom = (height: number) => height >= MOVE.ledgeFrom;
 
 /** A press just after he came onto the top still throws him. Says whether it did. */
 export function throwLate(world: MoveWorld, state: MoveState): boolean {

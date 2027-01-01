@@ -50,15 +50,34 @@ const Streaks = () => (
   </svg>
 );
 
-/** Drawn once in the menu, too faint to see, so that the first boost costs no long frame. */
-export const BoostMarkAhead = () => (
-  <div className="boost-ahead" aria-hidden="true">
-    {(["good", "perfect"] as const).map((grade) => (
-      <div key={grade} className={`boost-mark is-${grade}`}><BoostShape grade={grade} /></div>
-    ))}
-    <div className="boost-streaks"><Streaks /></div>
-  </div>
+const streak = (element: HTMLElement | null, most: number) => element?.animate(
+  [
+    { opacity: 0, transform: "scale(0.94)", visibility: "visible", easing: "ease-out" },
+    { opacity: most, transform: "scale(1.02)", visibility: "visible", offset: 0.25 },
+    { opacity: 0, transform: "scale(1.22)", visibility: "visible" },
+  ],
+  { duration: STREAK_MS },
 );
+
+/**
+ * Drawn once in the menu, too faint to see, so that the first boost costs no
+ * long frame. The streaks have to move for it: standing, they are drawn another way.
+ */
+export function BoostMarkAhead() {
+  const streaks = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const moved = streak(streaks.current, 0.01);
+    return () => moved?.cancel();
+  }, []);
+  return (
+    <div className="boost-ahead" aria-hidden="true">
+      {(["good", "perfect"] as const).map((grade) => (
+        <div key={grade} className={`boost-mark is-${grade}`}><BoostShape grade={grade} /></div>
+      ))}
+      <div ref={streaks} className="boost-streaks"><Streaks /></div>
+    </div>
+  );
+}
 
 export function BoostMark() {
   const marks = useRef<Partial<Record<Grade, HTMLDivElement | null>>>({});
@@ -79,14 +98,7 @@ export function BoostMark() {
         ],
         { duration: MARK_MS[grade] },
       );
-      const edge = perfect && streaks.current?.animate(
-        [
-          { opacity: 0, transform: "scale(0.94)", visibility: "visible", easing: "ease-out" },
-          { opacity: 0.55, transform: "scale(1.02)", visibility: "visible", offset: 0.25 },
-          { opacity: 0, transform: "scale(1.22)", visibility: "visible" },
-        ],
-        { duration: STREAK_MS },
-      );
+      const edge = perfect && streak(streaks.current, 0.55);
       running = [mark, edge].filter((animation): animation is Animation => !!animation);
     });
     return () => {
