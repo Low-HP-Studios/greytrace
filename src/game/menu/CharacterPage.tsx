@@ -96,7 +96,7 @@ export function CharacterPage({ characterId, onCharacterPick, suit, onSuitPick, 
     if (!inspector) return;
     const id = inHand === "none" ? null : loadout[inHand];
     const thing = id === null ? melee?.id ?? "guard" : { id, finish: getLoadoutFinish(loadout, id), sight: getLoadoutSight(loadout, id) };
-    return followShown(inspector.showBody({ characterId, suit: shown }, thing), (next) => {
+    return followShown(inspector.showBody({ characterId, suit: shown }, thing, melee?.id ?? null), (next) => {
       setStatus(next);
       if (next === "shown") setStanding({ inspector, characterId });
     });

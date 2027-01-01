@@ -227,7 +227,8 @@ function readLeg(model: THREE.Object3D, thigh: THREE.Bone): Leg | null {
   const joint = new THREE.Vector3();
   model.traverse((object) => {
     const mesh = object as THREE.SkinnedMesh;
-    if (!mesh.isSkinnedMesh) return;
+    // (An outfit hides what it covers.)
+    if (!mesh.isSkinnedMesh || !mesh.visible) return;
     const bone = mesh.skeleton.bones.indexOf(thigh);
     const over = mesh.skeleton.bones.indexOf(hips);
     if (bone < 0 || over < 0) return;
@@ -379,7 +380,7 @@ export function createKnifeSheath(look: MeleeLook, source: THREE.Object3D): Knif
     fit: (model) => {
       let worn = model.uuid;
       model.traverse((object) => {
-        if ((object as THREE.SkinnedMesh).isSkinnedMesh) worn += (object as THREE.SkinnedMesh).geometry.uuid;
+        if ((object as THREE.SkinnedMesh).isSkinnedMesh && object.visible) worn += (object as THREE.SkinnedMesh).geometry.uuid;
       });
       if (worn === fitted) return bone !== null;
       fitted = worn;

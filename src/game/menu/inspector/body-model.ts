@@ -62,6 +62,9 @@ export type MenuBody = {
   wear: (look: BodyLook) => Promise<void>;
   /** Puts a gun in his hands, a knife in the right one, or both fists up. */
   hold: (thing: Held) => void;
+  /** Straps the sheath of this knife to his thigh, over what he wears now; the knife is in it unless he holds it. */
+  strap: (knife: MenuKnife | null) => void;
+  readonly strapped: MenuKnife | null;
   readonly held: Held;
   /** With his fists up: what the key for a look does in play, a round of boxing or the next move of it. */
   box: () => void;
@@ -157,6 +160,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
   /** Of what he holds, the gun; and the knife. */
   let armed: MenuGun | null = null;
   let knife: MenuKnife | null = null;
+  let strapped: MenuKnife | null = null;
   const guard = new PunchMotion().cue;
   guard.guard = guard.fists = 1;
   const guardHands = new GuardHands();
@@ -209,6 +213,11 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
 
   /** One step of him, standing unturned in the world. `handDt`: seconds for the smoothing of the hand code. */
   const stand = (dt: number, now: number, handDt = dt) => {
+    pose(dt, now, handDt);
+    strapped?.sheath?.place(true, knife !== strapped);
+  };
+
+  const pose = (dt: number, now: number, handDt = dt) => {
     knifeHand.undo();
     guardHands.undo();
     guardHands.show = ways;
@@ -383,6 +392,22 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       parent?.remove(root);
       stand(0, 0, SETTLE_S);
       stand(0, 0, SETTLE_S);
+      parent?.add(root);
+    },
+    get strapped() {
+      return strapped;
+    },
+    strap: (next) => {
+      if (strapped !== next) strapped?.sheath?.root.removeFromParent();
+      strapped = next;
+      const sheath = next?.sheath;
+      if (!sheath) return;
+      root.add(sheath.root);
+      const { parent } = root;
+      parent?.remove(root);
+      root.updateMatrixWorld(true);
+      sheath.fit(model);
+      sheath.place(true, knife !== next);
       parent?.add(root);
     },
     box: () => show.ask(lastNow),

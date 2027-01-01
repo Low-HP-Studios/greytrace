@@ -59,7 +59,7 @@ export class Inspector {
     this.guns = new Shelf(MAX_GUNS, (gun) =>
       this.view.current === gun.subject || this.bodies.items().some(({ held }) => held === gun));
     this.knives = new Shelf(MAX_KNIVES, (knife) =>
-      this.view.current === knife.subject || this.bodies.items().some(({ held }) => held === knife));
+      this.view.current === knife.subject || this.bodies.items().some(({ held, strapped }) => held === knife || strapped === knife));
     this.pictures = new SuitPictures(this.view, this.isClosed);
   }
 
@@ -173,20 +173,24 @@ export class Inspector {
     this.bodies.items().find(({ fists }) => fists === this.view.current)?.box();
   }
 
-  /** The body in its clothes, with a gun, a knife or nothing in its hands; with "fists" it is seen from near by. */
-  showBody(look: BodyLook, held: InHand): Promise<Shown> {
-    return showFirst(this.standBody(look, held));
+  /**
+   * The body in its clothes, with a gun, a knife or nothing in its hands; with "fists" it is seen from near by.
+   * `melee`: the knife he has chosen, whose sheath is on his thigh.
+   */
+  showBody(look: BodyLook, held: InHand, melee: MeleeLookId | null = null): Promise<Shown> {
+    return showFirst(this.standBody(look, held, melee));
   }
 
-  private async standBody(look: BodyLook, held: InHand): Promise<Shown> {
+  private async standBody(look: BodyLook, held: InHand, melee: MeleeLookId | null): Promise<Shown> {
     const mine = ++this.asked;
     const outdated = () => this.closed || mine !== this.asked;
     const wanted = typeof held === "string" ? null : held;
     const bare = held === "fists" || held === "guard";
-    const [body, gun, knife] = await Promise.all([
+    const [body, gun, knife, worn] = await Promise.all([
       this.bodies.get(look.characterId, () => this.parts.createBody(look, this.view, this.isClosed)),
       wanted && this.getGun(wanted),
       typeof held === "string" && held !== "fists" && held !== "guard" ? this.getKnife(held) : null,
+      melee && this.getKnife(melee),
     ]);
     if (outdated()) return "outdated";
     if (!body) return "missing";
@@ -200,6 +204,8 @@ export class Inspector {
     const changed = body.held !== thing;
     if (thing && thing !== "fists") this.takeFromHands(thing, body);
     body.hold(thing);
+    for (const other of this.bodies.items()) if (other !== body && other.strapped) other.strap(null);
+    body.strap(worn);
     if (held === "fists") {
       this.view.show(body.fists);
       return "shown";
