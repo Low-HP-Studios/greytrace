@@ -280,8 +280,8 @@ export function signsOf(map: MovementMap, solids: readonly Solid[], frames: read
     if (sign) signs.push(sign);
   };
   const middle = (i: number) => ({ x: (gates[i].minX + gates[i].maxX) / 2, y: gates[i].back.y, z: (gates[i].minZ + gates[i].maxZ) / 2 });
-  /** As high as his eyes come in a jump. */
-  const lifted = (at: { x: number; y: number; z: number }) => ({ ...at, y: at.y + 1 });
+  /** As high as his eyes come on top of the last thing in his way. */
+  const lifted = (at: { x: number; y: number; z: number }) => ({ ...at, y: at.y + 2.4 });
   // The frames must not stand before the name as he sees it from the start.
   const posts = frames.flatMap(({ axis, across, from, to, floorY, topY }) => {
     const box = (a0: number, a1: number, y0: number, y1: number): Solid =>
@@ -289,7 +289,9 @@ export function signsOf(map: MovementMap, solids: readonly Solid[], frames: read
     return [box(from - 0.8, from, floorY, topY), box(to, to + 0.8, floorY, topY), box(from, to, topY - 0.2, topY + 0.2)];
   });
   put(placeSign(map, [...solids, ...posts], signs, map.name.toUpperCase(), size.name, rows.name, gates[0].back, middle(1), 7, 60));
-  put(placeSign(map, solids, signs, "FINISH", size.number, [...rows.name, ...rows.number], lifted(gates[gates.length - 2].back), middle(gates.length - 1), 4, 60));
+  const finish = (things: readonly Solid[]) =>
+    placeSign(map, things, signs, "FINISH", size.number, [...rows.name, ...rows.number], lifted(gates[gates.length - 2].back), middle(gates.length - 1), 4, 60);
+  put(finish([...solids, ...posts]) ?? finish(solids));
   for (let leg = 1; leg < gates.length; leg += 1) {
     const from = gates[leg - 1].back;
     const to = middle(leg);
