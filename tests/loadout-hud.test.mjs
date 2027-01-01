@@ -95,7 +95,8 @@ test("fast presses mark the last one, each with its own wait", () => {
   assert.equal(back.wanted, "slotA");
   assert.notEqual(back.wait, wait);
   // Only on its way down: back as fast as it left.
-  assert.ok(back.wait.durationMs < 3 * FRAME_MS, `${back.wait.durationMs} ms`);
+  // The clock is shared by all files: its sums are good to a thousandth.
+  assert.ok(back.wait.durationMs < 3 * FRAME_MS + 0.001, `${back.wait.durationMs} ms`);
 });
 
 test("a reload is a wait, a cut one is over, and the rounds count when they are in", () => {
