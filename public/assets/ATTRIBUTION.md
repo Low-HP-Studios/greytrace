@@ -18,6 +18,10 @@ Downloaded on 2026-12-12 from Poly Haven (1K JPG maps, `https://dl.polyhaven.org
 
 `sand_1..4.ogg` and `water_1..4.ogg` are original, synthesized by `scripts/audio/make_beach_steps.py` (noise and tone synthesis, no recordings). Project-owned.
 
+## Pictures of the movement maps (`/public/assets/menu/hero-inlet.webp` and so on)
+
+Taken of our own maps in the game by `scripts/maps/make-map-pictures.cjs`. No third-party assets.
+
 ## Hits, walls, cases, steps and buttons (`/public/assets/audio/`)
 
 Cut and levelled from Freesound recordings by `scripts/audio/make_hit_sounds.py` and `scripts/audio/make_move_sounds.py`. Nothing in them is made by code. Every page was read on 2026-12-31 or before: CC0 1.0, so no attribution is required; it is recorded anyway.

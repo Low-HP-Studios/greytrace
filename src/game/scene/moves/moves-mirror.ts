@@ -68,8 +68,10 @@ export class MovesMirror {
     mirrored.up.y *= -1;
     mirrored.position.set(_at.x, this.waterY - above, _at.z);
     _look.y *= -1;
+    // `lookAt` goes by the matrix, which still says where it was in the frame before.
+    mirrored.updateMatrix();
+    mirrored.matrixWorld.copy(mirrored.matrix);
     mirrored.lookAt(_look.add(mirrored.position));
-    // `up` turned over by the mirror would turn the picture over as well.
     mirrored.updateMatrix();
     mirrored.matrixWorld.copy(mirrored.matrix);
     mirrored.matrixWorldInverse.copy(mirrored.matrixWorld).invert();
