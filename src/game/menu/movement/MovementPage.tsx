@@ -13,12 +13,11 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds
 const capital = (word: string) => `${word[0].toUpperCase()}${word.slice(1)}`;
 
 /** The movement maps against the clock. Looks like the Challenges page, whose styles it uses. */
-export function MovementPage({ pick, onPick, onStart, onBack }: {
+export function MovementPage({ pick, onPick, onStart }: {
   /** Kept outside: the page is gone in play, and the map shown here is built meanwhile. */
   pick: MovementMapId;
   onPick: (map: MovementMapId) => void;
   onStart: (map: MovementMapId) => void;
-  onBack: () => void;
 }) {
   const map = getMovementMap(pick);
   const isClosed = useIsPlayClosed();
@@ -27,7 +26,6 @@ export function MovementPage({ pick, onPick, onStart, onBack }: {
       <div className="gt-ch-main">
         <div className="gt-ch-head">
           <h1 id="gt-mv-title" className="gt-display">Movement</h1>
-          <button type="button" className="gt-btn gt-btn--quiet" onClick={onBack}>Back</button>
         </div>
         <p>Get to the end. Fall, and you are back at the last checkpoint at once.</p>
         <div

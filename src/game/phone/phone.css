@@ -85,211 +85,163 @@ html[data-phone] .app-shell.phase-playing {
 
 html[data-phone] .gt-menu {
   /* Never wider than the glass, also while a wider font stands in for one that has not come. */
+  --gt-pad-x: 0.5rem;
   grid-template-columns: minmax(0, 1fr);
   padding: 0 max(0.75rem, var(--safe-right)) max(0.5rem, var(--safe-bottom)) max(0.75rem, var(--safe-left));
   overflow: hidden;
-}
-
-html[data-phone] :is(.gt-settings-btn, .gt-icon-btn) {
-  height: 2.75rem;
-}
-
-html[data-phone] .gt-icon-btn {
-  width: 2.75rem;
-}
-
-/* A tap leaves the look of a mouse over it behind: the light band would stay on the button. */
-html[data-phone] .gt-play::before {
-  display: none;
 }
 
 /* ── A phone; a tablet has the room for the pages of a PC ── */
 
 @media (max-height: 599px) {
   html[data-phone] .gt-topbar {
-    gap: 0.5rem;
+    gap: 0.6rem;
     height: calc(3.1rem + var(--safe-top));
     padding-top: var(--safe-top);
   }
 
-  html[data-phone] :is(.gt-brand, .gt-footer, .gt-fs-prompt) {
+  html[data-phone] :is(.gt-hints, .gt-fs-prompt) {
     display: none;
   }
 
+  html[data-phone] .gt-word {
+    font-size: 1.2rem;
+  }
+
   html[data-phone] .gt-nav {
-    gap: 0;
+    gap: 0.25rem;
     overflow-x: auto;
     scrollbar-width: none;
   }
 
   html[data-phone] .gt-nav-tab {
     flex: none;
-    padding: 0 0.7rem;
-    font-size: 1.4rem;
+    min-width: 2.75rem;
+    padding: 0 0.6rem;
+    font-size: 1.15rem;
   }
 
-  html[data-phone] .gt-nav-tab::after {
-    right: 0.7rem;
-    bottom: 0;
-    left: 0.7rem;
+  /* The lamp of the tab hangs at the edge of the glass, over the place a notch would take. */
+  html[data-phone] .gt-nav-tab::before {
+    right: 0.6rem;
+    left: 0.6rem;
   }
 
-  /* The word says more than its picture. */
-  html[data-phone] .gt-settings-btn {
-    width: auto;
-    padding: 0 0.9rem;
-  }
-
-  html[data-phone] .gt-settings-btn span {
-    display: inline;
-  }
-
-  html[data-phone] .gt-settings-btn svg {
-    display: none;
-  }
-
-  html[data-phone] .gt-trace::after {
-    display: none;
+  html[data-phone] .gt-corner-btn {
+    background: none;
   }
 
   html[data-phone] .gt-stage {
-    padding-top: 0.6rem;
+    padding-top: 0.4rem;
     padding-bottom: 0;
   }
 
   /* ── Play ────────────────────────────────────────────────── */
 
-  html[data-phone] .gt-home {
-    grid-template-rows: auto auto 1fr auto;
-    grid-template-columns: minmax(0, 1fr) minmax(13rem, 16rem);
-    grid-template-areas:
-      'modes modes'
-      'title play'
-      'lede play'
-      'guns play';
-    gap: 0 1.25rem;
-    align-items: start;
+  html[data-phone] .gt-hall.is-play {
+    bottom: calc(4.6rem + max(0.5rem, var(--safe-bottom)));
   }
 
-  /* The mode, the text and Play are places of one grid with the guns. */
-  html[data-phone] .gt-home-main {
-    display: contents;
+  html[data-phone] .gt-hero h1 {
+    font-size: clamp(1.9rem, 15vh, 3.7rem);
   }
 
-  html[data-phone] .gt-home-kicker {
-    display: none;
+  html[data-phone] .gt-hero > p {
+    max-width: 20rem;
+    min-height: 0;
+    margin: clamp(0.3rem, 2vh, 0.5rem) 0 clamp(0.4rem, 2.4vh, 0.7rem);
+    font-size: 0.84rem;
+    line-height: 1.3;
   }
 
   html[data-phone] .gt-mode-select {
-    display: flex;
-    grid-area: modes;
     gap: 0.5rem;
-    margin: 0 0 0.6rem;
-    border: 0;
-    background: none;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
   }
 
   html[data-phone] .gt-mode-option {
-    flex: 1 0 10.25rem;
-    gap: 0.3rem;
-    padding: 0.6rem 0.75rem 0.65rem;
-    border: 1px solid var(--gt-line);
-    background: rgba(14, 16, 18, 0.5);
+    height: clamp(3.4rem, 16.5vh, 4.4rem);
   }
 
-  html[data-phone] .gt-mode-option.is-selected {
-    border-color: var(--gt-tracer);
-    background: rgba(255, 91, 20, 0.08);
-  }
-
-  html[data-phone] .gt-mode-option::after {
-    display: none;
+  html[data-phone] .gt-mode-option > span {
+    bottom: 0.45rem;
+    left: 0.55rem;
   }
 
   html[data-phone] .gt-mode-option-name {
-    font-size: 1.4rem;
+    font-size: 1.05rem;
   }
 
-  html[data-phone] .gt-home-title {
-    grid-area: title;
-    max-width: none;
-    font-size: clamp(1.9rem, 11vh, 3rem);
-  }
-
-  html[data-phone] .gt-home-lede {
-    grid-area: lede;
-    min-height: 0;
-    margin: 0.35rem 0 0.5rem;
-    font-size: 0.88rem;
-    line-height: 1.35;
-  }
-
-  html[data-phone] .gt-home-kit {
-    display: flex;
-    grid-area: guns;
-    gap: 0.5rem;
-  }
-
-  html[data-phone] .gt-kit-card {
-    flex: 0 1 12rem;
-    gap: 0.2rem;
-    padding: 0.4rem 0.7rem 0.45rem;
-  }
-
-  html[data-phone] .gt-kit-card.is-sidearm {
-    flex-basis: 9rem;
-  }
-
-  html[data-phone] .gt-kit-preview {
-    --high: clamp(2.4rem, 13vh, 4.5rem);
-  }
-
-  html[data-phone] .is-sidearm .gt-kit-gun {
-    width: min(60%, var(--tall));
-  }
-
-  html[data-phone] .gt-kit-role {
+  html[data-phone] .gt-mode-option small {
     display: none;
   }
 
-  html[data-phone] .gt-kit-name {
-    font-size: 1.25rem;
-  }
-
-  /* Play and Start: always in view, at the right thumb. */
+  /* Start, Resume and the Play of the first page: as wide as their column. */
   html[data-phone] .gt-play {
-    display: grid;
-    grid-template-columns: 1fr;
-    place-content: center;
-    justify-items: center;
+    justify-content: center;
     width: 100%;
+    height: auto;
     min-height: 4rem;
     padding: 0.6rem 1rem;
   }
 
-  html[data-phone] .gt-home > .gt-home-main > .gt-play {
-    grid-area: play;
-    align-self: end;
-    height: clamp(4.5rem, 26vh, 7rem);
-  }
-
-  html[data-phone] .gt-home .gt-closed {
-    grid-area: play;
-    align-self: end;
+  html[data-phone] .gt-play.is-go {
+    --corner: 0.9rem;
+    justify-content: flex-start;
+    width: auto;
+    min-width: 12.5rem;
+    height: clamp(3rem, 16vh, 3.9rem);
+    min-height: 0;
+    padding: 0 1.5rem;
   }
 
   html[data-phone] .gt-play-label {
     font-size: 3.2rem;
   }
 
+  html[data-phone] .gt-play.is-go .gt-play-label {
+    font-size: 2.2rem;
+  }
+
   html[data-phone] .gt-play-detail {
     display: none;
   }
 
+  /* ── Customize ───────────────────────────────────────────── */
+
+  html[data-phone] .gt-kind {
+    height: 2.75rem;
+    padding: 0 0.75rem;
+    font-size: 1.05rem;
+  }
+
+  /* Over the picture, so the lists beside it keep their height. */
+  html[data-phone] .gt-customize {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  html[data-phone] .gt-customize-part {
+    min-height: 0;
+  }
+
+  html[data-phone] .gt-customize > .gt-kinds {
+    position: absolute;
+    left: calc(var(--gt-pad-x) + clamp(9.5rem, 20vw, 11rem) + 1rem);
+  }
+
+  /* The name stands at the other side of the picture. */
+  html[data-phone] .gt-inspect > .gt-inspect-head {
+    right: var(--middle-right);
+    left: auto;
+    text-align: right;
+  }
+
   /* ── Challenges ──────────────────────────────────────────── */
+
+  /* The list and the panel reach over all of the picture: there it is only a hint of the hall. */
+  html[data-phone] .gt-hall.is-challenges {
+    --shade: linear-gradient(rgba(10, 19, 23, 0.9), rgba(10, 19, 23, 0.9));
+    left: 0;
+  }
 
   html[data-phone] .gt-menu--challenges .gt-stage {
     overflow: hidden;
@@ -554,13 +506,6 @@ html[data-phone] .gt-play::before {
     display: block;
   }
 
-  html[data-phone] .gt-home-lede {
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
-
   html[data-phone] .gt-ch-panel:has(.gt-closed) .gt-ch-how,
   html[data-phone] .gt-ch-panel .gt-closed-line ~ p {
     display: none;
@@ -574,39 +519,12 @@ html[data-phone] .gt-play::before {
   }
 
   html[data-phone] .gt-stage {
-    padding-top: 0.5rem;
+    padding-top: 0.25rem;
   }
 
-  /* The picked mode already says its name. */
-  html[data-phone] :is(.gt-home-title, .gt-mode-option-focus) {
-    display: none;
-  }
-
-  html[data-phone] .gt-home {
-    grid-template-rows: auto auto 1fr;
-    grid-template-areas:
-      'modes modes'
-      'lede play'
-      'guns play';
-  }
-
-  html[data-phone] .gt-mode-select {
-    margin-bottom: 0.4rem;
-  }
-
-  html[data-phone] .gt-mode-option {
-    flex-basis: 8.5rem;
-    align-content: center;
-    min-height: 2.75rem;
-    padding-block: 0.25rem;
-  }
-
-  html[data-phone] .gt-home-lede {
-    margin: 0 0 0.35rem;
-  }
-
-  html[data-phone] .gt-home-kit {
-    align-self: end;
+  /* The heads of the robots and of the player are in the strip that is left. */
+  html[data-phone] .gt-hall.is-play i {
+    background-position: 50% 42%;
   }
 
   html[data-phone] .gt-ch-panel {
@@ -1008,18 +926,44 @@ html[data-phone] .gt-settings-content .range-field input[type='range']::-webkit-
  * what touches on a wider glass. Looked at down to 667 x 331; phone-pages.css and first-play.css have their own.
  */
 @media (max-width: 843px) and (max-height: 599px) {
-  /* The words stay where they were: the room between them is only no longer a part of the tab. */
+  html[data-phone] .gt-word {
+    display: none;
+  }
+
   html[data-phone] .gt-nav {
     gap: 0.5rem;
   }
 
   html[data-phone] .gt-nav-tab {
-    padding: 0 0.45rem;
+    padding: 0 0.4rem;
   }
 
-  html[data-phone] .gt-nav-tab::after {
-    right: 0.45rem;
-    left: 0.45rem;
+  html[data-phone] .gt-nav-tab::before {
+    right: 0.4rem;
+    left: 0.4rem;
+  }
+
+  html[data-phone] .gt-kinds {
+    gap: 0.5rem;
+  }
+
+  html[data-phone] .gt-kind {
+    padding: 0 0.5rem;
+    font-size: 0.95rem;
+  }
+
+  /* Under the tabs: beside them there is no room for it. */
+  html[data-phone] .gt-inspect > .gt-inspect-head {
+    top: 3rem;
+  }
+
+  html[data-phone] .gt-inspect > .gt-inspect-head p {
+    display: none;
+  }
+
+  html[data-phone] .gt-inspect > .gt-inspect-head h1 {
+    margin: 0;
+    font-size: 1.5rem;
   }
 
   html[data-phone] :is(.gt-gun-list, .gt-tiles, .gt-tiles.is-hair, .gt-choices, .gt-view-row > div) {
@@ -1054,12 +998,6 @@ html[data-phone] .gt-settings-content .range-field input[type='range']::-webkit-
 
   html[data-phone] .gt-settings-content .color-chip-row {
     gap: 0.5rem;
-  }
-}
-
-@media (max-width: 760px) and (max-height: 599px) {
-  html[data-phone] .gt-home-lede {
-    font-size: 0.8rem;
   }
 }
 

@@ -220,7 +220,9 @@ async function open({ port, chrome, query = "phone&touch" }) {
     leave: async () => {
       await page.keyboard.press("Escape");
       await wait(700);
-      await tap("button", "back to menu");
+      // A click: a tap just after the pause does nothing here.
+      await page.evaluate(() => [...document.querySelectorAll("button")].find((each) => /back to menu/i.test(each.textContent)).click());
+      await page.waitForFunction(() => document.querySelector(".gt-nav"), { timeout: 20_000, polling: 100 });
       await wait(800);
     },
     mb: () => toMb(files.reduce((sum, { bytes }) => sum + bytes, 0)),
@@ -282,7 +284,9 @@ const parts = {
     say("memory of the page, MB", await getPageMemory(game));
     await picture("play");
     await game.leave();
-    await game.tap(".gt-nav button", "character");
+    await game.tap(".gt-nav button", "customize");
+    await wait(500);
+    await game.tap(".gt-kinds button", "character");
     await wait(6000);
     say("textures, Character page, MB", await game.textures());
     if (showFiles) console.log(`    ${(await game.page.evaluate(() => window.__textures.list())).join("\n    ")}`);
@@ -292,7 +296,7 @@ const parts = {
     await game.go();
     await game.atMenu();
     await wait(3000);
-    await game.tap(".gt-nav button", "guns");
+    await game.tap(".gt-nav button", "customize");
     await wait(5000);
     say("textures, Guns page, MB", await game.textures());
     const guns = await game.page.evaluate(() => [...document.querySelectorAll(".gt-gun-row")].map((row) => row.dataset.option));

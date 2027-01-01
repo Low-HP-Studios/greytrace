@@ -7,6 +7,7 @@ import {
   getLoadoutFinish, PRIMARY_WEAPON_IDS, SIDEARM_WEAPON_IDS, type WeaponId, type WeaponLoadout,
 } from "../weapons/catalog";
 import { getFinishChoices, getGunLook } from "../weapons/collections";
+import { MENU_PICTURES } from "../menu/menu-pictures";
 import { MELEE_PICTURES } from "../menu/melee-choice";
 import { getMeleeLook, MELEE_LOOKS } from "../weapons/melee-looks";
 import type { FileList, Wanted } from "./file-store";
@@ -74,6 +75,7 @@ export function planFiles(files: FileList, { loadout, characterId, suit }: {
   add(...all.filter((url) => /^\/assets\/(phone\/)?audio\/(?!weapons\/)/.test(url)));
   addFolder(`${GUN_SOUNDS}reload/`);
 
+  addPictures(MENU_PICTURES);
   addPictures(getRackPictureUrls((gun) => getLoadoutFinish(loadout, gun)));
   addPictures(guns.flatMap((gun) => listOutlines(gun).map(({ sight, finish }) => markUrl(gun, sight, finish))));
   addPictures([...MELEE_PICTURES, ...MELEE_LOOKS.map(({ mark }) => mark)]);

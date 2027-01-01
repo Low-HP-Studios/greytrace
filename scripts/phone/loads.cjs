@@ -203,7 +203,7 @@ const parts = {
     try {
       await whenQuiet(net, 3000, 90_000);
       await wait(3000);
-      await time("page Guns, first time", () => tapPage("Guns"), 5000);
+      await time("page Guns, first time", () => tapPage("Customize"), 5000);
       for (const gun of ["viper", "grinder", "hush", "anvil", "lancer"]) await time(`gun ${gun}, first time`, option(gun), 4000);
       await time("gun viper, again", option("viper"));
       await time("paint Regatta", named("Regatta"));

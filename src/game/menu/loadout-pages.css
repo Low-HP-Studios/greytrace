@@ -4,11 +4,6 @@
  * smaller window lets the columns scroll, with a soft bottom edge (career.css).
  */
 
-.gt-stage:has(> .gt-pages) {
-  padding-top: 0;
-  padding-bottom: 0;
-}
-
 .gt-pages {
   --left: clamp(15.5rem, 16.5vw, 19rem);
   --right: clamp(18rem, 19vw, 23rem);
@@ -298,7 +293,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: clamp(2.35rem, 5.35vh, 3.75rem);
+  height: clamp(2.1rem, 4.9vh, 3.75rem);
   padding: 0 0.7rem 0 0.9rem;
   overflow: hidden;
   border: 0;
@@ -738,6 +733,6 @@
 
 @media (max-height: 620px) {
   .gt-gun-row {
-    height: 2.2rem;
+    height: 1.95rem;
   }
 }

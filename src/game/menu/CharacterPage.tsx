@@ -10,6 +10,7 @@ import {
   type SuitChoice,
   type SuitColors,
 } from "../suits/catalog";
+import { useLowGlass } from "../phone/low-glass";
 import { isPhone } from "../phone/phone-profile";
 import { HAIR_STYLES } from "../suits/hair-catalog";
 import { getLoadoutFinish, getWeapon, type WeaponLoadout } from "../weapons/catalog";
@@ -35,6 +36,9 @@ const VIEWS = [
 ];
 /** Free above and below the body, rem. */
 const ROOM = { top: 0.4, bottom: 4.1 };
+/** Under the tabs of Customize on a phone narrower than this. */
+const UNDER_TABS = 3.2;
+const NARROW_WINDOW = 760;
 /** Between the body and the columns beside it, pixels. */
 const ROOM_SIDE = 24;
 
@@ -67,6 +71,7 @@ export function CharacterPage({ characterId, onCharacterPick, suit, onSuitPick, 
 }) {
   const page = useRef<HTMLDivElement>(null);
   const inspector = useInspector();
+  const isLowGlass = useLowGlass();
   const [status, setStatus] = useState<StageStatus>(getFirstStatus);
   /** The clothes or hair the mouse is on. */
   const [look, setLook] = useState<SuitChoice | null>(null);
@@ -140,6 +145,13 @@ export function CharacterPage({ characterId, onCharacterPick, suit, onSuitPick, 
   const getTileStyle = (sheet: Sheet | null, options: readonly { id: string }[], id: string) =>
     sheet?.characterId === characterId ? getSheetStyle(sheet.url, options, id) : undefined;
   const widthOf = (column: string) => page.current?.querySelector<HTMLElement>(column)?.offsetWidth ?? 0;
+  const getRoom = () => {
+    const room = { ...ROOM, left: widthOf(".gt-pages-left") + ROOM_SIDE, right: widthOf(".gt-pages-right") + ROOM_SIDE };
+    if (!isLowGlass) return room;
+    // There the tabs of Customize lie over the picture: he stands beside them, or under them where that is too narrow.
+    const tabs = document.querySelector<HTMLElement>(".gt-kinds")?.offsetWidth ?? 0;
+    return window.innerWidth > NARROW_WINDOW ? { ...room, left: room.left + tabs } : { ...room, top: UNDER_TABS };
+  };
   const guns = [
     { id: "none", name: melee?.name ?? FISTS.name },
     { id: "primary", name: getWeapon(loadout.primary).name },
@@ -193,7 +205,7 @@ export function CharacterPage({ characterId, onCharacterPick, suit, onSuitPick, 
         status={inspector === null ? "missing" : status}
         label="Your character in 3D"
         views={VIEWS}
-        getRoom={() => ({ ...ROOM, left: widthOf(".gt-pages-left") + ROOM_SIDE, right: widthOf(".gt-pages-right") + ROOM_SIDE })}
+        getRoom={getRoom}
         fallback={<p>{status === "late" ? "Loading" : inspector ? "The model did not load. Pick the body again to retry." : null}</p>}
       />
 

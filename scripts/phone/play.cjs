@@ -2224,6 +2224,7 @@ const scenes = {
     };
     try {
       for (const name of ["Play", "Challenges", "Guns", "Character", "Career"]) {
+        if (name === "Guns") await tapPage("Customize");
         await tapPage(name);
         await wait(name === "Guns" || name === "Character" ? 3500 : 700);
         await look(name.toLowerCase());
@@ -2344,6 +2345,7 @@ const scenes = {
       }
     };
     try {
+      await tapPage("Customize");
       await tapPage("Guns");
       await wait(3500);
       await shoot(game, "guns-before-pinch");
@@ -2890,6 +2892,7 @@ const scenes = {
         await wait(1500);
         await shoot(game, "menu");
         for (const name of ["Challenges", "Guns", "Character", "Career"]) {
+          if (name === "Guns") await tapPage("Customize");
           await tapPage(name);
           await wait(1800);
           await shoot(game, name.toLowerCase());

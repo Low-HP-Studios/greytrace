@@ -1,0 +1,58 @@
+/*
+ * The pointer of the menu, the pause and the gun rack: a picture the system itself moves, so it is never late. Made by
+ * scripts/menu/make-menu-pictures.py. The hand over the 3D view and the line in a text box stay what they are.
+ */
+.app-shell :is(.gt-menu, .gt-settings-overlay, .gt-rack),
+.app-shell :is(.gt-menu, .gt-settings-overlay, .gt-rack)
+  :is(button, a, select, summary, label, option, input:not([type='text'], [type='number'], [type='search'])) {
+  cursor: url('./pointer.png') 16 16, crosshair;
+  cursor: image-set(url('./pointer.png') 1x, url('./pointer-2x.png') 2x) 16 16, crosshair;
+}
+
+/* What follows it (PointerRing.tsx): four corners that close round what can be clicked. */
+.gt-ring {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10040;
+  color: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.gt-ring.is-on {
+  opacity: 1;
+}
+
+.gt-ring.is-locked {
+  color: var(--gt-tracer);
+}
+
+.gt-ring i {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 10px;
+  height: 10px;
+}
+
+/* Each corner has a dark edge, so it is seen on a white field, too. */
+.gt-ring i::before,
+.gt-ring i::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  background: currentColor;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+}
+
+.gt-ring i::before {
+  width: 10px;
+  height: 2px;
+}
+
+.gt-ring i::after {
+  width: 2px;
+  height: 10px;
+}
