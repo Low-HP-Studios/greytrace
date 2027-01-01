@@ -860,8 +860,7 @@ const HELD_OUT_FORWARD = 0.09;
  * the gun's right +Z) from its stance pose into the reload pose. `basis` is
  * the camera's rotation in first person (forward -Z, right +X), else the
  * chest's character frame (+X the body's left, +Z forward). Run before the
- * arms are solved, so both hands follow. `share`: how much of it, for a gun in
- * a kept pose (PlayerMotion.keptShare), whose hand is already in the reload pose.
+ * arms are solved, so both hands follow. `share`: how much of it.
  * `heldOut`: a long gun seen from outside is held a little away from the body, or
  * the ribs leave no room for the elbows (rib-room.ts).
  */
