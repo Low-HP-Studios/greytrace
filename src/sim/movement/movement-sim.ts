@@ -28,6 +28,14 @@ export type MoveSettings = Pick<MoveInput,
   "walk" | "peek" | "aim" | "fire" | "aimShare" | "freeHands" | "crouchToggle" |
   "walkScale" | "jogScale" | "sprintScale" | "crouchScale">;
 
+/** The rules of a map that count in ticks, like the run on a movement map (src/sim/maps/moves/): so they are the same at any frame rate. */
+export type TickRules = {
+  /** May change the keys of the tick that comes. */
+  beforeTick: (state: MoveState, input: MoveInput) => void;
+  /** Says whether it put him somewhere else. */
+  afterTick: (state: MoveState, tickS: number) => boolean;
+};
+
 /** How far an edge goes on from a place on it, seen by who comes at it, and how deep the block is (metres). */
 export type EdgeRoom = { left: number; right: number; depth: number };
 
@@ -180,6 +188,8 @@ export class MovementSim {
    * it. The player's own keys and settings count for nothing meanwhile.
    */
   autopilot: ((state: MoveState, input: MoveInput) => boolean) | null = null;
+
+  rules: TickRules | null = null;
 
   private readonly input = createInput();
   private readonly before = createDrawn();
@@ -366,7 +376,13 @@ export class MovementSim {
           this.input.yaw = looks;
         }
       }
+      this.rules?.beforeTick(state, this.input);
       stepMovement(this.world, state, this.input, TICK_S);
+      if (this.rules?.afterTick(state, TICK_S)) {
+        // No picture on the way there.
+        copyDrawn(this.before, state);
+        this.placed = true;
+      }
     }
     const { events } = state;
     for (let i = 0; i < events.count; i += 1) events.items[i].atMs = this.originMs + events.items[i].t * 1000;
