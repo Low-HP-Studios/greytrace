@@ -245,7 +245,7 @@ function buildHall({ mesh, map, fine }: Build, solids: readonly Solid[], signs: 
     const alongX = face[0] === "z";
     const at = (along: number, y: number): Vec3 => (alongX ? [along, y, plane] : [plane, y, along]);
     const middle = (from + to) / 2;
-    const strip = (look: Look, color: string, y0: number, y1: number, detail: number) =>
+    const wallRow = (look: Look, color: string, y0: number, y1: number, detail: number) =>
       mesh.plate(look, at(middle, (y0 + y1) / 2), n, u, v, to - from, y1 - y0, { color, large: true, fine: detail * fine });
     /** Something on the wall, `deep` out of it. */
     const fixed = (look: Look, a0: number, a1: number, y0: number, y1: number, deep: number, options: BoxOptions) => {
@@ -256,9 +256,9 @@ function buildHall({ mesh, map, fine }: Build, solids: readonly Solid[], signs: 
     if (shaft) {
       let y = foot;
       for (const row of [...rows, roofY + 0.15]) {
-        strip("hall", COLORS.shaft, y, row - 0.15, 1.5);
+        wallRow("hall", COLORS.shaft, y, row - 0.15, 1.5);
         if (row > roofY) break;
-        strip("steel", COLORS.band, row - 0.15, row + 0.15, 2);
+        wallRow("steel", COLORS.band, row - 0.15, row + 0.15, 2);
         const count = Math.floor((to - from) / WALL_LAMPS.step);
         for (let i = 0; i < count; i += 1) {
           const along = middle + (i - (count - 1) / 2) * WALL_LAMPS.step;
@@ -268,8 +268,8 @@ function buildHall({ mesh, map, fine }: Build, solids: readonly Solid[], signs: 
       }
       continue;
     }
-    strip("hall", COLORS.hallPale, foot, split, 1);
-    strip("hall", COLORS.hallDark, split, roofY, 1);
+    wallRow("hall", COLORS.hallPale, foot, split, 1);
+    wallRow("hall", COLORS.hallDark, split, roofY, 1);
     fixed("steel", from, to, split - 0.08, split + 0.08, 0.08, { color: COLORS.band });
     fixed("glow", from, to, roofY - TEAL.underRoof - TEAL.high / 2, roofY - TEAL.underRoof + TEAL.high / 2, 0.06, {});
     // Posts of steel, flat where anybody could run into one.

@@ -763,7 +763,7 @@ const scenes = {
       check("no button of a gun on the glass", !places.some((place) => ["fire", "fireLeft", "aim", "melee", "longGun", "sidearm", "guns", "inspect"].includes(place)), places.join(" "));
       check("the clock waits", (await run()).phase === "ready");
 
-      const [sx, sy] = [width * 0.2, height * 0.68];
+      const [sx, sy] = [width * (options.touch?.mirror ? 0.8 : 0.2), height * 0.68];
       await glass.down(1, sx, sy);
       await glass.slide(1, sx, sy - 17 * PER_MM);
       await until(() => window.__moveDebug.state().z < 0.5);
