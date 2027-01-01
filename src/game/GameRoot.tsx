@@ -271,10 +271,11 @@ export function GameRoot({
     if (deferredAssetsEnabled && !isPhone) preloadGunMarks();
   }, [deferredAssetsEnabled]);
 
-  // The editor of the buttons opens at once, too.
+  // A phone's pause and the editor of the buttons open at once, too; asked for only at the tap, a pause on a bad line has nothing on it.
   useEffect(() => {
-    if (!deferredAssetsEnabled || !isPhone || !TOUCH_PLAY) return;
-    void whenIdle().then(() => loadPart("editor", loadEditor)).catch(() => undefined);
+    if (!deferredAssetsEnabled || !isPhone) return;
+    void whenIdle().then(() => loadPart("pages", phonePages)).catch(() => undefined);
+    if (TOUCH_PLAY) void whenIdle().then(() => loadPart("editor", loadEditor)).catch(() => undefined);
   }, [deferredAssetsEnabled]);
 
   // The rack and the marks of a hit are drawn once, unseen. Behind the menu it holds up nothing;

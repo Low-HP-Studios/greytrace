@@ -355,6 +355,9 @@ const parts = {
     if (worn.suit.outfit !== WORST.settings.suit.outfit || worn.loadout.melee !== WORST.settings.loadout.melee) throw new Error("He does not wear what was saved");
     say("worst case: textures, MB", await game.textures());
     if (showFiles) console.log(`    ${(await game.page.evaluate(() => window.__textures.list())).join("\n    ")}`);
+    // Just after all those pages the browser still holds what it unpacked for them: told, but the limit is for what stays.
+    say("worst case: at its highest, just after, MB", await getPageMemory(game));
+    await wait(10_000);
     say("worst case: memory of the page, MB", await getPageMemory(game));
     await picture("character");
   },
