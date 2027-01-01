@@ -6,11 +6,6 @@ import { loadForPhone } from "./phone/load-for-phone";
 import { phoneFile } from "./phone/phone-files";
 import { isPhone } from "./phone/phone-profile";
 
-export type GltfResult = {
-  scene: THREE.Group;
-  animations: THREE.AnimationClip[];
-};
-
 export type PreloadBucket = "asset" | "audio";
 
 export type PreloadManifestEntry = {
@@ -31,7 +26,6 @@ export type PreloadManifestProgress = {
 };
 
 const glbCache = new Map<string, Promise<THREE.Group | null>>();
-const gltfFullCache = new Map<string, Promise<GltfResult | null>>();
 const audioBufferCache = new Map<string, Promise<AudioBuffer | null>>();
 
 THREE.Cache.enabled = true;
@@ -49,7 +43,7 @@ export function keepIfLoaded<T>(cache: Map<string, Promise<T | null>>, key: stri
   return request;
 }
 
-async function readGlb(file: string, tracker: AssetLoadHandle): Promise<GltfResult | null> {
+async function readGlb(file: string, tracker: AssetLoadHandle): Promise<{ scene: THREE.Group } | null> {
   const { GLTFLoader } = await loadPart("models", () => import("three/examples/jsm/loaders/GLTFLoader.js"));
   const loader = new GLTFLoader();
   if (!isPhone) {
@@ -80,25 +74,6 @@ export function loadGlbAsset(url: string): Promise<THREE.Group | null> {
 
   request.then(tracker.done, tracker.done);
   return keepIfLoaded(glbCache, cacheKey, request);
-}
-
-export function loadGlbWithAnimations(url: string): Promise<GltfResult | null> {
-  const cacheKey = encodeURI(phoneFile(url));
-  const cached = gltfFullCache.get(cacheKey);
-  if (cached) return cached;
-
-  const tracker = beginAssetLoad();
-  const request = (async () => {
-    try {
-      const gltf = await loadForPhone(url, (file) => readGlb(file, tracker));
-      return gltf && { scene: gltf.scene, animations: gltf.animations };
-    } catch {
-      return null;
-    }
-  })();
-
-  request.then(tracker.done, tracker.done);
-  return keepIfLoaded(gltfFullCache, cacheKey, request);
 }
 
 /** A PC takes these packed too, the same samples in a third of the bytes: it loads those of all guns. Not on the dev server, where they are made. */

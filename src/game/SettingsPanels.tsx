@@ -37,23 +37,6 @@ export const MenuSection = memo(function MenuSection({
   );
 });
 
-type MetricCardProps = {
-  label: string;
-  value: string;
-};
-
-export const MetricCard = memo(function MetricCard({
-  label,
-  value,
-}: MetricCardProps) {
-  return (
-    <div className="metric-card">
-      <span>{label}</span>
-      <strong>{value}</strong>
-    </div>
-  );
-});
-
 type SwitchRowProps = {
   label: string;
   hint: string;

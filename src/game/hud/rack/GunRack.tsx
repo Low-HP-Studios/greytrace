@@ -1,35 +1,27 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
-import { gameNow } from "../../game-clock";
+import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import type { ActionKeys } from "../../settings/bindings";
-import type { WeaponLoadout } from "../../weapons/catalog";
+import { getLoadoutFinish, getWeapon, type WeaponId, type WeaponLoadout } from "../../weapons/catalog";
+import { getLoadoutSight, SIGHT_NAMES } from "../../weapons/sight-choice";
 import { KeyPrint } from "../KeyPrint";
 import { useKeyNames } from "./key-names";
-import {
-  getGunInHand,
-  getSlotKeys,
-  GUN_BY_KEY,
-  LOADOUT_SLOT,
-  RACK_KEY,
-  SIGHT_KEY,
-  UNDO_KEY,
-} from "./rack-places";
-import { RackPanel } from "./RackPanel";
-import { RackWall } from "./RackWall";
+import { getGunInHand, getSlotKeys, LOADOUT_SLOT, RACK_COLUMNS, RACK_KEY, SIGHT_KEY } from "./rack-places";
+import { describeGun, getHitsToKill, getKick, getTestDistance } from "./gun-facts";
+import { GunTile } from "./GunTile";
 import { ARROW_OF, findNeighbour, isArrow } from "../../input/focus/find-neighbour";
 import { useFocusLayer } from "../../input/focus/use-focus-layer";
 import { useDevice } from "../../input/hands";
+import { useLowGlass } from "../../phone/low-glass";
+import { isPhone } from "../../phone/phone-profile";
 import { PadPicturePrint } from "../PadPrint";
 import { useRackAhead, useRackPicks } from "./use-rack-picks";
-import { getWalkKeys, WalkingGuard } from "./walking-guard";
 import "./gun-rack.css";
 
 /**
- * The gun rack (B): all 13 guns on a wall over the range, each at the place of
- * its key. A pick goes into the hand at once and is saved; the rack stays open
- * until B, Esc or a click beside it. V changes the sight of the gun looked at,
- * U takes the last pick or sight back. With a controller the header and the
- * panel show its buttons, and the wall no keys.
+ * The gun menu (B): sidearms on the left, the long guns beside them by kind, in the middle of the screen. A pick goes
+ * into the hand and closes it. A gun has no key of its own: a click, a tap, or the arrows with Enter. The sights of a
+ * gun are small buttons on its tile, V goes through them; a sight alone closes nothing. Finishes are chosen in the main
+ * menu. One menu for everybody: a controller sees its own buttons, and on a phone (`is-low`) the tiles are laid out
+ * for fingers.
  *
  * It stays in the page, only hidden, and is drawn once unseen behind the menu:
  * the first B then costs one frame, and the start of play none.
@@ -51,32 +43,30 @@ export const GunRack = memo(function GunRack({
   onClose,
 }: GunRackProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const warming = useRackAhead(open, loadout);
-  const { hand, look, stepLook, undo, take, pick, undoPick, undoLast, chooseFinish, chooseSight, shownGun, nextSight } =
-    useRackPicks(open, loadout, onLoadoutChange);
+  const warming = useRackAhead(loadout);
+  const { hand, look, stepLook, take, pick, chooseSight, shownGun, nextSight } =
+    useRackPicks(open, loadout, onLoadoutChange, onClose);
   const device = useDevice();
   const byPad = device === "pad";
   const byTouch = device === "touch";
+  const isLow = useLowGlass();
   const keyNames = useKeyNames();
   const slotKeys = useMemo(() => getSlotKeys(keys), [keys]);
+  const inHand = getGunInHand(loadout, hand);
+  const first = loadout[LOADOUT_SLOT[hand ?? "slotA"]];
 
-  /** Moves the focus to the next gun or tile in the direction of an arrow key. */
+  /** Moves the focus to the next gun in the direction of an arrow key. */
   const moveFocus = useCallback((code: string) => {
     const root = rootRef.current;
     if (!root) return;
-    const carried = loadout[LOADOUT_SLOT[hand ?? "slotA"]];
-    const from = root.contains(document.activeElement) &&
-      document.activeElement?.closest<HTMLButtonElement>("button");
+    const from = root.contains(document.activeElement)
+      ? document.activeElement?.closest(".gt-rack-gun")?.querySelector<HTMLButtonElement>("[data-gun]")
+      : null;
     const next = from
-      ? findNeighbour(root.querySelectorAll("button"), from, code)
-      : root.querySelector<HTMLButtonElement>(`[data-gun="${carried}"]`);
-    if (!next) return;
-    // The tiles belong to a gun he carries, not to one he only looked at.
-    if (!next.dataset.gun) flushSync(() => stepLook({ type: "showSlot", slot: look.slot }));
-    // The carried gun may have no row of sights.
-    const there = next.isConnected || !from ? next : findNeighbour(root.querySelectorAll("button"), from, code);
-    there?.focus({ preventScroll: true });
-  }, [hand, loadout, look.slot, stepLook]);
+      ? findNeighbour(root.querySelectorAll<HTMLButtonElement>("[data-gun]"), from, code)
+      : root.querySelector<HTMLButtonElement>(`[data-gun="${first}"]`);
+    next?.focus({ preventScroll: true });
+  }, [first]);
 
   const stepSight = () => {
     stepLook({ type: "key" });
@@ -86,10 +76,9 @@ export const GunRack = memo(function GunRack({
     id: "rack",
     level: 2,
     root: () => rootRef.current,
-    start: `[data-gun="${loadout[LOADOUT_SLOT[hand ?? "slotA"]]}"]`,
+    start: `[data-gun="${first}"]`,
     move: (direction) => moveFocus(ARROW_OF[direction]),
     buttons: {
-      west: undoLast,
       north: stepSight,
       l1: () => take("slotA"),
       r1: () => take("slotB"),
@@ -99,32 +88,35 @@ export const GunRack = memo(function GunRack({
     },
   }, open);
 
-  const walkKeys = useRef<string[]>([]);
-  const [guard] = useState(() => new WalkingGuard((code) => walkKeys.current.includes(code)));
-  const actions = useRef({ open, pick, take, undo, undoPick, nextSight, moveFocus, slotKeys, onClose });
+  const actions = useRef({ open, take, nextSight, moveFocus, slotKeys, onClose });
   useEffect(() => {
-    walkKeys.current = getWalkKeys(keys);
-    actions.current = { open, pick, take, undo, undoPick, nextSight, moveFocus, slotKeys, onClose };
+    actions.current = { open, take, nextSight, moveFocus, slotKeys, onClose };
   });
 
   useEffect(() => {
     if (open) {
-      guard.open(gameNow());
       rootRef.current?.focus({ preventScroll: true });
     } else if (rootRef.current?.contains(document.activeElement)) {
       (document.activeElement as HTMLElement).blur();
     }
-  }, [guard, open]);
+  }, [open]);
 
-  // Capture phase, so the range's own B (open the rack) does not hear the B that
-  // closes it. Esc closes it too: session.ts owns that key. Also listens while
-  // the rack is closed, to know which keys were already down when it opened.
+  // Capture phase, so the range's own B (open the menu) does not hear the B that
+  // closes it. Esc closes it too: session.ts owns that key. All other keys do
+  // nothing here, and play does not hear them while the menu is open.
   useEffect(() => {
     const listening = new AbortController();
     const { signal } = listening;
+    /** The key that took a carried gun is still down: play must not hear it as a press of its own. */
+    let holding = "";
     window.addEventListener("keydown", (event) => {
       const { code } = event;
-      const mayPick = event.repeat ? false : guard.press(code, gameNow());
+      if (event.repeat && code === holding) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      holding = "";
       const now = actions.current;
       if (!now.open || event.ctrlKey || event.altKey || event.metaKey) return;
       if (isArrow(code)) {
@@ -133,94 +125,94 @@ export const GunRack = memo(function GunRack({
         if (!event.repeat) now.onClose();
       } else if (event.repeat) {
         return;
-      } else if (code === UNDO_KEY) {
-        if (now.undo) {
-          stepLook({ type: "key" });
-          now.undoPick(now.undo);
-        }
       } else if (code === SIGHT_KEY) {
-        if (mayPick) {
-          stepLook({ type: "key" });
-          now.nextSight();
-        }
+        stepLook({ type: "key" });
+        now.nextSight();
       } else if (now.slotKeys.primary.includes(code) || now.slotKeys.sidearm.includes(code)) {
+        holding = code;
         now.take(now.slotKeys.primary.includes(code) ? "slotA" : "slotB");
       } else {
-        const gun = GUN_BY_KEY.get(code);
-        if (!gun) return;
-        if (mayPick) now.pick(gun);
+        return;
       }
       event.preventDefault();
       event.stopPropagation();
     }, { capture: true, signal });
-    window.addEventListener("keyup", (event) => guard.release(event.code, gameNow()), {
-      capture: true,
-      signal,
-    });
-    window.addEventListener("blur", () => guard.forget(), { signal });
     return () => listening.abort();
-  }, [guard, stepLook]);
+  }, [stepLook]);
 
   const keyCap = (code: string) => <kbd><KeyPrint code={code} print={keyNames(code)} /></kbd>;
 
   return (
     <div
       ref={rootRef}
-      className={`gt-rack${open ? " is-open" : warming ? " is-warming" : ""}`}
+      className={`gt-rack${isLow ? " is-low" : ""}${open ? " is-open" : warming ? " is-warming" : ""}`}
       role="dialog"
       aria-modal="true"
-      aria-label="Gun rack"
+      aria-label="Guns"
       aria-hidden={!open}
       tabIndex={-1}
       onMouseDown={(event) => {
-        // Beside the wall and the panel is the range: back to it. No shot: the
-        // range never hears this button go down.
+        // Beside the menu is the range: back to it. No shot: the range never hears this button go down.
         if (event.button === 0 && !(event.target as Element).closest("[data-solid]")) onClose();
       }}
       onContextMenu={(event) => event.preventDefault()}
     >
-      <section className="gt-rack-wall">
+      <section className="gt-rack-panel" data-solid data-shown-gun={shownGun}>
         <header>
-          <h1>Gun rack</h1>
-          {byPad
-            ? (
+          <h1>Pick a gun</h1>
+          {byTouch
+            ? <button type="button" className="gt-rack-done" onClick={onClose}>Back to play</button>
+            : (
               <p>
-                <span><PadPicturePrint picture="south" /> Take</span>
-                <span><PadPicturePrint picture="l1" /> <PadPicturePrint picture="r1" /> Long gun, sidearm</span>
-                {undo ? <span><PadPicturePrint picture="west" /> Undo</span> : null}
-                <span><PadPicturePrint picture="east" /> Back to the range</span>
-              </p>
-            )
-            : byTouch ? (
-              <p>
-                {undo ? <button type="button" className="gt-rack-tap" data-solid onClick={undoLast}>Undo</button> : null}
-                <button type="button" className="gt-rack-tap gt-rack-done" data-solid onClick={onClose}>Back to the range</button>
-              </p>
-            ) : (
-              <p>
-                <span>{keyCap(slotKeys.primary[0])} {keyCap(slotKeys.sidearm[0])} Take in hand</span>
-                {undo ? <span>{keyCap(UNDO_KEY)} Undo</span> : null}
-                <span>{keyCap(RACK_KEY)} Back to the range</span>
+                {byPad ? <span><PadPicturePrint picture="south" /> Take</span> : null}
+                <span>{byPad ? <PadPicturePrint picture="north" /> : keyCap(SIGHT_KEY)} Sight</span>
+                <span>{byPad ? <PadPicturePrint picture="east" /> : keyCap(RACK_KEY)} Close</span>
               </p>
             )}
         </header>
-        <RackWall
-          loadout={loadout}
-          hand={getGunInHand(loadout, hand)}
-          look={look.gun}
-          keyNames={byPad || byTouch ? null : keyNames}
-          stepLook={stepLook}
-          onPick={pick}
-        />
+        <div className="gt-rack-columns" onPointerLeave={() => stepLook({ type: "mouseLeaveWall" })}>
+          {RACK_COLUMNS.map(({ id, head, guns }) => (
+            <section key={head} className={`gt-rack-column is-${id}`}>
+              <h2>{head}</h2>
+              <div>
+                {guns.map((gun) => (
+                  <GunTile
+                    key={gun}
+                    gun={gun}
+                    finish={getLoadoutFinish(loadout, gun)}
+                    sight={getLoadoutSight(loadout, gun)}
+                    tag={inHand === gun ? "In hand" : loadout[id] === gun ? "Carried" : ""}
+                    inHand={inHand === gun}
+                    looked={byTouch ? look.gun === gun : shownGun === gun}
+                    oneSight={isPhone}
+                    stepLook={stepLook}
+                    onPick={pick}
+                    onSight={chooseSight}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+        {isLow ? null : <GunLine gun={shownGun} sight={SIGHT_NAMES[getLoadoutSight(loadout, shownGun)]} />}
       </section>
-      <RackPanel
-        gun={shownGun}
-        loadout={loadout}
-        sightKey={byPad ? <PadPicturePrint picture="north" /> : byTouch ? null : keyCap(SIGHT_KEY)}
-        onShowSlot={(slot) => stepLook({ type: "showSlot", slot })}
-        onFinish={chooseFinish}
-        onSight={chooseSight}
-      />
     </div>
   );
 });
+
+/** What the gun looked at is good for, in one line: only what helps to choose. */
+function GunLine({ gun, sight }: { gun: WeaponId; sight: string }) {
+  const { name, job, bestRange: [from, to] } = getWeapon(gun);
+  const { body, head } = getHitsToKill(gun, getTestDistance(gun));
+  return (
+    <footer>
+      <h3>{name}</h3>
+      <p><b>{job}</b>{describeGun(gun)}, {sight.toLowerCase()}</p>
+      <dl>
+        <div><dt>Best range</dt><dd>{from === 0 ? "Up to" : `${from} to`} {to} m</dd></div>
+        <div><dt>Hits to kill</dt><dd>{body ?? "Too far"}{head ? <small>{head} to the head</small> : null}</dd></div>
+        <div><dt>Kick</dt><dd className="kick">{getKick(gun).word}</dd></div>
+      </dl>
+    </footer>
+  );
+}

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { EASY_HAND, RUNNING_HAND, SPREAD_HAND } from "../../anim/free-arms";
+import { CUPPED_HAND, EASY_HAND, RUNNING_HAND, SPREAD_HAND } from "../../anim/free-arms";
 import type { WeaponId } from "../../weapons/catalog";
 import { type BodyGrips, GRIP_FINGERS, GRIP_JOINTS, type GunGrip, INDEX_JOINT } from "../../weapons/grips";
 import { isHandAway, type ReloadFrame } from "../../weapons/reload-choreography";
@@ -32,7 +32,7 @@ const ARRIVING = 0.72;
 
 type Finger = {
   bone: THREE.Bone;
-  /** What the clip or the body motion has here, and what was last written over it. */
+  /** What the body motion has here, and what was last written over it. */
   base: THREE.Quaternion;
   written: THREE.Quaternion;
   /** The pose now, on its way to the one asked for. */
@@ -47,7 +47,8 @@ export type KnifeFingers = {
   /** 0-1: the knife's motion has the left hand too, and so far it is open with its fingers apart. */
   readonly left: number;
   readonly spread: number;
-  /** 0-1: it has the knife itself, with these fingers. */
+  /** 0-1: about to take the knife; and it has it, with these fingers. */
+  readonly cups: number;
   readonly grips: number;
   readonly leftFingers: readonly THREE.Quaternion[] | null;
 };
@@ -103,6 +104,8 @@ export class GripFingers {
     rig: GunReloadRig,
     dt: number,
     planted: "open" | "hook" | null = null,
+    openRight = 0,
+    openLeft = 0,
   ): void {
     const hold = this.fresh ? 1 : 1 - Math.exp(-dt / HOLD_SECONDS);
     const pull = this.fresh ? 1 : 1 - Math.exp(-dt / TRIGGER_SECONDS);
@@ -115,8 +118,13 @@ export class GripFingers {
     for (let i = 0; i < GRIP_JOINTS; i += 1) {
       const index = i - INDEX_JOINT;
       const isIndex = index >= 0 && index < 3;
-      Right[i].pose.slerp(right ? right[i] : isIndex && trigger ? grip.trigger[index] : grip.right.fingers[i], isIndex ? pull : hold);
-      Left[i].pose.slerp(left[i], hold);
+      _finger.copy(right ? right[i] : isIndex && trigger ? grip.trigger[index] : grip.right.fingers[i]);
+      // Open on the way to a gun in its holster, or off it.
+      if (openRight > 0) _finger.slerp(this.shaper.get("Right", "open")[i], openRight);
+      Right[i].pose.slerp(_finger, isIndex ? pull : hold);
+      _finger.copy(left[i]);
+      if (openLeft > 0) _finger.slerp(this.shaper.get("Left", EASY_HAND)[i], openLeft);
+      Left[i].pose.slerp(_finger, hold);
       lay(Right[i], rightWeight);
       lay(Left[i], leftWeight);
     }
@@ -156,11 +164,14 @@ export class GripFingers {
     const leftRun = shaper.get("Left", RUNNING_HAND);
     const rightRun = shaper.get("Right", RUNNING_HAND);
     const apart = shaper.get("Left", SPREAD_HAND);
+    const cupped = shaper.get("Left", CUPPED_HAND);
     const beside = knife?.left ?? 0;
     const spread = knife?.spread ?? 0;
     for (let i = 0; i < GRIP_JOINTS; i += 1) {
       Left[i].pose.slerp(_finger.copy(left[i]).slerp(leftRun[i], closed * (1 - beside)).slerp(apart[i], spread * beside).slerp(flat[i], open), hold);
       Right[i].pose.slerp(_finger.copy(right[i]).slerp(rightRun[i], closed), hold);
+      // (Of the open hand only the thumb is another one.)
+      if (knife && knife.cups > 0) Left[i].pose.slerp(cupped[i], knife.cups * beside);
       if (knife?.leftFingers && knife.grips > 0) Left[i].pose.slerp(knife.leftFingers[i], knife.grips * beside);
       lay(Left[i], weight + (1 - weight) * beside);
       if (knife && knife.share > 0) {
@@ -172,6 +183,16 @@ export class GripFingers {
       } else lay(Right[i], weight);
     }
     this.close();
+  }
+
+  /** The left hand as that has it, over what it does now: on the ring of a knife in its sheath. */
+  layLeft(fingers: readonly THREE.Quaternion[], share: number): void {
+    if (share <= 0) return;
+    for (let i = 0; i < this.hands.Left.length; i += 1) {
+      const { bone, written } = this.hands.Left[i];
+      bone.quaternion.slerp(fingers[i], share);
+      written.copy(bone.quaternion);
+    }
   }
 
   private close(): void {
@@ -189,7 +210,7 @@ export class GripFingers {
     }
   }
 
-  /** Nothing in the hands: the clip or the motion has the fingers again. */
+  /** Nothing in the hands: the motion has the fingers again. */
   release(): void {
     if (this.fresh) return;
     this.fresh = true;
@@ -212,7 +233,7 @@ function carriedFingers(side: GripHand, reload: ReloadFrame, rig: GunReloadRig):
 
 function lay(finger: Finger, weight: number): void {
   const { bone, base, written, pose } = finger;
-  // A clip writes only what changes, so what is on the bone may still be our own.
+  // The motion does not write every finger, so what is on the bone may still be our own.
   if (!bone.quaternion.equals(written)) base.copy(bone.quaternion);
   bone.quaternion.slerpQuaternions(base, pose, Math.min(1, weight));
   written.copy(bone.quaternion);

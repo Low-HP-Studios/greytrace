@@ -1,7 +1,7 @@
 import type { BlockingVolume } from "../../map-layout";
 import { TARGET_HEALTH, type TargetState } from "../../types";
 import {
-  DOORWAY, DOORWAY_WALLS, FURNITURE, getHall, HALL_BACK_Z, HALL_HEIGHT, HALL_WALL, type HallId, HALLS, SWITCHES, switchPlace,
+  DOORWAY, DOORWAY_WALLS, FURNITURE, getHall, HALL_BACK_Z, HALL_HEIGHT, HALL_WALL, type HallId, HALLS, RUN_PIECES, SWITCHES, switchPlace,
 } from "../hall/halls";
 import { MAP_COLORS } from "../map-palette";
 
@@ -49,8 +49,6 @@ export type PlaygroundArea = {
   id: PlaygroundAreaId;
   name: string;
   description: string;
-  /** The area's colour in the area list. */
-  accent: string;
   spawn: {
     position: [number, number, number];
     yaw: number;
@@ -60,13 +58,6 @@ export type PlaygroundArea = {
 
 /** Lights of a section that is on, and everything else the player can switch. */
 export const SECTION_LIGHT = MAP_COLORS.hallControl;
-
-/** Colour of an area in the area list; a section that is on lights up in SECTION_LIGHT. */
-export const PLAYGROUND_ACCENTS = {
-  range: MAP_COLORS.signStrip,
-  bots: SECTION_LIGHT,
-  drones: SECTION_LIGHT,
-} as const;
 
 /**
  * The playground's areas, in menu order. Each spawn is a feet position on
@@ -78,21 +69,18 @@ export const PLAYGROUND_AREAS: readonly PlaygroundArea[] = [
     id: "range",
     name: "Target range",
     description: "Standing robots, 10 to 70 m from where you stand.",
-    accent: PLAYGROUND_ACCENTS.range,
     spawn: { position: [0, 0, FIRING_LINE_Z], yaw: YAW_NEG_Z, pitch: -0.03 },
   },
   {
     id: "bots",
     name: "Bot range",
     description: "Bots strafe, run and peek from cover. They never shoot back.",
-    accent: PLAYGROUND_ACCENTS.bots,
     spawn: { position: [56, 0, FIRING_LINE_Z], yaw: YAW_NEG_Z, pitch: -0.03 },
   },
   {
     id: "drones",
     name: "Drone range",
     description: "Eight calm drones, close together: pull your spray from one to the next.",
-    accent: PLAYGROUND_ACCENTS.drones,
     spawn: { position: [-56, 0, FIRING_LINE_Z], yaw: YAW_NEG_Z, pitch: 0.03 },
   },
 ];
@@ -105,7 +93,7 @@ export function getPlaygroundArea(id: PlaygroundAreaId): PlaygroundArea {
 
 export type Rect = { minX: number; maxX: number; minZ: number; maxZ: number };
 
-type BoxStyle = Pick<BlockingVolume, "material" | "color" | "trim" | "noClimb" | "noAutoOver">;
+type BoxStyle = Pick<BlockingVolume, "material" | "color" | "trim" | "noClimb">;
 
 /** A blocking box from its footprint, height and base. */
 function box(
@@ -124,7 +112,6 @@ function box(
     color: style.color,
     trim: style.trim,
     noClimb: style.noClimb,
-    noAutoOver: style.noAutoOver,
   };
 }
 
@@ -188,7 +175,11 @@ const ROOF_VOLUMES: readonly BlockingVolume[] = HALLS.map(({ minX, maxX, minZ })
   wall(minX, maxX, minZ, HALL_BACK_Z, 0.3, HALL_HEIGHT));
 
 const FURNITURE_VOLUMES: readonly BlockingVolume[] = FURNITURE.map(({ minX, maxX, minZ, maxZ, height }) =>
-  box(minX, maxX, minZ, maxZ, height, { material: "fixture", noClimb: true, noAutoOver: true }));
+  box(minX, maxX, minZ, maxZ, height, { material: "fixture", noClimb: true }));
+
+/** The wall is for a kick only, rails and block are for the feet. */
+export const RUN_VOLUMES: readonly BlockingVolume[] = RUN_PIECES.map(({ kind, minX, maxX, minZ, maxZ, height }) =>
+  box(minX, maxX, minZ, maxZ, height, { noClimb: kind === "wall" }));
 
 const laneOf = (id: HallId): Rect => {
   const { minX, maxX, minZ } = getHall(id);
@@ -337,15 +328,16 @@ export const DRONE_FIELD = {
 // off; shooting a section's activator plate switches it by hand. An off section's targets
 // are not updated, drawn or hit. The activators hang on the wall behind the
 // shooter, so nobody hits one while he trains; the bot arena has two more plates
-// for bot speed and difficulty. PlaygroundActivators draws the plates, their
+// for bot speed and difficulty. At the end of every row stand two about the
+// challenges: one starts that of the area, one switches all of those off. PlaygroundActivators draws the plates, their
 // labels and the light strips; PlaygroundController runs the on/off rules.
 
 export type PlaygroundSectionId = "range" | "bots" | "drones";
 
 export const PLAYGROUND_SECTION_IDS: readonly PlaygroundSectionId[] = ["range", "bots", "drones"];
 
-/** `challenge`: starts the timed challenge of its area (challenges/challenges.ts). */
-export type ActivatorPlateKind = "toggle" | "botSpeed" | "botDifficulty" | "challenge";
+/** `challenge`: starts the timed challenge of its area (challenges/challenges.ts). `challengeSwitch`: whether those do anything. */
+export type ActivatorPlateKind = "toggle" | "botSpeed" | "botDifficulty" | "challengeSwitch" | "challenge";
 
 export type ActivatorPlate = {
   id: string;
@@ -379,18 +371,23 @@ function outline(rect: Rect, width = 0.12): Rect[] {
 }
 
 const PLATES_OF: Record<PlaygroundSectionId, readonly { id: string; kind: ActivatorPlateKind }[]> = {
-  range: [{ id: "range", kind: "toggle" }, { id: "rangeChallenge", kind: "challenge" }],
+  range: [
+    { id: "range", kind: "toggle" }, { id: "rangeChallengeSwitch", kind: "challengeSwitch" }, { id: "rangeChallenge", kind: "challenge" },
+  ],
   bots: [
     { id: "bots", kind: "toggle" }, { id: "botSpeed", kind: "botSpeed" },
-    { id: "botDifficulty", kind: "botDifficulty" }, { id: "botChallenge", kind: "challenge" },
+    { id: "botDifficulty", kind: "botDifficulty" },
+    { id: "botChallengeSwitch", kind: "challengeSwitch" }, { id: "botChallenge", kind: "challenge" },
   ],
-  drones: [{ id: "drones", kind: "toggle" }, { id: "droneChallenge", kind: "challenge" }],
+  drones: [
+    { id: "drones", kind: "toggle" }, { id: "droneChallengeSwitch", kind: "challengeSwitch" }, { id: "droneChallenge", kind: "challenge" },
+  ],
 };
 
 /** In a row on the back wall, read from left to right by someone who has turned round. */
 export const ACTIVATOR_PLATES: readonly ActivatorPlate[] = PLAYGROUND_SECTION_IDS.flatMap((section) =>
-  PLATES_OF[section].map(({ id, kind }, index, { length }): ActivatorPlate => ({
-    id, section, kind, at: [switchPlace(getHall(section), length - 1 - index, length), SWITCHES.y, SWITCHES.z],
+  PLATES_OF[section].map(({ id, kind }, index): ActivatorPlate => ({
+    id, section, kind, at: [switchPlace(getHall(section), index), SWITCHES.y, SWITCHES.z],
   })));
 
 /** The line the player stands on, from wall to wall. */
@@ -446,6 +443,7 @@ export const PLAYGROUND_BLOCKING_VOLUMES: readonly BlockingVolume[] = [
   ...ROOF_VOLUMES,
   ...BOT_ARENA_VOLUMES,
   ...FURNITURE_VOLUMES,
+  ...RUN_VOLUMES,
 ];
 
 // ── Bot and drone target entries ─────────────────────────────

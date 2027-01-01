@@ -200,19 +200,6 @@ describe("a flinch", () => {
     assert.ok(front[0] - front[1] > 0.03 && front[0] - front[1] < 0.12, `hitbox ${front[0] - front[1]}, bone ${-drawn}`);
   });
 
-  test("with the clips: the back alone bends, and the bones are given back as the clip had them", async () => {
-    const pair = await twins("bot", MALE, { clips: true });
-    const [struck, calm] = pair;
-    struck.strike("body", 0, 1.27);
-    both(pair, FLINCH.riseMs);
-    const back = shoulders(calm)[2] - shoulders(struck)[2];
-    assert.ok(back > 0.025 && back < 0.07, `chest ${back} m`);
-    for (const bone of ["Hips", "LeftLeg", "RightLeg", ...SOLES]) assert.equal(away(struck, calm, bone), 0, bone);
-    for (let i = 0; i < 25; i += 1) both(pair, 10);
-    assert.equal(struck.flinch.on, false);
-    assert.deepEqual(struck.pose(), calm.pose());
-  });
-
   test("saved tuning: from before the punch it changes nothing, with a punch but no flinch it plays as it did, without one", () => {
     const book = new TuningBook(TUNING_TABS);
     const all = book.everyNumber({});
@@ -296,7 +283,7 @@ describe("a flinch", () => {
     };
     const names = () => heard.map(([name]) => name);
     for (const [i, [weight, blow, afterMs, dent, damage]] of [
-      ["light", "slash", MELEE.knife.landMs, "slash", MELEE.punch.body], ["heavy", "hook", MELEE.heavy.landMs, "stab", MELEE.heavy.body], ["heavy", "hook", MELEE.heavy.landMs, "stab", MELEE.heavy.body],
+      ["light", "slash", MELEE.knife.landMs, "slash", MELEE.punch.body], ["heavy", "hook", MELEE.knifeHeavy.landMs, "stab", MELEE.heavy.body], ["heavy", "hook", MELEE.knifeHeavy.landMs, "stab", MELEE.heavy.body],
     ].entries()) {
       const struck = strike(weight);
       assert.equal(struck.blow, blow);
@@ -306,7 +293,7 @@ describe("a flinch", () => {
       assert.deepEqual(damages, [damage]);
       assert.equal(counted, i + 1);
       assert.equal(one.flinch.on, true);
-      one.now += 700;
+      one.now += MELEE.knifeHeavy.nextMs;
     }
   });
 });

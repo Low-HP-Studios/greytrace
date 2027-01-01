@@ -5,7 +5,7 @@ import { type SheetPlan, TakeSheet } from './take-sheet';
  * What the player's feet and clothes sound like, by the ground he is on.
  *
  * Concrete and rubber mats (`hall/`), running, the push of a jump, a landing, a
- * slide and a crouch (`moves.flac`) are recordings, cut and levelled by
+ * slide, a crouch, a kick off a wall and a throw off a ledge (`moves.flac`) are recordings, cut and levelled by
  * scripts/audio/make_move_sounds.py: they play at level 1 into the bus of the
  * footsteps. Sand and shallow water (`beach/`) are made by make_beach_steps.py
  * and levelled here. Never the same take twice in a row, and a left foot takes
@@ -22,7 +22,7 @@ const FOLDER: Record<StepSurface, string> = { sand: 'beach', water: 'beach', con
 const PEAK: Record<StepSurface, number | null> = { sand: 0.126, water: 0.15, concrete: null, rubber: null };
 
 export const MOVE_SHEET = {
-  url: '/assets/audio/footsteps/moves.flac', slotS: 0.75, takes: { run: 4, jump: 2, land: 2, slide: 2, crouch: 2 },
+  url: '/assets/audio/footsteps/moves.flac', slotS: 0.75, takes: { run: 4, jump: 2, land: 2, slide: 2, crouch: 2, kick: 3, throw: 2 },
 } as const satisfies SheetPlan<string>;
 
 /** The recordings were made on concrete: what is left of a landing or a slide on other ground (Hz, and how loud). */
@@ -37,6 +37,9 @@ const PLAIN_SLIDE = { rate: 0.94, hz: 800, level: 0.7, lastsS: 0.5 };
 const between = (from: number, to: number) => from + Math.random() * (to - from);
 
 type Step = { buffer: AudioBuffer; gain: number };
+
+/** The kick off a wall and the throw off a ledge stand out over steps and landings by this much more than their file holds. */
+const TRICK_LEVEL = 1.5;
 
 export class SurfaceStepPlayer {
   private readonly steps: Record<StepSurface, (Step | null)[]> = { sand: [], water: [], concrete: [], rubber: [] };
@@ -116,6 +119,16 @@ export class SurfaceStepPlayer {
   /** Clothes, wherever he is. */
   crouch(): void {
     this.move('crouch', 'concrete');
+  }
+
+  /** Off a wall, whatever the ground is; `quality`: how well it was timed, 1 is perfect. */
+  kick(quality: number): void {
+    this.moves.play(this.context, this.destination, 'kick', { rate: between(0.97, 1.03), level: TRICK_LEVEL * (0.6 + 0.4 * quality) });
+  }
+
+  /** Thrown on off a ledge: a push and a rush of air, where a jump is only the push. */
+  throwOn(): void {
+    this.moves.play(this.context, this.destination, 'throw', { rate: between(0.98, 1.03), level: TRICK_LEVEL });
   }
 
   private move(kind: keyof typeof MOVE_SHEET.takes, surface: StepSurface): void {

@@ -3,12 +3,13 @@
  * control has to be reached with the d-pad, seen when it is, and left again.
  * Needs a running dev server and puppeteer-core, like pad.cjs beside it.
  *
- *   node <repo>/scripts/input/menus.cjs                    both scenes, at 1280x720
+ *   node <repo>/scripts/input/menus.cjs                    all scenes, at 1280x720
  *   node <repo>/scripts/input/menus.cjs walk --size 1366x650 --out shots
  *
  * Scenes:
  *   walk     all pages, on Guns also the fists and the knife, a question, every tab of the settings, the gun rack and the pause, also with a challenge up
  *   card     the card of a challenge: too early, a held trigger, Again, Other gun, Free practice, Main menu
+ *   moves    a movement map: its page, the ghost, off the start by stick, back to the checkpoint and the start, the pause, the card and the next map
  *
  * Options: --size WxH, --base URL, --chrome PATH, --out PATH (folder for pictures of the start of each page)
  */
@@ -62,8 +63,8 @@ async function walkOver({ padFocus }) {
     layer: layer.id,
     start: nameOf(first),
     count: reached.size,
-    // One that shows its own button, like Close in a low window, needs no way to it.
-    missing: all.filter((control) => !reached.has(control) && !control.querySelector(".pad-print")).map(nameOf),
+    // One that shows its own button, like Close in a low window, needs no way to it. The sights of the gun menu have the top button.
+    missing: all.filter((control) => !reached.has(control) && !control.matches(".gt-rack-sight") && !control.querySelector(".pad-print")).map(nameOf),
     trapped: [...reached].filter((control) => !home.has(control)).map(nameOf),
     covered: [...covered],
   };
@@ -97,7 +98,14 @@ const isPlaying = () => document.querySelector(".app-shell.playing.phase-playing
 
 const scenes = {
   walk: async (options, check, shoot) => {
-    const game = await start({ ...options, storage: { "greytrace.fullscreen-prompt.v1": "" } });
+    const game = await start({
+      ...options,
+      // Some time played, or there is nothing to start over with.
+      storage: {
+        "greytrace.fullscreen-prompt.v1": "",
+        "greytrace.career.controller.v1": JSON.stringify({ version: 1, since: "2026-12-01", seconds: 900, guns: {}, days: {}, runs: {} }),
+      },
+    });
     try {
       const { page, pad, wait, until } = game;
       const tap = async (name) => { await pad.tap(name, 70); await wait(120); };
@@ -124,10 +132,40 @@ const scenes = {
         }
         return standsOn(selector);
       };
+      /** What opens over a page or in it: every control, and back leads to the button that opened it. */
+      const openAndBack = async (name, button, opened, ...ways) => {
+        check(`${name}: he gets to its button`, await goTo(button, ...ways));
+        await tap("south");
+        await wait(300);
+        await walk(name);
+        await tap("east");
+        await wait(200);
+        const isGone = await page.evaluate((selector) => !document.querySelector(selector), opened);
+        check(`${name}: back leads to its button`, isGone && await standsOn(button), await page.evaluate(() => document.activeElement?.className));
+      };
       await pad.connect();
       await wait(300);
       await tap("up");
       await walk("play");
+      await openAndBack("account", ".gt-account-btn", ".gt-account-board", "up", "right");
+      check("the card of the movement maps", await goTo(".gt-mode-option.is-page", "down", "right"));
+      await tap("south");
+      await wait(1200);
+      await walk("movement");
+      await tap("east");
+      await wait(300);
+      check("back from the movement maps he stands on their card", await standsOn(".gt-mode-option.is-page"), await page.evaluate(() => document.activeElement?.id || document.activeElement?.className));
+      for (const [button, page] of [["r1", "challenges"], ["l1", "career"]]) {
+        await goTo(".gt-mode-option.is-page", "down", "right");
+        await tap("south");
+        await wait(600);
+        await tap(button);
+        await wait(600);
+        check(`${button} on the movement maps leads to ${page}`, await game.page.evaluate((id) => document.querySelector(`#gt-tab-${id}`).classList.contains("is-active"), page));
+        await tap("east");
+        await wait(300);
+      }
+      await goTo(".gt-play", "down", "left", "up");
       // Every page leaves its place to the next one in that very moment, or he comes back to a tab instead of to Play.
       await game.inModule("/focus/focus-move.ts", readAtOnce);
       for (const there of ["r1", "l1"]) {
@@ -137,20 +175,35 @@ const scenes = {
         await wait(300);
         check(`back from the page on ${there} he stands on Play`, await standsOn(".gt-play"), await page.evaluate(() => document.activeElement?.id));
       }
-      for (const name of ["challenges", "guns", "character", "career"]) {
+      for (const name of ["challenges", "customize", "store", "career"]) {
         await tap("r1");
-        await wait(name === "character" ? 3500 : 1200);
-        await walk(name);
-        if (name !== "guns") continue;
-        for (let i = 0; i < 4 && await page.evaluate(() => !document.activeElement.closest(".gt-pages-right")); i += 1) await tap("right");
-        for (const [hand, title] of [["fists", "Fists"], ["fantail", "Fantail"]]) {
-          const there = await goTo(`[data-option="${hand}"]`, "down", "right");
+        await wait(1200);
+        if (name !== "customize") {
+          await walk(name);
+          if (name === "challenges") await openAndBack("guns for a run", ".gt-ch-gun", ".gt-ch-guns", "down", "right");
+          continue;
+        }
+        await walk("guns");
+        await click("knife");
+        await wait(1500);
+        const isEquipped = () => page.evaluate(() => document.querySelector(".gt-sentence").classList.contains("is-worn"));
+        for (const [hand, title, side] of [["fantail", "Fantail", "right"], ["fists", "Fists", "left"]]) {
+          await page.evaluate(() => document.querySelector(".gt-cz-tiles [aria-checked='true']").focus());
+          const there = await goTo(`[data-option="${hand}"]`, side);
           await tap("south");
           await wait(1500);
-          const shown = await page.evaluate(() => document.querySelector(".gt-inspect-head h1").innerText);
-          check(`${title} by controller`, there && shown.toLowerCase() === title.toLowerCase(), shown);
+          const shown = await page.evaluate(() => document.querySelector(".gt-cz-name h1").firstChild.data);
+          check(`${title} by controller`, there && shown === title && !await isEquipped(), shown);
           await walk(hand);
-          await goTo(`[data-option="${hand}"]`, "right", "down");
+          check("Equip wears it", await goTo(".gt-sentence button", "down", "right") && (await tap("south"), await wait(200), await isEquipped()));
+        }
+        await click("character");
+        await wait(3500);
+        await walk("character");
+        for (const topic of ["cloth", "hair", "hat"]) {
+          await page.evaluate((id) => document.querySelector(`.gt-cz-list [data-option="${id}"]`).click(), topic);
+          await wait(800);
+          await walk(topic);
         }
       }
       const standing = () => page.evaluate(() => document.activeElement?.innerText.trim().split("\n")[0] ?? "");
@@ -189,6 +242,10 @@ const scenes = {
       await tap("view");
       await wait(400);
       await walk("rack");
+      const sightOf = () => page.evaluate(() => document.activeElement.closest(".gt-rack-gun").querySelector(".gt-rack-sight.is-on").dataset.sight);
+      const before = await sightOf();
+      await tap("north");
+      check("the top button changes the sight of the gun he stands on, and the menu stays", await sightOf() !== before && (await game.state()).session.gunPickerOpen, `${before} to ${await sightOf()}`);
       await tap("east");
       await wait(300);
       await tap("menu");
@@ -219,6 +276,90 @@ const scenes = {
     }
   },
 
+  moves: async (options, check, shoot) => {
+    const game = await start(options);
+    try {
+      const { page, pad, wait, until } = game;
+      const tap = async (name) => { await pad.tap(name, 70); await wait(150); };
+      const run = () => game.inModule("/scene/moves/moves-play.ts", ({ movesPlay, getMovesHud }) => ({ map: movesPlay.run?.map.id, phase: movesPlay.run?.phase, gate: movesPlay.run?.gate, card: getMovesHud().card }));
+      const onButton = () => page.evaluate(() => document.activeElement?.innerText.replace(/\s+/g, " ") ?? "");
+      const look = (name) => shoot(game, `moves-${options.width}x${options.height}-${name}`);
+      /** Every checkpoint without the way between them. */
+      const toCard = async () => {
+        await page.evaluate(() => window.__moveDebug.teleport(0, 0, 0, 0));
+        await wait(250);
+        for (let gate = 1; gate <= 5; gate += 1) {
+          await game.inModule("/scene/moves/moves-play.ts", ({ movesPlay }, at) => {
+            const { back } = movesPlay.run.map.gates[at];
+            window.__moveDebug.teleport(back.x, back.y, back.z, back.yaw);
+          }, gate);
+          await wait(250);
+        }
+        await until(() => document.querySelector(".mv-card"));
+        await wait(700);
+      };
+      await pad.connect();
+      await wait(300);
+      await tap("up");
+      await tap("down");
+      for (let i = 0; i < 6 && !/^movement/i.test(await onButton()); i += 1) await tap("right");
+      await tap("south");
+      await wait(900);
+      check("the page starts at the picked map", /^inlet/i.test(await onButton()), await onButton());
+      await tap("down");
+      await tap("south");
+      await wait(600);
+      check("down and a press pick the next one", await page.evaluate(() => document.querySelector('.gt-mv [aria-checked="true"]').dataset.option) === "standpipe");
+      await look("page");
+      await tap("up");
+      await tap("south");
+      for (let i = 0; i < 6 && !/^start/i.test(await onButton()); i += 1) await tap("down");
+      check("Start is under the list", /^start/i.test(await onButton()), await onButton());
+      await tap("south");
+      await until(isPlaying);
+      await wait(1200);
+      await look("start");
+      await pad.stick("left", 0, 1);
+      await until(() => window.__moveDebug.state().z < 0.5);
+      await wait(200);
+      await pad.stick("left", 0, 0);
+      check("the clock runs once he has left the start", (await run()).phase === "running");
+      await page.evaluate(() => window.__moveDebug.teleport(0, 0.5, -35.5, 0));
+      await wait(300);
+      await page.evaluate(() => window.__moveDebug.teleport(2, 0.5, -38, 0));
+      await wait(200);
+      await tap("west");
+      const { z } = await game.state();
+      check("the reload button leads back to the checkpoint", (await run()).gate === 1 && Math.abs(z + 33.5) < 0.3, `${z}`);
+      await tap("menu");
+      await wait(400);
+      await look("pause");
+      const words = await page.evaluate(() => [...document.querySelectorAll("button")].filter((one) => one.offsetParent).map((one) => one.innerText.trim()));
+      check("no end of a run in the pause", words.includes("Restart run") && !words.includes("End run"));
+      for (let i = 0; i < 15 && await onButton() !== "Restart run"; i += 1) await tap("down");
+      await tap("south");
+      await wait(400);
+      check("Restart run", (await run()).phase === "ready" && Math.abs((await game.state()).z - 6) < 0.3);
+      await toCard();
+      await look("card");
+      check("the card starts at Again", await onButton() === "Again", await onButton());
+      await tap("south");
+      await wait(300);
+      check("Again", (await run()).phase === "ready" && !(await run()).card);
+      await toCard();
+      await tap("right");
+      await tap("south");
+      await until(() => !document.querySelector(".mv-card") && document.querySelector(".app-shell.playing.phase-playing"));
+      await wait(1500);
+      check("the next map", (await run()).map === "standpipe", (await run()).map);
+      await look("next");
+      check("nobody asked for the mouse", (await game.state()).mouseAsked === 0);
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
   card: async (options, check, shoot) => {
     const game = await start(options);
     try {
@@ -235,8 +376,8 @@ const scenes = {
       await wait(300);
       await tap("down");
       await tap("south");
-      await tap("right");
-      await tap("down");
+      // Start stands under the list.
+      for (let i = 0; i < 6 && !await page.evaluate(() => document.activeElement?.matches(".gt-play")); i += 1) await tap("down");
       await tap("south");
       await underWay();
       await pad.set("r2");
@@ -263,14 +404,25 @@ const scenes = {
       check("Other gun opens the rack", (await game.state()).session.gunPickerOpen);
       await tap("right");
       await tap("south");
-      await wait(900);
-      await tap("east");
       await wait(300);
+      check("the gun closes it", !(await game.state()).session.gunPickerOpen);
       check("and a new count follows", (await run()).phase === "countdown");
       await underWay();
       await end();
       await tap("east");
       check("back is free practice", (await run()).phase === "idle");
+      // The button of the help, held, leads out of the count and out of the run; a tap does nothing.
+      for (const where of [".run-count", ".run-bar"]) {
+        await game.inModule("/challenges/next-run.ts", ({ startRun }) => startRun("strafers", "forge"));
+        await until((name) => document.querySelector(`${name} .run-end .pad-print`), where, 15_000);
+        await wait(200);
+        await shoot(game, `end${where.replace(".", "-")}`);
+        await tap("right");
+        check(`${where}: a tap ends nothing`, (await run()).phase !== "idle");
+        await pad.tap("right", 450);
+        await wait(150);
+        check(`${where}: held it ends the run`, (await run()).phase === "idle", (await run()).phase);
+      }
       await game.inModule("/challenges/next-run.ts", ({ startRun }) => startRun("strafers", "forge"));
       await underWay();
       await end();

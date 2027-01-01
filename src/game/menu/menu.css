@@ -1,11 +1,8 @@
 /*
- * Greytrace menu, settings and pause screens.
+ * Settings and pause screens, and what they share with the menu (hall.css, kit/kit.css).
  *
- * Graphite panels with one accent, "tracer", used for the live state only:
- * the active tab underline, the equipped gun, the stat bars and the Play
- * button. The menu sits on its own static backdrop (layered gradients and a
- * fixed grain); the 3D scene is paused and hidden under it. No backdrop blur
- * and no looping animation.
+ * Graphite panels with one accent, "tracer", used for the live state only.
+ * No backdrop blur and no looping animation.
  *
  * Fonts (self-hosted, SIL OFL 1.1, see public/assets/ATTRIBUTION.md):
  * Big Shoulders Display for display type, Archivo for interface text.
@@ -47,7 +44,6 @@ html {
   line-height: 0.86;
 }
 
-.gt-menu :focus-visible,
 .gt-settings :focus-visible {
   outline: 2px solid var(--gt-tracer);
   outline-offset: 3px;
@@ -83,90 +79,6 @@ html {
   color: rgba(235, 233, 228, 0.72);
 }
 
-/* The Play button: the one loud element on every screen. */
-.gt-play {
-  pointer-events: auto;
-  position: relative;
-  appearance: none;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: end;
-  column-gap: 1.4rem;
-  width: min(30rem, 100%);
-  padding: 1.05rem 1.6rem 1.15rem;
-  border: 0;
-  border-radius: 0;
-  overflow: hidden;
-  isolation: isolate;
-  background: var(--gt-tracer);
-  color: var(--gt-tracer-ink);
-  text-align: left;
-  cursor: pointer;
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 1.1rem), calc(100% - 1.1rem) 100%, 0 100%);
-  transition: transform 160ms var(--gt-ease);
-}
-
-/* Hover sweep: a chalk band slides in from the left under the label. */
-.gt-play::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: var(--gt-chalk);
-  transform: translateX(-101%);
-  transition: transform 320ms var(--gt-ease);
-}
-
-.gt-play:hover::before,
-.gt-play:focus-visible::before {
-  transform: translateX(0);
-}
-
-.gt-play:active {
-  transform: translateY(1px);
-}
-
-.gt-play:focus-visible {
-  outline-offset: 4px;
-}
-
-.gt-play:disabled {
-  cursor: not-allowed;
-  background: var(--gt-graphite-700);
-  color: rgba(235, 233, 228, 0.45);
-}
-
-.gt-play:disabled::before {
-  display: none;
-}
-
-.gt-play-label {
-  font-family: var(--gt-font-display);
-  font-weight: 900;
-  font-size: clamp(3rem, 7.2vh, 5.4rem);
-  line-height: 0.8;
-  text-transform: uppercase;
-  letter-spacing: 0.01em;
-}
-
-.gt-play-detail {
-  justify-self: end;
-  padding-bottom: 0.15rem;
-  font-family: var(--gt-font-ui);
-  font-size: 0.9rem;
-  font-weight: 600;
-  font-stretch: 88%;
-}
-
-.gt-play--compact {
-  width: 100%;
-  padding: 0.8rem 1.2rem 0.9rem;
-}
-
-.gt-play--compact .gt-play-label {
-  font-size: 2.6rem;
-}
-
 .gt-key {
   display: inline-block;
   min-width: 2.2rem;
@@ -176,454 +88,6 @@ html {
   font-weight: 600;
   text-align: center;
   color: var(--gt-chalk);
-}
-
-/* ── Menu frame ──────────────────────────────────────────── */
-
-.gt-menu {
-  position: absolute;
-  inset: 0;
-  z-index: 40;
-  display: grid;
-  grid-template-rows: auto 1px minmax(0, 1fr) auto;
-  color: var(--gt-chalk);
-  font-family: var(--gt-font-ui);
-  pointer-events: auto;
-  background: var(--gt-graphite-950);
-  animation: gt-fade 220ms ease both;
-}
-
-/* The menu backdrop: graphite, lit warm from the lower right, a cool lift
-   top left, one faint diagonal band and a fixed grain. Static, painted once. */
-.gt-menu-backdrop {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-  background:
-    radial-gradient(90% 75% at 88% 108%, rgba(255, 91, 20, 0.2) 0%, rgba(255, 91, 20, 0.07) 38%, transparent 68%),
-    radial-gradient(55% 45% at 102% 38%, rgba(255, 150, 96, 0.07) 0%, transparent 70%),
-    radial-gradient(70% 65% at 0% 0%, rgba(139, 147, 155, 0.12) 0%, transparent 62%),
-    linear-gradient(115deg, transparent 54%, rgba(255, 120, 60, 0.035) 54.2%, rgba(255, 120, 60, 0.035) 66%, transparent 66.2%),
-    linear-gradient(165deg, #171a1e 0%, #111316 46%, #0b0c0e 100%);
-}
-
-.gt-menu-backdrop::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size: 240px 240px;
-  opacity: 0.07;
-}
-
-/* Vignette keeps the corners quiet and the copy on the left readable. */
-.gt-menu-backdrop::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(130% 110% at 60% 45%, transparent 55%, rgba(6, 7, 8, 0.55) 100%);
-}
-
-.gt-topbar,
-.gt-trace,
-.gt-stage,
-.gt-footer {
-  position: relative;
-}
-
-.gt-topbar {
-  display: flex;
-  align-items: stretch;
-  gap: clamp(1.5rem, 3vw, 3.5rem);
-  padding: 0 var(--gt-pad-x);
-  height: 4.4rem;
-}
-
-.gt-brand {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  flex-shrink: 0;
-}
-
-.gt-brand-word {
-  font-size: 2rem;
-  font-weight: 900;
-  line-height: 1;
-}
-
-.gt-brand-build {
-  align-self: center;
-  margin-top: 0.15rem;
-  padding: 0.12rem 0.4rem;
-  border: 1px solid var(--gt-line-strong);
-  color: rgba(235, 233, 228, 0.75);
-  font-size: 0.7rem;
-  font-weight: 600;
-}
-
-.gt-nav {
-  display: flex;
-  align-items: stretch;
-  gap: clamp(0.25rem, 0.8vw, 1rem);
-  min-width: 0;
-}
-
-.gt-nav-tab {
-  position: relative;
-  appearance: none;
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0 0.9rem;
-  border: 0;
-  background: transparent;
-  color: rgba(235, 233, 228, 0.55);
-  font-size: 1.55rem;
-  cursor: pointer;
-  transition: color 140ms ease;
-}
-
-.gt-nav-tab .gt-display {
-  font-weight: 800;
-  line-height: 1;
-}
-
-/* Underline slides in from the left on hover and stays on the active tab. */
-.gt-nav-tab::after {
-  content: '';
-  position: absolute;
-  left: 0.9rem;
-  right: 0.9rem;
-  bottom: -1px;
-  height: 3px;
-  background: var(--gt-chalk);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 260ms var(--gt-ease), background-color 140ms ease;
-}
-
-.gt-nav-tab:hover {
-  color: var(--gt-chalk);
-}
-
-.gt-nav-tab:hover::after {
-  transform: scaleX(1);
-  background: rgba(235, 233, 228, 0.4);
-}
-
-.gt-nav-tab.is-active {
-  color: var(--gt-chalk);
-}
-
-.gt-nav-tab.is-active::after {
-  transform: scaleX(1);
-  background: var(--gt-tracer);
-}
-
-.gt-nav-tab:focus-visible {
-  outline-offset: -4px;
-}
-
-.gt-topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  margin-left: auto;
-}
-
-.gt-icon-btn {
-  appearance: none;
-  display: inline-grid;
-  place-items: center;
-  width: 2.6rem;
-  height: 2.6rem;
-  padding: 0;
-  border: 1px solid var(--gt-line-strong);
-  background: rgba(14, 16, 18, 0.4);
-  color: var(--gt-chalk);
-  cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease;
-}
-
-.gt-icon-btn:hover {
-  border-color: var(--gt-chalk);
-  background: rgba(235, 233, 228, 0.08);
-}
-
-.gt-visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.gt-settings-btn {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  height: 2.6rem;
-  padding: 0 1rem;
-  border: 1px solid var(--gt-line-strong);
-  background: rgba(14, 16, 18, 0.4);
-  color: var(--gt-chalk);
-  font-family: var(--gt-font-ui);
-  font-size: 0.92rem;
-  font-weight: 600;
-  font-stretch: 90%;
-  cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease;
-}
-
-.gt-settings-btn:hover {
-  border-color: var(--gt-chalk);
-  background: rgba(235, 233, 228, 0.08);
-}
-
-/* The trace: a hairline under the bar that draws across once on entry. */
-.gt-trace {
-  height: 1px;
-  margin: 0 var(--gt-pad-x);
-  background: var(--gt-line);
-}
-
-.gt-trace::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, var(--gt-tracer) 0, var(--gt-tracer) 3rem, rgba(235, 233, 228, 0.3) 3rem, transparent 100%);
-}
-
-.gt-stage {
-  min-height: 0;
-  padding: clamp(1.25rem, 3.5vh, 3rem) var(--gt-pad-x) clamp(1rem, 2.5vh, 2rem);
-  animation: gt-fade 200ms ease both;
-}
-
-/* A window too low for it scrolls the page, and no button is lost under the footer. */
-.gt-menu--play .gt-stage {
-  overflow-y: auto;
-}
-
-.gt-footer {
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-  padding: 0 var(--gt-pad-x) 1rem;
-  color: rgba(235, 233, 228, 0.5);
-  font-size: 0.78rem;
-  font-weight: 500;
-}
-
-.gt-footer-build {
-  margin-left: auto;
-}
-
-/* ── Home (Play) ─────────────────────────────────────────── */
-
-.gt-home {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(17rem, 26vw, 30rem);
-  gap: clamp(1.5rem, 4vw, 5rem);
-  align-items: end;
-  height: 100%;
-}
-
-.gt-home-main {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  min-width: 0;
-  max-width: 50rem;
-}
-
-.gt-home-kicker {
-  margin: 0 0 0.9rem;
-  color: var(--gt-steel);
-  font-size: 0.95rem;
-  font-weight: 500;
-}
-
-.gt-home-title {
-  margin: 0;
-  font-size: clamp(4.4rem, 14vh, 12rem);
-  font-weight: 900;
-  /* Two stacked lines read as a poster; keep the words whole. */
-  max-width: 7.5ch;
-  overflow-wrap: normal;
-}
-
-.gt-home-lede {
-  margin: 1.2rem 0 0;
-  max-width: 34rem;
-  min-height: 3em;
-  color: rgba(235, 233, 228, 0.78);
-  font-size: 1.05rem;
-  line-height: 1.5;
-}
-
-/* Mode selector: one row of plain options, the selected one underlined. */
-.gt-mode-select {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
-  margin: clamp(1.25rem, 3.5vh, 2.25rem) 0 clamp(1rem, 2.6vh, 1.6rem);
-  border: 1px solid var(--gt-line);
-  background: rgba(14, 16, 18, 0.5);
-}
-
-.gt-mode-option {
-  position: relative;
-  appearance: none;
-  display: grid;
-  align-content: start;
-  gap: 0.35rem;
-  padding: 0.75rem 1rem 0.85rem;
-  border: 0;
-  border-right: 1px solid var(--gt-line);
-  border-radius: 0;
-  background: transparent;
-  color: rgba(235, 233, 228, 0.6);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease;
-}
-
-.gt-mode-option:last-child {
-  border-right: 0;
-}
-
-.gt-mode-option::after {
-  content: '';
-  position: absolute;
-  left: -1px;
-  right: -1px;
-  bottom: -1px;
-  height: 3px;
-  background: var(--gt-tracer);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 200ms var(--gt-ease);
-}
-
-.gt-mode-option:hover {
-  background: rgba(235, 233, 228, 0.06);
-  color: var(--gt-chalk);
-}
-
-.gt-mode-option.is-selected {
-  background: rgba(255, 91, 20, 0.08);
-  color: var(--gt-chalk);
-}
-
-.gt-mode-option.is-selected::after {
-  transform: scaleX(1);
-}
-
-.gt-mode-option:focus-visible {
-  outline-offset: -2px;
-}
-
-.gt-mode-option.is-locked {
-  cursor: default;
-  color: rgba(235, 233, 228, 0.35);
-}
-
-.gt-mode-option.is-locked:hover {
-  background: transparent;
-}
-
-.gt-mode-option-name {
-  font-size: 1.55rem;
-  line-height: 1;
-}
-
-.gt-mode-option-focus {
-  color: var(--gt-steel);
-  font-size: 0.75rem;
-  font-weight: 500;
-}
-
-.gt-mode-option.is-selected .gt-mode-option-focus {
-  color: rgba(255, 140, 90, 0.95);
-}
-
-/* Loadout preview on the right of the Play screen. */
-.gt-home-kit {
-  display: grid;
-  gap: 0.75rem;
-  align-self: end;
-}
-
-.gt-kit-card {
-  appearance: none;
-  display: grid;
-  gap: 0.25rem;
-  padding: 0.6rem 1rem 0.85rem;
-  border: 1px solid var(--gt-line);
-  border-radius: 0;
-  background: rgba(14, 16, 18, 0.45);
-  color: var(--gt-chalk);
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease;
-}
-
-.gt-kit-card:hover {
-  border-color: var(--gt-line-strong);
-  background: rgba(29, 33, 37, 0.6);
-}
-
-.gt-kit-card:focus-visible {
-  outline-offset: 2px;
-}
-
-.gt-kit-preview {
-  --high: clamp(5.5rem, 15vh, 9.5rem);
-  display: grid;
-  place-items: center;
-  height: var(--high);
-}
-
-/* A gun as a picture (StillGun.tsx), with its sight no higher than its place on the card. */
-.gt-kit-gun {
-  --tall: calc(var(--ratio) * var(--high) / (1 + var(--over)));
-  position: relative;
-  display: block;
-  width: min(80%, var(--tall));
-  translate: 0 calc(var(--over) * 50%);
-}
-
-.is-sidearm .gt-kit-gun {
-  width: min(40%, var(--tall));
-}
-
-.gt-kit-gun img {
-  position: absolute;
-}
-
-.gt-kit-text {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.gt-kit-role {
-  color: var(--gt-steel);
-  font-size: 0.75rem;
-  font-weight: 500;
-}
-
-.gt-kit-name {
-  font-family: var(--gt-font-display);
-  font-size: 1.7rem;
-  font-weight: 800;
-  line-height: 1;
-  text-transform: uppercase;
 }
 
 /* ── Settings and pause ──────────────────────────────────── */
@@ -764,8 +228,28 @@ html {
 }
 
 .gt-settings-run .gt-btn {
+  gap: 0.5rem;
   padding: 0 0.4rem;
   white-space: nowrap;
+}
+
+/* The key that does it in play. */
+.gt-settings-run small {
+  color: var(--gt-steel);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* A movement map has no End run: the other one takes the row. */
+.gt-settings-run > :only-child {
+  grid-column: 1 / -1;
+}
+
+/* No room for it beside both buttons. */
+@media (max-width: 1279px) {
+  .gt-settings-run small {
+    display: none;
+  }
 }
 
 .gt-settings-main {
@@ -1083,117 +567,14 @@ html {
 
 /* ── Narrow and short screens ────────────────────────────── */
 
-@media (max-width: 1440px) {
-  .gt-nav-tab {
-    font-size: 1.4rem;
-    padding: 0 0.7rem;
-  }
-
-  .gt-nav-tab::after {
-    left: 0.7rem;
-    right: 0.7rem;
-  }
-}
-
-@media (max-width: 1100px) {
-  .gt-home {
-    grid-template-columns: minmax(0, 1fr) 16rem;
-  }
-
-  .gt-settings-btn span {
-    display: none;
-  }
-}
-
-/* Narrower than its own top bar and pages it scrolls sideways, or the right side is out of reach. */
+/* Narrower than its own pages it scrolls sideways, or the right side is out of reach. */
 @media (max-width: 760px) {
   .gt-menu {
     overflow: auto hidden;
   }
-
-  .gt-menu-backdrop {
-    position: fixed;
-  }
-
-  .gt-topbar {
-    gap: 0.9rem;
-  }
-
-  .gt-nav-tab {
-    padding: 0 0.45rem;
-  }
-
-  .gt-nav-tab::after {
-    left: 0.45rem;
-    right: 0.45rem;
-  }
-}
-
-/* Down to 640 px all of the top bar is there, and the pages fit under it. */
-@media (max-width: 740px) {
-  .gt-brand-build {
-    display: none;
-  }
-
-  .gt-nav-tab {
-    padding: 0 0.35rem;
-  }
-
-  .gt-nav-tab::after {
-    left: 0.35rem;
-    right: 0.35rem;
-  }
-
-  .gt-settings-btn {
-    justify-content: center;
-    width: 2.6rem;
-    padding: 0;
-  }
-}
-
-/* The Play button is in the first view of a window of 640x480 too. */
-@media (max-width: 740px) and (max-height: 610px) {
-  .gt-home {
-    gap: 1.2rem;
-  }
-
-  .gt-home-kicker {
-    display: none;
-  }
-
-  .gt-home-title {
-    max-width: none;
-    font-size: 2.6rem;
-  }
-
-  .gt-home-lede {
-    margin-top: 0.5rem;
-    font-size: 0.95rem;
-    line-height: 1.4;
-  }
-
-  .gt-mode-select {
-    margin: 0.7rem 0;
-  }
-
-  .gt-mode-option {
-    padding: 0.45rem 0.7rem 0.55rem;
-  }
 }
 
 @media (max-height: 800px) {
-  .gt-home-title {
-    font-size: clamp(3.6rem, 12vh, 7rem);
-  }
-
-  .gt-home-lede {
-    margin-top: 0.8rem;
-  }
-
-  .gt-mode-select {
-    margin: 1.1rem 0;
-  }
-
   .gt-settings-rail {
     gap: 1rem;
     padding-top: 1.4rem;
@@ -1264,7 +645,7 @@ html {
   padding: 1rem 1.1rem 0.9rem;
   border: 1px solid var(--gt-line-strong);
   border-top: 3px solid var(--gt-tracer);
-  background: rgba(14, 16, 18, 0.96);
+  background: rgba(13, 24, 29, 0.97);
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
   animation: gt-rise 260ms var(--gt-ease) 300ms both;
 }

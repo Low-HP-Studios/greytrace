@@ -13,7 +13,7 @@ const { StanceTracker } = await loadModule("/src/game/hud/stance.ts");
 const camera = new THREE.PerspectiveCamera();
 camera.updateMatrixWorld();
 const FRAME_MS = 1000 / 60;
-let now = 100_000;
+let now = 10_000_000;
 let writes = 0;
 subscribeLoadoutHud(() => { writes += 1; });
 
@@ -95,7 +95,8 @@ test("fast presses mark the last one, each with its own wait", () => {
   assert.equal(back.wanted, "slotA");
   assert.notEqual(back.wait, wait);
   // Only on its way down: back as fast as it left.
-  assert.ok(back.wait.durationMs < 3 * FRAME_MS, `${back.wait.durationMs} ms`);
+  // The clock is shared by all files: its sums are good to a thousandth.
+  assert.ok(back.wait.durationMs < 3 * FRAME_MS + 0.001, `${back.wait.durationMs} ms`);
 });
 
 test("a reload is a wait, a cut one is over, and the rounds count when they are in", () => {

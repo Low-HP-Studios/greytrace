@@ -22,10 +22,23 @@ export type Moves = {
   /** Thrown: from, to (ms), and how far off the straight way it goes, right, up and back (metres). One that `hangs` stays up on its boards. */
   flies?: { from: number; to: number; goes: Place; hangs?: boolean };
   /**
-   * The left hand from one moment to the other, told like the right one; `points` 1: its fist is shut on the grip. `takes`: it has the knife,
-   * which is on its way there from `from` to `has`, and from `lets` to `back` it is in the air, so high and with so many turns.
+   * The left hand from one moment to the other, told like the right one. `takes`: for a while it has the knife.
    */
-  left?: { from: number; to: number; way: readonly PoseKey[]; lead?: number; takes?: { from: number; has: number; lets: number; back: number; up: number; turns: number } };
+  left?: { from: number; to: number; way: readonly PoseKey[]; lead?: number; takes?: Takes };
+};
+/**
+ * The left hand takes the knife off the right finger and gives it back (ms). Both are told from the knife itself, so they fit on
+ * every body: the open hand comes up `under` the grip (metres out of its palm), lies against it and shuts its fist, and only then
+ * the finger goes `out` of the ring, straight along itself. Back the same way: the finger goes through the ring, the fist
+ * opens, and the hand goes down from it before the knife turns again. The right hand must stand still from `nears` to `off`, and
+ * from `meets` to `gone`.
+ */
+export type Takes = {
+  nears: number; touches: number; has: number; frees: number; off: number;
+  meets: number; through: number; lets: number; opens: number; gone: number;
+  under: number; out: number;
+  /** So far the knife leans away from the right palm meanwhile, to make room for the other hand's fingers (radians). */
+  leans: number;
 };
 
 export const CUES = {
@@ -74,6 +87,11 @@ const ACROSS: Turned = [[-0.88, 0.22, -0.42], [-0.1, -0.5, -0.86]];
 const DOWN: Turned = [[-0.75, -0.35, -0.55], [0.3, -0.85, -0.4]];
 /** From above, the fingers down and the back of the hand to him: the knife hangs from the finger. */
 const HANGS: Turned = [[-0.62, -0.72, -0.3], [0.1, 0.25, -0.96]];
+/** The left hand from below, the palm up under the grip. */
+const CUPS: Turned = [[0.36, 0.55, -0.75], [-0.45, 0.79, 0.42]];
+const LEFT_ARM: Place = [-0.35, -0.75, 0.55];
+/** Here one hand gives the knife to the other. */
+const HANDS_OVER = seen(0.61, 0.7, 0.32);
 const FROM_ABOVE: Place = [0.62, 0.62, 0.45];
 const FROM_RIGHT: Place = [0.93, -0.2, 0.3];
 
@@ -265,14 +283,15 @@ export const TRICK_MOVES: Record<Told, Moves> = {
       { ms: 3550, at: seen(0.65, 0.72, 0.35), turn: LEANS, ...POINT },
       { ms: 3750, at: seen(0.57, 0.74, 0.29), turn: PALM, ...LOOSE },
       { ms: 4500, at: seen(0.56, 0.72, 0.28), turn: [[-0.12, 0.92, -0.38], [-0.1, 0.35, 0.93]], ...HOOK },
-      { ms: 5400, at: seen(0.57, 0.73, 0.285), turn: PALM, ...HOOK },
-      { ms: 5700, at: seen(0.6, 0.74, 0.31), turn: PALM, ...HOOK },
-      { ms: 6000, at: seen(0.67, 0.78, 0.32), turn: OVER, ...HOOK },
-      { ms: 6300, at: seen(0.6, 0.69, 0.31), turn: [[-0.85, 0.35, -0.4], [0.38, 0.6, -0.27]], ...HOOK },
-      { ms: 7300, at: seen(0.59, 0.68, 0.305), turn: [[-0.8, 0.45, -0.4], [0.39, 0.47, -0.25]], ...HOOK },
-      { ms: 8200, at: seen(0.6, 0.69, 0.31), turn: [[-0.85, 0.35, -0.4], [0.38, 0.6, -0.27]], ...HOOK },
-      { ms: 8450, at: seen(0.72, 0.74, 0.34), turn: PALM, ...HOOK },
-      { ms: 8850, at: seen(0.67, 0.72, 0.35), turn: PALM, ...HOOK },
+      { ms: 5150, at: seen(0.57, 0.73, 0.285), turn: PALM, ...HOOK },
+      { ms: 5480, at: HANDS_OVER, turn: PALM, ...HOOK },
+      { ms: 6130, at: HANDS_OVER, turn: PALM, ...HOOK },
+      { ms: 6500, at: seen(0.78, 0.84, 0.34), turn: OVER, ...LOOSE },
+      { ms: 7000, at: seen(0.77, 0.82, 0.34), turn: OVER, ...LOOSE },
+      { ms: 7650, at: seen(0.78, 0.84, 0.34), turn: OVER, ...LOOSE },
+      { ms: 8060, at: HANDS_OVER, turn: PALM, ...HOOK },
+      { ms: 8660, at: HANDS_OVER, turn: PALM, ...HOOK },
+      { ms: 8900, at: seen(0.66, 0.7, 0.35), turn: PALM, ...HOOK },
       { ms: 9250, at: seen(0.67, 0.7, 0.36), turn: PALM, ...HOOK },
       { ms: 9420, at: seen(0.69, 0.74, 0.36), turn: UP, ...POINT },
       { ms: 10150, at: seen(0.7, 0.71, 0.36), turn: UP, ...POINT },
@@ -282,8 +301,8 @@ export const TRICK_MOVES: Record<Told, Moves> = {
       rest(11600),
     ],
     turns: [
-      [0, 0], [260, 0], [640, 0.5], [920, 0.2], [1220, 0.35], [1530, 0.23], [1830, 0.31], [1980, 0.22], [2250, 1], [2700, 2.9], [2900, 3], [3020, 3.3], [3400, 4.9], [3600, 5], [5700, 5],
-      [8850, 6], [9250, 7.4], [9420, 8], [9850, 9.8], [10150, 10], [11600, 10],
+      [0, 0], [260, 0], [640, 0.5], [920, 0.2], [1220, 0.35], [1530, 0.23], [1830, 0.31], [1980, 0.22], [2250, 1], [2700, 2.9], [2900, 3], [3020, 3.3], [3400, 4.9], [3600, 5], [5150, 5.02], [5480, 5.06], [8640, 5.06],
+      [8900, 5.9], [9250, 7.4], [9420, 8], [9850, 9.8], [10150, 10], [11600, 10],
     ],
     cues: [],
     left: {
@@ -291,17 +310,18 @@ export const TRICK_MOVES: Record<Told, Moves> = {
       way: [
         { ms: 0, at: seen(0.2, 1.4, 0.3), turn: [[0.5, 0.6, -0.6], [0.4, -0.7, -0.5]], shut: 0.3 },
         { ms: 5200, at: seen(0.2, 1.4, 0.3), turn: [[0.5, 0.6, -0.6], [0.4, -0.7, -0.5]], shut: 0 },
-        { ms: 5650, at: seen(0.4, 0.74, 0.3), turn: [[0.3, 0.8, -0.4], [0.6, 0.2, 0.75]], shut: 0 },
-        { ms: 5850, at: seen(0.38, 0.66, 0.29), turn: [[0.1, 0.92, -0.36], [0.3, 0.3, 0.9]], points: 1 },
-        { ms: 6300, at: seen(0.37, 0.63, 0.29), turn: [[0.05, 0.93, -0.36], [0.15, 0.3, 0.93]], points: 1 },
-        { ms: 7300, at: seen(0.38, 0.62, 0.285), turn: [[0.18, 0.9, -0.36], [0.4, 0.25, 0.88]], points: 1 },
-        { ms: 8200, at: seen(0.37, 0.63, 0.29), turn: [[0.05, 0.93, -0.36], [0.15, 0.3, 0.93]], points: 1 },
-        { ms: 8485, at: seen(0.38, 0.72, 0.29), turn: [[0.05, 0.93, -0.36], [0.15, 0.3, 0.93]], points: 1 },
-        { ms: 8610, at: seen(0.42, 0.56, 0.32), turn: [[0.4, 0.85, -0.3], [0.5, 0.3, 0.8]], shut: 0 },
-        { ms: 8900, at: seen(0.25, 1.3, 0.3), turn: [[0.5, 0.6, -0.6], [0.4, -0.7, -0.5]], shut: 0.2 },
+        { ms: 5600, at: seen(0.38, 1.1, 0.3), turn: CUPS, shut: 0, fore: LEFT_ARM },
+        { ms: 6150, at: seen(0.42, 0.72, 0.3), turn: CUPS, shut: 0, fore: LEFT_ARM },
+        { ms: 6560, at: seen(0.43, 0.62, 0.29), turn: [[0.5, 0.84, -0.2], [0.22, 0.1, 0.97]], shut: 0, fore: LEFT_ARM },
+        { ms: 6950, at: seen(0.425, 0.6, 0.285), turn: [[0.4, 0.88, -0.24], [0.08, 0.2, 0.97]], shut: 0, fore: LEFT_ARM },
+        { ms: 7300, at: seen(0.4, 0.64, 0.3), turn: [[0.05, 0.9, -0.42], [0.1, -0.4, -0.9]], shut: 0, fore: LEFT_ARM },
+        { ms: 7650, at: seen(0.405, 0.63, 0.3), turn: [[-0.05, 0.92, -0.38], [0.02, -0.38, -0.92]], shut: 0, fore: LEFT_ARM },
+        { ms: 8060, at: seen(0.42, 0.72, 0.3), turn: CUPS, shut: 0, fore: LEFT_ARM },
+        { ms: 8640, at: seen(0.34, 1.05, 0.3), turn: CUPS, shut: 0, fore: LEFT_ARM },
+        { ms: 8950, at: seen(0.25, 1.4, 0.3), turn: CUPS, shut: 0.2, fore: LEFT_ARM },
         { ms: 11100, at: seen(0.2, 1.4, 0.3), turn: [[0.5, 0.6, -0.6], [0.4, -0.7, -0.5]], shut: 0.3 },
       ],
-      takes: { from: 5680, has: 5880, lets: 8480, back: 8860, up: 0.09, turns: 1 },
+      takes: { nears: 5560, touches: 5740, has: 5870, frees: 5920, off: 6090, meets: 8110, through: 8290, lets: 8330, opens: 8450, gone: 8640, under: 0.1, out: 0.06, leans: 0.24 },
     },
   },
 };
@@ -326,5 +346,7 @@ for (const look of ["chain", "bothHands"] as const) {
   way.slice(1).forEach(({ ms, shut = 0 }, i) => {
     if (shut === 1 && (way[i].shut ?? 0) < 1) cues.push([ms, CUES.tap]);
   });
+  const takes = TRICK_MOVES[look].left?.takes;
+  if (takes) cues.push([takes.has, CUES.tap], [takes.through, CUES.soft]);
   TRICK_MOVES[look] = { ...TRICK_MOVES[look], cues: cues.sort(([a], [b]) => a - b) };
 }

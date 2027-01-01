@@ -1,10 +1,10 @@
-import { isRunCardUp, isTriggerClosed } from "../challenges/run-store";
+import { isTriggerClosed } from "../challenges/run-store";
+import { isCardUp } from "../hud/card-up";
 import { gameNow } from "../game-clock";
 import { handSettings, onHandSettings } from "../input/hand-settings";
 import { hands } from "../input/hands";
 import { onPadInfo } from "../input/pad/pad-info";
 import { getPadLayout } from "../input/pad/pad-settings";
-import { PAD_OPEN } from "../internal";
 import type { MeleeWeight } from "../melee/melee-data";
 import { acceptsGameInput, getSession } from "../session";
 import type { WeaponFireState } from "../Weapon";
@@ -41,6 +41,8 @@ export type Feel = {
   cue(key: Readonly<CueKey>): void;
   /** Every event of the movement; only some are felt. */
   moved(event: Readonly<FeltMove>): void;
+  /** Now a jump is a perfect boost. */
+  ledgeMoment(): void;
   /** One of his bullets struck somebody, or killed him. */
   hit(head: boolean): void;
   kill(head: boolean): void;
@@ -62,7 +64,7 @@ let wasFiring = false;
 
 const isFelt = () => hands.device === "pad";
 /** Behind the rack, on a run's card and before its Go the trigger is loose: a pull would not fire at anything. */
-const isOpen = (nowMs: number) => acceptsGameInput(getSession()) && !isRunCardUp() && !isTriggerClosed(nowMs);
+const isOpen = (nowMs: number) => acceptsGameInput(getSession()) && !isCardUp() && !isTriggerClosed(nowMs);
 
 export const feel: Feel = {
   shot: (gun, lastRound) => {
@@ -76,6 +78,9 @@ export const feel: Feel = {
   },
   moved: (event) => {
     if (isFelt()) player.moved(event, gameNow());
+  },
+  ledgeMoment: () => {
+    if (isFelt()) player.ledgeMoment(gameNow());
   },
   hit: () => {
     if (isFelt()) player.hit(gameNow());
@@ -131,4 +136,4 @@ export function attachFeel(signal: AbortSignal) {
   feltPad.follow();
 }
 
-if (typeof window !== "undefined" && typeof document !== "undefined" && PAD_OPEN) attachFeel(new AbortController().signal);
+if (typeof window !== "undefined" && typeof document !== "undefined") attachFeel(new AbortController().signal);

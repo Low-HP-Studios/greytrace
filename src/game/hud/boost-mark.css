@@ -1,0 +1,203 @@
+@import './hud-base.css';
+
+.boost-mark {
+  position: absolute;
+  left: 50%;
+  /* Clear of the crosshair and its ring, over the line where a target stands. */
+  top: calc(50% + max(44px, 7.5vh));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  visibility: hidden;
+  pointer-events: none;
+  color: var(--gt-chalk);
+  font-family: var(--gt-font-ui);
+  font-stretch: 88%;
+  font-size: max(15px, calc(1.15 * var(--gt-u)));
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  line-height: 1;
+  text-shadow: 0 0 2px rgba(8, 9, 12, 0.95), 0 0 3px rgba(8, 9, 12, 0.8), 0 1px 5px rgba(8, 9, 12, 0.55);
+}
+
+.boost-mark:is(.is-early, .is-late) {
+  color: #d4d9dd;
+}
+
+.boost-mark.is-perfect {
+  color: #ffc94d;
+  font-size: max(17px, calc(1.35 * var(--gt-u)));
+}
+
+.boost-mark svg {
+  width: 1.3em;
+  height: 1.1em;
+  overflow: visible;
+}
+
+.boost-mark path {
+  fill: none;
+  stroke-width: 3.4;
+  stroke: currentColor;
+}
+
+.boost-mark .edge path {
+  stroke: rgba(8, 9, 12, 0.8);
+  stroke-width: 6.4;
+}
+
+.boost-mark.is-good .is-second {
+  display: none;
+}
+
+/*
+ * The ring stands clear of the crosshair and of whoever is behind it: nothing above,
+ * below or in the middle. Its arcs come in from the sides (boost-sign.ts).
+ */
+.boost-sign {
+  --boost-ring: max(80px, 14vh);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  color: #fff;
+}
+
+.boost-ring {
+  position: absolute;
+  width: var(--boost-ring);
+  height: var(--boost-ring);
+  margin: calc(var(--boost-ring) / -2) 0 0 calc(var(--boost-ring) / -2);
+}
+
+.boost-ring svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.boost-ring path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.4;
+}
+
+.boost-ring .edge {
+  stroke: rgba(8, 9, 12, 0.85);
+  stroke-width: 7.4;
+}
+
+/* Where the arcs have to get to: dark slots that they fill. */
+.boost-marks .core {
+  stroke-width: 1;
+}
+
+.boost-marks .edge {
+  stroke: rgba(8, 9, 12, 0.6);
+}
+
+.boost-sign[data-stage='ready'] .boost-arc {
+  visibility: hidden;
+}
+
+/* Only a word that there is something: quiet, as nobody has asked for it. */
+.boost-sign[data-stage='ready'] .boost-marks {
+  opacity: 0.7;
+}
+
+/* Now. Also wider, for eyes that do not see the color. */
+.boost-sign:is([data-stage='perfect'], [data-grade='perfect']) {
+  color: #ffc94d;
+}
+
+.boost-sign:is([data-stage='perfect'], [data-grade='perfect']) .boost-arc .core {
+  stroke-width: 5.6;
+}
+
+.boost-sign:is([data-stage='perfect'], [data-grade='perfect']) .boost-arc .edge {
+  stroke-width: 9.6;
+}
+
+.boost-sign:is([data-grade='early'], [data-grade='late']) {
+  color: var(--gt-steel-2);
+}
+
+/* Until he has done it a few times: which key. In the place of the word, which takes over at the press. */
+.boost-key {
+  position: absolute;
+  top: max(44px, 7.5vh);
+  left: 0;
+  display: none;
+  transform: translateX(-50%);
+  font: 700 max(14px, calc(1.1 * var(--gt-u))) / 1.3 var(--gt-font-ui);
+  white-space: nowrap;
+  text-shadow: 0 0 2px rgba(8, 9, 12, 0.95), 0 0 3px rgba(8, 9, 12, 0.8);
+}
+
+.boost-key kbd {
+  display: block;
+  min-width: 1.5em;
+  padding: 0.08em 0.45em;
+  background: var(--gt-chalk);
+  color: var(--gt-graphite-950);
+  font: inherit;
+  text-align: center;
+  text-shadow: none;
+}
+
+.boost-sign[data-teaches] .boost-key {
+  display: block;
+}
+
+.boost-sign[data-stage='perfect'] .boost-key kbd {
+  background: #ffc94d;
+}
+
+.boost-sign[data-stage='pressed'] .boost-key {
+  visibility: hidden;
+}
+
+.boost-streaks {
+  position: fixed;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.boost-streaks svg {
+  width: 100%;
+  height: 100%;
+}
+
+.boost-streaks path {
+  fill: #fff;
+  stroke: rgba(8, 9, 12, 0.35);
+  stroke-width: 1;
+}
+
+/* Looking round while the aim stays: there is no crosshair to stand under. */
+.center-stack[data-away] :is(.boost-mark, .boost-sign) {
+  display: none;
+}
+
+/* Not zero: the browser would skip drawing it. */
+.boost-ahead {
+  position: absolute;
+  inset: 0;
+}
+
+.boost-ahead > div {
+  opacity: 0.01;
+  visibility: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boost-streaks {
+    display: none;
+  }
+}

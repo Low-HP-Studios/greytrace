@@ -12,10 +12,10 @@ import { Melee, type MeleeSituation, type MeleeView } from "../../melee/melee";
 import { KnifeCount } from "../../melee/knife-state";
 import { getMeleeRow, MELEE, type MeleeBlow, type MeleeRowId, type MeleeWeight, STEP_AIM_DEG, STEP_ENDS_AT, WAITS_AT } from "../../melee/melee-data";
 import type { TargetHitZone } from "../../target-logic";
-import { getMeleeLook } from "../../weapons/melee-looks";
 import { notifyBulletHit } from "./ballistics";
 import { recordEvent } from "./behaviour-probe";
 import { FistAhead } from "./fist-ahead";
+import { gunSide, mirrored } from "./gun-side";
 import type { Gunfire } from "./gunfire";
 import { belowOf, CLOSES_IN_FROM, MeleeApproach, WAIT_SPREAD } from "./melee-approach";
 import { MeleeHit, type MeleeHitHost } from "./melee-hit";
@@ -252,7 +252,7 @@ export class Punches {
     const { reach } = melee.row;
     this.aim(share);
     // In a challenge every point is a shot's.
-    return hit.find(_eye, _way, melee.view.hand === "left" ? -1 : 1, reach, share, !isRunOn(), belowOf(melee.view.kind === "flying"));
+    return hit.find(_eye, _way, mirrored(melee.view.hand === "left" ? -1 : 1), reach, share, !isRunOn(), belowOf(melee.view.kind === "flying"), sweepOf(melee.view));
   }
 
   /** Whom he strikes at, at this share of the frame: into `approach`. */
@@ -328,7 +328,7 @@ export class Punches {
       const result = this.gunfire.game.getStore().hit(strike.targetId, damage, nowMs);
       if (result) this.gunfire.wound(hit.target, _way, knife ? view.blow === "slash" || view.blow === "back" ? view.blow : "stab" : "fist", damage, nowMs);
       // The slash back comes from the other side, as a left fist does.
-      const from = knife && view.blow === "back" ? "left" : view.hand;
+      const from = (knife && view.blow === "back" ? "left" : view.hand) === (gunSide.value === 1 ? "left" : "right") ? "left" : "right";
       if (!result?.killed) flinchTarget(handle, strike, _way, from, flinchOf(view), nowMs);
       const head = strike.zone === "head";
       strike.drone = result?.kind === "drone";
@@ -337,21 +337,15 @@ export class Punches {
         distance: strike.distance, hpAfter: result?.hpAfter ?? null,
       });
       shotLedger.hurtByHand(strike.targetId);
-      shotVisuals.punchTarget(hit.target, strike.drone, nowMs);
-      if (result?.killed) this.gunfire.bringDown(hit.target, null, nowMs);
+      shotVisuals.punchTarget(handle, hit.target, strike.drone, damage, result?.killed ?? false, nowMs);
+      if (result?.killed) this.gunfire.bringDown(hit.target, nowMs);
       // A drone is hard.
       if (knife && result) this.count.struck(result.killed, nowMs);
       if (knife) this.audio.playKnife(strike.drone ? "wallMetal" : KNIFE_SOUNDS[view.blow].hit);
       else this.audio.playPunch(strike.drone ? "wall" : head ? "head" : "body", view.weight);
       showHit(result?.killed ? "kill" : head ? "head" : "body", damage, strike.targetId);
       feel.punch(view.weight);
-      if (result?.killed) {
-        // The kill sound of a gun's skin belongs to that gun, and a knife has its own.
-        const skin = knife && getMeleeLook(knife)?.killSound;
-        if (skin) this.audio.playKill(head, skin);
-        else this.audio.playKill(head);
-        feel.kill(head);
-      }
+      if (result?.killed) feel.kill(head);
     }
   }
 
@@ -374,6 +368,9 @@ export class Punches {
     else shown.aim.copy(this.now.eye).addScaledVector(_way, row.reach);
   }
 }
+
+/** A blade goes across the picture and takes whoever stands a little beside his aim, a fist does not (radians to either side). */
+const sweepOf = ({ kind, item }: MeleeView) => (kind === "punch" && item !== "fists" ? THREE.MathUtils.degToRad(MELEE.sweep) : 0);
 
 /** How much more than from a light fist a target gives way. */
 const flinchOf = ({ kind, weight }: MeleeView) =>

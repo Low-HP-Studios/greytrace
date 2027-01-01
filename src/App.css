@@ -9,20 +9,12 @@
 :root {
   color-scheme: dark;
   font-family: 'Rajdhani', 'Segoe UI', system-ui, sans-serif;
-  --font-title: 'Protest Guerrilla', cursive;
-  --font-studio: 'Lora', serif;
-  --font-logo: 'Big Shoulders Display', 'Archivo Variable', 'Arial Narrow', sans-serif;
-  --bg-0: #101922;
-  --bg-1: #15212c;
-  --bg-2: #1d2c39;
   --panel: rgba(10, 17, 23, 0.93);
-  --panel-strong: rgba(11, 18, 24, 0.97);
   --line: rgba(255, 255, 255, 0.08);
   --line-strong: rgba(255, 173, 66, 0.34);
   --text: #eaf2f7;
   --muted: #9bb0bf;
   --accent: #ffab42;
-  --accent-2: #ffd27e;
   --ok: #43d587;
   --warn: #ff9851;
   --danger: #ff6f7a;
@@ -936,25 +928,6 @@ code {
 .menu-section-body {
   display: grid;
   gap: 10px;
-}
-
-.metric-card {
-  border-radius: 10px;
-  padding: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  background: rgba(0, 0, 0, 0.14);
-  display: grid;
-  gap: 2px;
-}
-
-.metric-card span {
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.metric-card strong {
-  font-size: 14px;
-  text-transform: capitalize;
 }
 
 .btn {

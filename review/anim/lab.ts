@@ -1,17 +1,13 @@
 import * as THREE from "three";
 import type { LoadedGun } from "../../src/game/scene/WeaponModels";
 import { contactMarks, measureMotion, type MotionReport, type RestRotations } from "./measure";
-import type { NewMotion } from "./new-motion";
 import type { LabRig } from "./rig";
 import { LabStage, type Tile, VIEW_LABELS, type ViewName } from "./stage";
 import { getLabState, LAB_STATES, type LabState, SCENE_PRESS_S } from "./states";
 import { findSoles, type MotionTrack, recordTrack, type SoleMap } from "./track";
 
-/** Today's clips, or the ones being made. */
-export type SourceName = "old" | "new";
 /** The body as others see it, or as the player wears it under the camera. */
 export type BodyName = "thirdPerson" | "firstPerson";
-export const SOURCE_LABELS: Record<SourceName, string> = { old: "Today", new: "New" };
 export const BODY_LABELS: Record<BodyName, string> = {
   thirdPerson: "Seen by others",
   firstPerson: "Worn by the player",
@@ -26,7 +22,6 @@ export type Smoothness =
 
 export type SheetOptions = {
   state: string;
-  sources?: SourceName[];
   views?: ViewName[];
   /** Body for the outside views; the first-person view always shows the player's. */
   body?: BodyName;
@@ -45,38 +40,29 @@ const SHEET_LABEL = 20;
 const OUTSIDE_TILE_ASPECT = 0.8;
 
 export class Lab {
-  private readonly rigs = new Map<string, RigEntry>();
+  private readonly rigs = new Map<BodyName, RigEntry>();
   private readonly tracks = new Map<string, MotionTrack>();
-  private readonly newMotion: NewMotion | null;
   private pitch = 0;
 
   constructor(
     readonly stage: LabStage,
-    rigs: Array<{ source: SourceName; body: BodyName; rig: LabRig }>,
-    newMotion: NewMotion | null,
+    rigs: Array<{ body: BodyName; rig: LabRig }>,
   ) {
-    this.newMotion = newMotion;
-    for (const { source, body, rig } of rigs) {
+    for (const { body, rig } of rigs) {
       // Before anything moves it: the sole and the bone frames come from the rest pose.
       const rest: RestRotations = {};
       for (const bone of rig.bones) rest[bone.name] = bone.getWorldQuaternion(new THREE.Quaternion());
-      this.rigs.set(`${source}/${body}`, { rig, soles: findSoles(rig.model), rest });
+      this.rigs.set(body, { rig, soles: findSoles(rig.model), rest });
       stage.add(rig);
     }
   }
 
-  has(source: SourceName, stateId: string): boolean {
-    return source === "old" ? !getLabState(stateId).newOnly : this.newMotion?.covers(stateId) === true;
+  private entry(body: BodyName): RigEntry {
+    return this.rigs.get(body)!;
   }
 
-  private entry(source: SourceName, body: BodyName): RigEntry {
-    const entry = this.rigs.get(`${source}/${body}`);
-    if (!entry) throw new Error("There is no new motion yet: see review/anim/motion/README.md");
-    return entry;
-  }
-
-  rig(source: SourceName, body: BodyName): LabRig {
-    return this.entry(source, body).rig;
+  rig(body: BodyName): LabRig {
+    return this.entry(body).rig;
   }
 
   setGun(gun: LoadedGun | null): void {
@@ -92,42 +78,35 @@ export class Lab {
     this.tracks.clear();
   }
 
-  track(source: SourceName, body: BodyName, state: LabState): MotionTrack {
-    const key = `${source}/${body}/${state.id}`;
+  track(body: BodyName, state: LabState): MotionTrack {
+    const key = `${body}/${state.id}`;
     let track = this.tracks.get(key);
     if (!track) {
-      const { rig, soles } = this.entry(source, body);
+      const { rig, soles } = this.entry(body);
       track = recordTrack(rig, soles, state);
       this.tracks.set(key, track);
     }
     return track;
   }
 
-  measure(
-    source: SourceName,
-    body: BodyName,
-    stateId: string,
-  ): MotionReport {
+  measure(body: BodyName, stateId: string): MotionReport {
     const state = getLabState(stateId);
-    if (!this.has(source, stateId)) throw new Error(`No new motion for "${stateId}"`);
-    const track = this.track(source, body, state);
-    const mirrored = this.has(source, state.mirror)
-      ? {
-        track: this.track(source, body, getLabState(state.mirror)),
-        name: state.mirror === state.id ? "its own other half" : state.mirror,
-      }
-      : null;
-    return measureMotion(track, state, this.entry(source, body).rest, SCENE_PRESS_S, mirrored);
+    const track = this.track(body, state);
+    const mirrored = {
+      track: this.track(body, getLabState(state.mirror)),
+      name: state.mirror === state.id ? "its own other half" : state.mirror,
+    };
+    return measureMotion(track, state, this.entry(body).rest, SCENE_PRESS_S, mirrored);
   }
 
   /**
    * Plays states at `hz` steps a second and says only how smooth they were:
    * for many random scenes (`random-mixed@7`), which are not worth keeping.
    */
-  smoothness(source: SourceName, body: BodyName, stateIds: readonly string[], hz: number): Smoothness[] {
-    return stateIds.filter((id) => this.has(source, id)).map((id) => {
+  smoothness(body: BodyName, stateIds: readonly string[], hz: number): Smoothness[] {
+    return stateIds.map((id) => {
       const state = getLabState(id);
-      const { rig, soles, rest } = this.entry(source, body);
+      const { rig, soles, rest } = this.entry(body);
       const track = recordTrack(rig, soles, state, hz);
       const { footJump, kinks, view, trunk, feet } = measureMotion(track, state, rest, SCENE_PRESS_S, null);
       return {
@@ -137,11 +116,9 @@ export class Lab {
     });
   }
 
-  /** Every state the source has, on both bodies. */
-  measureAll(source: SourceName): Record<BodyName, MotionReport[]> {
-    const of = (body: BodyName) =>
-      LAB_STATES.filter((state) => this.has(source, state.id))
-        .map((state) => this.measure(source, body, state.id));
+  /** Every state, on both bodies. */
+  measureAll(): Record<BodyName, MotionReport[]> {
+    const of = (body: BodyName) => LAB_STATES.map((state) => this.measure(body, state.id));
     return { thirdPerson: of("thirdPerson"), firstPerson: of("firstPerson") };
   }
 
@@ -154,13 +131,11 @@ export class Lab {
     const width = options.tileWidth ?? 240;
     const from = options.from ?? 0;
     const to = options.to ?? 1;
-    const sources = (options.sources ?? ["old", "new"]).filter((source) => this.has(source, state.id));
-    if (sources.length === 0) throw new Error(`No new motion for "${state.id}"`);
     const heights = views.map((view) => Math.round(view === "firstPerson" ? (width * 9) / 16 : width / OUTSIDE_TILE_ASPECT));
     const blockHeight = heights.reduce((sum, height) => sum + height, 0);
     const output = document.createElement("canvas");
     output.width = columns * width;
-    output.height = SHEET_HEADER + sources.length * (SHEET_LABEL + blockHeight);
+    output.height = SHEET_HEADER + SHEET_LABEL + blockHeight;
     const context = output.getContext("2d")!;
     context.fillStyle = "#14181c";
     context.fillRect(0, 0, output.width, output.height);
@@ -172,46 +147,44 @@ export class Lab {
     const whole = state.duration === null && from === 0 && to === 1;
     const shareAt = (column: number) => from + ((to - from) * column) / Math.max(1, whole ? columns : columns - 1);
     const canvas = this.stage.renderer.domElement;
-    sources.forEach((source, block) => {
-      const outside = this.rig(source, body);
-      const own = this.rig(source, "firstPerson");
-      const marks = options.marks === false ? null : contactMarks(this.track(source, body, state));
-      const top = SHEET_HEADER + block * (SHEET_LABEL + blockHeight);
-      this.stage.setSize(output.width, blockHeight, 1);
-      let period = 0;
-      // Once through, picture after picture, as it plays: what jumps here jumps there.
-      outside.seek(state, 0);
-      own.seek(state, 0);
-      for (let column = 0; column < columns; column += 1) {
-        const share = shareAt(column);
-        period = outside.period();
-        const time = Math.min(share * period, state.duration === null ? Infinity : period - 1e-4);
-        outside.seek(state, time);
-        own.seek(state, time);
-        let y = 0;
-        const tiles = views.map((view, row): Tile => {
-          const tile = {
-            x: column * width, y, width, height: heights[row], view, marks,
-            rig: view === "firstPerson" ? own : outside,
-          };
-          y += heights[row];
-          return tile;
-        });
-        this.stage.render(tiles, blockHeight, column === 0);
-      }
-      context.drawImage(canvas, 0, top + SHEET_LABEL);
-      context.fillStyle = "#c9d3da";
-      context.font = "13px sans-serif";
-      context.fillText(
-        `${SOURCE_LABELS[source]}: ${outside.driver.describe()}, ${state.speed.toFixed(2)} m/s. ` +
-          `Views: ${views.map((view) => VIEW_LABELS[view]).join(", ")}. Outside views: ${BODY_LABELS[body].toLowerCase()}.`,
-        8, top + 14,
-      );
-      context.fillStyle = "#ffffff";
-      for (let column = 0; column < columns; column += 1) {
-        context.fillText(`${Math.round(shareAt(column) * period * 1000)} ms`, column * width + 6, top + SHEET_LABEL + 15);
-      }
-    });
+    const outside = this.rig(body);
+    const own = this.rig("firstPerson");
+    const marks = options.marks === false ? null : contactMarks(this.track(body, state));
+    const top = SHEET_HEADER;
+    this.stage.setSize(output.width, blockHeight, 1);
+    let period = 0;
+    // Once through, picture after picture, as it plays: what jumps here jumps there.
+    outside.seek(state, 0);
+    own.seek(state, 0);
+    for (let column = 0; column < columns; column += 1) {
+      const share = shareAt(column);
+      period = outside.period();
+      const time = Math.min(share * period, state.duration === null ? Infinity : period - 1e-4);
+      outside.seek(state, time);
+      own.seek(state, time);
+      let y = 0;
+      const tiles = views.map((view, row): Tile => {
+        const tile = {
+          x: column * width, y, width, height: heights[row], view, marks,
+          rig: view === "firstPerson" ? own : outside,
+        };
+        y += heights[row];
+        return tile;
+      });
+      this.stage.render(tiles, blockHeight, column === 0);
+    }
+    context.drawImage(canvas, 0, top + SHEET_LABEL);
+    context.fillStyle = "#c9d3da";
+    context.font = "13px sans-serif";
+    context.fillText(
+      `${state.speed.toFixed(2)} m/s. ` +
+        `Views: ${views.map((view) => VIEW_LABELS[view]).join(", ")}. Outside views: ${BODY_LABELS[body].toLowerCase()}.`,
+      8, top + 14,
+    );
+    context.fillStyle = "#ffffff";
+    for (let column = 0; column < columns; column += 1) {
+      context.fillText(`${Math.round(shareAt(column) * period * 1000)} ms`, column * width + 6, top + SHEET_LABEL + 15);
+    }
     return output.toDataURL("image/png");
   }
 }

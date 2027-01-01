@@ -3,11 +3,11 @@ import type { TargetColor } from "../types";
 import { bulletMarks } from "./runtime/shot-fx/bullet-marks";
 import { casings } from "./runtime/shot-fx/casings";
 import { gunSmoke } from "./runtime/shot-fx/gun-smoke";
-import { impactParticles, setBodyHitColor } from "./runtime/shot-fx/impact-particles";
+import { impactParticles, impactSpots, setBodyHitColor } from "./runtime/shot-fx/impact-particles";
 import { tracers } from "./runtime/shot-fx/tracers";
 
 /**
- * Draws the pools of runtime/shot-visuals.ts: marks under cases under dust under
+ * Draws the pools of runtime/shot-visuals.ts: marks under spots under cases under dust under
  * smoke under tracers, one draw call each. Always in the scene, also with nothing to show, so their
  * shaders are built while the range loads. (The muzzle flash is a child of the
  * held gun, see GameplayRuntime.)
@@ -21,6 +21,13 @@ export function ShotEffects({ color }: { color: TargetColor }) {
         material={bulletMarks.material}
         frustumCulled={false}
         renderOrder={3}
+        dispose={null}
+      />
+      <mesh
+        geometry={impactSpots.ring.geometry}
+        material={impactSpots.material}
+        frustumCulled={false}
+        renderOrder={3.2}
         dispose={null}
       />
       <mesh

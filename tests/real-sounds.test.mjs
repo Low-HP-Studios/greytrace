@@ -4,13 +4,14 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
-const { HIT_SHEET, HitCrowd, WALL_HEARD, WALL_SHEET, WallSpacing } = await loadModule("/src/game/audio/hit-sounds.ts");
+const { HIT_SHEET, SKIN_HIT_SHEETS, WALL_HEARD, WALL_SHEET, WallSpacing } = await loadModule("/src/game/audio/hit-sounds.ts");
 const { MOVE_SHEET, SurfaceStepPlayer } = await loadModule("/src/game/audio/surface-steps.ts");
+const { MOVES_SHEET } = await loadModule("/src/game/audio/moves-sounds.ts");
 const { CASE_SHEETS, CASE_SOUNDS, caseSheetsOf } = await loadModule("/src/game/audio/case-sounds.ts");
 const { TakeSheet } = await loadModule("/src/game/audio/take-sheet.ts");
 const { WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
 
-const SHEETS = [HIT_SHEET, WALL_SHEET, MOVE_SHEET, ...Object.values(CASE_SHEETS)];
+const SHEETS = [HIT_SHEET, ...Object.values(SKIN_HIT_SHEETS), WALL_SHEET, MOVE_SHEET, MOVES_SHEET, ...Object.values(CASE_SHEETS)];
 
 /** Rate, channels and samples of a FLAC, out of its first block. */
 function readFlac(url) {
@@ -78,7 +79,7 @@ describe("files with several takes", () => {
       const { rate, channels, samples, bytes } = readFlac(plan.url);
       const slots = Object.values(plan.takes).reduce((sum, count) => sum + count, 0);
       assert.deepEqual([rate, channels, samples], [48000, 1, Math.round(slots * plan.slotS * 48000)], plan.url);
-      assert.ok(bytes < 160_000, `${plan.url}: ${bytes}`);
+      assert.ok(bytes < 220_000, `${plan.url}: ${bytes}`);
     }
   });
 
@@ -96,17 +97,6 @@ describe("files with several takes", () => {
       assert.ok(heard.every(({ lasts, at }) => lasts === 0.5 && at === 5));
     }
   });
-});
-
-test("the pellets of one shell are never as loud as so many hits: together less than three of them", () => {
-  const crowd = new HitCrowd();
-  const pellets = Array.from({ length: 9 }, () => crowd.next(400));
-  assert.equal(pellets[0], 1);
-  assert.ok(pellets.reduce((sum, level) => sum + level, 0) < 3);
-  // A spray is not a crowd: a hit in the next frame counts in full, at 240 frames a second too.
-  assert.equal(crowd.next(404.2), 1);
-  crowd.reset();
-  assert.equal(crowd.next(10), 1);
 });
 
 describe("a bullet in a wall", () => {
@@ -163,11 +153,19 @@ describe("the player's own feet", () => {
     assert.ok(heard[0].next.filter);
     assert.equal(listen(() => { feet.jump("concrete"); feet.slide("concrete", true); feet.slide("concrete", false); feet.crouch(); }).length, 4);
     assert.ok(heard[2].lasts < heard[1].lasts, "without the push it is shorter");
+
+    // A kick off a wall and a throw off a ledge are neither a jump nor each other.
+    listen(() => { feet.jump("concrete"); feet.kick(0.9); feet.kick(0.4); feet.throwOn(); });
+    const slots = heard.map(({ from }) => Math.round(from / MOVE_SHEET.slotS));
+    const first = (kind) => Object.keys(MOVE_SHEET.takes).slice(0, Object.keys(MOVE_SHEET.takes).indexOf(kind)).reduce((sum, name) => sum + MOVE_SHEET.takes[name], 0);
+    assert.ok(slots[0] < first("land") && slots[1] >= first("kick") && slots[1] < first("throw") && slots[3] >= first("throw"), slots.join());
+    assert.notEqual(slots[1], slots[2]);
+    assert.ok(heard[2].next.gain.value < heard[1].next.gain.value, "a late kick is softer");
   });
 
   test("nothing without a known source is left: the old hit, steps, slides, crouch and buttons are gone", () => {
     const audio = (folder) => readdirSync(`public/assets/audio/${folder}`).sort();
-    assert.deepEqual(audio("").filter((name) => /^[^.]+\./.test(name)), ["hits.flac", "walls.flac"]);
+    assert.deepEqual(audio("").filter((name) => /^[^.]+\./.test(name)), ["hits-squash.flac", "hits.flac", "walls.flac"]);
     assert.deepEqual(audio("footsteps"), ["beach", "hall", "moves.flac"]);
     assert.deepEqual(audio("ui"), ["hover.flac", "press.flac"]);
     const record = readFileSync("public/assets/ATTRIBUTION.md", "utf8");

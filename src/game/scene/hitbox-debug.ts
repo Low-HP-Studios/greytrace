@@ -18,8 +18,8 @@ import type { WeaponId } from "../weapons/catalog";
  *     `log` when the bullet lands.
  *   - `instant`: set to true, bullets land in the frame of their shot, for
  *     tests that are not about their flight.
- *   - `motion(id, { clip?, strafe?, speed? } | null)`: plays a target clip
- *     (e.g. `rifleJogLeft`) and strafes the target sideways for moving tests.
+ *   - `motion(id, { strafe?, speed? } | null)`: strafes the target sideways
+ *     for moving tests.
  *   - `coverage(id, views, cell?, shapes?)`: the drawn body against what a bullet
  *     meets, or with `shapes` against the hitboxes.
  *   - `compare(id, from, samples)`: shoots a grid of rays from `from` over the
@@ -30,7 +30,6 @@ export const HITBOX_DEBUG_ENABLED = import.meta.env.DEV &&
   new URLSearchParams(window.location.search).has("hitboxes");
 
 export type HitboxDebugMotion = {
-  clip?: string;
   /** Strafe half-width in metres (0: stand still). */
   strafe?: number;
   /** Strafe speed in metres per second. */

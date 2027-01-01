@@ -1,8 +1,9 @@
 /**
- * The one live 3D view of the menu and everything that is ready to be shown in it. It is made when the Guns
- * or the Character page is opened for the first time and goes, with all it holds on the graphics card, when
+ * The one live 3D view of the menu and everything that is ready to be shown in it. It is made when Customize
+ * is opened for the first time and goes, with all it holds on the graphics card, when
  * play starts. The newest pick always wins.
  */
+import type { KnifeCue } from "../../audio/knife-sounds";
 import { isPhone } from "../../phone/phone-profile";
 import { setHasPicture, showFirst } from "../../phone/picture-first";
 import { whenIdle } from "../../scene/gun-readiness";
@@ -10,6 +11,7 @@ import { restStance } from "../../scene/runtime/weapon-stance";
 import type { WeaponId } from "../../weapons/catalog";
 import { getModelKey } from "../../weapons/collections";
 import type { MeleeLookId } from "../../weapons/melee-looks";
+import type { PlayPlace } from "../play/play-places";
 import { describeClothCards, describeHairCards, describeOutfitCards, SuitPictures } from "../suit-pictures";
 import { type BodyLook, createMenuBody, type MenuBody } from "./body-model";
 import { createMenuGun, type GunLook, type MenuGun } from "./gun-model";
@@ -19,6 +21,8 @@ import { Shelf } from "./shelf";
 
 /** Guns kept ready: a gun is about 40 MB on the graphics card, a quarter of that on a phone. */
 const MAX_GUNS = isPhone ? 8 : 5;
+/** While a phone shows him, only what he holds: his clothes need the room, and a still picture stands in until a gun is back. */
+const MAX_GUNS_BESIDE_BODY = isPhone ? 0 : MAX_GUNS;
 const MAX_BODIES = 2;
 const MAX_KNIVES = 2;
 
@@ -59,7 +63,7 @@ export class Inspector {
     this.guns = new Shelf(MAX_GUNS, (gun) =>
       this.view.current === gun.subject || this.bodies.items().some(({ held }) => held === gun));
     this.knives = new Shelf(MAX_KNIVES, (knife) =>
-      this.view.current === knife.subject || this.bodies.items().some(({ held }) => held === knife));
+      this.view.current === knife.subject || this.bodies.items().some(({ held, strapped }) => held === knife || strapped === knife));
     this.pictures = new SuitPictures(this.view, this.isClosed);
   }
 
@@ -99,6 +103,7 @@ export class Inspector {
   private async layGun(look: GunLook): Promise<Shown> {
     const mine = ++this.asked;
     const outdated = () => this.closed || mine !== this.asked;
+    this.guns.keep(MAX_GUNS);
     const gun = await this.getGun(look);
     if (outdated()) return "outdated";
     if (!gun) return "missing";
@@ -168,25 +173,46 @@ export class Inspector {
     if (gun?.loaded.id === id) gun.work();
   }
 
-  /** His fists box the air, one move more with each click. */
-  workFists() {
-    this.bodies.items().find(({ fists }) => fists === this.view.current)?.box();
+  shootGun(id: WeaponId, shots: number, apartMs: number) {
+    const gun = this.guns.items().find(({ subject }) => subject === this.view.current);
+    if (gun?.loaded.id === id) gun.shoot(shots, apartMs);
   }
 
-  /** The body in its clothes, with a gun, a knife or nothing in its hands; with "fists" it is seen from near by. */
-  showBody(look: BodyLook, held: InHand): Promise<Shown> {
-    return showFirst(this.standBody(look, held));
+  /**
+   * What the key for a look does in play without a gun: his fists box the air, a knife goes through his tricks, one move more
+   * with each click. `rested`: he has stopped.
+   */
+  play(rested?: () => void, onCue?: (cue: KnifeCue) => void) {
+    this.bodies.items().find(({ fists }) => fists === this.view.current)?.play(rested, onCue);
   }
 
-  private async standBody(look: BodyLook, held: InHand): Promise<Shown> {
+  /**
+   * The body in its clothes, with a gun, a knife or nothing in its hands; with "fists", or `near`, it is seen from near by.
+   * `melee`: the knife he has chosen, whose sheath is on his thigh.
+   */
+  showBody(look: BodyLook, held: InHand, more: { near?: boolean; melee?: MeleeLookId | null } = {}): Promise<Shown> {
+    return showFirst(this.standBody(look, held, { near: held === "fists", ...more }));
+  }
+
+  /** The player with his gun up, in the picture of a place (menu/play/Figure.tsx). Any other page takes him out of it. */
+  standIn(place: PlayPlace, look: BodyLook, gun: GunLook, melee: MeleeLookId | null = null): Promise<Shown> {
+    return showFirst(this.standBody(look, gun, { place, melee }));
+  }
+
+  private async standBody(
+    look: BodyLook,
+    held: InHand,
+    { near = false, place = null, melee = null }: { near?: boolean; place?: PlayPlace | null; melee?: MeleeLookId | null },
+  ): Promise<Shown> {
     const mine = ++this.asked;
     const outdated = () => this.closed || mine !== this.asked;
     const wanted = typeof held === "string" ? null : held;
     const bare = held === "fists" || held === "guard";
-    const [body, gun, knife] = await Promise.all([
+    const [body, gun, knife, worn] = await Promise.all([
       this.bodies.get(look.characterId, () => this.parts.createBody(look, this.view, this.isClosed)),
       wanted && this.getGun(wanted),
       typeof held === "string" && held !== "fists" && held !== "guard" ? this.getKnife(held) : null,
+      melee && this.getKnife(melee),
     ]);
     if (outdated()) return "outdated";
     if (!body) return "missing";
@@ -199,19 +225,24 @@ export class Inspector {
     const thing = bare ? "fists" : gun ?? knife;
     const changed = body.held !== thing;
     if (thing && thing !== "fists") this.takeFromHands(thing, body);
-    body.hold(thing);
-    if (held === "fists") {
+    body.hold(thing, place !== null);
+    for (const other of this.bodies.items()) if (other !== body && other.strapped) other.strap(null);
+    body.strap(worn);
+    if (near) {
       this.view.show(body.fists);
       return "shown";
     }
     const keepView = this.view.current?.key.startsWith("body|") ?? false;
-    this.view.show(body.subject, keepView);
+    this.view.show(body.subject, keepView, place);
+    this.guns.keep(MAX_GUNS_BESIDE_BODY);
+    // Also the gun of the page before, if it was still loading.
+    void this.guns.settled().then(() => !outdated() && this.guns.keep(MAX_GUNS_BESIDE_BODY));
     // His views go by what he holds and how tall he is.
     if (keepView && (changed || !seen)) this.view.lookAgain();
     return "shown";
   }
 
-  /** The cards of the Character page (image URLs); null: keep what is there. Ask once the body is shown: they use its shaders. */
+  /** The tiles of his clothes and hair (image URLs); null: keep what is there. Ask once the body is shown: they use its shaders. */
   getOutfitCards(look: BodyLook) {
     return this.pictures.get(describeOutfitCards(look));
   }

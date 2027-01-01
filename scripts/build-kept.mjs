@@ -25,6 +25,8 @@ const KNOWN = new Set([
   "=state", "=play", "=go", "=rowOf", "createAudioContext", "markBootEvent", "whyNotCounted", "takeHitboxDebugShots",
   "createRestPlace", "registerProbeSource", "recordEvent", "recordHit", "=read", "GripFingers.record", "Gunfire.onStop",
   "setIkDebugContext", "recordArmIk", "createFlowing", "createSpot", "Root", "=createRestPlace", "=createFlowing", "=createSpot",
+  // The one of ?movedebug; and a switch over the worlds in which nothing is fetched any more.
+  "=teleport", "preloadPracticeMapAssets",
 ]);
 
 const isTypeOnly = (node) => ts.isTypeNode(node) || ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node);

@@ -224,9 +224,16 @@ export function pauseSession() {
   coverRange("pause");
 }
 
+let hasGuns = true;
+/** Set by PlayKeys.tsx: the map has guns. Without them the gun rack stays shut, whoever asks for it. */
+export function setPlayHasGuns(guns: boolean) {
+  hasGuns = guns;
+}
+export const playHasGuns = () => hasGuns;
+
 /** The gun rack (B): takes the controls like the pause menu, but the range runs on behind it. */
 export function openGunRack() {
-  coverRange("openGuns");
+  if (hasGuns) coverRange("openGuns");
 }
 
 /** The controller that played is gone. With the mouse nothing happens. */
@@ -248,9 +255,10 @@ export function takeInHand(slot: WeaponSlotId, gunId?: WeaponId) {
 /** The slot in the hands, or on its way there; null with empty hands. */
 export const getSlotInHand = () => scene?.getSlotInHand() ?? null;
 
-export function quitToMenu() {
+/** `keepsMouse`: another map begins at once, and the browser may not give the mouse back so soon. */
+export function quitToMenu({ keepsMouse = false } = {}) {
   dispatch("quit");
-  scene?.releasePointerLock();
+  if (!keepsMouse) scene?.releasePointerLock();
   scene?.resetForMenu();
 }
 

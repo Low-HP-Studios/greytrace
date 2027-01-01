@@ -4,14 +4,11 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { loadGlbAsset } from "./AssetLoader";
 import { ROBOT } from "./characters";
 import { TARGET_HEALTH, type TargetColor, type TargetState } from "./types";
-import { normalizeBoneName } from "./scene/CharacterModel";
-import { type GtClipName, loadCharacterClipSet } from "./scene/character-clip-set";
 import { createTargetLook, type TargetLook } from "./scene/target-look";
 import type { TargetFall } from "./scene/runtime/target-fall";
 import type { TargetFlinch } from "./scene/runtime/target-flinch";
 import { RANGE_DUMMIES } from "./scene/playground/layout";
 import { PRACTICE_TARGET_HEIGHT } from "./scene/scene-constants";
-import { HITBOX_DEBUG_ENABLED } from "./scene/hitbox-debug";
 import {
   type CharacterMeshLod,
   createCharacterMeshLod,
@@ -89,16 +86,6 @@ export function targetDummyGroupScale(reveal: number) {
 }
 const TARGET_COLLISION_RADIUS = 0.35;
 
-function getTrackNodeName(trackName: string) {
-  const dotIdx = trackName.lastIndexOf(".");
-  return dotIdx <= 0 ? trackName : trackName.slice(0, dotIdx);
-}
-
-function getTrackProperty(trackName: string) {
-  const dotIdx = trackName.lastIndexOf(".");
-  return dotIdx <= 0 ? "" : trackName.slice(dotIdx);
-}
-
 export function resolveTargetVisualHandle(
   targetId: string,
   root: THREE.Group,
@@ -122,7 +109,7 @@ export function resolveTargetVisualHandle(
         (skinnedMesh as { boundingBox: THREE.Box3 | null }).boundingBox = null;
         // Use geometry AABB diagonal for the bounding sphere radius instead of
         // computeBoundingSphere(), which relies on bone transforms that may not
-        // be in their final animated pose when this runs (before useFrame/mixer).
+        // be in their final pose when this runs (before the first frame).
         const geo = skinnedMesh.geometry;
         if (!geo.boundingBox) geo.computeBoundingBox();
         if (geo.boundingBox) {
@@ -155,25 +142,8 @@ export type TargetCharacterAsset = {
   model: THREE.Group | null;
   /** The materials every target of this asset shares (null without a model). */
   look: TargetLook | null;
-  idleClip: THREE.AnimationClip | null;
-  /**
-   * More of the body's clips, prepared like the idle: the ones asked for with
-   * `extraClipNames` (playground bots), plus moving-target test clips in dev
-   * (?hitboxes).
-   */
-  debugClips: Map<string, THREE.AnimationClip> | null;
   ready: boolean;
 };
-
-const DEBUG_CLIP_NAMES: readonly GtClipName[] = [
-  "rifleJogLeft",
-  "rifleJogRight",
-  "rifleWalk",
-  "jog",
-  "crouchWalk",
-  "rifleAimHold",
-];
-const NO_EXTRA_CLIPS: readonly GtClipName[] = [];
 
 export function createDefaultTargets(): TargetState[] {
   return RANGE_DUMMIES.map(({ position, yaw }, index) => ({
@@ -193,7 +163,7 @@ export { TARGET_COLLISION_RADIUS };
 const _ray = new THREE.Ray();
 const _bodyHit = createHitboxHit();
 const _bounds = new THREE.Sphere();
-/** Plates beside the bones, and on Classic hips that are a frame ahead of the picture (metres). */
+/** Plates beside the bones (metres). */
 const BOUNDS_MARGIN = 0.3;
 const _fallbackRaycaster = new THREE.Raycaster();
 const _fallbackPointLocal = new THREE.Vector3();
@@ -325,37 +295,13 @@ function prepareTargetCharacterModel(model: THREE.Group): void {
   });
 }
 
-/**
- * A gt_rig clip for a target: in place, in metres and on the body's own bone
- * names, so it plays as authored. Keeps only tracks this body has, and hip
- * positions (the other bones never move in their parent).
- */
-function prepareTargetClip(
-  clip: THREE.AnimationClip | null | undefined,
-  modelBoneNames: Set<string>,
-): THREE.AnimationClip | null {
-  if (!clip) return null;
-  const prepared = clip.clone();
-  prepared.tracks = prepared.tracks.filter((track) => {
-    const nodeName = getTrackNodeName(track.name);
-    if (!modelBoneNames.has(nodeName)) return false;
-    return getTrackProperty(track.name) !== ".position" ||
-      normalizeBoneName(nodeName).toLowerCase().includes("hips");
-  });
-  return prepared;
-}
-
 export function useTargetCharacterAsset(
   enabled: boolean,
   color: TargetColor,
-  /** Must be a stable array (a module constant). */
-  extraClipNames: readonly GtClipName[] = NO_EXTRA_CLIPS,
 ): TargetCharacterAsset {
   const [asset, setAsset] = useState<TargetCharacterAsset>({
     model: null,
     look: null,
-    idleClip: null,
-    debugClips: null,
     ready: false,
   });
 
@@ -369,15 +315,14 @@ export function useTargetCharacterAsset(
 
     (async () => {
       try {
-        const [source, farModels, clipSet] = await Promise.all([
+        const [source, farModels] = await Promise.all([
           loadGlbAsset(ROBOT.modelUrl),
           Promise.all(ROBOT.farModelUrls.map((url) => loadGlbAsset(url))),
-          loadCharacterClipSet(ROBOT.animationUrl),
         ]);
         if (disposed) return;
         if (!source) {
           console.warn("[Targets] Character model failed to load:", ROBOT.modelUrl);
-          setAsset({ model: null, look: null, idleClip: null, debugClips: null, ready: true });
+          setAsset({ model: null, look: null, ready: true });
           return;
         }
 
@@ -390,42 +335,15 @@ export function useTargetCharacterAsset(
         // Far meshes only swap geometry, so they have the same material.
         look = createTargetLook(preparedModel);
 
-        const modelBoneNames = new Set<string>();
-        preparedModel.traverse((child) => {
-          if (
-            (child as THREE.Bone).isBone ||
-            (child as THREE.SkinnedMesh).isSkinnedMesh
-          ) {
-            modelBoneNames.add(child.name);
-          }
-        });
-
-        // Targets carry no weapon, so they stand in the unarmed idle.
-        const idleClip = prepareTargetClip(clipSet?.get("idle"), modelBoneNames);
-
-        let debugClips: Map<string, THREE.AnimationClip> | null = null;
-        if ((HITBOX_DEBUG_ENABLED || extraClipNames.length > 0) && clipSet) {
-          debugClips = new Map();
-          const names = HITBOX_DEBUG_ENABLED
-            ? [...DEBUG_CLIP_NAMES, ...extraClipNames]
-            : extraClipNames;
-          for (const name of names) {
-            const clip = prepareTargetClip(clipSet.get(name), modelBoneNames);
-            if (clip) debugClips.set(name, clip);
-          }
-        }
-
         setAsset({
           model: preparedModel,
           look,
-          idleClip,
-          debugClips,
           ready: true,
         });
       } catch (error) {
         console.warn("[Targets] Target asset warm-up failed", error);
         if (!disposed) {
-          setAsset({ model: null, look: null, idleClip: null, debugClips: null, ready: true });
+          setAsset({ model: null, look: null, ready: true });
         }
       }
     })();
@@ -434,7 +352,7 @@ export function useTargetCharacterAsset(
       disposed = true;
       look?.dispose();
     };
-  }, [enabled, extraClipNames]);
+  }, [enabled]);
 
   // The materials are changed in place: a new colour needs no reload.
   const look = asset.look;

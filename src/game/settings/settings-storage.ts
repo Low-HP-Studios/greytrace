@@ -1,13 +1,10 @@
 import { type AudioVolumeSettings, DEFAULT_AUDIO_VOLUMES } from "../Audio";
-import { DEFAULT_KILL_SOUND, readKillSound } from "../audio/kill-sounds";
 import {
   DEFAULT_PRACTICE_MAP_ID,
   DEFAULT_AIM_SENSITIVITY_SETTINGS,
-  DEFAULT_CHARACTER_MOTION,
   DEFAULT_CONTROL_BINDINGS,
   DEFAULT_CROSSHAIR_SETTINGS,
   DEFAULT_HUD_OVERLAY_TOGGLES,
-  DEFAULT_WEAPON_ALIGNMENT,
   DEFAULT_MOVEMENT_SETTINGS,
   DEFAULT_SECOND_KEYS,
   DEFAULT_SIGHT_SETTINGS,
@@ -24,11 +21,11 @@ import {
   type HudOverlayToggles,
   type PixelRatioScale,
   type SightSettings,
-  type StressModeCount,
 } from "../types";
+import { GHOST_CHOICES } from "../moves/ghost-choice";
 import { isPhone } from "../phone/phone-profile";
 import { FIXED_KEYS } from "./key-conflicts";
-import { PIXEL_RATIO_OPTIONS, STRESS_STEPS } from "./settings-constants";
+import { PIXEL_RATIO_OPTIONS } from "./settings-constants";
 import { isStatsBarMode } from "./stats-bar-mode";
 import { DEFAULT_PAD_SETTINGS, readPadSettings } from "../input/pad/pad-settings";
 import { DEFAULT_TOUCH_SETTINGS, readTouchSettings } from "./touch/touch-settings";
@@ -80,8 +77,9 @@ export const SETTINGS_VERSIONS = {
    * 3: inspect has a key.
    * 4: two places for every key, crouch on hold and on toggle are two actions, and the two for empty hands are one.
    * 5: melee has a key.
+   * 6: the wheel goes forward (up) and jumps (down), where it was free.
    */
-  keybindsVersion: 5,
+  keybindsVersion: 6,
   /** 1: the ADS multipliers count on top of the zoom (weapons/ads.ts). */
   aimVersion: 1,
   /**
@@ -93,8 +91,6 @@ export const SETTINGS_VERSIONS = {
   sightVersion: 1,
   /** 1: the first settings of a controller, and of play by touch. */
   padVersion: 1,
-  /** 1: the default is Real. Before that it was Mallet, saved by everybody who had not picked anything. */
-  killVersion: 1,
   touchVersion: 1,
 } as const;
 
@@ -175,21 +171,34 @@ function giveMeleeKey(saved: Record<string, unknown>, { keybinds, secondKeys }: 
   return { keybinds: { ...keybinds, melee }, secondKeys };
 }
 
+/** Saves from before 6: each way of the wheel gets its work if it has none yet and the action has a place for it. */
+function giveWheel({ keybinds, secondKeys }: ReadKeys, version: unknown): ReadKeys {
+  if (typeof version === "number" && version >= 6) return { keybinds, secondKeys };
+  const next = { keybinds: { ...keybinds }, secondKeys: { ...secondKeys } };
+  for (const action of ["moveForward", "jump"] as const) {
+    const code = DEFAULT_SECOND_KEYS[action];
+    const isTaken = [next.keybinds, next.secondKeys].some((keys) => Object.values(keys).includes(code));
+    if (!isTaken && next.secondKeys[action] === "") next.secondKeys[action] = code;
+  }
+  return next;
+}
+
 type ReadKeys = Pick<GameSettings, "keybinds" | "secondKeys">;
 
 /** Both places of every action. A save without second keys is an old one, whatever version it names. */
 function readKeys(settings: Record<string, unknown>, version: unknown): ReadKeys {
   const saved = isRecord(settings.keybinds) ? settings.keybinds : {};
   if (isRecord(settings.secondKeys)) {
-    return giveMeleeKey(saved, {
+    return giveWheel(giveMeleeKey(saved, {
       keybinds: readPlaces(saved, DEFAULT_CONTROL_BINDINGS),
-      secondKeys: readPlaces(settings.secondKeys, DEFAULT_SECOND_KEYS),
-    });
+      // A key that a save does not name is no key there: the wheel is given below, where it is free.
+      secondKeys: readPlaces(settings.secondKeys, { ...DEFAULT_SECOND_KEYS, moveForward: "", jump: "" }),
+    }), version);
   }
   // An old save never meant "" but for the two actions that could have no key.
   const written = Object.fromEntries(Object.entries(saved).filter(([, code]) => code !== ""));
   const keybinds = readPlaces(written, DEFAULT_CONTROL_BINDINGS);
-  const secondKeys = { ...DEFAULT_SECOND_KEYS };
+  const secondKeys = { ...DEFAULT_SECOND_KEYS, moveForward: "", jump: "" };
   keybinds.walkModifier = migrateWalkBinding(keybinds.walkModifier, saved, version);
   keybinds.inspect = migrateInspectBinding(saved, keybinds.walkModifier, version);
   keybinds.peekLeft = readString(saved.peekLeft, readString(saved.shoulderLeft, keybinds.peekLeft));
@@ -203,7 +212,7 @@ function readKeys(settings: Record<string, unknown>, version: unknown): ReadKeys
     keybinds.crouchToggle = keybinds.crouch;
     keybinds.crouch = "";
   }
-  return giveMeleeKey(saved, { keybinds, secondKeys });
+  return giveWheel(giveMeleeKey(saved, { keybinds, secondKeys }), undefined);
 }
 
 /** Before aimVersion 1: default multiplier and ADS field of view per setting. */
@@ -255,18 +264,16 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   ...getPreset(DEFAULT_GRAPHICS_PRESET),
   graphicsPreset: DEFAULT_GRAPHICS_PRESET,
   dynamicResolution: true,
-  showR3fPerf: false,
   sensitivity: { ...DEFAULT_AIM_SENSITIVITY_SETTINGS },
   keybinds: { ...DEFAULT_CONTROL_BINDINGS },
   secondKeys: { ...DEFAULT_SECOND_KEYS },
-  characterMotion: DEFAULT_CHARACTER_MOTION,
+  gunHand: "right",
   missRing: true,
-  killSound: DEFAULT_KILL_SOUND,
-  skinKillSounds: true,
+  boostTiming: true,
+  movesGhost: "best",
   voice: true,
   fov: DEFAULT_FOV,
   pictureShape: "screen",
-  weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
   crosshair: cloneDefaultCrosshairSettings(),
   sight: { ...DEFAULT_SIGHT_SETTINGS },
   targetColor: DEFAULT_TARGET_COLOR,
@@ -281,7 +288,6 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
 export type PersistedSettings = {
   settings: GameSettings;
   hudPanels: HudOverlayToggles;
-  stressCount: StressModeCount;
   audioVolumes: AudioVolumeSettings;
   selectedCharacterId: string;
   selectedMapId: MapId;
@@ -312,7 +318,6 @@ export function createDefaultPersistedSettings(): PersistedSettings {
       sensitivity: { ...DEFAULT_AIM_SENSITIVITY_SETTINGS },
       keybinds: { ...DEFAULT_CONTROL_BINDINGS },
       secondKeys: { ...DEFAULT_SECOND_KEYS },
-      weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
       crosshair: cloneDefaultCrosshairSettings(),
       sight: { ...DEFAULT_SIGHT_SETTINGS },
       movement: { ...DEFAULT_MOVEMENT_SETTINGS },
@@ -322,7 +327,6 @@ export function createDefaultPersistedSettings(): PersistedSettings {
     },
     // The small screen of a phone has room for one number.
     hudPanels: { ...DEFAULT_HUD_OVERLAY_TOGGLES, ...(isPhone ? { statsBar: "fps" as const } : {}) },
-    stressCount: 0,
     audioVolumes: { ...DEFAULT_AUDIO_VOLUMES },
     selectedCharacterId: DEFAULT_CHARACTER_ID,
     selectedMapId: DEFAULT_PRACTICE_MAP_ID,
@@ -465,15 +469,6 @@ export function readGraphicsSettings(
   return { ...values, graphicsPreset: matchGraphicsPreset(values, phone) };
 }
 
-function readStressModeCount(
-  value: unknown,
-  fallback: StressModeCount,
-): StressModeCount {
-  return STRESS_STEPS.includes(value as StressModeCount)
-    ? (value as StressModeCount)
-    : fallback;
-}
-
 function readColor<T extends string>(value: unknown, colors: Record<T, string>, fallback: T): T {
   return typeof value === "string" && value in colors ? value as T : fallback;
 }
@@ -574,9 +569,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
   const sensitivity = isRecord(settings.sensitivity)
     ? settings.sensitivity
     : {};
-  const weaponAlignment = isRecord(settings.weaponAlignment)
-    ? settings.weaponAlignment
-    : {};
   const movement = isRecord(settings.movement) ? settings.movement : {};
   const loadout = isRecord(settings.loadout) ? settings.loadout : {};
   const audioVolumes = isRecord(value.audioVolumes) ? value.audioVolumes : {};
@@ -587,10 +579,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         settings.dynamicResolution,
         defaults.settings.dynamicResolution,
       ),
-      showR3fPerf: readBoolean(
-        settings.showR3fPerf,
-        defaults.settings.showR3fPerf,
-      ),
       fov: readClampedNumber(settings.fov, FOV_LIMITS.min, FOV_LIMITS.max, defaults.settings.fov),
       // Saves from before this setting: the picture fills the window as it did.
       pictureShape: readPictureShape(settings.pictureShape),
@@ -599,14 +587,10 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         settings.targetColor,
         defaults.settings.targetColor,
       ),
-      // Saves from before this setting get the default, the new motion.
-      characterMotion: settings.characterMotion === "classic" ||
-          settings.characterMotion === "new"
-        ? settings.characterMotion
-        : defaults.settings.characterMotion,
+      gunHand: settings.gunHand === "left" ? "left" : "right",
       missRing: readBoolean(settings.missRing, defaults.settings.missRing),
-      killSound: readKillSound(value.killVersion === undefined && settings.killSound === "mallet" ? undefined : settings.killSound),
-      skinKillSounds: readBoolean(settings.skinKillSounds, defaults.settings.skinKillSounds),
+      boostTiming: readBoolean(settings.boostTiming, defaults.settings.boostTiming),
+      movesGhost: GHOST_CHOICES.find((choice) => choice === settings.movesGhost) ?? defaults.settings.movesGhost,
       voice: readBoolean(settings.voice, defaults.settings.voice),
       sensitivity: {
         look: readClampedNumber(
@@ -645,44 +629,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         ),
       },
       ...readKeys(settings, value.keybindsVersion),
-      weaponAlignment: {
-        posX: readClampedNumber(
-          weaponAlignment.posX,
-          -0.5,
-          0.5,
-          defaults.settings.weaponAlignment.posX,
-        ),
-        posY: readClampedNumber(
-          weaponAlignment.posY,
-          -0.5,
-          0.5,
-          defaults.settings.weaponAlignment.posY,
-        ),
-        posZ: readClampedNumber(
-          weaponAlignment.posZ,
-          -0.5,
-          0.5,
-          defaults.settings.weaponAlignment.posZ,
-        ),
-        rotX: readClampedNumber(
-          weaponAlignment.rotX,
-          -Math.PI,
-          Math.PI,
-          defaults.settings.weaponAlignment.rotX,
-        ),
-        rotY: readClampedNumber(
-          weaponAlignment.rotY,
-          -Math.PI,
-          Math.PI,
-          defaults.settings.weaponAlignment.rotY,
-        ),
-        rotZ: readClampedNumber(
-          weaponAlignment.rotZ,
-          -Math.PI,
-          Math.PI,
-          defaults.settings.weaponAlignment.rotZ,
-        ),
-      },
       crosshair: readCrosshair(settings.crosshair, value.crosshairVersion),
       sight: readSight(settings, value.sightVersion),
       movement: {
@@ -737,7 +683,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
       touch: readTouchSettings(settings.touch),
     },
     hudPanels: readHudOverlayToggles(value.hudPanels, defaults.hudPanels),
-    stressCount: readStressModeCount(value.stressCount, defaults.stressCount),
     selectedCharacterId: readCharacterId(
       value.selectedCharacterId,
       defaults.selectedCharacterId,
@@ -763,8 +708,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         defaults.audioVolumes.footsteps,
       ),
       hit: readClampedNumber(audioVolumes.hit, 0, 1, defaults.audioVolumes.hit),
-      // Hits and kills had one volume before: an old save keeps it for both.
-      kill: readClampedNumber(audioVolumes.kill ?? audioVolumes.hit, 0, 1, defaults.audioVolumes.kill),
       ui: readClampedNumber(audioVolumes.ui, 0, 1, defaults.audioVolumes.ui),
     },
   };

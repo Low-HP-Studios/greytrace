@@ -2,11 +2,13 @@
 
 Boots walking on concrete for a minute (left and right by turns) give the steps, the push of a jump and
 the landing; once in it a sole is dragged over the floor for a tenth of a second, and that, laid over
-itself at slightly different pitches, is the slide. A crouch is a rustle of cloth, a button the click of
-an empty trigger. Nothing is made by code: only cuts, filters, levels and small changes of pitch.
+itself at slightly different pitches, is the slide. A kick off a wall is a boot that comes down hard, its sole
+as it scrapes off, and a sleeve. A throw off a ledge is both boots, and then the air of a swung stick
+that rushes past him. A crouch is a rustle of cloth, a button the click of an empty trigger. Nothing is made by code: only cuts, filters, levels and small changes of pitch.
 
 Sources (all CC0, not in the repo), <sound-sources>/freesound:
-    465299 SoftDistortionFX, concrete footsteps
+    465299 SoftDistortionFX, concrete footsteps      719963 Kinoton, grab leather, soft
+    181906 CapsLok, short swooshes 2 (a stick)
 and from the reload sounds in the repo (make_reload_sounds.py):
     magPouch_1, magPouch_2 (435404 moosegravy, 536231 Rudmer_Rotteveel, 555153 nomerodin1),
     the empty triggers of a pistol (589848 NoonerBear) and a bolt gun (249161 MHockett)
@@ -34,13 +36,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 from make_hit_sounds import level, report  # noqa: E402
 from recordings import ASSETS, Recordings, write_flac, write_sheet  # noqa: E402
-from sound_tools import SR, add, decay, fade_in, fade_out, fit, hp, lp, norm, peak_eq, pitch, shelf  # noqa: E402
+from sound_tools import SR, add, decay, fade_in, fade_out, fit, hp, loudness, lp, norm, peak_eq, pitch, shelf  # noqa: E402
 
 BOOTS = "465299"
 MOVE_SLOT = 0.75
-MOVES = (("run", 4), ("jump", 2), ("land", 2), ("slide", 2), ("crouch", 2))
+MOVES = (("run", 4), ("jump", 2), ("land", 2), ("slide", 2), ("crouch", 2), ("kick", 3), ("throw", 2))
 # Loudest 160 ms, before the volume of the footsteps. The steps before these stood near -36.
-LOUD = {"concrete": -29.0, "rubber": -31.0, "run": -27.5, "jump": -31.0, "land": -25.5, "slide": -27.5, "crouch": -33.0}
+LOUD = {"concrete": -29.0, "rubber": -31.0, "run": -27.5, "jump": -31.0, "land": -25.5, "slide": -27.5, "crouch": -33.0,
+        "kick": -19.5, "throw": -19.0}
 
 # Where a heel comes down in the recording (s). Left, right, left, right.
 STEPS = (3.792, 12.836, 8.812, 37.616)
@@ -110,6 +113,40 @@ def slide(R, k):
     return fade_out(hp(out, 80), 120)
 
 
+def leather(R, at, ms):
+    """A sleeve that pulls tight."""
+    return lp(R.cut("719963", at, ms, 0, low=250, fade=ms * 0.5, find=False), 3200)
+
+
+def kick(R, k):
+    """The boot hits the wall flat, and a moment later the sole scrapes off it."""
+    at, ratio, sleeve = ((9.212, 0.94, 3.33), (5.052, 0.97, 9.35), (24.432, 0.92, 0.37))[k]
+    mix = np.zeros(int(SR * 0.34))
+    add(mix, shelf(decay(boot(R, at, 230, ratio), 40, 34), 190, 6.0, high=False))
+    scrape = pitch(R.cut(BOOTS, DRAG[0], DRAG[1] * 1000, low=260, fade=45, find=False), (1.0, 0.94, 1.05)[k])
+    add(mix, fade_in(lp(scrape, 5500), 12), 0.28, 22)
+    add(mix, leather(R, sleeve, 190), 0.30, 12)
+    return fade_out(mix, 110)
+
+
+def rush(R, at, ratio, high):
+    """The air of one swing of a stick, slowed down, without its rumble. All swings equally loud."""
+    x = lp(fade_in(pitch(R.cut("181906", at - 0.08, 280, 0, low=150, fade=140, find=False), ratio), 60), high)
+    return x * 10 ** ((-20 - loudness(x, 0.1)) / 20)
+
+
+def throw(R, k):
+    """Both boots push off for all they are worth, and he flies: the air comes, and is long in going."""
+    first, second, air, more, sleeve = ((42.252, 9.212, 1.94, 10.76, 3.33), (58.744, 5.052, 10.76, 1.94, 9.35))[k]
+    mix = np.zeros(int(SR * 0.6))
+    add(mix, shelf(decay(boot(R, first, 260, 0.90), 50, 42), 170, 7.0, high=False))
+    add(mix, boot(R, second, 180, 0.95), 0.55, 9)
+    add(mix, leather(R, sleeve, 220), 0.35, 20)
+    add(mix, rush(R, air, 0.74, 4800), 1.0, 0)
+    add(mix, rush(R, more, 0.55, 2400), 0.75, 50)
+    return fade_out(mix, 220)
+
+
 def own(name):
     """A reload sound of ours."""
     return norm(sf.read(os.path.join(ASSETS, "weapons", "reload", *name.split("/")))[0])
@@ -147,9 +184,9 @@ def main():
             sf.write(path("footsteps", "hall", f"{name}_{k}.ogg"), x, SR, format="OGG", subtype="VORBIS")
 
     sheet = []
-    makers = {"run": lambda R, k: run(R, RUNS[k]), "jump": jump, "land": land, "slide": slide, "crouch": crouch}
+    makers = {"run": lambda R, k: run(R, RUNS[k]), "jump": jump, "land": land, "slide": slide, "crouch": crouch, "kick": kick, "throw": throw}
     for name, count in MOVES:
-        takes = [level(makers[name](R, k), LOUD[name], 0.16, -9.0) for k in range(count)]
+        takes = [level(makers[name](R, k), LOUD[name], 0.16, -3.5 if name in ("kick", "throw") else -9.0) for k in range(count)]
         faults += [fault for fault in report(name, takes) if not (name in ("crouch", "slide", "land") and "late" in fault)]
         sheet += takes
     write_sheet(path("footsteps", "moves.flac"), sheet, MOVE_SLOT)

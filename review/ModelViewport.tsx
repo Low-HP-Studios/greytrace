@@ -155,8 +155,7 @@ function Stage({
   }, [fireCount, weaponId]);
   useEffect(() => () => animator.reset(), [animator]);
 
-  useFrame((_, delta) => {
-    character?.mixer.update(delta);
+  useFrame(() => {
     animator.update(parts, performance.now(), pendingShots.current, false, null);
     pendingShots.current.length = 0;
 

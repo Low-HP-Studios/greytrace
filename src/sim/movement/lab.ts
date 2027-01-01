@@ -196,10 +196,17 @@ const runAt = (face: number, jumpAt?: number): LabDrive => (state) => {
   return { ...RUN, jump: jumpAt !== undefined && left <= jumpAt && left > jumpAt - 0.4 };
 };
 for (const [id, x, height] of [["O1", -20, 0.3], ["O2", -15, 0.5], ["O3", -10, 0.8], ["O4", -5, 1.1], ["O6", 5, 1]] as const) {
-  add(id, `${height} m, no key`, "Sprint at it: you go over by yourself", at(x, 62), 4, runAt(48), (run) => {
-    const lost = lostTime(run, 50, 44);
-    const least = slowest(run, 50, 44);
-    return { pass: lost <= 0.12 && least > 6, text: `lost ${fixed(lost)} s, slowest ${fixed(least, 1)}` };
+  if (height <= MOVE.kerb) {
+    add(id, `${height} m, no key`, "A kerb: you just run over it", at(x, 62), 4, runAt(48), (run) => {
+      const lost = lostTime(run, 50, 44);
+      const least = slowest(run, 50, 44);
+      return { pass: lost <= 0.12 && least > 6, text: `lost ${fixed(lost)} s, slowest ${fixed(least, 1)}` };
+    });
+    continue;
+  }
+  add(id, `${height} m, no key`, "Without a jump it is a wall", at(x, 62), 4, runAt(48), (run) => {
+    const end = last(run.rows);
+    return { pass: end.y < 0.01 && end.z > 48, text: `stands ${fixed(end.z - 48)} m before it, feet to ${fixed(highest(run.rows))} m` };
   });
 }
 
@@ -234,7 +241,9 @@ const ENTRIES: Entry[] = [
 ];
 for (const { id, x, height, depth, ways, fairFrom } of ENTRIES) {
   const isOver = (run: LabRun) => last(run.rows).z < 48 - depth;
-  const least = (run: LabRun) => slowest(run, 49.2, 48 - depth - 0.4);
+  // Toes that catch the edge for a tick have their speed back in the next: two ticks count.
+  const least = ({ rows }: LabRun) => rows.reduce((low, row, i) =>
+    (row.z <= 49.2 && row.z >= 48 - depth - 0.4 ? Math.min(low, Math.max(row.v, rows[i + 1]?.v ?? 0)) : low), Infinity);
   for (const way of ways) {
     LAB_STATIONS.push({
       id: id + way, label: `${height} m, ${WAY_NAMES[way]}, 14 distances`, rule: "Jump at it, keep W held",
@@ -290,10 +299,10 @@ for (const [id, x, height, possible] of [["T4", -5, 2.5, true], ["T5", 0, 3, tru
 add("T9", "2.3 m, not to be climbed", "Must not work", at(44.5, 38), 5, runAt(24, 1.2), ({ rows }) => ({
   pass: !rows.some((row) => row.mode === "ground" && row.y > 2), text: `not up, feet to ${fixed(highest(rows))} m`,
 }));
-add("O9", "0.8 m, W and D (45 degrees), no key", "Sprint at it slanted", at(-22, 60), 3, () => ({ ...RUN, d: true }), (run) => {
+add("O9", "0.8 m, W and D (45 degrees)", "Jump at it slanted", at(-22, 60), 3, (state) => ({ ...RUN, d: true, jump: between(state.z, 49.3, 50.2) }), (run) => {
   const over = findEvent(run, "overStarted");
   const least = slowest(run, 49.2, 47.1);
-  return { pass: !!over && least > 6, text: `${over ? "goes over" : "no over"}, slowest ${fixed(least, 1)}` };
+  return { pass: last(run.rows).z < 47 && least > 5, text: `${over ? "goes over" : "flies over"}, slowest ${fixed(least, 1)}` };
 });
 add("O10", "0.8 m at 60 degrees, no key", "Must not go over", at(-10 - 8 * Math.tan(Math.PI / 3), 56, 0, -60), 2.2,
   () => ({ ...RUN, yaw: -60 }), (run) => {
@@ -520,7 +529,8 @@ add("E4", "jump under a roof", "The head stops, the run goes on", at(-10, 72), 4
 // ---- F: all in one ----
 
 add("F1", "flow line", "Over, under, onto, over: without a stop", at(67, 62), 9, (state) => ({
-  ...RUN, crouch: between(state.z, 41.3, 48.5), jump: between(state.z, 24.2, 24.6),
+  ...RUN, crouch: between(state.z, 41.3, 48.5),
+  jump: [54, 34, 24].some((face) => between(state.z, face + 1.4, face + 2.4)),
 }), (run) => {
   const end = run.rows.find((row) => row.z < 16);
   return {
@@ -581,13 +591,16 @@ add("A3", "D held from the ground", "Only a fresh key turns", at(AIR_TURN.x - 1.
 
 /** Open floor, for a turn without walls. */
 const OPEN = { x: -50, line: 54 };
-/** Lets go of W, holds D, turns the mouse by `mouse` degrees in 0.35 s and scrolls 25 notches a second for 0.5 s from `late` on. */
-const scrollAt = (mouse: number, late: number): LabDrive => (state, t, memory) => {
+/**
+ * Lets go of W, holds D, turns the mouse by `mouse` degrees in 0.35 s and scrolls `notches`, 25 a second, from `late` on.
+ * With `slide` he comes out of a slide.
+ */
+const scrollAt = (mouse: number, late: number, notches = 12, slide = false): LabDrive => (state, t, memory) => {
   if (state.z < OPEN.line) memory.air ??= t;
-  if (memory.air === undefined) return RUN;
+  if (memory.air === undefined) return { ...RUN, crouch: slide && state.z < OPEN.line + 2.4 };
   const since = t - memory.air;
   const notch = Math.floor((since - late) / 0.04);
-  const turns = since < late + 0.5 && notch >= 0 && notch !== memory.notch;
+  const turns = notch < notches && notch >= 0 && notch !== memory.notch;
   if (turns) memory.notch = notch;
   return { shift: true, d: true, wheel: turns, yaw: -mouse * between01((since - 0.03) / 0.35), jump: since < 0.05 };
 };
@@ -603,52 +616,82 @@ const wayAtLanding = (run: LabRun) => {
   const most = run.rows.reduce((top, row) => (row.t >= jumped.t ? Math.max(top, row.v) : top), 0);
   return { degrees: degrees < -90 ? degrees + 360 : degrees, speed: b.v, before: jumped.speed, most };
 };
-const scroll = (id: string, label: string, rule: string, mouse: number, late: number, least: number, most: number) =>
-  add(id, label, rule, at(OPEN.x, OPEN.line + 10), 2.6, scrollAt(mouse, late), (run) => {
+const swings = (id: string, label: string, rule: string, drive: LabDrive, least: number, most: number, share = 0.97) =>
+  add(id, label, rule, at(OPEN.x, OPEN.line + 14), 3, drive, (run) => {
     const way = wayAtLanding(run);
     return way
       ? {
-        pass: between(way.degrees, least, most) && way.speed > way.before * 0.65 && way.most <= way.before + 1e-6,
+        pass: between(way.degrees, least, most) && way.speed > way.before * share && way.most <= way.before + 1e-6,
         text: `turned ${fixed(way.degrees, 0)} degrees, ${fixed(way.speed, 1)} of ${fixed(way.before, 1)} m/s, never faster than ${fixed(way.most, 1)}`,
       }
       : { pass: false, text: "no jump" };
   });
-scroll("A4", "the wheel in a jump, mouse 120 degrees", "Hold D, scroll, turn the mouse: you follow it", 120, 0.05, 145, 175);
-scroll("A5", "the wheel in a jump, mouse 180 degrees", "Right round in one jump, for some speed", 180, 0.05, 180, 230);
-scroll("A6", "the wheel only from 0.42 s on", "Late notches turn less", 120, 0.42, 125, 155);
+swings("A4", "the wheel in a jump, mouse 120 degrees", "Hold D, scroll, turn the mouse: you follow it", scrollAt(120, 0.05), 115, 150);
+swings("A5", "the wheel in a jump, mouse 180 degrees", "Right round in one jump, with all your speed", scrollAt(180, 0.05), 165, 210);
+swings("A6", "the wheel only from 0.5 s on", "Late notches turn less", scrollAt(180, 0.5), 90, 170, 0.8);
+swings("A7", "slide, jump, turn round, 8 notches", "The about-turn", scrollAt(180, 0.05, 8, true), 165, 210);
+swings("A8", "slide, jump, turn round, 2 notches", "Two notches are not enough", scrollAt(180, 0.05, 2, true), 60, 140, 0.6);
+/** Turns the view right round and pushes a stick ahead anew at each of `times`. */
+const flickAt = (times: readonly number[]): LabDrive => (state, t, memory) => {
+  if (state.z < OPEN.line) memory.air ??= t;
+  if (memory.air === undefined) return { ...RUN, crouch: state.z < OPEN.line + 2.4 };
+  const since = t - memory.air;
+  const flicks = times.filter((time) => time <= since).length;
+  const flick = flicks > (memory.flicks ?? 0);
+  memory.flicks = flicks;
+  return { ...RUN, yaw: -180 * between01((since - 0.03) / 0.35), flick, jump: since < 0.05 };
+};
+swings("A9", "a stick flicked once, view right round", "One flick turns you a good way", flickAt([0.3]), 90, 150, 0.7);
+swings("A10", "a stick flicked twice, view right round", "Two flicks: the about-turn", flickAt([0.18, 0.36]), 165, 195, 0.85);
 
 // ---- L: thrown on from a ledge ----
 
-/** Jumps at the ledge, holds W, and presses Space again `early` seconds before he stands on it. */
-const throwAt = (early: number | null): LabDrive => {
+/** Jumps at the ledge, holds W, and presses Space again `early` seconds before he comes onto it (under 0: after), or hammers it. */
+const throwAt = (early: number | null, hammers = false): LabDrive => {
   const go = runAt(LEDGE.face, 2);
   return (state, t, memory) => {
     const keys = go(state, t, memory);
     const { over } = state;
+    if (hammers && state.z < LEDGE.face + 1.5) return { ...keys, jump: t % 0.05 < 0.025 };
     // He is up after `riseS`, and on his feet a step later.
-    if (early !== null && state.mode === "over" && over.at + over.riseS + 0.025 - state.t <= early) memory.press ??= t;
+    if (state.mode === "over") memory.up = over.at + over.riseS + 0.025;
+    if (early !== null && memory.up !== undefined && memory.up - state.t <= early) memory.press ??= t;
     return { ...keys, jump: keys?.jump || (memory.press !== undefined && t < memory.press + 0.05) };
   };
 };
-const ledge = (id: string, label: string, rule: string, early: number | null, thrown: boolean) =>
-  add(id, label, rule, at(LEDGE.x, 40), 4, throwAt(early), (run) => {
+/** `thrown`: 1 perfect, 0.5 good, 0 not at all. */
+const ledge = (id: string, label: string, rule: string, early: number | null, thrown: 0 | 0.5 | 1, hammers = false) =>
+  add(id, label, rule, at(LEDGE.x, 40), 4, throwAt(early, hammers), (run) => {
     const jumped = findEvent(run, "jumped", (event) => event.boosted);
     const far = run.rows.some((row) => row.mode === "ground" && row.y > LEDGE.height - 0.05 && row.z < LEDGE.face - LEDGE.depth - LEDGE.gap + 0.4);
     return {
-      pass: !!jumped === thrown && far === thrown,
-      text: `${jumped ? `thrown on at ${fixed(jumped.speed, 1)}` : "not thrown"}, ${far ? "reaches the far block" : "does not reach the far block"}`,
+      pass: (jumped?.quality ?? 0) === thrown && far === thrown > 0,
+      text: `${jumped ? `${jumped.quality === 1 ? "perfect" : "good"} (${fixed(jumped.late * 1000, 0)} ms), thrown on at ${fixed(jumped.speed, 1)}` : "not thrown"}, ${far ? "reaches the far block" : "does not reach the far block"}`,
     };
   });
-ledge("L1", "Space at the end of the pull-up", "Space again as you come onto the top", 0.07, true);
-ledge("L2", "Space 0.25 s before the end", "Too early: nothing is lost", 0.25, false);
-ledge("L3", "without it", "Only the throw reaches the far block", null, false);
+ledge("L1", "Space at the end of the pull-up", "Space again as you come onto the top", 0.1, 0.5);
+ledge("L2", "Space 0.25 s before the end", "Too early: nothing is lost", 0.25, 0);
+ledge("L3", "without it", "Only the throw reaches the far block", null, 0);
+ledge("L4", "Space just as he comes onto the top", "Perfect: a good deal faster", 0.02, 1);
+ledge("L5", "Space 0.1 s after it", "A little late still counts", -0.1, 0.5);
+add("L6", "Space hammered", "Only a timed press throws you", at(LEDGE.x, 40), 2, throwAt(null, true), (run) => {
+  const jumped = findEvent(run, "jumped", (event) => event.boosted);
+  return { pass: !jumped && highest(run.rows) >= LEDGE.height, text: jumped ? "thrown on" : "no throw, he gets up all the same" };
+});
 
 // ---- S: big steps ----
 
-add("S1", "steps of 0.5 m, no key", "Sprint up them: no key", at(75, 62), 4, () => RUN, (run) => {
+add("S1", "steps of 0.5 m", "A jump for each, or one for two", at(75, 62), 4, (state) => ({
+  // As the bands say: from the first step onto the third, and on from there.
+  ...RUN, jump: between(state.z, 47, 48.2) || between(state.z, 41.9, 43.1),
+}), (run) => {
   const least = slowest(run, 50, 40);
   const top = highest(run.rows);
-  return { pass: least > 5 && between(top, 1.79, 1.95), text: `slowest ${fixed(least, 1)}, top ${fixed(top, 1)} m` };
+  return { pass: least > 4 && top > 1.79, text: `slowest ${fixed(least, 1)}, top ${fixed(top, 1)} m` };
+});
+add("S2", "steps of 0.5 m, no key", "Nothing that high without a jump", at(75, 62), 4, () => RUN, (run) => {
+  const top = highest(run.rows);
+  return { pass: top < 0.31, text: `top ${fixed(top, 1)} m` };
 });
 
 // ---- K: corners ----

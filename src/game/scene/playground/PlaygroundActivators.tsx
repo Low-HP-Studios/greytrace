@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { CHALLENGES } from "../../challenges/challenges";
 import { isRunUp, runKeys } from "../../challenges/run-store";
 import { gameNow } from "../../game-clock";
 import { registerProbeSource } from "../runtime/behaviour-probe";
@@ -24,14 +25,15 @@ import {
   type PlaygroundHudState,
   subscribePlaygroundHud,
 } from "./playground-store";
-import { stepBotDifficulty, stepBotSpeed, togglePlaygroundSection } from "./sections";
+import { stepBotDifficulty, stepBotSpeed, toggleChallengePlates, togglePlaygroundSection } from "./sections";
 
 /**
  * The in-world section switches: plates on a board at the wall behind the
  * shooter (hall/hall-pieces.ts), each with a lit target ring and a label, plus
  * each section's floor light strips. Shooting a toggle plate
  * turns its section on or off; the bot console's other two plates step the
- * bot speed and difficulty, and one plate in every area starts its challenge.
+ * bot speed and difficulty. Apart from those, in every area, one plate starts its
+ * challenge (a triangle), and the one beside it switches all of these off and on.
  * During a challenge no plate answers. Else a plate answers only a player standing in its own
  * area, so no section is ever switched on from another one. Lit from the
  * playground store on change only; the frame loop runs just for the short
@@ -39,13 +41,15 @@ import { stepBotDifficulty, stepBotSpeed, togglePlaygroundSection } from "./sect
  *
  * Draw calls: one for all plate bodies (the bullet-hittable mesh), one glow
  * mesh per section (ring, dot and strips share the section's material), one
- * for the option rings and one for all labels (a canvas atlas). One more mesh is
+ * for the option rings, two for the challenges and one for all labels (a canvas atlas). One more mesh is
  * never drawn: the floor strips as bullets meet them.
  */
 
 const OFF_GLOW = new THREE.Color("#3b4149");
 const FLASH_GLOW = new THREE.Color("#ffffff");
 const OPTION_GLOW = new THREE.Color("#d9dde2");
+/** A start that does nothing. */
+const CLOSED_GLOW = "#2b3036";
 const PLATE_BODY = "#1f2328";
 const FLASH_S = 0.28;
 /** Pellets of one shotgun shot (or a fast spray) switch a plate once. */
@@ -108,6 +112,16 @@ function plateRing(plate: ActivatorPlate): THREE.BufferGeometry[] {
   return parts;
 }
 
+/** What starts something: a triangle that points on. */
+function plateTriangle(plate: ActivatorPlate): THREE.BufferGeometry {
+  const { outer, y } = RING;
+  const shape = new THREE.Shape([[-0.75, 1], [-0.75, -1], [1, 0]].map(([x, up]) => new THREE.Vector2(x * outer, up * outer)));
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: RAISED, bevelEnabled: false });
+  geometry.translate(0, y, 0);
+  geometry.applyMatrix4(plateMatrix(plate, _matrix));
+  return geometry;
+}
+
 function stripBox(minX: number, maxX: number, minZ: number, maxZ: number) {
   const geometry = new THREE.BoxGeometry(maxX - minX, STRIP_HEIGHT, maxZ - minZ);
   geometry.translate((minX + maxX) / 2, STRIP_HEIGHT / 2, (minZ + maxZ) / 2);
@@ -134,7 +148,10 @@ function buildGeometry() {
     for (const strip of PLAYGROUND_SECTIONS[id].strips) parts.push(stripBox(strip.minX, strip.maxX, strip.minZ, strip.maxZ));
     glow[id] = merge(parts);
   }
-  const option = merge(ACTIVATOR_PLATES.filter((plate) => plate.kind !== "toggle").flatMap(plateRing));
+  const ofKind = (...kinds: ActivatorPlate["kind"][]) => ACTIVATOR_PLATES.filter((plate) => kinds.includes(plate.kind));
+  const option = merge(ofKind("botSpeed", "botDifficulty").flatMap(plateRing));
+  const challengeSwitch = merge(ofKind("challengeSwitch").flatMap(plateRing));
+  const start = merge(ofKind("challenge").map(plateTriangle));
 
   // The strips stand a little proud of the floor: a bullet that went through them
   // left its mark underneath, out of sight.
@@ -155,15 +172,20 @@ function buildGeometry() {
     return geometry;
   });
   const labels = merge(labelParts);
-  return { body, glow, option, stripStops, labels };
+  return { body, glow, option, challengeSwitch, start, stripStops, labels };
 }
 
-function plateLabel(plate: ActivatorPlate, hud: PlaygroundHudState): { title: string; value: string; lit: boolean } {
+function plateLabel(plate: ActivatorPlate, hud: PlaygroundHudState): { title: string; value: string; lit: boolean; closed?: boolean } {
   if (plate.kind === "botSpeed") return { title: "SPEED", value: BOT_SPEEDS[hud.botSpeed].label, lit: false };
   if (plate.kind === "botDifficulty") {
     return { title: "LEVEL", value: BOT_DIFFICULTIES[hud.botDifficulty].label, lit: false };
   }
-  if (plate.kind === "challenge") return { title: "CHALLENGE", value: "Start", lit: false };
+  const { challengePlates } = hud;
+  if (plate.kind === "challengeSwitch") return { title: "CHALLENGES", value: challengePlates ? "ON" : "OFF", lit: challengePlates };
+  if (plate.kind === "challenge") {
+    const name = CHALLENGES.find(({ area }) => area === plate.section)?.name ?? "";
+    return { title: "START", value: challengePlates ? name : "OFF", lit: false, closed: !challengePlates };
+  }
   const title = plate.section === "range" ? "TARGETS" : plate.section === "bots" ? "BOTS" : "DRONES";
   const on = hud.sections[plate.section];
   return { title, value: on ? "ON" : "OFF", lit: on };
@@ -172,16 +194,16 @@ function plateLabel(plate: ActivatorPlate, hud: PlaygroundHudState): { title: st
 function drawLabels(ctx: CanvasRenderingContext2D, hud: PlaygroundHudState) {
   ACTIVATOR_PLATES.forEach((plate, index) => {
     const y = index * LABEL_H;
-    const { title, value, lit } = plateLabel(plate, hud);
-    const accent = plate.kind === "toggle" ? SECTION_LIGHT : "#d9dde2";
+    const { title, value, lit, closed } = plateLabel(plate, hud);
+    const isSwitch = plate.kind === "toggle" || plate.kind === "challengeSwitch";
     ctx.fillStyle = "#05070a";
     ctx.fillRect(0, y, LABEL_W, LABEL_H);
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
-    ctx.fillStyle = "#f2f1ed";
+    ctx.fillStyle = closed ? "#6d757d" : "#f2f1ed";
     ctx.font = "800 132px 'Big Shoulders Display', 'Archivo Variable', 'Arial Narrow', sans-serif";
     ctx.fillText(title, LABEL_W / 2, y + 118, LABEL_W - 36);
-    ctx.fillStyle = lit ? accent : plate.kind !== "toggle" ? "#c9cdd0" : "#8b939b";
+    ctx.fillStyle = lit ? SECTION_LIGHT : closed ? "#6d757d" : isSwitch ? "#8b939b" : "#c9cdd0";
     ctx.font = "700 84px 'Archivo Variable', 'Segoe UI', Arial, sans-serif";
     ctx.fillText(value.toUpperCase(), LABEL_W / 2, y + 214, LABEL_W - 60);
   });
@@ -204,6 +226,10 @@ export function PlaygroundActivators({ runtimeRef }: { runtimeRef: RefObject<Gam
     [],
   );
   const optionMaterial = useMemo(() => new THREE.MeshBasicMaterial({ color: OPTION_GLOW, toneMapped: false }), []);
+  const challengeMaterials = useMemo(() => ({
+    onOff: new THREE.MeshBasicMaterial({ toneMapped: false }),
+    start: new THREE.MeshBasicMaterial({ toneMapped: false }),
+  }), []);
   const glows = useMemo(() => {
     const result = {} as Record<PlaygroundSectionId, GlowState>;
     for (const id of PLAYGROUND_SECTION_IDS) {
@@ -233,6 +259,8 @@ export function PlaygroundActivators({ runtimeRef }: { runtimeRef: RefObject<Gam
   useEffect(() => () => {
     geometry.body.dispose();
     geometry.option.dispose();
+    geometry.challengeSwitch.dispose();
+    geometry.start.dispose();
     geometry.stripStops.dispose();
     geometry.labels.dispose();
     for (const id of PLAYGROUND_SECTION_IDS) {
@@ -241,9 +269,11 @@ export function PlaygroundActivators({ runtimeRef }: { runtimeRef: RefObject<Gam
     }
     bodyMaterial.dispose();
     optionMaterial.dispose();
+    challengeMaterials.onOff.dispose();
+    challengeMaterials.start.dispose();
     labels?.texture.dispose();
     labels?.material.dispose();
-  }, [bodyMaterial, geometry, glows, labels, optionMaterial]);
+  }, [bodyMaterial, challengeMaterials, geometry, glows, labels, optionMaterial]);
 
   // Dev (?behaviour): each section's lights.
   useEffect(() => registerProbeSource("effects", "plates", () =>
@@ -260,8 +290,11 @@ export function PlaygroundActivators({ runtimeRef }: { runtimeRef: RefObject<Gam
       const changed = !last ||
         last.sections !== hud.sections ||
         last.botSpeed !== hud.botSpeed ||
-        last.botDifficulty !== hud.botDifficulty;
+        last.botDifficulty !== hud.botDifficulty ||
+        last.challengePlates !== hud.challengePlates;
       if (!changed) return;
+      challengeMaterials.onOff.color.set(hud.challengePlates ? SECTION_LIGHT : OFF_GLOW);
+      challengeMaterials.start.color.set(hud.challengePlates ? OPTION_GLOW : CLOSED_GLOW);
       for (const id of PLAYGROUND_SECTION_IDS) {
         const glow = glows[id];
         const on = hud.sections[id];
@@ -292,7 +325,7 @@ export function PlaygroundActivators({ runtimeRef }: { runtimeRef: RefObject<Gam
       cancelled = true;
       unsubscribe();
     };
-  }, [glows, labels]);
+  }, [challengeMaterials, glows, labels]);
 
   // Shots on the plate bodies: pick the nearest plate and act once per shot.
   const onBulletHit = useMemo<BulletHitListener>(() => (point) => {
@@ -315,7 +348,8 @@ export function PlaygroundActivators({ runtimeRef }: { runtimeRef: RefObject<Gam
     if (plate.kind === "toggle") togglePlaygroundSection(plate.section);
     else if (plate.kind === "botSpeed") stepBotSpeed();
     else if (plate.kind === "botDifficulty") stepBotDifficulty();
-    else runKeys.current.plate(plate.section);
+    else if (plate.kind === "challengeSwitch") toggleChallengePlates();
+    else if (getPlaygroundHud().challengePlates) runKeys.current.plate(plate.section);
   }, [centers, runtimeRef]);
 
   const bodyUserData = useMemo(() => ({ bulletHittable: true, bulletSurface: "metal", bulletMarkLift: RAISED + 0.001, onBulletHit }), [onBulletHit]);
@@ -341,6 +375,8 @@ export function PlaygroundActivators({ runtimeRef }: { runtimeRef: RefObject<Gam
         <mesh key={id} geometry={geometry.glow[id]} material={glows[id].material} />
       ))}
       <mesh geometry={geometry.option} material={optionMaterial} />
+      <mesh geometry={geometry.challengeSwitch} material={challengeMaterials.onOff} />
+      <mesh geometry={geometry.start} material={challengeMaterials.start} />
       <mesh geometry={geometry.stripStops} material={optionMaterial} visible={false} userData={STRIP_USER_DATA} />
       {labels ? <mesh geometry={geometry.labels} material={labels.material} /> : null}
     </group>

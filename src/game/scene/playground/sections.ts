@@ -6,6 +6,7 @@ import {
   cycleBotDifficulty,
   cycleBotSpeed,
   getPlaygroundHud,
+  setChallengePlates,
   setPlaygroundSection,
   showPlaygroundToast,
 } from "./playground-store";
@@ -32,6 +33,13 @@ export function switchPlaygroundSection(
 
 export function togglePlaygroundSection(id: PlaygroundSectionId) {
   switchPlaygroundSection(id, !getPlaygroundHud().sections[id], "shot");
+}
+
+export function toggleChallengePlates() {
+  const on = !getPlaygroundHud().challengePlates;
+  setChallengePlates(on);
+  sharedAudioManager.playPlaygroundCue(on ? "sectionOn" : "sectionOff");
+  showPlaygroundToast(on ? "Challenges on" : "Challenges off: shooting Start does nothing", on ? 1400 : 2200);
 }
 
 export function stepBotSpeed() {

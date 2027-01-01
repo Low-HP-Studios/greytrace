@@ -4,10 +4,12 @@
  * To add a mode, append an entry. A mode with a `mapId` is playable and
  * selecting it selects that practice map; a mode without one shows as
  * "In development" and cannot be picked. Mark a mode `internal` to list it
- * only on the dev server or with `?internal` in the URL.
+ * only on the dev server or with `?internal` in the URL. The movement maps have
+ * a page of their own (movement/MovementPage.tsx), which a card beside these opens.
  */
-import { INTERNAL_CONTENT, MOVEMENT_MAP_OPEN, SALTERN_OPEN } from "../internal";
+import { INTERNAL_CONTENT, SALTERN_OPEN } from "../internal";
 import type { MapId } from "../types";
+import type { PlaceId } from "./play/play-places";
 
 export type MenuMode = {
   id: string;
@@ -15,12 +17,12 @@ export type MenuMode = {
   name: string;
   /** The name of a place keeps its capital in a sentence. */
   isPlace?: boolean;
-  /** One sentence on what the mode trains. */
+  /** What waits there, and what it is good for: two lines on the page. */
   summary: string;
-  /** What the player works on, shown as tags on the mode card. */
-  focus: readonly string[];
+  /** Two or three words under the name on its picture. */
+  short: string;
   /** Practice map this mode loads; leave out while the mode is not built. */
-  mapId?: MapId;
+  mapId?: PlaceId;
   /** Listed only on the dev server or with `?internal` in the URL. */
   internal?: boolean;
 };
@@ -29,40 +31,30 @@ export const MENU_MODES: readonly MenuMode[] = [
   {
     id: "target-range",
     name: "Target range",
-    summary:
-      "Open lane with standing targets 10 to 70 m from where you stand. Warm up, check your sensitivity, learn each gun's spray.",
-    focus: ["Flicks", "Spray control", "Range"],
+    summary: "Robots stand still, 10 to 70 m away. Warm up and learn how each gun kicks.",
+    short: "Still robots",
     mapId: "range",
   },
   {
     id: "bot-range",
     name: "Bot range",
-    summary: "Targets that strafe, peek and crouch, so you track bodies that move like players.",
-    focus: ["Tracking", "Peeks"],
+    summary: "Robots strafe, peek and crouch. Keep your aim on them while they move.",
+    short: "Moving robots",
     mapId: "bots",
   },
   {
     id: "drone-range",
     name: "Drone range",
-    summary: "Eight calm drones, close together, for pulling your spray from one to the next.",
-    focus: ["Spray transfer", "Switching"],
+    summary: "Eight slow drones, close together. Pull your spray from one to the next.",
+    short: "Flying targets",
     mapId: "drones",
-  },
-  {
-    id: "movement-lab",
-    name: "Movement",
-    summary: "Eighteen stations that teach one move each, and a course against the clock.",
-    focus: ["Slides", "Bounces", "Timed run"],
-    mapId: "lab",
-    // Listed for everybody once the switch in internal.ts says so.
-    internal: !MOVEMENT_MAP_OPEN,
   },
   {
     id: "saltern",
     name: "Saltern",
     isPlace: true,
-    summary: "An old salt works by the sea. Bots walk all of it: hold a lane, or hunt them.",
-    focus: ["Lanes", "Tracking", "Peeks"],
+    summary: "An old salt works by the sea, with robots walking all of it. Hold a lane or hunt them.",
+    short: "A whole map",
     mapId: "saltern",
     internal: !SALTERN_OPEN,
   },

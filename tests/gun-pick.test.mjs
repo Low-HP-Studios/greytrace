@@ -3,7 +3,7 @@ import { test } from "node:test";
 import * as THREE from "three";
 import { loadModule } from "../scripts/load-module.mjs";
 
-const { WeaponSystem } = await loadModule("/src/game/Weapon.ts");
+const { getDrawMs, getSwitchMs, WeaponSystem } = await loadModule("/src/game/Weapon.ts");
 const { getWeapon, WEAPON_IDS, PRIMARY_WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
 
 const OPTIONS = { infiniteReserveAmmo: true };
@@ -68,7 +68,7 @@ test("a pick for the slot in hand is drawn over the gun's own time and cannot fi
     assert.equal(shownSlot, slotOf(id));
     assert.equal(lowered, 1, "starts from the holster");
     range.weapon.pressTrigger(range.now);
-    range.run(getWeapon(id).equipMs - 2 * FRAME_MS);
+    range.run(getDrawMs(id) - 2 * FRAME_MS);
     assert.equal(range.shots.length, 0, `${id} fired while it came up`);
     assert.ok(range.state().active);
     range.weapon.cancelTrigger();
@@ -82,7 +82,7 @@ test("a pick for the other slot puts the gun in the hands away first", () => {
   range.pick("hornet");
   assert.equal(range.state().shownSlot, "slotA");
   const took = range.untilUp();
-  assert.ok(Math.abs(took - (200 + getWeapon("hornet").equipMs)) < 2 * FRAME_MS, `${took} ms`);
+  assert.ok(Math.abs(took - getSwitchMs("arc", "hornet")) < 2 * FRAME_MS, `${took} ms`);
   range.holds("hornet");
   // Taking up the Arc again: it kept its rounds and is not a new gun.
   range.weapon.setActiveSlot("slotA", range.now);
@@ -99,7 +99,7 @@ test("a pick at any moment of a switch ends with the picked gun up", () => {
       range.run(at);
       range.pick(id);
       const took = range.untilUp();
-      assert.ok(took <= 200 + getWeapon(id).equipMs + 2 * FRAME_MS, `${id} at ${at} ms: ${took} ms`);
+      assert.ok(took <= 240 + getDrawMs(id) + 2 * FRAME_MS, `${id} at ${at} ms: ${took} ms`);
       range.holds(id);
     }
   }
@@ -153,7 +153,7 @@ test("a gun stays down until its model is there", () => {
   range.weapon.cancelTrigger();
   range.weapon.waitForModel("slotA", "tally", range.now);
   const took = range.untilUp();
-  assert.ok(Math.abs(took - getWeapon("tally").equipMs) <= 2 * FRAME_MS, `${took} ms`);
+  assert.ok(Math.abs(took - getDrawMs("tally")) <= 2 * FRAME_MS, `${took} ms`);
   range.holds("tally");
 });
 

@@ -154,6 +154,16 @@ export function placePlates(area: GlassArea, perMm: number, { layout, own, mirro
   return { place: "plates", x: (from + to) / 2, y: area.bottom - PLATE.bottom * perMm - halfH, halfW, halfH, round: false };
 }
 
+/** On a map without guns: back to the checkpoint, and from the start. In the place of the plates. */
+export function splitRunPlates({ x, y, halfW, halfH }: Placed<"plates">): Placed<"reload" | "reset">[] {
+  const half = halfW - (PLATE.gap / PLATE.high) * halfH;
+  const back = half * 0.56;
+  return [
+    { place: "reload", x: x - halfW + back, y, halfW: back, halfH, round: false },
+    { place: "reset", x: x + halfW - (half - back), y, halfW: half - back, halfH, round: false },
+  ];
+}
+
 export function splitPlates({ x, y, halfW, halfH }: Placed<"plates">, isShort: boolean): Placed<"longGun" | "shortGun">[] {
   const scale = halfH / PLATE.high;
   const long = (isShort ? PLATE.small : PLATE.wide) * scale;

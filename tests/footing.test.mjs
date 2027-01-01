@@ -237,11 +237,14 @@ describe("the camera's footing from outside", () => {
   });
 
   test("getting up on a step it is not thrown up", () => {
-    // Half a metre: he goes over it, and is on top before his middle is.
+    // Half a metre: with a jump just before it he goes over it, and is on top before his middle is.
     for (const hz of [60, 144, 200]) {
       const game = play({ hz, steps: [{ min: { x: -2, y: 0, z: 0 }, max: { x: 2, y: 0.5, z: 12 } }], keys: ["KeyW", "ShiftLeft"] });
       let most = -Infinity;
-      game.run(1200, (_, footing) => { most = Math.max(most, footing.camera); });
+      game.run(1200, (view, footing) => {
+        if (view.mode === "ground" && view.z > -0.9 && view.z < 0) game.key("Space", true);
+        most = Math.max(most, footing.camera);
+      });
       assert.ok(game.driver.view.y > 0.4, "he is on it");
       assert.ok(most < 0.05, `${most}`);
     }

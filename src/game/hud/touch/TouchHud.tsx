@@ -1,14 +1,15 @@
 import { type CSSProperties, memo, useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import { isCardPhase, useRun } from "../../challenges/run-store";
 import { attachGlass, getGlass, type GlassButton, subscribeGlass } from "../../input/touch/touch-layer";
 import type { GlassPlace } from "../../input/touch/touch-play";
 import type { WeaponSlotId } from "../../Weapon";
 import type { WeaponLoadout } from "../../weapons/catalog";
+import { useIsCardUp } from "../card-up";
 import { useLoadoutHud } from "../loadout-hud-store";
 import { useSlideWait } from "../slide-wait";
 import { boxOf } from "./box-of";
 import { ButtonFace, Ground } from "./ButtonFace";
 import { GunPlate, Line } from "./GunPlate";
+import { RunPlate } from "./RunPlate";
 import { Runner } from "./touch-icons";
 import "./touch-hud.css";
 
@@ -42,8 +43,8 @@ export default function TouchHud({ paused, loadout }: { paused: boolean; loadout
   const zoom = useRef<HTMLElement>(null);
   const placed = useSyncExternalStore(subscribeGlass, getGlass);
   const { wanted, lastGun, slotA, slotB, wait } = useLoadoutHud();
-  // The card of a challenge has buttons of its own.
-  const covered = isCardPhase(useRun().phase) || paused;
+  // A card has buttons of its own.
+  const covered = useIsCardUp() || paused;
 
   useLayoutEffect(() => {
     if (!root.current || !safe.current || !ring.current || !nub.current || !sign.current || !zoom.current) return;
@@ -74,9 +75,11 @@ export default function TouchHud({ paused, loadout }: { paused: boolean; loadout
         </span>
         <span ref={nub} className="touch-nub"><Ground /></span>
       </span>
-      {placed.map((button) => (
-        ["stick", "zoom", "longGun", "shortGun"].includes(button.place) ? null : <Button key={button.place} button={button} />
-      ))}
+      {placed.map((button) => {
+        const { place, round } = button;
+        if ((place === "reload" || place === "reset") && !round) return <RunPlate key={place} place={place} style={styleOf(button)} />;
+        return ["stick", "zoom", "longGun", "shortGun"].includes(place) ? null : <Button key={place} button={button} />;
+      })}
       <span className="touch-button in-zoom" data-place="zoom" style={zoomSpot ? styleOf(zoomSpot) : { display: "none" }}>
         <Ground />
         <b ref={zoom} className="touch-zoom" />

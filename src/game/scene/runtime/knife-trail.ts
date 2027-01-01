@@ -42,7 +42,7 @@ const vertexShader = /* glsl */ `
   varying vec3 vTrail;
   void main() {
     vTrail = trail;
-    gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
     gl_Position.xy *= gtViewModelScale;
     ${VIEW_MODEL_DEPTH_VERTEX}
   }

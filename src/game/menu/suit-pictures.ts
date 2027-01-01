@@ -1,20 +1,21 @@
 /**
- * The small pictures of the Character page: a card with head and chest per outfit, a head per hair style
+ * The small pictures of Customize, for the character: a card with head and chest per outfit, a head per hair style
  * and a close-up per cloth, each kind side by side on one image. The live view's own renderer draws them (`LiveView.stamp`),
  * with a second body that stands still, in the same light and with the same shaders as the big one.
  */
 import * as THREE from "three";
 import { loadGlbAsset } from "../AssetLoader";
 import { getCharacterById } from "../characters";
-import { loadCharacterClipSet } from "../scene/character-clip-set";
+import { standAtEase } from "../anim/stand";
+import { isPhone } from "../phone/phone-profile";
 import { compileAhead } from "../scene/runtime/compile-ahead";
 import { createFirstPersonBody, disposeFirstPersonBody, type FirstPersonBody } from "../scene/runtime/fp-body";
 import { shareCharacterSkeletons } from "../scene/runtime/skeleton-share";
 import { DEFAULT_SUIT, type OutfitId, OUTFITS, SUIT_PATTERNS } from "../suits/catalog";
 import { HAIR_STYLES, type HairId } from "../suits/hair-catalog";
-import { type BodyLook, createGround } from "./inspector/body-model";
+import type { BodyLook } from "./inspector/body-model";
 import type { LiveView } from "./inspector/live-view";
-import { createOwnCopies, lightPictureScene, nextFrame } from "./inspector/menu-scene";
+import { createGround, createOwnCopies, letGoOfShadow, lightPictureScene, nextFrame } from "./inspector/menu-scene";
 
 /** One picture on a sheet, pixels. */
 const CARD = [280, 336] as const;
@@ -87,14 +88,13 @@ type BodyStage = {
   chest: number;
   head: number;
   camera: THREE.PerspectiveCamera;
+  sun: THREE.DirectionalLight;
   dispose: () => void;
 };
 
 async function createStage(characterId: string, view: LiveView, stopped: () => boolean): Promise<BodyStage | null> {
-  const { modelUrl, animationUrl } = getCharacterById(characterId);
-  const [source, clips, { clone }] = await Promise.all([
-    loadGlbAsset(modelUrl),
-    animationUrl ? loadCharacterClipSet(animationUrl) : null,
+  const [source, { clone }] = await Promise.all([
+    loadGlbAsset(getCharacterById(characterId).modelUrl),
     import("three/examples/jsm/utils/SkeletonUtils.js"),
   ]);
   await nextFrame();
@@ -112,16 +112,10 @@ async function createStage(characterId: string, view: LiveView, stopped: () => b
     object.frustumCulled = false;
     object.castShadow = object.receiveShadow = (object as THREE.Mesh).isMesh === true;
   });
-  const stand = clips?.get("idle");
-  if (stand) {
-    const mixer = new THREE.AnimationMixer(model);
-    mixer.clipAction(stand).play();
-    mixer.setTime(0);
-  }
+  standAtEase(model, characterId);
 
   const scene = new THREE.Scene();
-  const sun = lightPictureScene(scene, view.skyLight);
-  sun.position.multiplyScalar(4);
+  const { sun } = lightPictureScene(scene, view.skyLight);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.normalBias = 0.01;
@@ -147,7 +141,7 @@ async function createStage(characterId: string, view: LiveView, stopped: () => b
   }
   const heightOf = (joint: THREE.Object3D | null | undefined, otherwise: number) =>
     joint?.getWorldPosition(new THREE.Vector3()).y ?? otherwise;
-  return { scene, holder, body, chest: heightOf(body.chest, 1.2), head: heightOf(model.getObjectByName("Head"), 1.6), camera, dispose };
+  return { scene, holder, body, chest: heightOf(body.chest, 1.2), head: heightOf(model.getObjectByName("Head"), 1.6), camera, sun, dispose };
 }
 
 /** Looks along +X at a point, with `height` metres in the picture. */
@@ -256,6 +250,8 @@ export class SuitPictures {
       await nextFrame();
       if (stopped()) return null;
     }
+    // Beside the big one, who has a shadow of his own, a phone has no room for one that is not drawn.
+    if (isPhone) letGoOfShadow(stage.sun);
     if (missing.size + bald.size > 0) this.sheets.delete(key);
     return toImageUrl(canvas);
   }

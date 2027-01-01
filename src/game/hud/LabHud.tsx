@@ -16,7 +16,7 @@ const jumpNote = (jump: LabReadout["jump"]) => {
 
 const ledgeNote = (ledge: LabReadout["ledge"]) => {
   if (!ledge) return "";
-  if ("speed" in ledge) return "thrown on";
+  if ("speed" in ledge) return ledge.perfect ? "perfect" : "good";
   return `${Math.max(0.01, Math.abs(ledge.missedS)).toFixed(2)} s too ${ledge.missedS > 0 ? "early" : "late"}`;
 };
 
@@ -30,7 +30,7 @@ function moveLine(move: LabMove | null, { jump, bounce, slide, turn, ledge }: La
   if (move === "bounce" && bounce) return ["Wall bounce", bounceNote(bounce)];
   if (move === "slide" && slide) return [`Slide ${metres(slide.metres)}`, slideNote(slide)];
   if (move === "turn" && turn) return [`Air turn ${Math.round(turn.degrees)}°`, ""];
-  if (move === "ledge" && ledge) return ["Ledge jump", "speed" in ledge ? `${ledge.speed.toFixed(1)} m/s` : ledgeNote(ledge)];
+  if (move === "ledge" && ledge) return ["speed" in ledge ? `Boost ${ledge.speed.toFixed(1)} m/s` : "Boost", ledgeNote(ledge)];
   return ["-", ""];
 }
 
@@ -130,7 +130,7 @@ export function LabHud({ full }: { full: boolean }) {
           <dt>Air turn</dt>
           <dd>{turn ? `${Math.round(turn.degrees)}°` : "-"}</dd>
           <dd className="lab-readout__note">{turn ? `${turn.afterS.toFixed(2)} s after the jump` : ""}</dd>
-          <dt>Ledge</dt>
+          <dt>Boost</dt>
           <dd>{ledge && "speed" in ledge ? `${ledge.speed.toFixed(1)} m/s` : "-"}</dd>
           <dd className="lab-readout__note">{ledgeNote(ledge)}</dd>
         </dl> : null}

@@ -24,7 +24,8 @@ import "./tuning.css";
  */
 /** Under Esc, left of 1; shown as "~". */
 const OPEN_KEY = "Backquote";
-const SWAP_KEY = "Tab";
+/** Far from the keys of play: nobody swaps his numbers by accident. */
+const SWAP_KEY = "F9";
 
 const tuner = createTuner(new TuningBook(TUNING_TABS), window.localStorage);
 

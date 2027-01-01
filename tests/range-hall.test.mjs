@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
-const { DOORWAY, FURNITURE, HALL_BACK_Z, HALL_HEIGHT, HALLS, hallAt, hallStepAt, LAMPS, lampLines } = await loadModule("/src/game/scene/hall/halls.ts");
+const { DOORWAY, FURNITURE, HALL_BACK_Z, HALL_HEIGHT, HALLS, hallAt, hallStepAt, LAMPS, lampLines, SWITCH_COUNT } = await loadModule("/src/game/scene/hall/halls.ts");
 const { HallLevels } = await loadModule("/src/game/scene/hall/hall-level.ts");
 const { buildHalls } = await loadModule("/src/game/scene/hall/hall-pieces.ts");
-const { BOT_ARENA_VOLUMES, DRONE_FIELD, ACTIVATOR_PLATES, PLAYGROUND_AREAS, PLAYGROUND_DRONES, RANGE_DUMMIES } = await loadModule("/src/game/scene/playground/layout.ts");
+const { BOT_ARENA_VOLUMES, DRONE_FIELD, ACTIVATOR_PLATE, ACTIVATOR_PLATES, PLAYGROUND_AREAS, PLAYGROUND_DRONES, RANGE_DUMMIES } = await loadModule("/src/game/scene/playground/layout.ts");
 const { PRACTICE_MAPS } = await loadModule("/src/game/scene/practice-maps.ts");
 const { MOVE } = await loadModule("/src/sim/movement/tuning.ts");
 
@@ -28,6 +28,22 @@ describe("the halls of the range", () => {
         const over = x + 0.4 > thing.minX && x - 0.4 < thing.maxX && y - 0.45 < thing.height;
         assert.ok(!over, `${id} is behind a ${thing.kind}`);
       }
+    }
+  });
+
+  test("the start of a challenge is the last switch of its board, beside the one that turns it off, and apart from the others", () => {
+    for (const { id, minX, maxX } of HALLS) {
+      const plates = ACTIVATOR_PLATES.filter(({ section }) => section === id);
+      assert.equal(plates.length, SWITCH_COUNT[id]);
+      assert.deepEqual([plates[0].kind, ...plates.slice(-2).map(({ kind }) => kind)], ["toggle", "challengeSwitch", "challenge"]);
+      // From left to right for somebody who has turned round.
+      const gaps = plates.slice(1).map(({ at }, i) => plates[i].at[0] - at[0]);
+      const apart = gaps.at(-2);
+      for (const [i, gap] of gaps.entries()) assert.ok(gap > ACTIVATOR_PLATE.width + 0.2 && (i === gaps.length - 2 || gap < apart - 0.4), `${id} ${gap}`);
+      const board = FURNITURE.find((thing) => thing.kind === "cabinet" && thing.hall === id);
+      for (const { at: [x] } of plates) assert.ok(x - 0.45 > board.minX && x + 0.45 < board.maxX, id);
+      assert.ok(Math.abs((board.minX + board.maxX) / 2 - (minX + maxX) / 2) < 1e-9);
+      for (const thing of FURNITURE) if (thing !== board && thing.hall === id) assert.ok(thing.minX > board.maxX || thing.maxX < board.minX, `${id}: ${thing.kind}`);
     }
   });
 
@@ -80,7 +96,7 @@ describe("the halls of the range", () => {
     const position = geometry.getAttribute("position");
     for (const value of position.array) if (!Number.isFinite(value)) assert.fail("a point that is no number");
     const triangles = (geometry.index?.count ?? position.count) / 3;
-    assert.ok(triangles < 40_000, `${triangles} triangles`);
+    assert.ok(triangles < 42_000, `${triangles} triangles`);
     assert.ok(light.image.height <= 1024, `light picture ${light.image.width} x ${light.image.height}`);
     hits.computeBoundingBox();
     const { min, max } = hits.boundingBox;

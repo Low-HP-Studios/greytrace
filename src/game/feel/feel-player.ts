@@ -115,6 +115,10 @@ export class FeelPlayer {
     if (this.settings.felt.movement && moveFeel(event, this.buzz)) this.add(this.buzz, nowMs);
   }
 
+  ledgeMoment(nowMs: number): void {
+    if (this.settings.felt.movement) this.add(FEEL.ledgeMoment, nowMs);
+  }
+
   /** 3, 2, 1 and Go before a challenge. */
   count(go: boolean, nowMs: number): void {
     this.add(go ? FEEL.go : FEEL.count, nowMs);

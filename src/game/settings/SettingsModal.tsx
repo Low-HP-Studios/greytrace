@@ -20,6 +20,7 @@ import { GraphicsTab } from "./tabs/GraphicsTab";
 import { ImportsTab } from "./tabs/ImportsTab";
 import { SensitivityTab } from "./tabs/SensitivityTab";
 import { TouchTab } from "./tabs/TouchTab";
+import { setPlaygroundHelp } from "../scene/playground/playground-store";
 import type { PersistedSettingsState } from "./use-persisted-settings";
 import type { SettingsModalState } from "./use-settings-modal-state";
 
@@ -44,8 +45,8 @@ type SettingsModalProps = {
   resumeKey: string;
   onResume: () => void;
   onReturnToLobby: () => void;
-  /** Behind the pause menu a challenge waits; null: none. */
-  run: { onRestart: () => void; onEnd: () => void } | null;
+  /** Behind the pause menu a challenge or a run on a movement map waits, which has no free play to end it for; null: none. */
+  run: { onRestart: () => void; onEnd: (() => void) | null } | null;
   onClose: () => void;
 };
 
@@ -357,10 +358,28 @@ export function SettingsModal({
                   ? (
                     <div className="gt-settings-run">
                       <button type="button" className="gt-btn" onClick={run.onRestart}>Restart run</button>
-                      <button type="button" className="gt-btn gt-btn--quiet" onClick={run.onEnd}>End run</button>
+                      {run.onEnd
+                        ? (
+                          <button type="button" className="gt-btn gt-btn--quiet" onClick={run.onEnd}>
+                            End run{hasKeys && device === "mouse" ? <small>Backspace</small> : null}
+                          </button>
+                        )
+                        : null}
                     </div>
                   )
-                  : null}
+                  : (
+                    // The list over the range, as H shows it; a challenge has none.
+                    <button
+                      type="button"
+                      className="gt-btn"
+                      onClick={() => {
+                        setPlaygroundHelp(true);
+                        onResume();
+                      }}
+                    >
+                      {hasKeys && device === "mouse" ? "Help (H)" : "Help"}
+                    </button>
+                  )}
                 <button
                   type="button"
                   className="gt-btn gt-btn--quiet"

@@ -58,8 +58,10 @@ describe("the scenery in a pause", () => {
     globalThis.window = globalThis;
     root = createRoot({ addEventListener() {}, removeEventListener() {} });
   });
-  afterEach(() => {
+  afterEach(async () => {
     root.unmount();
+    // React takes it down a little later, and still needs the window then.
+    for (let i = 0; i < 20; i += 1) await realSleep();
     mock.restoreAll();
     globalThis.window = had.window;
     globalThis.requestAnimationFrame = had.raf;

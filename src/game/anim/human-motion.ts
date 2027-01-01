@@ -217,6 +217,17 @@ const LANDS_RUNNING = 0.2;
  * body and has to slow down first. Out of a slide the other leg swings through meanwhile.
  */
 const LANDS_IN = 0.035;
+/** Off the ground again so soon after a landing it is a hop out of it: the legs take turns (seconds). */
+const HOPS_WITHIN = 0.12;
+/**
+ * Seen from outside he sits down for a slide only when he has been on the ground this long (seconds):
+ * hopping on with crouch held, every touch is a slide for a moment, and the legs would flick into it.
+ */
+const SLIDE_AFTER_LANDING = 0.055;
+/** Crouched he springs up by this much of the crouch off the ground and before it again, as others see it. */
+const CROUCHED_SPRING = 0.5;
+/** Hopping to the side hips and chest turn there this much less. */
+const ASIDE_HIPS = 0.6;
 const SLIDE_ENDS_IN = 0.1;
 /** In a running jump the body leans on into the way it goes. */
 const AIR_LEAN = 6 * DEG;
@@ -285,6 +296,14 @@ export class HumanMotion {
   private input: HumanMotionInput | null = null;
   private stillFor = 0;
   private airFor = 0;
+  /** Since his feet came down (seconds). */
+  private downFor = 0;
+  /** How long he was on the ground before he left it (seconds). */
+  private groundFor = Infinity;
+  /** To which side a hop goes: the leg on that side leads it. */
+  private asideTo = 0;
+  /** In the air by its mode, but on the ground in the last frame. */
+  private touched = false;
   private slideFor = 0;
   private fresh = true;
   private lastYaw = 0;
@@ -340,7 +359,9 @@ export class HumanMotion {
     this.idle = 0;
     this.mode = "stand";
     this.fresh = true;
-    this.stillFor = this.airFor = this.slideFor = 0;
+    this.stillFor = this.airFor = this.slideFor = this.downFor = this.asideTo = 0;
+    this.groundFor = Infinity;
+    this.touched = false;
     this.fall = 0;
     const { heading } = this;
     heading.x = heading.speed = heading.legYaw = heading.hipYaw = heading.chestYaw = 0;
@@ -384,7 +405,9 @@ export class HumanMotion {
     const turned = fresh ? 0 : wrapAngle(input.aimYaw - this.lastYaw);
     this.lastYaw = input.aimYaw;
     if (begins && was === "stand") this.turn.reset();
-    if (begins && was === "air") {
+    // (Held back from a slide, the knees give as he comes down, not as he sits.)
+    const touches = !fresh && input.grounded && this.downFor <= dt && was === "air";
+    if (touches) {
       this.landing.land(this.fall, mode === "move" ? Air.running(speed) : 0, input.crouch, input.firstPerson);
     }
     this.stepPush(input, was === "air" && mode === "air", dt);
@@ -440,7 +463,6 @@ export class HumanMotion {
     this.keepKneesSoft();
     this.lastRise = input.verticalSpeed;
     this.fresh = false;
-    this.body.setPistol(input.pistol > 0.5);
     this.body.free = input.empty;
     this.body.apply(this.pose);
   }
@@ -552,9 +574,12 @@ export class HumanMotion {
   private nextMode(input: HumanMotionInput, speed: number, dt: number): HumanMode {
     const { mode, fresh } = this;
     this.airFor = input.grounded ? 0 : this.airFor + dt;
+    const touched = this.downFor;
+    this.downFor = input.grounded ? touched + dt : 0;
+    if (input.grounded) this.groundFor = this.downFor;
     this.stillFor = speed < STILL_SPEED ? this.stillFor + dt : 0;
     if (!input.grounded && (fresh || mode === "air" || input.verticalSpeed > JUMPED || this.airFor > AIR_AFTER)) return "air";
-    if (input.sliding) return "slide";
+    if (input.sliding) return mode === "air" && !fresh && input.firstPerson < 0.5 && touched < SLIDE_AFTER_LANDING ? "air" : "slide";
     if (mode === "move" && !fresh) return this.stillFor < STILL_SECONDS ? "move" : "stand";
     return speed > STILL_SPEED ? "move" : "stand";
   }
@@ -666,11 +691,19 @@ export class HumanMotion {
     return back ? (1 + duty - this.phase) % 1 : this.phase;
   }
 
+  /** He came down only just before. */
+  private get hopped(): boolean {
+    return this.groundFor < HOPS_WITHIN;
+  }
+
   /** The foot that is in front in a jump: not the one that pushes off. */
   private leadingFoot(was: HumanMode): 0 | 1 {
-    if (was !== "move") return 0;
+    // Out of a slide he pushes off the long left leg.
+    if (was === "slide" && !this.hopped) return 1;
+    if (was !== "move" && !this.hopped) return 0;
     const { planted } = this.legs;
-    if (planted[0] !== planted[1]) return planted[0] ? 1 : 0;
+    if (was === "move" && planted[0] !== planted[1]) return planted[0] ? 1 : 0;
+    if (this.hopped) return this.air.lead === 0 ? 1 : 0;
     return this.phase < 0.5 ? 1 : 0;
   }
 
@@ -798,27 +831,37 @@ export class HumanMotion {
     const { pose, body, air, heading } = this;
     const { way } = heading;
     this.steer(input, speed, this.fresh || (begins && was !== "move"), dt);
+    // Off again after a touch that was too short for anything else.
+    const again = !begins && !this.fresh && !input.grounded && this.touched;
+    this.touched = input.grounded;
     if (begins || this.fresh) air.begin(this.leadingFoot(was), input.verticalSpeed);
-    air.update(input.verticalSpeed);
+    else if (again) air.begin(air.lead === 0 ? 1 : 0, input.verticalSpeed);
+    const rise = input.grounded ? -this.fall : input.verticalSpeed;
+    air.update(rise);
     const thrownUp = !begins && input.verticalSpeed - this.lastRise > THROWN_UP * dt;
-    this.fall = Math.max(0, -input.verticalSpeed);
+    this.fall = Math.max(0, -rise);
     // A wall takes all of the speed in one frame, the body does not stop its run as fast.
     if (begins || this.fresh) setEased(this.airRun, Air.running(speed));
     const running = easeTowards(this.airRun, Air.running(speed), AIR_RUN_SECONDS, dt);
-    this.standTrunk(input, input.crouch, pose);
-    pose.hips.yaw = lerp(pose.hips.yaw, heading.hipYaw - PEEK_FREE * input.lean, running);
+    const aside = Air.aside(this.facing.value);
+    const crouch = input.crouch * (1 - CROUCHED_SPRING * air.spring * running * (1 - input.firstPerson));
+    this.standTrunk(input, crouch, pose);
+    pose.hips.yaw = lerp(pose.hips.yaw, heading.hipYaw * (1 - ASIDE_HIPS * aside * air.stride) + air.hipTurn * (1 - aside) * heading.way - PEEK_FREE * input.lean, running);
     pose.chest.yaw = lerp(pose.chest.yaw, heading.chestYaw, running);
     const lean = AIR_LEAN * running;
     pose.hips.side += lean * heading.x;
     pose.hips.front += lean * heading.z;
     pose.chest.side += lean * heading.x * lerp(1, PISTOL_FOLD, input.pistol);
     pose.chest.front += lean * heading.z * lerp(1, PISTOL_FOLD, input.pistol);
-    air.trunk(pose, input.verticalSpeed, input.aim);
+    air.trunk(pose, rise, input.aim);
     flyArms(pose, 1 - air.reach, air.brace, running, air.lead);
     body.placeTrunk(pose);
-    air.legs(body, input.crouch, input.empty, heading.legYaw, heading.way, running, pose.feet);
-    // Turning the view in the air can swing the travel behind the body.
-    return begins || thrownUp || way !== heading.way;
+    air.legs(body, crouch, input.empty, heading.legYaw, heading.way, running, aside, pose.feet);
+    const to = aside > 0 ? Math.sign(heading.legYaw) * heading.way : 0;
+    const other = to * this.asideTo < 0;
+    this.asideTo = to;
+    // Turning the view in the air can swing the travel behind the body, or to its other side.
+    return begins || again || thrownUp || other || way !== heading.way;
   }
 
   /** How far he lies in the slide, as others see it (0-1). */

@@ -185,27 +185,25 @@ describe("the fall of a dummy or a bot", () => {
   });
 
   test("once he lies still nothing is worked out, and a new life has every bone back", async () => {
-    for (const clips of [false, true]) {
-      const target = await standTarget("dummy", MALE, { clips });
-      const alive = target.pose();
-      kill(target, HITS.head);
-      watch(target);
-      for (let i = 0; i < 3; i += 1) target.frame(16);
-      const { poses } = target.lod;
-      const lying = target.pose();
-      for (let i = 0; i < 20; i += 1) target.frame(16);
-      assert.equal(target.lod.poses, poses, "no bone is touched");
-      assert.deepEqual(target.pose(), lying);
-      target.fall.rise();
-      assert.deepEqual(target.pose(), alive);
-      assert.equal(target.lod.still, false);
-      // And again, by nobody: a hit is used once.
-      target.frame(16);
-      target.fall.start(SAND, 0, 0, 0, null);
-      const seen = watch(target);
-      assert.ok(seen.at09 < 0.3);
-      target.fall.rise();
-    }
+    const target = await standTarget("dummy", MALE);
+    const alive = target.pose();
+    kill(target, HITS.head);
+    watch(target);
+    for (let i = 0; i < 3; i += 1) target.frame(16);
+    const { poses } = target.lod;
+    const lying = target.pose();
+    for (let i = 0; i < 20; i += 1) target.frame(16);
+    assert.equal(target.lod.poses, poses, "no bone is touched");
+    assert.deepEqual(target.pose(), lying);
+    target.fall.rise();
+    assert.deepEqual(target.pose(), alive);
+    assert.equal(target.lod.still, false);
+    // And again, by nobody: a hit is used once.
+    target.frame(16);
+    target.fall.start(SAND, 0, 0, 0, null);
+    const seen = watch(target);
+    assert.ok(seen.at09 < 0.3);
+    target.fall.rise();
   });
 
   test("a body that is found lying there lies at once", async () => {

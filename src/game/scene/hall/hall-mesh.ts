@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { GREYBOX_SURFACE, TriangleSink } from "../greybox-geometry";
+import type { WalkableRamp } from "../../map-layout";
 import { type Hall, hallAt } from "./halls";
-import { type Box, HallLight, type LightAt, type Vec3 } from "./hall-light";
+import type { Box, LightAt, LightSource, Vec3 } from "./hall-light";
 
 /** What a face is made of, as the shader of the halls knows it (hall-shader.ts). */
 export const LOOK = {
@@ -19,7 +20,7 @@ const HIT_AS: Partial<Record<Look, number>> = {
 };
 
 export type Face = "x-" | "x+" | "y-" | "y+" | "z-" | "z+";
-const FACES: Record<Face, { n: Vec3; u: Vec3; v: Vec3 }> = {
+export const FACES: Record<Face, { n: Vec3; u: Vec3; v: Vec3 }> = {
   "x+": { n: [1, 0, 0], u: [0, 0, -1], v: [0, 1, 0] },
   "x-": { n: [-1, 0, 0], u: [0, 0, 1], v: [0, 1, 0] },
   "y+": { n: [0, 1, 0], u: [1, 0, 0], v: [0, 0, -1] },
@@ -47,6 +48,12 @@ export type BoxOptions = {
   part?: Box | null;
   /** Over the pattern of its look, instead of the metres of the world. */
   uv?: readonly [number, number];
+  /** A place in the texture of light, however small it is. */
+  large?: boolean;
+  /** A whole number for the shader (`light.w`), on faces with a place in the texture and on what shines by itself. */
+  marks?: number;
+  /** How much of its height it has at its left and its right end: its upper edge runs aslant. */
+  taper?: readonly [number, number];
 };
 
 /** Faces smaller than this have their light at the corners. */
@@ -57,7 +64,7 @@ const LONGEST_PIECE = 2.5;
 const RIM = 1;
 export const ATLAS_WIDTH = 1024;
 
-type Patch = { hall: Hall; at: Vec3; n: Vec3; u: Vec3; v: Vec3; w: number; h: number; columns: number; rows: number; x: number; y: number; part: Box | null; first: number };
+type Patch = { hall: Hall; at: Vec3; n: Vec3; u: Vec3; v: Vec3; w: number; h: number; columns: number; rows: number; x: number; y: number; part: Box | null; taper?: readonly [number, number]; first: number };
 
 const white = new THREE.Color("#ffffff");
 const encode = (value: number) => Math.round(Math.min(1, Math.sqrt(Math.max(0, value) / 4)) * 255);
@@ -67,7 +74,7 @@ const encode = (value: number) => Math.round(Math.min(1, Math.sqrt(Math.max(0, v
  * one texture of light, small ones carry it at their corners. Beside it grows the
  * plain shape bullets are tested against.
  */
-export class HallMesh {
+export class HallMesh<Name extends string = Look> {
   private readonly positions: number[] = [];
   private readonly normals: number[] = [];
   private readonly uvs: number[] = [];
@@ -81,9 +88,14 @@ export class HallMesh {
   private readonly color = new THREE.Color();
   private readonly out: LightAt = [0, 0, 0, 1];
 
-  constructor(private readonly lightOf: (hall: Hall) => HallLight) {}
+  /** `looks` and `hitAs`: those of the range, unless somebody else builds with it (scene/moves/). "lamp" and "glow" shine by themselves. */
+  constructor(
+    private readonly lightOf: (hall: Hall) => LightSource,
+    private readonly looks: Readonly<Record<string, number>> = LOOK,
+    private readonly hitAs: Readonly<Partial<Record<string, number>>> = HIT_AS,
+  ) {}
 
-  box(look: Look, min: Vec3, max: Vec3, options: BoxOptions = {}) {
+  box(look: Name, min: Vec3, max: Vec3, options: BoxOptions = {}) {
     const { faces = ALL_FACES, thin = false } = options;
     this.color.set(options.color ?? "#ffffff");
     const middle: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
@@ -95,18 +107,24 @@ export class HallMesh {
       this.face(look, [middle[0] + n[0] * deep, middle[1] + n[1] * deep, middle[2] + n[2] * deep], n, u, v, along(u), along(v), options.stencil && !options.stencil.on.includes(name) ? { ...options, stencil: undefined } : options);
     }
     if (thin) return;
-    this.hits.surface = HIT_AS[look] ?? GREYBOX_SURFACE.concrete;
+    this.hits.surface = this.hitAs[look] ?? GREYBOX_SURFACE.concrete;
     this.hits.box(middle, size, white);
   }
 
   /** A plain shape for bullets that is drawn by others. */
-  solid(look: Look, min: Vec3, max: Vec3) {
-    this.hits.surface = HIT_AS[look] ?? GREYBOX_SURFACE.concrete;
+  solid(look: Name, min: Vec3, max: Vec3) {
+    this.hits.surface = this.hitAs[look] ?? GREYBOX_SURFACE.concrete;
     this.hits.box([(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2], [max[0] - min[0], max[1] - min[1], max[2] - min[2]], white);
   }
 
+  /** The same for a slope that others draw. */
+  slope(look: Name, ramp: WalkableRamp) {
+    this.hits.surface = this.hitAs[look] ?? GREYBOX_SURFACE.concrete;
+    this.hits.ramp(ramp, white);
+  }
+
   /** A pipe, a rope or a leg from `a` to `b`, lit at its corners; bullets go through. */
-  rod(look: Look, a: Vec3, b: Vec3, radius: number, color: string, sides = 8) {
+  rod(look: Name, a: Vec3, b: Vec3, radius: number, color: string, sides = 8) {
     this.color.set(color);
     const way = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     const length = Math.hypot(...way);
@@ -142,21 +160,28 @@ export class HallMesh {
     }
   }
 
-  private corner(look: Look, p: Vec3, n: Vec3, uv: readonly number[], face: readonly number[], light: readonly number[], writing: readonly number[]) {
+  private corner(look: Name, p: Vec3, n: Vec3, uv: readonly number[], face: readonly number[], light: readonly number[], writing: readonly number[]) {
     this.positions.push(...p);
     this.normals.push(n[0] * 127, n[1] * 127, n[2] * 127);
     this.uvs.push(uv[0], uv[1]);
     // Its root, or the darkest colors would be a few steps only.
-    this.colors.push(Math.sqrt(this.color.r) * 255, Math.sqrt(this.color.g) * 255, Math.sqrt(this.color.b) * 255, LOOK[look]);
+    this.colors.push(Math.sqrt(this.color.r) * 255, Math.sqrt(this.color.g) * 255, Math.sqrt(this.color.b) * 255, this.looks[look]);
     this.faces.push(...face);
     this.lights.push(...light);
     this.writing.push(...writing);
   }
 
-  private face(look: Look, at: Vec3, n: Vec3, u: Vec3, v: Vec3, w: number, h: number, { fine, corners, part = null, writing, stencil, uv }: BoxOptions) {
+  /** One face alone, which bullets do not meet. `at`: its middle. `u` and `v`: its two sides, `w` and `h` metres long. */
+  plate(look: Name, at: Vec3, n: Vec3, u: Vec3, v: Vec3, w: number, h: number, options: BoxOptions = {}) {
+    this.color.set(options.color ?? "#ffffff");
+    this.face(look, at, n, u, v, w, h, options);
+  }
+
+  private face(look: Name, at: Vec3, n: Vec3, u: Vec3, v: Vec3, w: number, h: number, { fine, corners, part = null, writing, stencil, uv, large, marks = 0, taper }: BoxOptions) {
     if (w < 1e-4 || h < 1e-4) return;
     const hall = hallAt(at[0] + n[0] * 0.3);
-    const inTexture = !corners && w * h >= SMALL_M2 && look !== "lamp" && look !== "glow";
+    const shines = look === "lamp" || look === "glow";
+    const inTexture = !corners && (large || w * h >= SMALL_M2) && !shines;
     const place = (a: number, b: number): Vec3 => [at[0] + u[0] * a + v[0] * b, at[1] + u[1] * a + v[1] * b, at[2] + u[2] * a + v[2] * b];
     // Metres of the world on the face, so joints of neighbours meet.
     const metres = (p: Vec3) => (uv ? [uv[0], uv[1]] : Math.abs(n[1]) > 0.5 ? [p[0], p[2]] : Math.abs(n[0]) > 0.5 ? [p[2], p[1]] : [p[0], p[1]]);
@@ -167,16 +192,17 @@ export class HallMesh {
     for (let j = 0; j <= up; j += 1) {
       for (let i = 0; i <= across; i += 1) {
         const [s, t] = [i / across, j / up];
-        const [a, b] = [(s - 0.5) * w, (t - 0.5) * h];
+        const high = taper ? taper[0] + (taper[1] - taper[0]) * s : 1;
+        const [a, b] = [(s - 0.5) * w, (t * high - 0.5) * h];
         const p = place(a, b);
-        if (!inTexture && look !== "lamp" && look !== "glow") {
+        if (!inTexture && !shines) {
           // A little in from the edge, or it would lie in the thing beside it.
           const inner = place(a * (1 - Math.min(0.4, 0.04 / w)), b * (1 - Math.min(0.4, 0.04 / h)));
           light.at([inner[0] + n[0] * 0.02, inner[1] + n[1] * 0.02, inner[2] + n[2] * 0.02], n, part, this.out);
         }
         const drawn = writing ? [writing[0] + (writing[2] - writing[0]) * s, writing[1] + (writing[3] - writing[1]) * t, 1]
           : stencil ? [(a - stencil.at[0]) / stencil.size[0] + 0.5, (b - stencil.at[1]) / stencil.size[1] + 0.5, 2 + stencil.which] : [0, 0, 0];
-        this.corner(look, p, n, metres(p), [a, b, w / 2, h / 2], inTexture ? [s, t, -1, 0] : this.out, drawn);
+        this.corner(look, p, n, metres(p), [a, b + (h - h * high) / 2, w / 2, (h * high) / 2], inTexture ? [s, t, -1, marks] : shines ? [0, 0, 0, marks] : this.out, drawn);
       }
     }
     for (let j = 0; j < up; j += 1) {
@@ -189,13 +215,13 @@ export class HallMesh {
     if (!inTexture) return;
     const texels = fine ?? 3;
     this.patches.push({
-      hall, at, n, u, v, w, h, part, first, x: 0, y: 0,
+      hall, at, n, u, v, w, h, part, taper, first, x: 0, y: 0,
       columns: Math.min(ATLAS_WIDTH - RIM * 2, Math.max(2, Math.ceil(w * texels))), rows: Math.max(2, Math.ceil(h * texels)),
     });
   }
 
-  /** Places all large faces in one texture and works out their light. */
-  private bake(): THREE.DataTexture {
+  /** Places all large faces in one texture and works out their light; stops after every row of it. */
+  private *bake(): Generator<void, THREE.DataTexture> {
     let [x, y, tall] = [0, 0, 0];
     for (const patch of [...this.patches].sort((a, b) => b.rows - a.rows)) {
       if (x + patch.columns + RIM * 2 > ATLAS_WIDTH) {
@@ -211,19 +237,21 @@ export class HallMesh {
     const height = Math.ceil((y + tall) / 4) * 4;
     const data = new Uint8Array(ATLAS_WIDTH * height * 4);
     const p: [number, number, number] = [0, 0, 0];
-    for (const { hall, at, n, u, v, w, h, columns, rows, x: left, y: low, part, first } of this.patches) {
+    for (const { hall, at, n, u, v, w, h, columns, rows, x: left, y: low, part, taper, first } of this.patches) {
       const light = this.lightOf(hall);
       // Texel middles lie on the corners of the face, so nothing beside it is ever read.
       for (let row = 0; row < rows; row += 1) {
-        const b = (row / (rows - 1) - 0.5) * h * 0.999;
         for (let column = 0; column < columns; column += 1) {
           const a = (column / (columns - 1) - 0.5) * w * 0.999;
+          const high = taper ? taper[0] + ((taper[1] - taper[0]) * column) / (columns - 1) : 1;
+          const b = ((row / (rows - 1)) * high - 0.5) * h * 0.999;
           for (let k = 0; k < 3; k += 1) p[k] = at[k] + u[k] * a + v[k] * b + n[k] * 0.02;
           light.at(p, n, part, this.out);
           const i = ((low + row) * ATLAS_WIDTH + left + column) * 4;
           for (let k = 0; k < 3; k += 1) data[i + k] = encode(this.out[k]);
           data[i + 3] = Math.round(this.out[3] * 255);
         }
+        yield;
       }
       for (let corner = 0; corner < 4; corner += 1) {
         const i = (first + corner) * 4;
@@ -238,7 +266,16 @@ export class HallMesh {
   }
 
   build() {
-    const light = this.bake();
+    const work = this.buildSlowly();
+    for (;;) {
+      const step = work.next();
+      if (step.done) return step.value;
+    }
+  }
+
+  /** The same with a stop now and then, for whoever must not hold up a page. */
+  *buildSlowly() {
+    const light = yield* this.bake();
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(this.positions, 3));
     geometry.setAttribute("normal", new THREE.Int8BufferAttribute(this.normals, 3, true));

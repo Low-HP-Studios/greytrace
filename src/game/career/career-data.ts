@@ -133,7 +133,7 @@ export function getRecord(data: CareerData, id: ChallengeId, device: Device = "m
   return record && record.rules === rulesFor(id, device) ? record : null;
 }
 
-/** There were runs, but under older rules: the page says why they are gone. On 31 December 2026 the guns changed. */
+/** There were runs, but under older rules: the page says why they are gone. The last time, on 1 January 2027, the guns had changed. */
 export function wasReset(data: CareerData, id: ChallengeId, device: Device = "mouse"): boolean {
   return countRuns(data.runs[id] ?? null) > 0 && !getRecord(data, id, device);
 }
@@ -207,7 +207,7 @@ const isCount = (value: unknown): value is number => Number.isSafeInteger(value)
 const isCounts = (value: unknown, length: number): value is number[] =>
   Array.isArray(value) && value.length === length && value.every(isCount) && value[1] <= value[0];
 
-function isDay(value: string): boolean {
+export function isDay(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T12:00:00`);
   return !Number.isNaN(date.getTime()) && dayOf(date) === value;

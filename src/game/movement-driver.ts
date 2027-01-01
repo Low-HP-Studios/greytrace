@@ -5,7 +5,7 @@ import { MOVE } from "../sim/movement/tuning";
 import type { MoveWorld } from "../sim/movement/world";
 import { Footing } from "./footing";
 import { hands } from "./input/hands";
-import { resolveLandingDip, sampleLandingDip } from "./movement";
+import { resolveLandingDip, sampleLandingDip, VIEW_TUNING } from "./movement";
 import type { MovementActionKind, MovementActionState, SlideState } from "./PlayerController";
 import { MovingRecoil } from "./weapons/moving-recoil";
 import type { ActionKeys, BindingKey } from "./settings/bindings";
@@ -14,10 +14,10 @@ import { DEFAULT_MOVEMENT_SETTINGS, type MovementProfileSettings } from "./types
 /** The view and the body lean into a slide and come out of it over this long. */
 const SLIDE_ENTRY_S = 0.12;
 const SLIDE_RECOVER_S = 0.14;
-/** How long the clips of a wall kick and of a hard landing play. */
+/** How long a wall kick and a hard landing have the body. */
 const KICK_ACTION_S = 0.36;
 const LAND_ACTION_S = 0.3;
-/** The landing clip is for landings this hard, by someone who then stands (m/s). */
+/** That is for landings this hard, by someone who then stands (m/s). */
 const LAND_ACTION_MIN_IMPACT = 7;
 const LAND_ACTION_MAX_SPEED = 2.5;
 /** Behind the gun rack nobody calls: that time does not count for the view (seconds). */
@@ -56,7 +56,7 @@ export class MovementDriver {
   readonly sim: MovementSim;
   /** For view and body, with a way out after the slide. Used again. */
   readonly slide: SlideState = {
-    active: false, phase: "none", progress: 0, headingYaw: 0,
+    active: false, phase: "none", progress: 0,
   };
   /** How much of a shot's kick his way over the ground takes away. */
   readonly recoil = new MovingRecoil();
@@ -68,6 +68,9 @@ export class MovementDriver {
   private slideLeftAtMs = -Infinity;
   private dipDepth = 0;
   private landedAtMs = -Infinity;
+  /** The push of a kick off a wall, a small dip of its own. */
+  private kickDepth = 0;
+  private kickedAtMs = -Infinity;
   private actionKind: MovementActionKind = "none";
   private actionAtMs = 0;
 
@@ -150,8 +153,13 @@ export class MovementDriver {
   /** Spawn or teleport. `keepKeys`: held keys and crouch stay. */
   place(x: number, y: number, z: number, yaw: number, keepKeys: boolean) {
     this.sim.reset(x, y, z, yaw, keepKeys);
+    this.forget();
+  }
+
+  /** Nothing of the way here counts for the view any more. */
+  private forget() {
     this.slideLeftAtMs = -Infinity;
-    this.dipDepth = 0;
+    this.dipDepth = this.kickDepth = 0;
     this.actionKind = "none";
     this.fellOut = false;
     this.recoil.reset();
@@ -174,6 +182,8 @@ export class MovementDriver {
     const wasSliding = this.sim.view.slide.active;
     const view = this.sim.advance(nowMs, yaw);
     this.fellOut = false;
+    // The rules of a map put him somewhere else (a fall on a movement map).
+    if (this.sim.placedYaw !== null) this.forget();
     const { items, count } = this.sim.events;
     for (let i = 0; i < count; i += 1) {
       const event = items[i];
@@ -186,6 +196,8 @@ export class MovementDriver {
         if (event.impact >= LAND_ACTION_MIN_IMPACT) this.startAction("land", event.atMs);
       } else if (event.type === "kicked") {
         this.startAction("wallKick", event.atMs);
+        this.kickDepth = VIEW_TUNING.kickDip * event.quality;
+        this.kickedAtMs = event.atMs;
       } else if (event.type === "fellOut") {
         this.fellOut = true;
       }
@@ -220,19 +232,18 @@ export class MovementDriver {
     this.recoil.step(speed, full, view.grounded, dt);
   }
 
-  /** How far the eye is down from the last landing (m). */
+  /** How far the eye is down from the last landing and the last kick off a wall (m). Only its place, never where he aims. */
   landingDip(nowMs: number): number {
-    return sampleLandingDip(this.dipDepth, (nowMs - this.landedAtMs) / 1000);
+    return sampleLandingDip(this.dipDepth, (nowMs - this.landedAtMs) / 1000) +
+      sampleLandingDip(this.kickDepth, (nowMs - this.kickedAtMs) / 1000);
   }
 
-  /** The move the body plays a clip for, where clips move it. Going over things and climbing have none. */
-  readAction(action: MovementActionState, bodyYaw: number, nowMs: number) {
+  /** The move that has the whole body. Going over things and climbing are not among them. */
+  readAction(action: MovementActionState, nowMs: number) {
     const { slide } = this;
-    action.headingYaw = bodyYaw;
     if (slide.active) {
       action.kind = "slide";
       action.progress = 1;
-      action.headingYaw = slide.headingYaw;
       return;
     }
     const lasts = this.actionKind === "land" ? LAND_ACTION_S : KICK_ACTION_S;
@@ -256,7 +267,6 @@ export class MovementDriver {
       slide.active = true;
       slide.phase = entry < 1 ? "entry" : "glide";
       slide.progress = entry < 1 ? entry : 0;
-      slide.headingYaw = view.slide.yaw;
       return;
     }
     const left = (nowMs - this.slideLeftAtMs) / (SLIDE_RECOVER_S * 1000);
