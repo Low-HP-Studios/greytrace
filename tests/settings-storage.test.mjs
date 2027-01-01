@@ -99,6 +99,11 @@ test("the voice is on unless it was switched off", () => {
   assert.deepEqual([read({}), read({ voice: 1 }), read({ voice: false })], [true, true, false]);
 });
 
+test("the sign for the boost is on unless it was switched off", () => {
+  const read = (settings) => parsePersistedSettings({ settings }).settings.boostTiming;
+  assert.deepEqual([read({}), read({ boostTiming: 1 }), read({ boostTiming: false })], [true, true, false]);
+});
+
 test("the miss ring is on unless it was switched off", () => {
   const read = (settings) => parsePersistedSettings({ settings }).settings.missRing;
   assert.equal(read({}), true);
