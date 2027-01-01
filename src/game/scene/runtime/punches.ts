@@ -337,7 +337,7 @@ export class Punches {
         distance: strike.distance, hpAfter: result?.hpAfter ?? null,
       });
       shotLedger.hurtByHand(strike.targetId);
-      shotVisuals.punchTarget(hit.target, strike.drone, nowMs);
+      shotVisuals.punchTarget(handle, hit.target, strike.drone, nowMs);
       if (result?.killed) this.gunfire.bringDown(hit.target, null, nowMs);
       // A drone is hard.
       if (knife && result) this.count.struck(result.killed, nowMs);

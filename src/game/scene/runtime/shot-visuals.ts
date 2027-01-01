@@ -5,7 +5,7 @@ import type { WorldRaycastHit } from "../scene-constants";
 import { probeDigest, registerProbeSource } from "./behaviour-probe";
 import { bulletMarks, spawnBulletMark } from "./shot-fx/bullet-marks";
 import { bulletSurfaceOf, waterEntry } from "./shot-fx/bullet-surface";
-import { impactParticles, sprayFromBody, sprayFromDrone, sprayFromKill, sprayFromSurface } from "./shot-fx/impact-particles";
+import { impactParticles, impactSpots, sprayFromBody, sprayFromDrone, sprayFromKill, sprayFromSurface } from "./shot-fx/impact-particles";
 import { fxAim, fxTime, restartFxClock, setFxTime } from "./shot-fx/instance-ring";
 import { casings } from "./shot-fx/casings";
 import { gunSmoke } from "./shot-fx/gun-smoke";
@@ -32,7 +32,7 @@ import {
  * state and no shaders.
  */
 
-const pools = [tracers.ring, impactParticles.ring, bulletMarks.ring, casings.ring, gunSmoke.ring];
+const pools = [tracers.ring, impactParticles.ring, impactSpots.ring, bulletMarks.ring, casings.ring, gunSmoke.ring];
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _entry = new THREE.Vector3();
@@ -46,6 +46,9 @@ const PUNCH_SHARE = 0.35;
 /** ... and a blade a little less than that, but it strikes sparks. */
 const KNIFE_DUST = 0.2;
 const KNIFE_SPARKS = 0.3;
+
+/** What a target stands on. */
+const floorUnder = (handle: TargetVisualHandle | undefined) => handle?.root.matrixWorld.elements[13] ?? 0;
 
 function share(id: WeaponId): number {
   return getWeapon(id).pellets ? PELLET_SHARE : 1;
@@ -82,13 +85,14 @@ export const shotVisuals = {
     spawnBulletMark(surface, hit.point, hit.normal, hit.face, hit.object, nowMs);
     sprayFromSurface(surface, hit.point, hit.normal, share(id), nowMs);
   },
-  hitTarget(id: WeaponId, hit: TargetRaycastHit, drone: boolean, nowMs: number): void {
+  /** `way`: how the bullet flew. */
+  hitTarget(id: WeaponId, handle: TargetVisualHandle | undefined, hit: TargetRaycastHit, way: THREE.Vector3, drone: boolean, nowMs: number): void {
     if (drone) sprayFromSurface("metal", hit.point, hit.normal, share(id), nowMs);
-    else sprayFromBody(hit.zone, hit.point, hit.normal, share(id), nowMs);
+    else sprayFromBody(hit.zone, hit.point, hit.normal, way, floorUnder(handle), share(id), nowMs);
   },
-  /** The hit that brought somebody down, after `hitTarget` or `punchTarget`. `backMs`: how long until it stands again, null: never. */
-  bringDown(id: WeaponId | null, handle: TargetVisualHandle | undefined, hit: TargetRaycastHit, backMs: number | null, nowMs: number): void {
-    sprayFromKill(hit.point, hit.normal, id ? share(id) : PUNCH_SHARE, nowMs);
+  /** The hit that brought somebody down, after `hitTarget` or `punchTarget`. `way` null: by hand. `backMs`: how long until it stands again, null: never. */
+  bringDown(id: WeaponId | null, handle: TargetVisualHandle | undefined, hit: TargetRaycastHit, way: THREE.Vector3 | null, backMs: number | null, nowMs: number): void {
+    sprayFromKill(hit.point, hit.normal, way, floorUnder(handle), id ? share(id) : PUNCH_SHARE, nowMs);
     if (handle) startLeak(handle, hit.part, hit.point, hit.normal, backMs, nowMs);
   },
   /** A fist on something hard: what flies off and no mark. */
@@ -98,9 +102,9 @@ export const shotVisuals = {
     // Sparks are for bullets.
     sprayFromSurface(surface === "metal" ? "concrete" : surface, water ? waterEntry(hit.point, way, _entry) : hit.point, water ? UP : hit.normal, PUNCH_DUST, nowMs);
   },
-  punchTarget(hit: TargetRaycastHit, drone: boolean, nowMs: number): void {
+  punchTarget(handle: TargetVisualHandle | undefined, hit: TargetRaycastHit, drone: boolean, nowMs: number): void {
     if (drone) sprayFromSurface("metal", hit.point, hit.normal, PUNCH_SHARE, nowMs);
-    else sprayFromBody(hit.zone, hit.point, hit.normal, PUNCH_SHARE, nowMs);
+    else sprayFromBody(hit.zone, hit.point, hit.normal, null, floorUnder(handle), PUNCH_SHARE, nowMs);
   },
   /** A blade on something hard: a few sparks, a little dust and no mark. On sand and water it is a fist. */
   knifeWorld(hit: WorldRaycastHit, way: THREE.Vector3, nowMs: number): void {
@@ -144,7 +148,7 @@ registerProbeSource("effects", "shots", () => ({
   })),
   dropCore: impactParticles.material.uniforms.uDropCore.value,
   ...Object.fromEntries(
-    Object.entries({ tracers, impacts: impactParticles, marks: bulletMarks, casings, smoke: gunSmoke }).map(([name, { ring }]) => [
+    Object.entries({ tracers, impacts: impactParticles, spots: impactSpots, marks: bulletMarks, casings, smoke: gunSmoke }).map(([name, { ring }]) => [
       name,
       { drawn: ring.geometry.instanceCount, newest: [...ring.newest()], all: probeDigest(ring.array) },
     ]),

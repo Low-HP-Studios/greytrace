@@ -80,7 +80,7 @@ export function stepLeaks(nowMs: number): void {
     _at.copy(leak.place).applyMatrix4(bone.matrixWorld);
     // After a long frame only the newest drop is let go: the others would hang where it is now.
     if (nowMs >= leak.nextMs && since < DRIP_TO_MS) {
-      dripFrom(_at, nowMs);
+      dripFrom(_at, handle.root.matrixWorld.elements[13], nowMs);
       while (leak.nextMs <= nowMs) {
         leak.nextMs += leak.gapMs;
         leak.gapMs *= DRIP_SLOWS;

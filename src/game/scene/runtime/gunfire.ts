@@ -116,11 +116,11 @@ export class Gunfire implements BulletHost {
     return null;
   }
 
-  /** What a kill shows on top of the hit; `weaponId` null: by hand. A drone breaks apart by itself. */
-  bringDown(hit: TargetRaycastHit, weaponId: Bullet["weaponId"] | null, nowMs: number): void {
+  /** What a kill shows on top of the hit; `weaponId` and `way` null: by hand. A drone breaks apart by itself. */
+  bringDown(hit: TargetRaycastHit, weaponId: Bullet["weaponId"] | null, nowMs: number, way: THREE.Vector3 | null = null): void {
     const target = this.getTarget(hit.id);
     if (!target || target.kind === "drone") return;
-    shotVisuals.bringDown(weaponId, this.getHandle(hit.id), hit, this.game.getStore().returnsAfter(target), nowMs);
+    shotVisuals.bringDown(weaponId, this.getHandle(hit.id), hit, way, this.game.getStore().returnsAfter(target), nowMs);
   }
 
   /** The mark a hit leaves on a robot; `way` is where it came along. Call it once the store knows of the hit. */
@@ -162,8 +162,8 @@ export class Gunfire implements BulletHost {
         blockedByWorld: false,
       });
     }
-    shotVisuals.hitTarget(weaponId, hit, result?.kind === "drone", nowMs);
-    if (killed) this.bringDown(hit, weaponId, nowMs);
+    shotVisuals.hitTarget(weaponId, this.getHandle(hit.id), hit, bullet.way, result?.kind === "drone", nowMs);
+    if (killed) this.bringDown(hit, weaponId, nowMs, bullet.way);
     const head = hit.zone === "head";
     audio.playHit(head ? "head" : "body");
     showHit(killed ? "kill" : head ? "head" : "body", damage, hit.id);
