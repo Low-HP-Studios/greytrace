@@ -497,7 +497,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         gameplayInputEnabled={gameplayInputEnabled}
         sensitivity={settings.sensitivity}
         keys={actionKeys}
-        characterMotion={settings.characterMotion}
         gunHand={settings.gunHand}
         missRing={settings.missRing}
         fov={settings.fov}

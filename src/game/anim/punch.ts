@@ -125,10 +125,9 @@ const ASIDE_BY = 0.7;
 
 /** The rest of a punch that was cut or overtaken fades (half the time, seconds). */
 const KEPT_SECONDS = 0.045;
-/** He goes into his stance, and out of it for a gun (half the time, seconds); on Classic a gun gets the hands as fast. */
+/** He goes into his stance, and out of it for a gun (half the time, seconds). */
 const GUARD_UP_SECONDS = 0.09;
 const GUARD_DOWN_SECONDS = 0.1;
-const FISTS_DOWN_SECONDS = 0.04;
 /** The legs of the flying one: in, and out of it once he has landed, or in the air when it is over. */
 const LEGS_IN_SECONDS = 0.035;
 const LEGS_DOWN_SECONDS = 0.05;
@@ -204,8 +203,6 @@ export type PunchFrame = {
   low: number;
   inAir: boolean;
   empty: boolean;
-  /** Whoever takes the arms over from a gun and back does it softly: the fists are up at once. */
-  carried: boolean;
   /** The right one has a knife: that is up before his chin like a fist, and he stands to it. */
   knife: boolean;
   /** In a run flat out (0-1) and in a slide the arms have work of their own: the guard gives way. */
@@ -217,7 +214,6 @@ export class PunchMotion {
   readonly cue = createCue();
   readonly beat = new PunchBeat();
   private readonly guard = createEased();
-  private readonly fists = createEased();
   private readonly legs = createEased();
   private readonly lean = createEased();
   private readonly dip = createEased();
@@ -228,7 +224,7 @@ export class PunchMotion {
   private active = false;
 
   reset(): void {
-    for (const one of [this.guard, this.fists, this.legs, this.lean, this.dip, this.gives]) setEased(one, 0);
+    for (const one of [this.guard, this.legs, this.lean, this.dip, this.gives]) setEased(one, 0);
     this.kept.fill(0);
     this.keptShoulders.fill(0);
     this.active = false;
@@ -251,11 +247,9 @@ export class PunchMotion {
     beat.read(view, row, view.active ? dt * 1000 : 0);
     const changed = view.active !== this.active || (view.active && view.serial !== this.serial);
     const flies = view.active && view.kind === "flying";
-    const guards = frame.empty && !frame.knife;
     easeTowards(this.guard, frame.empty ? 1 : 0, frame.empty ? GUARD_UP_SECONDS : GUARD_DOWN_SECONDS, dt);
-    if (guards || frame.carried) setEased(this.fists, guards ? 1 : 0);
-    else easeTowards(this.fists, 0, FISTS_DOWN_SECONDS, dt);
-    cue.fists = this.fists.value < 1e-3 ? 0 : this.fists.value;
+    // At once: whoever takes the arms over from a gun and back does it softly.
+    cue.fists = frame.empty && !frame.knife ? 1 : 0;
     cue.dash = frame.dash;
     if (changed) {
       for (let i = 0; i < EVEN.length; i += 1) kept[i] = cue[EVEN[i]];

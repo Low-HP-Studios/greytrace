@@ -15,7 +15,7 @@ export function armsAtEase(): Map<string, THREE.Quaternion> {
   return new Map(
     Object.entries(data["m-noedge"].turns)
       .filter(([bone]) => ARMS.test(bone))
-      .map(([bone, turn]) => [bone, new THREE.Quaternion().fromArray(turn)]),
+      .map(([bone, turn]) => [bone, new THREE.Quaternion().fromArray(turn).normalize()]),
   );
 }
 
@@ -26,7 +26,7 @@ export function standAtEase(model: THREE.Object3D, characterId: string): void {
   model.traverse((bone) => {
     const turn = (bone as THREE.Bone).isBone ? stand.turns[bone.name] : undefined;
     if (!turn) return;
-    bone.quaternion.fromArray(turn);
+    bone.quaternion.fromArray(turn).normalize();
     if (bone.name === "Hips") bone.position.fromArray(stand.hips);
   });
 }

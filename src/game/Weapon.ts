@@ -259,8 +259,6 @@ export class WeaponSystem {
   private switchSwapAtMs = 0;
   private switchLowerMs = 0;
   private switchRaiseMs = 0;
-  /** This switch began with empty hands. */
-  private switchFromUnarmed = false;
 
   private reload: Reload | null = null;
   /** The last round is fired: also with new ones in, the gun needs its bolt, slide or pump worked before it fires. */
@@ -431,9 +429,6 @@ export class WeaponSystem {
   /** The gun in this slot comes up from its holster, with no gun going down first. */
   private beginDraw(slotId: WeaponSlotId, nowMs: number) {
     const { weaponId } = this.getSlotById(slotId);
-    if (!this.switchActive) {
-      this.switchFromUnarmed = false;
-    }
     this.activeSlot = slotId;
     this.raisedSlot = slotId;
     this.switchActive = true;
@@ -553,7 +548,6 @@ export class WeaponSystem {
     this.switchSwapAtMs = 0;
     this.switchLowerMs = 0;
     this.switchRaiseMs = 0;
-    this.switchFromUnarmed = false;
   }
 
   /** How far the gun in the hands is down, at an even pace: 0 up, 1 away. */
@@ -592,9 +586,6 @@ export class WeaponSystem {
     }
 
     const lowered = this.loweredAt(nowMs);
-    if (!this.switchActive) {
-      this.switchFromUnarmed = shown === null;
-    }
     if (shown === slotId) {
       // On its way down: the same way back up.
       this.switchRaiseMs = this.switchLowerMs;
@@ -1204,12 +1195,6 @@ export class WeaponSystem {
       lowerMs: active ? this.switchLowerMs : 0,
       raiseMs: active ? this.switchRaiseMs : 0,
     };
-  }
-
-  /** A gun is in the hands, also one on its way out; one drawn with empty hands counts once it is up. */
-  isArmed(): boolean {
-    return this.isEquipped() ||
-      (this.switchActive && !this.switchFromUnarmed && this.resolveRaisedSlotState() !== null);
   }
 
   isEquipped(): boolean {

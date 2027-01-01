@@ -3,10 +3,8 @@ import { HumanBody } from "../../src/game/anim/human-body";
 import { HumanMotion, type HumanMotionInput } from "../../src/game/anim/human-motion";
 import { StanceEasing, type StanceKeys } from "../../src/game/anim/stance-easing";
 import type { CharacterDefinition } from "../../src/game/characters";
-import { loadGripFingers } from "../../src/game/scene/runtime/player-motion";
 import { createWeaponHandAttach } from "../../src/game/scene/runtime/weapon-visuals";
-import type { EyePose, MotionBody, MotionInput } from "./motion";
-import type { NewMotion } from "./new-motion";
+import type { EyePose, MotionDriver, MotionInput } from "./motion";
 
 /** The camera from the head joint, as fp-body.ts places the body under the camera. */
 const EYE_BELOW_HEAD = 0.085;
@@ -14,7 +12,7 @@ const EYE_BELOW_HEAD = 0.085;
 const PEEK_ROLL = THREE.MathUtils.degToRad(5);
 
 /** The lab's side of our own body motion (src/game/anim). */
-export class HumanDriver implements NewMotion {
+export class HumanDriver implements MotionDriver {
   private readonly human: HumanBody;
   private readonly motion: HumanMotion;
   private readonly easing = new StanceEasing();
@@ -24,22 +22,9 @@ export class HumanDriver implements NewMotion {
     sprint: 0, aim: 0, aimPitch: 0, aimYaw: 0, firstPerson: 0, pistol: 0, empty: 0,
   };
 
-  private constructor(human: HumanBody) {
-    this.human = human;
-    this.motion = new HumanMotion(human);
-  }
-
-  static async create({ model }: MotionBody, definition: CharacterDefinition): Promise<HumanDriver> {
-    const attach = definition.weaponAttach ? createWeaponHandAttach(definition.weaponAttach) : null;
-    return new HumanDriver(new HumanBody(model, attach, await loadGripFingers(definition)));
-  }
-
-  covers(): boolean {
-    return true;
-  }
-
-  describe(): string {
-    return "made by code (src/game/anim)";
+  constructor(model: THREE.Object3D, definition: CharacterDefinition) {
+    this.human = new HumanBody(model, definition.weaponAttach ? createWeaponHandAttach(definition.weaponAttach) : null);
+    this.motion = new HumanMotion(this.human);
   }
 
   private press({ command, sliding }: MotionInput): StanceKeys {
@@ -80,10 +65,6 @@ export class HumanDriver implements NewMotion {
     // From the keys: the game's own easing starts at full speed, which jerks the head.
     this.easing.step(this.press(input), dt);
     this.motion.update(this.request(input), dt);
-  }
-
-  bodyYaw(): number {
-    return 0;
   }
 
   /** The camera sits on the head the others see. */

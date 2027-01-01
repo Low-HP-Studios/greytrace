@@ -2,9 +2,8 @@ import * as THREE from "three";
 import { kneeBend, type Leg, thighLead } from "./human-body";
 
 /**
- * A pose laid over another one keeps neither's feet: with straight legs from the one
- * and low hips from the other they go into the floor. Lifts such a foot out on its own
- * leg: the knee bends further in its plane, the foot keeps its turn.
+ * Puts a foot on the step it is over, on its own leg: the knee bends further in its
+ * plane, the foot keeps its turn.
  */
 
 /** A leg with its knee out by less than this is all but straight: where the knee is says little about its plane (metres). */
@@ -28,25 +27,6 @@ const _foot = new THREE.Quaternion();
 const _sole = new THREE.Quaternion();
 const _turn = new THREE.Quaternion();
 const _parent = new THREE.Quaternion();
-
-/** The height in the world of a foot's lowest point: under the heel, the toe joint or the tip of the toes. */
-export function lowestOfFoot(leg: Leg): number {
-  const { upper, foot, toe } = leg;
-  upper.bone.updateWorldMatrix(true, true);
-  foot.bone.matrixWorld.decompose(_ankle, _foot, _scale);
-  _sole.copy(foot.rest).invert().premultiply(_foot);
-  let low = _ankle.y + _point.copy(leg.heel).applyQuaternion(_sole).y;
-  toe.bone.matrixWorld.decompose(_point, _sole, _scale);
-  low = Math.min(low, _point.y - leg.toeHeight);
-  _sole.multiply(_turn.copy(toe.rest).invert());
-  return Math.min(low, _point.y + _now.set(0, -leg.toeHeight, leg.toeLength).applyQuaternion(_sole).y);
-}
-
-/** `floorY`: in the world. */
-export function keepFootOverFloor(leg: Leg, floorY: number): void {
-  const low = lowestOfFoot(leg);
-  if (low < floorY) raiseFoot(leg, floorY - low);
-}
 
 /** Puts the foot `by` metres higher on its own leg, or lower as far as the leg reaches. */
 export function raiseFoot(leg: Leg, by: number): void {

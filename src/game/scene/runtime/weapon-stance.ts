@@ -73,28 +73,6 @@ export function createStanceSkeleton(model: THREE.Object3D, characterId?: string
   };
 }
 
-// ── Pistol: reduce the clips' rifle twist ──
-
-const _chainQuat = new THREE.Quaternion();
-const _forward = new THREE.Vector3();
-
-/**
- * Yaw of the chest in the character's own frame, from the clip (the rifle
- * clips turn the chest 10-26 degrees to the right, left shoulder forward).
- * Read from local rotations, so it needs no world matrix update.
- */
-export function measureChestYaw(skeleton: StanceSkeleton): number {
-  const { chest, chestRestInverse, model } = skeleton;
-  if (!chest || !chestRestInverse) return 0;
-  _chainQuat.copy(chest.quaternion);
-  for (let node = chest.parent; node && node !== model; node = node.parent) {
-    _chainQuat.premultiply(node.quaternion);
-  }
-  _chainQuat.multiply(chestRestInverse);
-  _forward.set(0, 0, 1).applyQuaternion(_chainQuat);
-  return Math.atan2(_forward.x, _forward.z);
-}
-
 // ── Chest frame ──
 
 const _tmpScale = new THREE.Vector3();
@@ -1323,7 +1301,7 @@ const _easeAxis = new THREE.Vector3();
 /**
  * Solves one arm; with a `pivot`, then measures the wrist and, if it bends
  * past the comfortable range, turns the hand target about the pivot by the
- * excess (capped) and solves again from the same clip pose. Updates the
+ * excess (capped) and solves again from the same pose. Updates the
  * target in place.
  */
 function solveComfortable(
@@ -1333,7 +1311,6 @@ function solveComfortable(
   pivot: THREE.Vector3 | null,
   pole: THREE.Vector3,
   weight: number,
-  keepElbow: number,
   profile: StanceProfile,
 ) {
   const flexLimit = profile.wristFlexLimit;
@@ -1346,7 +1323,7 @@ function solveComfortable(
     _saved[2].copy(chain.fore.quaternion);
     _saved[3].copy(chain.hand.quaternion);
   }
-  solveArmIK(chain, wrist, handQuat, pole, weight, keepElbow);
+  solveArmIK(chain, wrist, handQuat, pole, weight);
   const right = chain.side === "Right";
   if (!pivot || !clavicle || weight < 1e-3) {
     // Off: the held ease lets go, so it starts from the bare solve next time.
@@ -1408,13 +1385,12 @@ function solveComfortable(
   chain.fore.quaternion.copy(_saved[2]);
   chain.hand.quaternion.copy(_saved[3]);
   clavicle.updateMatrixWorld(true);
-  solveArmIK(chain, wrist, handQuat, pole, weight, keepElbow);
+  solveArmIK(chain, wrist, handQuat, pole, weight);
 }
 
 /**
- * Solves both arms onto the targets. `keepElbow` keeps the clip's elbows (the
- * third-person rifle clips already bend them right); otherwise the stance's
- * pole hints, in the chest's character frame, set them. With `ribs` (third
+ * Solves both arms onto the targets; the stance's pole hints, in the chest's
+ * character frame, set the elbows. With `ribs` (third
  * person) the elbows keep clear of the trunk; with `run` they work with the steps.
  */
 export function applyStanceArmIK(
@@ -1423,7 +1399,6 @@ export function applyStanceArmIK(
   targets: GunHandTargets,
   rightWeight: number,
   leftWeight: number,
-  keepElbow: number,
   minOut = -1,
   ribs: RibRoom | null = null,
   run: RunCarry | null = null,
@@ -1447,7 +1422,6 @@ export function applyStanceArmIK(
         targets.rightComfort ? targets.rightPivot : null,
         _pole,
         rightWeight,
-        keepElbow,
         profile,
       );
       recordArmIk("right", skeleton.right, targets.rightWrist);
@@ -1469,7 +1443,6 @@ export function applyStanceArmIK(
         targets.leftComfort ? targets.leftPivot : null,
         _pole,
         leftWeight,
-        keepElbow,
         profile,
       );
       recordArmIk("left", skeleton.left, targets.leftWrist);

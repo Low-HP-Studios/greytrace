@@ -21,6 +21,7 @@ import { type RecoilKick, RecoilSpring } from './weapons/recoil-spring';
 import { type KeptPlay, useKeptRef } from './scene/runtime/kept-play';
 import { pressBotLevel, pressHelp } from './scene/playground/play-actions';
 import type { PlayerMotion } from './scene/runtime/player-motion';
+import { PEEK_TRAVEL } from './anim/upper-body';
 import { mirrored } from './scene/runtime/gun-side';
 import { requestStillStep, stillStep, usePlayerFrame } from './scene/runtime/range-frame';
 import { cameraRoomFor, createThirdView, ThirdCamera, wideViewArm } from './scene/runtime/third-camera';
@@ -104,11 +105,9 @@ type UsePlayerControllerOptions = {
   /** Reloading or switching: the aim drops until it is over. */
   getIsAimBlocked: () => boolean;
   getIsReloading: () => boolean;
-  /** Our own body motion ("Character motion: New"): the camera rides on its eye. */
+  /** His body's motion: the camera rides on its eye. */
   motion: PlayerMotion;
 };
-
-export type RunFacingPhase = 'off' | 'start' | 'running' | 'stop';
 
 export type SlidePhase = 'none' | 'entry' | 'glide' | 'recover';
 
@@ -116,31 +115,24 @@ export type SlideState = {
   active: boolean;
   phase: SlidePhase;
   progress: number;
-  headingYaw: number;
 };
 
 /**
- * A movement move the character animates with its own clip: slide, wall-jump
- * kick, hard landing. `progress` runs 0..1 for the timed ones (the slide holds
- * its pose and reports 1).
+ * A move that keeps the whole body busy for a moment: slide, wall-jump kick,
+ * hard landing. `progress` runs 0..1 for the timed ones (the slide reports 1).
  */
 export type MovementActionKind = 'none' | 'slide' | 'wallKick' | 'land';
 
 export type MovementActionState = {
   kind: MovementActionKind;
   progress: number;
-  /** Facing of the move (yaw, radians). */
-  headingYaw: number;
 };
 
 export type PlayerControllerApi = {
   addRecoil: (kick: RecoilKick) => void;
-  alignBodyToAim: (durationMs?: number) => void;
   getPosition: () => THREE.Vector3;
   getYaw: () => number;
   getAimYaw: () => number;
-  getBodyYaw: () => number;
-  getHeadYawOffset: () => number;
   getPitch: () => number;
   getLeanValue: () => number;
   getPlanarVelocity: () => THREE.Vector2;
@@ -175,7 +167,6 @@ export type PlayerControllerApi = {
   getVerticalVelocity: () => number;
   /** What moves the player: its view and its events of this frame. */
   getMover: () => MovementDriver;
-  setRunFacing: (phase: RunFacingPhase, headingYaw?: number) => void;
   /** Resolves to whether the canvas holds the pointer (see session-input.ts). */
   requestPointerLock: () => Promise<boolean>;
   releasePointerLock: () => void;
@@ -224,9 +215,6 @@ const SHOULDER_OFFSET = 0.2;
 const SHOULDER_OFFSET_ADS = 0.2;
 const SHOULDER_OFFSET_SNIPER_ADS = 0.16;
 const AIM_LOOK_DISTANCE = 120;
-const FIRST_PERSON_CAMERA_HEIGHT = 1.4;
-// Keep crouched FPP above the upper torso so recoil does not drive the camera into the rig.
-const FIRST_PERSON_CAMERA_HEIGHT_CROUCH = 1.08;
 const TPP_CROUCH_LOOK_HEIGHT_OFFSET = -0.3;
 const FIRST_PERSON_CAMERA_FORWARD_OFFSET = 0.06;
 const VIEW_MODE_TRANSITION_SPEED = 13;
@@ -235,14 +223,7 @@ const CROUCH_TRANSITION_SPEED = 14;
 const TPP_CROUCH_CAMERA_TRANSITION_SPEED = 12;
 const TPP_CROUCH_CAMERA_ACTIVATION_THRESHOLD = 0.98;
 const SLIDE_CAMERA_DIP_TPP = 0.12;
-const BODY_YAW_DAMP = 14;
-const RUN_BODY_YAW_DAMP = 24;
-const RUN_TRANSITION_BODY_YAW_DAMP = 16;
-const ADS_BODY_YAW_DAMP = 22;
-const SHOOT_BODY_YAW_DAMP = 34;
-const SHOOT_ALIGN_WINDOW_MS = 180;
 const FIRST_PERSON_CAMERA_BLOCKING_MARGIN = 0.08;
-const HEAD_TURN_DEAD_ZONE = THREE.MathUtils.degToRad(45);
 
 const cameraClipDir = new THREE.Vector3();
 const cameraClipBoxMin = new THREE.Vector3();
@@ -333,12 +314,7 @@ function clipFirstPersonCameraToVolumes(
   const dist = Math.max(0.12, minHit - margin);
   out.copy(origin).addScaledVector(cameraClipDir, Math.min(dist, maxDist));
 }
-const MAX_FREE_LOOK_YAW_OFFSET = THREE.MathUtils.degToRad(120);
-const FORWARD_DIAGONAL_BODY_YAW_THRESHOLD = 0.35;
-const DIAGONAL_BODY_YAW_OFFSET = THREE.MathUtils.degToRad(30);
 const LEAN_TRANSITION_SPEED = 10;
-const LEAN_CAMERA_OFFSET_X = 0.54;
-const LEAN_CAMERA_TILT = THREE.MathUtils.degToRad(14.4);
 // Hide the character early on FPP enter and show it later on FPP exit to reduce camera/model popping.
 const FPP_ENTER_VISUAL_THRESHOLD = 0.35;
 const FPP_EXIT_VISUAL_THRESHOLD = 0.75;
@@ -415,14 +391,8 @@ export function usePlayerController({
   const groundedRef = useKeptRef(kept, 'player.grounded', true);
   const verticalVelocityRef = useKeptRef(kept, 'player.verticalVelocity', 0);
   const yawRef = useKeptRef(kept, 'player.yaw', spawnYaw);
-  const bodyYawRef = useKeptRef(kept, 'player.bodyYaw', spawnYaw);
   const pitchRef = useKeptRef(kept, 'player.pitch', spawnPitch);
   const targetYawRef = useKeptRef(kept, 'player.targetYaw', spawnYaw);
-  const targetBodyYawRef = useKeptRef(kept, 'player.targetBodyYaw', spawnYaw);
-  const shootAlignUntilRef = useRef(0);
-  const runFacingPhaseRef = useRef<RunFacingPhase>('off');
-  const runFacingYawRef = useRef(spawnYaw);
-  const headYawOffsetRef = useKeptRef(kept, 'player.headYawOffset', 0);
   const targetPitchRef = useKeptRef(kept, 'player.targetPitch', 0);
   const pendingMouseRef = useRef(new THREE.Vector2(0, 0));
   const recoilPitchRef = useKeptRef(kept, 'player.recoilPitch', 0);
@@ -439,12 +409,9 @@ export function usePlayerController({
   /** The view that was chosen, 0 behind the shoulder; `viewModeLerpRef` is this and the raise. */
   const chosenViewRef = useKeptRef(kept, 'player.chosenView', 0);
   const viewModeLerpRef = useKeptRef(kept, 'player.viewModeLerp', 0);
-  /** Seen from above, the way over the thing the player goes over. */
-  const overDirRef = useKeptRef(kept, 'player.overDir', new THREE.Vector2(0, -1));
   const movementActionRef = useKeptRef<MovementActionState>(kept, 'player.movementAction', {
     kind: 'none',
     progress: 0,
-    headingYaw: spawnYaw,
   });
   const leanTargetRef = useRef(0);
   const leanLerpRef = useKeptRef(kept, 'player.leanLerp', 0);
@@ -552,13 +519,10 @@ export function usePlayerController({
     mover.sim.releaseButtons();
     sprintPressedRef.current = false;
     walkPressedRef.current = false;
-    shootAlignUntilRef.current = 0;
-    runFacingPhaseRef.current = 'off';
-    runFacingYawRef.current = bodyYawRef.current;
-    // What is eased (the lean, the head's turn) goes on from where it is, or a pause would make the view jump.
+    // What is eased (the lean) goes on from where it is, or a pause would make the view jump.
     leanTargetRef.current = 0;
     clearHeldCombatInput();
-  }, [bodyYawRef, clearHeldCombatInput, mover]);
+  }, [clearHeldCombatInput, mover]);
 
   const focusCanvas = useCallback((element: HTMLElement) => {
     if (element.tabIndex < 0) {
@@ -622,8 +586,6 @@ export function usePlayerController({
         groundedRef.current = true;
         yawRef.current = yaw;
         targetYawRef.current = yaw;
-        bodyYawRef.current = yaw;
-        targetBodyYawRef.current = yaw;
         pitchRef.current = -0.05;
         targetPitchRef.current = -0.05;
         mover.place(x, y, z, yaw, true);
@@ -1143,7 +1105,6 @@ export function usePlayerController({
         isAnyDown(bindings.moveLeft, keys) || isAnyDown(bindings.moveRight, keys);
       if (!keyHeld) moveInputRef.current.set(asked.moveX, asked.moveY);
     }
-    const hasMoveInput = moveInputRef.current.lengthSq() > 0.001;
     const localX = moveInputRef.current.x;
     const localZ = moveInputRef.current.y;
     const desired = desiredPlanarVelocityRef.current;
@@ -1180,7 +1141,6 @@ export function usePlayerController({
     movementTierRef.current = view.tier;
     const sliding = view.slide.active;
     const goingOver = view.over.active;
-    if (goingOver) overDirRef.current.set(-Math.sin(view.over.yaw), -Math.cos(view.over.yaw));
     const sprinting = view.sprinting;
     const sprintPressed = movementEnabled && sim.isHeld('sprint') && !adsRef.current;
     sprintPressedRef.current = sprintPressed;
@@ -1194,103 +1154,7 @@ export function usePlayerController({
     });
     const slideState = mover.slide;
 
-    const fppLocked = firstPersonRef.current;
-    const shootingAlignActive = nowMs < shootAlignUntilRef.current;
-    if (fppLocked) {
-      targetBodyYawRef.current = yawRef.current;
-      bodyYawRef.current = yawRef.current;
-      headYawOffsetRef.current = 0;
-    } else if (sliding || goingOver) {
-      targetBodyYawRef.current = goingOver
-        ? Math.atan2(-overDirRef.current.x, -overDirRef.current.y)
-        : slideState.headingYaw;
-      bodyYawRef.current = dampAngle(
-        bodyYawRef.current,
-        targetBodyYawRef.current,
-        RUN_TRANSITION_BODY_YAW_DAMP,
-        delta,
-      );
-      headYawOffsetRef.current = 0;
-    } else if (adsRef.current || shootingAlignActive) {
-      targetBodyYawRef.current = yawRef.current;
-      bodyYawRef.current = dampAngle(
-        bodyYawRef.current,
-        targetBodyYawRef.current,
-        shootingAlignActive ? SHOOT_BODY_YAW_DAMP : ADS_BODY_YAW_DAMP,
-        delta,
-      );
-      headYawOffsetRef.current = 0;
-    } else {
-      const runFacingPhase = runFacingPhaseRef.current;
-      const runFacingActive = runFacingPhase !== 'off';
-      const movingWithInput = movementEnabled && hasMoveInput;
-      const forwardDiagonalMove =
-        movingWithInput &&
-        localZ > FORWARD_DIAGONAL_BODY_YAW_THRESHOLD &&
-        Math.abs(localX) > FORWARD_DIAGONAL_BODY_YAW_THRESHOLD;
-      if (movingWithInput) {
-        targetBodyYawRef.current = forwardDiagonalMove
-          ? yawRef.current - Math.sign(localX) * DIAGONAL_BODY_YAW_OFFSET
-          : yawRef.current;
-      } else if (runFacingActive) {
-        targetBodyYawRef.current = runFacingYawRef.current;
-        headYawOffsetRef.current = 0;
-      } else {
-        const rawOffset = normalizeAngle(yawRef.current - bodyYawRef.current);
-        if (Math.abs(rawOffset) <= HEAD_TURN_DEAD_ZONE) {
-          targetBodyYawRef.current = bodyYawRef.current;
-        } else {
-          targetBodyYawRef.current =
-            yawRef.current - Math.sign(rawOffset) * HEAD_TURN_DEAD_ZONE;
-        }
-      }
-      const aimBodyDelta = normalizeAngle(
-        yawRef.current - targetBodyYawRef.current,
-      );
-      if (Math.abs(aimBodyDelta) > MAX_FREE_LOOK_YAW_OFFSET) {
-        targetBodyYawRef.current =
-          yawRef.current - Math.sign(aimBodyDelta) * MAX_FREE_LOOK_YAW_OFFSET;
-      }
-      const bodyYawDamp =
-        runFacingPhase === 'running'
-          ? RUN_BODY_YAW_DAMP
-          : movingWithInput
-            ? RUN_TRANSITION_BODY_YAW_DAMP
-            : runFacingActive
-              ? RUN_TRANSITION_BODY_YAW_DAMP
-              : BODY_YAW_DAMP;
-      bodyYawRef.current = dampAngle(
-        bodyYawRef.current,
-        targetBodyYawRef.current,
-        bodyYawDamp,
-        delta,
-      );
-      if (movingWithInput) {
-        headYawOffsetRef.current = forwardDiagonalMove
-          ? THREE.MathUtils.clamp(
-              normalizeAngle(yawRef.current - bodyYawRef.current),
-              -HEAD_TURN_DEAD_ZONE,
-              HEAD_TURN_DEAD_ZONE,
-            )
-          : 0;
-      } else if (!runFacingActive) {
-        headYawOffsetRef.current = THREE.MathUtils.clamp(
-          normalizeAngle(yawRef.current - bodyYawRef.current),
-          -HEAD_TURN_DEAD_ZONE,
-          HEAD_TURN_DEAD_ZONE,
-        );
-      }
-    }
-
-    // Our own motion turns the hips and feet itself: the body stands on the aim.
-    if (motion.canPose(cameraEnabledRef.current)) {
-      targetBodyYawRef.current = yawRef.current;
-      bodyYawRef.current = yawRef.current;
-      headYawOffsetRef.current = 0;
-    }
-
-    // The timed movement clips and the state the character animates.
-    mover.readAction(movementActionRef.current, bodyYawRef.current, nowMs);
+    mover.readAction(movementActionRef.current, nowMs);
 
     // Visual punch on top of the aim (a critically damped impulse per shot).
     recoilPitchRef.current = recoilSpringRef.current.punchPitch;
@@ -1325,16 +1189,12 @@ export function usePlayerController({
     );
     const crouchLookHeightOffset =
       TPP_CROUCH_LOOK_HEIGHT_OFFSET * crouchCameraLerpRef.current;
-    const slideCurve = resolveSlideCameraBlend(slideState);
-    const slideCameraBlend = motion.enabled ? motion.slideView(slideState.phase, slideCurve, goingOver, delta) : slideCurve;
-    const slideFppDip = VIEW_TUNING.slideCameraDrop * (motion.enabled ? motion.slideDip : slideCameraBlend);
+    const slideCameraBlend = motion.slideView(slideState.phase, resolveSlideCameraBlend(slideState), delta);
     const slideTppDip = SLIDE_CAMERA_DIP_TPP * slideCameraBlend;
     // Landing: a short dip that eases back up.
     const landingDip = mover.landingDip(nowMs);
     /** Stairs are a ramp for the eye; the feet take them step by step. */
     const { footing } = mover;
-    const { eye: eyeSoft } = footing;
-    const fppFeedbackDrop = slideFppDip + landingDip - eyeSoft;
     leanTargetRef.current =
       !sprinting && !sliding && peekLeftHeld && !peekRightHeld
         ? -1
@@ -1378,34 +1238,7 @@ export function usePlayerController({
       )
       .normalize();
 
-    const eyeHeight = THREE.MathUtils.lerp(
-      FIRST_PERSON_CAMERA_HEIGHT,
-      FIRST_PERSON_CAMERA_HEIGHT_CROUCH,
-      motion.enabled ? motion.easing.crouch : crouchT,
-    );
-    const leanTravel = motion.enabled ? motion.peekTravel : LEAN_CAMERA_OFFSET_X;
-    const fppCameraPos = tempFirstPersonCameraPosRef.current;
-    fppCameraPos.set(
-      positionRef.current.x,
-      positionRef.current.y + eyeHeight - fppFeedbackDrop,
-      positionRef.current.z,
-    );
-    const fppClipEye = cameraClipEyeRef.current;
-    fppClipEye.copy(fppCameraPos);
-    fppCameraPos.addScaledVector(aimDir, FIRST_PERSON_CAMERA_FORWARD_OFFSET);
-    if (sniperADS > 0) {
-      fppCameraPos.x += cosCurrentYaw * 0.045 * sniperADS;
-      fppCameraPos.y -= 0.02 * sniperADS;
-      fppCameraPos.z += -sinCurrentYaw * 0.045 * sniperADS;
-    }
-    const rifleADS = activeWeapon === 'rifle' ? adsT : 0;
-    if (rifleADS > 0) {
-      fppCameraPos.x += cosCurrentYaw * 0.03 * rifleADS;
-      fppCameraPos.y -= 0.01 * rifleADS;
-      fppCameraPos.z += -sinCurrentYaw * 0.03 * rifleADS;
-    }
-
-    if (motion.enabled || motion.busy) {
+    {
       const { frame } = motion;
       frame.position.copy(positionRef.current);
       // The feet go by the way of the drawn body, or they slide.
@@ -1423,10 +1256,10 @@ export function usePlayerController({
       frame.aimYaw = yawRef.current;
       frame.aimPitch = pitchRef.current;
       frame.firstPerson = showsFirstPerson(firstPersonRef.current, viewT);
-      frame.eyeSoft = eyeSoft;
+      frame.eyeSoft = footing.eye;
       frame.bodySoft = footing.body;
       frame.moves = view;
-      motion.findRoom(eyeHeight - fppFeedbackDrop, blockingVolumesRef.current, camera, 1 - viewT, delta);
+      motion.findRoom(blockingVolumesRef.current, camera, 1 - viewT, delta);
       motion.step(cameraEnabledRef.current, delta);
     }
 
@@ -1465,24 +1298,12 @@ export function usePlayerController({
 
     // Behind the shoulder too the view goes out only as far as the peek has room, or it stands behind the wall.
     const { room } = motion.frame;
-    const leanOffsetX = motion.enabled
-      ? clamp(leanT * leanTravel, -room.left, room.right)
-      : leanT * leanTravel;
-    if (Math.abs(leanT) > 0.001) {
-      fppCameraPos.x += cosCurrentYaw * leanOffsetX;
-      fppCameraPos.z += -sinCurrentYaw * leanOffsetX;
-    }
+    const leanOffsetX = clamp(leanT * PEEK_TRAVEL, -room.left, room.right);
 
-    if (motion.enabled) {
-      motion.placeEye(
-        positionRef.current,
-        yawRef.current,
-        eyeHeight - fppFeedbackDrop,
-        fppClipEye,
-        fppCameraPos,
-      );
-      fppCameraPos.addScaledVector(aimDir, FIRST_PERSON_CAMERA_FORWARD_OFFSET);
-    }
+    const fppCameraPos = tempFirstPersonCameraPosRef.current;
+    const fppClipEye = cameraClipEyeRef.current;
+    motion.placeEye(positionRef.current, yawRef.current, fppClipEye, fppCameraPos);
+    fppCameraPos.addScaledVector(aimDir, FIRST_PERSON_CAMERA_FORWARD_OFFSET);
 
     if (cameraEnabledRef.current) {
       const volumes = blockingVolumesRef.current;
@@ -1571,7 +1392,7 @@ export function usePlayerController({
       camera.lookAt(lookAt);
       // The head's tilt comes with the eye, not at once at the end of the way there.
       const tilt = THREE.MathUtils.smoothstep(viewT, FPP_ENTER_VISUAL_THRESHOLD, 1);
-      if (tilt > 0) camera.rotateZ((motion.enabled ? motion.roll : -leanT * LEAN_CAMERA_TILT) * tilt);
+      if (tilt > 0) camera.rotateZ(motion.roll * tilt);
       // A slight roll into the slide, first person only.
       if (slideCameraBlend > 0.001 && viewT > 0.5) {
         // Never through a magnified sight.
@@ -1628,17 +1449,9 @@ export function usePlayerController({
       recoilSpringRef.current.addKick(kick, gameNow(), mover.recoil.scale);
       lastShotMsRef.current = gameNow();
     },
-    alignBodyToAim: (durationMs = SHOOT_ALIGN_WINDOW_MS) => {
-      shootAlignUntilRef.current = Math.max(
-        shootAlignUntilRef.current,
-        gameNow() + Math.max(0, durationMs),
-      );
-    },
     getPosition: () => positionRef.current,
     getYaw: () => yawRef.current,
     getAimYaw: () => yawRef.current,
-    getBodyYaw: () => bodyYawRef.current,
-    getHeadYawOffset: () => headYawOffsetRef.current,
     getPitch: () => pitchRef.current + recoilPitchRef.current,
     getLeanValue: () => leanLerpRef.current,
     getPlanarVelocity: () => velocityRef.current,
@@ -1673,15 +1486,6 @@ export function usePlayerController({
     getMovementAction: () => movementActionRef.current,
     getVerticalVelocity: () => verticalVelocityRef.current,
     getMover: () => mover,
-    setRunFacing: (phase, headingYaw) => {
-      runFacingPhaseRef.current = phase;
-      if (typeof headingYaw === 'number' && Number.isFinite(headingYaw)) {
-        runFacingYawRef.current = normalizeAngle(headingYaw);
-      }
-      if (phase === 'off') {
-        runFacingYawRef.current = bodyYawRef.current;
-      }
-    },
     requestPointerLock: () => {
       userGestureCallbackRef.current();
       return requestLock(gl.domElement);
@@ -1700,8 +1504,6 @@ export function usePlayerController({
       groundedRef.current = true;
       yawRef.current = yawRadians;
       targetYawRef.current = yawRadians;
-      bodyYawRef.current = yawRadians;
-      targetBodyYawRef.current = yawRadians;
       pitchRef.current = pitchRadians;
       targetPitchRef.current = pitchRadians;
       recoilPitchRef.current = 0;
@@ -1717,16 +1519,12 @@ export function usePlayerController({
       firstPersonRef.current = DEFAULT_FIRST_PERSON;
       chosenViewRef.current = firstPersonRef.current ? 1 : 0;
       viewModeLerpRef.current = chosenViewRef.current;
-      headYawOffsetRef.current = 0;
       leanTargetRef.current = 0;
       leanLerpRef.current = 0;
       sprintPressedRef.current = false;
       walkPressedRef.current = false;
       walkToggledRef.current = false;
       movementTierRef.current = 'jog';
-      shootAlignUntilRef.current = 0;
-      runFacingPhaseRef.current = 'off';
-      runFacingYawRef.current = yawRadians;
       planarSpeedRef.current = 0;
       keyStateRef.current = {};
       mover.place(position.x, position.y, position.z, yawRadians, false);
@@ -1746,9 +1544,6 @@ export function usePlayerController({
       groundedRef.current = true;
       yawRef.current = yawRadians;
       targetYawRef.current = yawRadians;
-      bodyYawRef.current = yawRadians;
-      targetBodyYawRef.current = yawRadians;
-      runFacingYawRef.current = yawRadians;
       if (pitchRadians !== undefined) {
         pitchRef.current = pitchRadians;
         targetPitchRef.current = pitchRadians;
@@ -1773,10 +1568,6 @@ function createAssistFrame(): { input: AssistInput; out: AssistOut } {
   };
 }
 
-function normalizeAngle(angleRadians: number) {
-  return Math.atan2(Math.sin(angleRadians), Math.cos(angleRadians));
-}
-
 function resolveSlideCameraBlend(slideState: SlideState) {
   if (!slideState.active) {
     return 0;
@@ -1791,17 +1582,6 @@ function resolveSlideCameraBlend(slideState: SlideState) {
     return 1 - THREE.MathUtils.smoothstep(slideState.progress, 0, 1);
   }
   return 0;
-}
-
-function dampAngle(
-  current: number,
-  target: number,
-  smoothing: number,
-  delta: number,
-) {
-  const deltaAngle = normalizeAngle(target - current);
-  const next = THREE.MathUtils.damp(0, deltaAngle, smoothing, delta);
-  return normalizeAngle(current + next);
 }
 
 /**

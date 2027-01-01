@@ -1,4 +1,3 @@
-import type * as THREE from "three";
 import type { LabCommand } from "./states";
 
 /**
@@ -44,22 +43,11 @@ export type EyePose = { right: number; height: number; roll: number };
  * next step, so `step` never sees corrections from the frame before.
  */
 export interface MotionDriver {
-  /** Shown over the view: what is playing. */
-  describe(): string;
   /** Jump straight to the settled pose for `input`, at the start of its cycle. */
   settle(input: MotionInput): void;
   /** Advance the motion by `dt` seconds and write the bones. */
   step(input: MotionInput, dt: number): void;
-  /** Bone changes on top of the motion (aim, lean), written after `step`. */
-  adjust?(input: MotionInput): void;
-  /** Yaw of the whole body from the aim, radians, + left. */
-  bodyYaw(input: MotionInput): number;
   eye(input: MotionInput, out: EyePose): void;
   /** Seconds of one full cycle of the settled motion. */
   cycleSeconds(): number;
 }
-
-export type MotionBody = {
-  /** The character, feet at y 0, facing +Z, scaled to the game's height. */
-  model: THREE.Object3D;
-};

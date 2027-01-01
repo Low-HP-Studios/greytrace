@@ -20,9 +20,6 @@ import { resetTargetAnimLods, type TargetAnimLod } from "./target-anim-lod";
  * - `sample()`: after a rendered frame. Returns `values` by group and id, from
  *   the frame itself (`recordFrame`) and from what each part of the scene drew
  *   (`registerProbeSource`), and the `events` since the last call.
- * - `clipIds()`: how many animation clips the sampled mixers hold and how many
- *   different uuids they have. three finds actions by clip uuid, so with fewer
- *   uuids than clips the animations play the wrong clip.
  *
  * Group, id and field names are the comparison keys: code that moves registers
  * the same names from its new place. Sources must not change anything they
@@ -42,7 +39,6 @@ const resets = new Map<string, () => void>();
 const lods = new Map<string, TargetAnimLod>();
 let frameValues: Record<string, unknown> = {};
 let events: ProbeEvent[] = [];
-const seenClips = new Set<THREE.AnimationClip>();
 
 const nothing = () => {};
 
@@ -185,26 +181,6 @@ export function probeDigest(values: Float32Array) {
   return hash >>> 0;
 }
 
-/** The mixer's clips that show, with weight and time. Legs and upper body share clip names, so tracks tell them apart. */
-export function probeClips(mixer: THREE.AnimationMixer) {
-  const { _actions: actions } = mixer as unknown as { _actions: THREE.AnimationAction[] };
-  const clips: Record<string, [number, number]> = {};
-  for (const action of actions) {
-    seenClips.add(action.getClip());
-    const weight = action.enabled && action.isRunning() ? action.getEffectiveWeight() : 0;
-    // A finished one-shot is paused but still holds its last pose.
-    const held = action.enabled && action.paused ? action.getEffectiveWeight() : 0;
-    if (weight <= 0 && held <= 0) continue;
-    const clip = action.getClip();
-    clips[`${clip.name}:${clip.tracks.length}`] = [weight || held, action.time];
-  }
-  return clips;
-}
-
-function clipIds() {
-  return { clips: seenClips.size, uuids: new Set([...seenClips].map((clip) => clip.uuid)).size };
-}
-
 function begin() {
   for (const [, reset] of inNameOrder(resets)) reset();
   resetTargetAnimLods([...lods].map(([id, lod]) => ({ id, lod })));
@@ -244,5 +220,5 @@ function recordSounds() {
 if (BEHAVIOUR_PROBE_ENABLED) {
   recordSounds();
   subscribeHits((hit) => recordEvent("marker", { ...hit }));
-  (window as unknown as Record<string, unknown>).__behaviour = { begin, sample, clipIds };
+  (window as unknown as Record<string, unknown>).__behaviour = { begin, sample };
 }

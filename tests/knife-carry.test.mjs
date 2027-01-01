@@ -153,11 +153,11 @@ describe("the knife carried", () => {
 });
 
 /** The carrying alone, which needs no body. */
-function createCarried({ own = 1, softView = true } = {}) {
+function createCarried({ own = 1 } = {}) {
   const carry = new KnifeCarry();
   const [out, stance] = [createKnifePose(), new KnifeStance()];
   const body = {
-    turn: new THREE.Quaternion(), eye: new THREE.Vector3(0, 1.6, 0), own, nowMs: 1000, dt: 0, softView, tuck: 0, atWall: 0, scale: 1, stance,
+    turn: new THREE.Quaternion(), eye: new THREE.Vector3(0, 1.6, 0), own, nowMs: 1000, dt: 0, tuck: 0, atWall: 0, scale: 1, stance,
     doing: { doing: "held", ms: 5000 },
   };
   const skeleton = { model: new THREE.Group(), left: { upper: new THREE.Object3D(), foreOffset: 0.24, handOffset: 0.24 } };
@@ -317,17 +317,5 @@ describe("the hands are alive", () => {
     body.doing = { doing: "held", ms: 0 };
     for (let i = 0; i < 144; i += 1) step(1000 / 144);
     assert.ok(out.left.at.x < 0, "crossed once it is over");
-  });
-
-  test("on Classic steps are counted too", () => {
-    const { step, stance, out } = createCarried({ softView: false });
-    stance.speed = 5;
-    const box = new THREE.Box3();
-    for (let i = 0; i < 300; i += 1) {
-      step(1000 / 144);
-      stance.stride = 0;
-      if (i > 100) box.expandByPoint(out.at);
-    }
-    assert.ok(box.getSize(new THREE.Vector3()).z > CARRY.jog.ahead * 1.5);
   });
 });

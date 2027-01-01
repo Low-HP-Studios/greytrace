@@ -70,7 +70,7 @@ export async function createClawFencer(id, own, height = 0) {
     velocityRight: 0, velocityForward: 0, verticalSpeed: 0, grounded: true, sliding: false,
     crouch: 0, lean: 0, sprint: 0, aim: 0, aimPitch: 0, aimYaw: 0, firstPerson: own, pistol: 0, empty: 1,
   };
-  const frame = { far: 0, low: 0, inAir: false, empty: true, carried: true, knife: true, dash: 0, sliding: false };
+  const frame = { far: 0, low: 0, inAir: false, empty: true, knife: true, dash: 0, sliding: false };
   const parkour = new Parkour();
   const elbows = new ViewChange();
   const fingers = new GripFingers(model, null);
@@ -80,7 +80,7 @@ export async function createClawFencer(id, own, height = 0) {
   const [gun, feet, hold, down] = [{}, new THREE.Vector3(), new THREE.Vector3(0.14, 1.36, -0.22), new THREE.Vector3(0.3, -1, 0)];
   const turn = new THREE.Quaternion();
   const he = {
-    melee, hand, guard, trunk, state, knife, body, input, skeleton, motion, opened, opening: 1, chance: 0.5, has: true, had: true, drawsUntil: 0, /** As on Classic: the arms go over joint by joint. */ clips: false, free: true, meets: "target", waits: undefined, sounds: [], /** Both hands have their fingers as in the game: for what goes by their skin. */ fingers: false,
+    melee, hand, guard, trunk, state, knife, body, input, skeleton, motion, opened, opening: 1, chance: 0.5, has: true, had: true, drawsUntil: 0, free: true, meets: "target", waits: undefined, sounds: [], /** Both hands have their fingers as in the game: for what goes by their skin. */ fingers: false,
     aim: new THREE.Vector3(0, EYE - 0.12, -0.95),
     step(now, dt) {
       // (While a gun is drawn the hand is not free, as in the game.)
@@ -95,7 +95,7 @@ export async function createClawFencer(id, own, height = 0) {
       }, he.waits);
       state.step({ model: "there", empty: he.has, busy: false, strike: melee.view, stance: body.stance }, now);
       hand.undo();
-      guard.undo(!he.clips);
+      guard.undo();
       frame.inAir = !input.grounded;
       frame.empty = he.has;
       const to = he.aim.clone().sub(body.eye);
@@ -120,17 +120,13 @@ export async function createClawFencer(id, own, height = 0) {
         if (state.view.doing !== "away") hand.pose(knife, body, skeleton);
         guard.place(skeleton, trunk.cue, fists, 1, 0);
         if (state.view.doing !== "away") hand.reach(body, null);
-        if (he.clips) guard.keepRight(skeleton);
         skeleton.right.hand.getWorldQuaternion(turn);
       } else {
         hand.leave(skeleton, body);
         solveArmIK(skeleton.right, hold, turn, down, 1);
-        if (he.clips) guard.giveToGun(skeleton, dt);
       }
-      if (!he.clips) {
-        parkour.keepHands(skeleton, he.has ? null : gun, own ? body.eye : null);
-        elbows.keepElbows(skeleton, 0, dt, !he.has);
-      }
+      parkour.keepHands(skeleton, he.has ? null : gun, own ? body.eye : null);
+      elbows.keepElbows(skeleton, 0, dt, !he.has);
       if (!he.has && state.view.doing !== "away") hand.pose(knife, body, skeleton);
       if (he.fingers && he.has) {
         fingers.setFists(guard.closed[0], 0, dt, melee.view.active ? 0.045 : undefined);

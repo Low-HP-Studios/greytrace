@@ -147,7 +147,7 @@ describe("MovementDriver", () => {
   });
 
   test("hard landings dip the eye, and the clip is for someone who stands", () => {
-    const action = { kind: "none", progress: 0, headingYaw: 0 };
+    const action = { kind: "none", progress: 0 };
     for (const [forward, kind] of [[false, "land"], [true, "none"]]) {
       const game = play(floor(), 3);
       if (forward) game.key("KeyW", true);
@@ -158,10 +158,10 @@ describe("MovementDriver", () => {
       }
       assert.ok(landed >= 7, `${landed}`);
       if (forward) game.run(200);
-      game.driver.readAction(action, 0, game.now());
+      game.driver.readAction(action, game.now());
       assert.equal(action.kind, kind);
       if (!forward) assert.ok(game.driver.landingDip(game.now() + 60) > 0.01);
-      game.driver.readAction(action, 0, game.now() + 400);
+      game.driver.readAction(action, game.now() + 400);
       assert.equal(action.kind, "none");
     }
   });

@@ -118,8 +118,6 @@ const SEEN = { tilts: 0.5, neck: [0.1, -0.2, 0.05], atWall: [0.03, -0.05, 0.13],
 const GROUND = { out: 0.15, back: 0.12, up: 0.085, bends: 0.8 };
 /** Off the ground for longer than this, or going up, he is in the air (seconds, m/s). */
 const AIR = { after: 0.09, rises: 1.2 };
-/** On Classic nobody counts his steps: two of them (seconds). */
-const CLASSIC_STRIDE = 0.68;
 /** Steps count from here to there (m/s), and how fast they come and go (seconds). */
 const STEPS = { from: 0.6, to: 4.2, seconds: 0.09 };
 
@@ -130,7 +128,6 @@ export type Carrying = {
   own: number;
   nowMs: number;
   dt: number;
-  softView: boolean;
   tuck: number;
   atWall: number;
   scale: number;
@@ -275,8 +272,8 @@ export class KnifeCarry {
     }
   }
 
-  private steps({ stance, softView, dt }: Readonly<Carrying>): void {
-    this.stride = softView ? stance.stride : (this.stride + (stance.speed > STEPS.from ? dt / CLASSIC_STRIDE : 0)) % 1;
+  private steps({ stance, dt }: Readonly<Carrying>): void {
+    this.stride = stance.stride;
     const wants = stance.inAir || stance.sliding ? 0 : smoothstep((stance.speed - STEPS.from) / (STEPS.to - STEPS.from));
     this.walks += (wants - this.walks) * (this.fresh ? 1 : 1 - Math.exp(-dt / STEPS.seconds));
   }

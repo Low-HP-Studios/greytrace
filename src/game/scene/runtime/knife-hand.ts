@@ -63,8 +63,6 @@ export type KnifeBody = {
   firstPerson: boolean;
   /** 0-1: seen by himself. */
   own: number;
-  /** V goes over softly in `own`, and not in one frame. */
-  softView: boolean;
   /** Crouched, sliding, in the air, in a sprint, just landed: how much, and for how long. */
   stance: KnifeStance;
   /** Over the ground, 0 in the air; and up, 0 on the ground (m/s). */
@@ -81,7 +79,7 @@ export type KnifeBody = {
 export const createKnifeBody = (): KnifeBody => ({
   // Never read before they are filled in.
   ...({} as Pick<KnifeBody, "holds" | "rest" | "doing" | "strike" | "row" | "count">),
-  nowMs: 0, dt: 0, eye: new THREE.Vector3(), turn: new THREE.Quaternion(), firstPerson: true, own: 1, softView: true,
+  nowMs: 0, dt: 0, eye: new THREE.Vector3(), turn: new THREE.Quaternion(), firstPerson: true, own: 1,
   stance: new KnifeStance(), speed: 0, verticalSpeed: 0, tuck: 0, atWall: 0, scale: 1,
 });
 
@@ -99,8 +97,6 @@ const FLOWS: Partial<Record<KnifeView["doing"], { pace: number; seconds: number 
 };
 /** The right wrist this far out is about to cross his chest, and does after so much more (metres). */
 const CROSSES = { from: 0.1, over: 0.15 };
-/** On Classic V changes the view in one frame. */
-const VIEW_SECONDS = 0.24;
 
 /** The shoulder as far as in a punch (`MOST_SHOULDER` in punch-hand.ts), and down (metres). */
 const SHOULDER = { own: 0.5, seen: 0.1, down: 0.06 };
@@ -193,7 +189,6 @@ export class KnifeHand {
   private readonly offTurn = new THREE.Quaternion();
   private seconds = 0.1;
   private serial = -1;
-  private firstPerson = true;
   /** The knife as it was drawn last, in the frame of his aim, and when its motion changed. */
   private readonly drawnAt = new THREE.Vector3();
   private readonly drawnTurn = new THREE.Quaternion();
@@ -203,7 +198,7 @@ export class KnifeHand {
   private readonly targets = createGunHandTargets();
   private rightOnly: StanceSkeleton | null = null;
   private skeleton: StanceSkeleton | null = null;
-  /** The twist of this arm is counted apart: `Parkour` starts its own from the clip in every frame. */
+  /** The twist of this arm is counted apart: `Parkour` starts its own from the motion in every frame. */
   private readonly twist: ArmChain["twist"] = { last: Number.NaN, strained: 0, roll: 0, rate: new Float32Array(1) };
   private readonly upperRest = new THREE.Vector3();
   private moved: ArmChain | null = null;
@@ -307,7 +302,7 @@ export class KnifeHand {
     moveShoulder({ upper }, _v.copy(this.lead).multiplyScalar(smoothstep(this.leadLeft)).applyQuaternion(body.turn));
   }
 
-  /** Works out this frame. `skeleton`: its arms and chest as the body motion or the clip has them. */
+  /** Works out this frame. `skeleton`: its arms and chest as the body motion has them. */
   pose({ look }: Pick<LoadedKnife, "look">, body: Readonly<KnifeBody>, skeleton: StanceSkeleton): void {
     const { frame, out, was } = this;
     const { holds, rest, doing: view, strike, row, count, nowMs, dt } = body;
@@ -360,19 +355,18 @@ export class KnifeHand {
     this.fingers.cups = this.left.hands[0].cups;
     this.fingers.leftFingers = getLeftHold(holds)?.fingers ?? null;
     let begins = 0;
-    if (view.serial !== this.serial || body.firstPerson !== this.firstPerson) {
-      const turned = view.serial === this.serial;
-      const flows = !turned && FLOWS[this.before] ? FLOWS[view.doing] : undefined;
+    if (view.serial !== this.serial) {
+      const flows = FLOWS[this.before] ? FLOWS[view.doing] : undefined;
       this.before = view.doing;
-      if (turned ? !body.softView : !out.softened) {
+      if (!out.softened) {
         keep(this.shown, was);
         this.fromAt.copy(this.drawnAt);
         this.fromTurn.copy(this.drawnTurn);
         // Gone and here again at once is no other knife.
         this.t = nowMs - this.drawnMs > STILL_SEEN_MS ? 1 : 0;
-        this.seconds = turned ? VIEW_SECONDS : SOFT[view.doing];
+        this.seconds = SOFT[view.doing];
         this.measures = true;
-        this.spins = turned || view.doing === "coming";
+        this.spins = view.doing === "coming";
         this.flows = flows !== undefined;
         if (flows) {
           begins = flows.pace;
@@ -380,7 +374,6 @@ export class KnifeHand {
         }
       }
       this.serial = view.serial;
-      this.firstPerson = body.firstPerson;
     }
     this.t = Math.min(1, this.t + dt / this.seconds);
     this.mix(holds, out);
@@ -539,7 +532,7 @@ export class KnifeHand {
     const { twist } = chain;
     chain.twist = this.twist;
     beginStanceFrame(body.dt);
-    applyStanceArmIK(rightOnly, "pistol", targets, shown.hand, 0, 0, undefined, ribs);
+    applyStanceArmIK(rightOnly, "pistol", targets, shown.hand, 0, undefined, ribs);
     // (The collarbone has swung toward a hand this far off, and the elbow with it: back, or it comes into his picture.)
     if (lays > 0) {
       _v.setFromMatrixPosition(chain.upper.matrixWorld).subVectors(_laid, _v).multiplyScalar(lays);

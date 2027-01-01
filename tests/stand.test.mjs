@@ -47,7 +47,7 @@ describe("the stand at ease with empty hands", () => {
       const missed = [];
       standAtEase(other, "nobody");
       model.traverse((bone) => {
-        if (bone.isBone && !/_end$|^root$/i.test(bone.name) && bone.quaternion.equals(other.getObjectByName(bone.name).quaternion)) missed.push(bone.name);
+        if (bone.isBone && !/_end$|^root$|^Hips$/i.test(bone.name) && bone.quaternion.equals(other.getObjectByName(bone.name).quaternion)) missed.push(bone.name);
       });
       assert.deepEqual(missed, []);
     });

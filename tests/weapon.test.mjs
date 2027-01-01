@@ -402,24 +402,3 @@ test("picking another gun in the middle of a switch ends it on the wanted one", 
   range.settledOn(2);
 });
 
-test("the hands count as armed until the gun is away, and again once one is drawn", () => {
-  const range = holdTwo();
-  const armed = () => {
-    range.state();
-    return range.weapon.isArmed();
-  };
-  range.press(3);
-  range.run(100);
-  assert.equal(armed(), true);
-  range.press(1);
-  range.run(50);
-  assert.equal(armed(), true);
-  range.press(3);
-  range.run(LONGEST_SWITCH_MS);
-  assert.equal(armed(), false);
-  range.press(2);
-  range.run(100);
-  assert.equal(armed(), false);
-  range.run(LONGEST_SWITCH_MS);
-  assert.equal(armed(), true);
-});

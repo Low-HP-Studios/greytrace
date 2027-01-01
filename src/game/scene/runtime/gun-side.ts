@@ -88,12 +88,9 @@ export function twinOf(controller: PlayerControllerApi): PlayerControllerApi {
     },
     getYaw: () => -controller.getYaw(),
     getAimYaw: () => -controller.getAimYaw(),
-    getBodyYaw: () => -controller.getBodyYaw(),
-    getHeadYawOffset: () => -controller.getHeadYawOffset(),
     getLeanValue: () => -controller.getLeanValue(),
     getPlanarVelocity: () => turned(controller.getPlanarVelocity(), velocity),
     getMoveInput: () => turned(controller.getMoveInput(), input),
-    setRunFacing: (phase, yaw) => controller.setRunFacing(phase, yaw === undefined ? undefined : -yaw),
   };
 }
 
