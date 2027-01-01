@@ -591,6 +591,7 @@ export function GameRoot({
         ? (
           <ExperienceMenuOverlay
             tab={menuTab}
+            deferredAssetsEnabled={deferredAssetsEnabled}
             onTabChange={setMenuTabShown}
             onEnterPractice={() => askFirst("map", handleEnterPractice)}
             challengePick={challengePick}

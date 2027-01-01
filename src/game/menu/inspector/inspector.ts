@@ -10,6 +10,7 @@ import { restStance } from "../../scene/runtime/weapon-stance";
 import type { WeaponId } from "../../weapons/catalog";
 import { getModelKey } from "../../weapons/collections";
 import type { MeleeLookId } from "../../weapons/melee-looks";
+import type { PlayPlace } from "../play/play-places";
 import { describeClothCards, describeHairCards, describeOutfitCards, SuitPictures } from "../suit-pictures";
 import { type BodyLook, createMenuBody, type MenuBody } from "./body-model";
 import { createMenuGun, type GunLook, type MenuGun } from "./gun-model";
@@ -110,6 +111,7 @@ export class Inspector {
     if (this.view.current !== gun.subject) {
       this.takeFromHands(gun);
       gun.layDown();
+      this.view.place.set(null);
       this.view.show(gun.subject);
     }
     return "shown";
@@ -128,6 +130,7 @@ export class Inspector {
     if (this.view.current !== knife.subject) {
       this.takeFromHands(knife);
       knife.layDown();
+      this.view.place.set(null);
       this.view.show(knife.subject);
     }
     return "shown";
@@ -181,7 +184,12 @@ export class Inspector {
     return showFirst(this.standBody(look, held));
   }
 
-  private async standBody(look: BodyLook, held: InHand): Promise<Shown> {
+  /** The player with his gun up, in the picture of a place (menu/play/Figure.tsx). Any other page takes him out of it. */
+  standIn(place: PlayPlace, look: BodyLook, gun: GunLook): Promise<Shown> {
+    return showFirst(this.standBody(look, gun, place));
+  }
+
+  private async standBody(look: BodyLook, held: InHand, place: PlayPlace | null = null): Promise<Shown> {
     const mine = ++this.asked;
     const outdated = () => this.closed || mine !== this.asked;
     const wanted = typeof held === "string" ? null : held;
@@ -202,7 +210,8 @@ export class Inspector {
     const thing = bare ? "fists" : gun ?? knife;
     const changed = body.held !== thing;
     if (thing && thing !== "fists") this.takeFromHands(thing, body);
-    body.hold(thing);
+    body.hold(thing, place !== null);
+    this.view.place.set(place);
     if (held === "fists") {
       this.view.show(body.fists);
       return "shown";

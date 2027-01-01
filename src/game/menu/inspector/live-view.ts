@@ -14,6 +14,7 @@ import { DAY_ENVIRONMENT } from "../../scene/day-environment";
 import { viewModelArms, viewModelDepth, viewModelScale } from "../../scene/runtime/view-model";
 import { createSkyEnvironment } from "../../scene/sky-environment";
 import { lightPictureScene } from "./menu-scene";
+import { PlaceView } from "./place-view";
 import { findLookup, letGoOfLookup } from "./shared-lookup";
 import { type ViewLimits, ViewPoint, type ViewPose } from "./view-point";
 
@@ -41,6 +42,8 @@ const CLOSE_FROM = 1.3;
 export type Subject = ViewLimits & {
   key: string;
   root: THREE.Object3D;
+  /** What takes his shadow, in `root`; a place has its own. */
+  ground?: THREE.Object3D;
   /** Metres that have to fit at zoom 1. */
   width: number;
   height: number;
@@ -70,6 +73,8 @@ export class LiveView {
   onLost: (() => void) | null = null;
   private readonly sky: THREE.WebGLRenderTarget;
   private readonly sun: THREE.DirectionalLight;
+  /** The picture of a place he stands in, on the Play page. */
+  readonly place: PlaceView;
   /** Turns the model; `shift` puts the point looked at into the middle. */
   private readonly turn = new THREE.Group();
   private readonly shift = new THREE.Group();
@@ -104,8 +109,9 @@ export class LiveView {
     renderer.shadowMap.type = THREE.PCFShadowMap;
     this.sky = createSkyEnvironment(renderer);
     this.skyLight = this.sky.texture;
-    this.sun = lightPictureScene(scene, this.skyLight);
-    this.sun.position.multiplyScalar(4);
+    const lights = lightPictureScene(scene, this.skyLight);
+    this.place = new PlaceView(renderer, scene, lights);
+    this.sun = lights.sun;
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
     this.sun.shadow.normalBias = 0.01;
@@ -121,7 +127,12 @@ export class LiveView {
 
   /** The page's place for it, where every visit starts in the first view; null takes it out of the page and stops the frames. */
   attach(host: HTMLElement | null) {
-    if (this.host === host || this.stop.signal.aborted) return;
+    if (this.stop.signal.aborted) return;
+    if (this.host === host) {
+      // It rested.
+      if (host && this.frame === 0) this.frame = requestAnimationFrame(this.tick);
+      return;
+    }
     this.watch.disconnect();
     cancelAnimationFrame(this.frame);
     this.canvas.remove();
@@ -134,6 +145,12 @@ export class LiveView {
     this.resize();
     this.last = performance.now(); // eslint-disable-line no-restricted-properties -- real time: the menu, the range is not running
     this.frame = requestAnimationFrame(this.tick);
+  }
+
+  /** No more frames until the next `attach`: what is seen stays, and a new size is still drawn. */
+  rest() {
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
   }
 
   setRoom(room: Room) {
@@ -258,7 +275,9 @@ export class LiveView {
   }
 
   private placeCamera() {
-    const { camera, width, height, room } = this;
+    const { camera, width, height, room, place } = this;
+    // It cuts the picture itself, in each frame.
+    if (place.active) return;
     camera.aspect = width / height;
     camera.setViewOffset(width, height, (room.right - room.left) / 2, (room.bottom - room.top) / 2, width, height);
   }
@@ -287,13 +306,21 @@ export class LiveView {
   }
 
   draw() {
-    const { subject, view: { at }, camera, turn, shift, renderer } = this;
+    const { subject, view: { at }, camera, turn, shift, renderer, place } = this;
     // Only play changes these, for a gun and arms before his own eyes, and sets them before each of its frames.
     viewModelScale.value = 1;
     viewModelArms.value.set(1, 1);
     viewModelDepth.value = 1;
     if (!subject) {
       renderer.clear();
+      return;
+    }
+    if (subject.ground) subject.ground.visible = !place.active;
+    if (place.active) {
+      turn.rotation.y = place.turn;
+      shift.position.set(0, 0, 0);
+      place.aim(camera);
+      this.render(this.scene, camera);
       return;
     }
     turn.rotation.y = at.yaw + Math.sin((this.swayTime * Math.PI * 2) / SWAY_SECONDS) * subject.sway * this.swayShare;
@@ -450,6 +477,7 @@ export class LiveView {
     this.attach(null);
     this.stop.abort();
     this.clear();
+    this.place.dispose();
     this.sky.dispose();
     this.sun.dispose();
     if (this.lookup) letGoOfLookup(this.renderer, this.lookup);

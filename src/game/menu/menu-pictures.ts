@@ -2,12 +2,18 @@ import type { MapId } from "../types";
 import { loadPicture } from "../hud/rack/preload-pictures";
 import type { CustomizePart, MenuTab } from "./menu-tabs";
 
-/** Pictures of the game's own halls, made by scripts/menu/make-menu-pictures.py. What lies dark behind a page is soft already. */
+/**
+ * Pictures of the game's own places: those of Play by scripts/menu/make-play-pictures.cjs, out of the game itself, the
+ * soft ones behind the other pages by scripts/menu/make-menu-pictures.py.
+ */
 const FOLDER = "/assets/menu/";
 const PLACES: readonly MapId[] = ["range", "bots", "drones", "lab", "saltern"];
 
 const heroOf = (place: MapId) => `${FOLDER}hero-${place}.webp`;
 export const tileOf = (place: MapId) => `${FOLDER}tile-${place}.webp`;
+
+/** The one to shoot on Play (play/ShootDrone.tsx). */
+export const DRONE_PICTURE = `${FOLDER}drone.webp`;
 
 const BEHIND = {
   challenges: `${FOLDER}robot.webp`,
@@ -27,6 +33,7 @@ export function getBackdrop(tab: MenuTab, place: MapId, part: CustomizePart): st
 export const MENU_PICTURES: readonly string[] = [
   ...PLACES.map(heroOf),
   ...PLACES.map(tileOf),
+  DRONE_PICTURE,
   ...new Set(Object.values(BEHIND)),
 ];
 

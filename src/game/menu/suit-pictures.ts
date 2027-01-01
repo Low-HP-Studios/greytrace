@@ -12,9 +12,9 @@ import { createFirstPersonBody, disposeFirstPersonBody, type FirstPersonBody } f
 import { shareCharacterSkeletons } from "../scene/runtime/skeleton-share";
 import { DEFAULT_SUIT, type OutfitId, OUTFITS, SUIT_PATTERNS } from "../suits/catalog";
 import { HAIR_STYLES, type HairId } from "../suits/hair-catalog";
-import { type BodyLook, createGround } from "./inspector/body-model";
+import type { BodyLook } from "./inspector/body-model";
 import type { LiveView } from "./inspector/live-view";
-import { createOwnCopies, lightPictureScene, nextFrame } from "./inspector/menu-scene";
+import { createGround, createOwnCopies, lightPictureScene, nextFrame } from "./inspector/menu-scene";
 
 /** One picture on a sheet, pixels. */
 const CARD = [280, 336] as const;
@@ -120,8 +120,7 @@ async function createStage(characterId: string, view: LiveView, stopped: () => b
   }
 
   const scene = new THREE.Scene();
-  const sun = lightPictureScene(scene, view.skyLight);
-  sun.position.multiplyScalar(4);
+  const { sun } = lightPictureScene(scene, view.skyLight);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.normalBias = 0.01;

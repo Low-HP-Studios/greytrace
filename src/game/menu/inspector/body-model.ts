@@ -47,7 +47,7 @@ import { isShoulderedStance } from "../../weapons/stances";
 import type { MenuGun } from "./gun-model";
 import type { MenuKnife } from "./knife-model";
 import type { LiveView, Subject } from "./live-view";
-import { createOwnCopies } from "./menu-scene";
+import { createGround, createOwnCopies } from "./menu-scene";
 
 /** How the player looks: all that the big view and the small cards go by. */
 export type BodyLook = { characterId: string; suit: SuitChoice };
@@ -60,8 +60,8 @@ export type MenuBody = {
   fists: Subject;
   /** Resolves once the clothes are on. The old look stays until the new one can be drawn; hair that takes long comes by itself. */
   wear: (look: BodyLook) => Promise<void>;
-  /** Puts a gun in his hands, a knife in the right one, or both fists up. */
-  hold: (thing: Held) => void;
+  /** Puts a gun in his hands, a knife in the right one, or both fists up. `aims`: the gun is up and level, as in play. */
+  hold: (thing: Held, aims?: boolean) => void;
   readonly held: Held;
   /** With his fists up: what the key for a look does in play, a round of boxing or the next move of it. */
   box: () => void;
@@ -89,22 +89,6 @@ const ALONE: FistShowSituation = { bare: true, empty: true, busy: false, strike:
 
 /** Hair whose file is slow keeps nobody waiting longer than this after the clothes: until it comes the head is painted. */
 const HAIR_WAIT_MS = 250;
-
-/** Takes the shadow round the feet and lets it fade out before its edge would cut it. */
-export function createGround(size: number, opacity: number) {
-  const material = new THREE.ShadowMaterial({ opacity });
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vGround;")
-      .replace("#include <begin_vertex>", `#include <begin_vertex>\nvGround = position.xz / ${(size / 2).toFixed(3)};`);
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vGround;")
-      .replace("#include <tonemapping_fragment>", "gl_FragColor.a *= smoothstep(0.92, 0.25, length(vGround));");
-  };
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), material);
-  ground.receiveShadow = true;
-  return ground;
-}
 
 /** Null: a file is missing, or nobody wants it any more. */
 export async function createMenuBody(look: BodyLook, view: LiveView, stopped: () => boolean): Promise<MenuBody | null> {
@@ -154,6 +138,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
   };
   const forward = new THREE.Vector3();
   let held: Held = null;
+  let isAiming = false;
   /** Of what he holds, the gun; and the knife. */
   let armed: MenuGun | null = null;
   let knife: MenuKnife | null = null;
@@ -313,6 +298,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       key: `body|${look.characterId}`,
       root,
       box: new THREE.Box3(new THREE.Vector3(-0.4, 0, -0.75), new THREE.Vector3(0.4, 1.74, 0.75)),
+      ground,
       width: 1.1,
       height: 1.92,
       tilt: [-0.12, 0.7],
@@ -343,8 +329,9 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
     get held() {
       return held;
     },
-    hold: (thing) => {
-      if (held === thing) return;
+    hold: (thing, aims = false) => {
+      if (held === thing && isAiming === aims) return;
+      isAiming = aims;
       gunGroup.clear();
       held = thing;
       knife = thing && thing !== "fists" && "look" in thing ? thing : null;
@@ -377,7 +364,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       gunGroup.add(gun.takeUp());
       const long = isShoulderedStance(gun.loaded.stance);
       input.pistol = input.aim = long ? 0 : 1;
-      input.aimPitch = long ? LOWERED.long : LOWERED.sidearm;
+      input.aimPitch = aims ? 0 : long ? LOWERED.long : LOWERED.sidearm;
       // He holds it right in the first picture: the hand code eases a few small turns.
       const { parent } = root;
       parent?.remove(root);
