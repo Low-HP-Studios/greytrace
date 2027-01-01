@@ -502,6 +502,16 @@ html[data-phone] .gt-cr-guns thead th:first-child button {
     clip-path: inset(50%);
   }
 
+  html[data-phone] .gt-locker-wall {
+    gap: 0.5rem;
+    padding-inline: 0.3rem;
+  }
+
+  html[data-phone] .gt-locker-piece {
+    min-height: 2.75rem;
+    padding-inline: 0.1rem;
+  }
+
   /* Narrower letters, so that each challenge keeps its one line. */
   html[data-phone] .gt-ch-what {
     font-stretch: 78%;

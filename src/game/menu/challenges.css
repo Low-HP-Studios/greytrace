@@ -112,10 +112,15 @@
   margin-top: 1.2rem;
 }
 
+/* As wide as the list with the gun beside it: so down from the list leads a controller to Start, not to the gun. */
+.gt-ch-go > :first-child {
+  flex: 1;
+}
+
 .gt-ch-gun {
   appearance: none;
   display: grid;
-  grid-template-columns: 11rem auto;
+  grid-template-columns: 9.5rem auto;
   align-items: center;
   gap: 1rem;
   padding: 0 1.4rem 0 1rem;
@@ -308,7 +313,7 @@
   }
 
   .gt-ch-go .gt-play.is-go {
-    min-width: 13rem;
+    min-width: 0;
     padding: 0 1.6rem;
   }
 

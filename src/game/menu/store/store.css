@@ -229,6 +229,11 @@
   font-size: max(12.5px, 0.97rem);
 }
 
+.gt-locker .gt-play {
+  padding: 0 0.6rem;
+  white-space: nowrap;
+}
+
 .gt-locker-shown .gt-play {
   margin-top: 1rem;
 }
@@ -251,30 +256,55 @@
   rotate: -82deg;
 }
 
-/* ── The large one with others beside it: what it says stands under the wall ── */
+/* ── The large one with others beside it: what it says stands under the wall, but on a phone ── */
 
-.has-more .gt-locker.is-large {
-  grid-template-rows: minmax(0, 1fr) auto;
-  grid-template-columns: minmax(0, 1fr);
+@media (min-height: 600px) {
+  .has-more .gt-locker.is-large {
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .has-more .is-large .gt-locker-text {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: end;
+    padding: 1.1rem 1.3rem 1.25rem;
+  }
+
+  .has-more .is-large h2 {
+    font-size: 4.4rem;
+  }
+
+  .has-more .is-large :is(ul, .gt-locker-shown::before) {
+    display: none;
+  }
+
+  .has-more .is-large .gt-locker-shown p {
+    min-height: 4.05em;
+  }
+
+  .has-more .is-large .gt-play-label {
+    font-size: 1.6rem;
+  }
 }
 
-.has-more .is-large .gt-locker-text {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: end;
-  padding: 1.1rem 1.3rem 1.25rem;
-}
+@media (max-height: 690px) {
+  .gt-store {
+    min-height: 34rem;
+  }
 
-.has-more .is-large h2 {
-  font-size: 4.4rem;
-}
+  .gt-locker.is-large h2 {
+    font-size: 4.2rem;
+  }
 
-.has-more .is-large :is(ul, .gt-locker-shown::before) {
-  display: none;
-}
+  .gt-locker ul {
+    gap: 0.55rem;
+    margin-top: 0.9rem;
+  }
 
-.has-more .is-large .gt-locker-shown p {
-  min-height: 4.05em;
+  .gt-locker-shown p {
+    min-height: 4.05em;
+  }
 }
 
 @media (max-width: 1100px) {
@@ -294,7 +324,7 @@
     padding: 1.3rem 1.2rem 1.2rem;
   }
 
-  .gt-locker .gt-play-label {
+  .gt-locker .gt-play .gt-play-label {
     font-size: 1.5rem;
   }
 
