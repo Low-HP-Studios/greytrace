@@ -5,13 +5,21 @@ import { useDevice } from "../../input/hands";
 import { type GhostChoice, getGhostPath } from "../../moves/ghost-choice";
 import { useMoves } from "../../moves/moves-store";
 import { holdPlay } from "../play-readiness";
-import { compileAhead } from "../runtime/compile-ahead";
+import { whenIdle } from "../gun-readiness";
+import { readAhead } from "../runtime/compile-ahead";
+import { compileInPlayLights } from "../runtime/compile-for-play";
 import { useRangeFrame } from "../runtime/range-frame";
 import { type GhostFigure, loadGhost } from "./ghost-figure";
 import { movesPlay } from "./moves-play";
 
 /** The run one races, as a figure of light. Loaded only when somebody is raced; play waits for it. */
-export function MovesGhost({ map, choice, modelUrl }: { map: MovementMap; choice: GhostChoice; modelUrl: string }) {
+export function MovesGhost({ map, choice, modelUrl, shadows }: {
+  map: MovementMap;
+  choice: GhostChoice;
+  modelUrl: string;
+  /** Part of every shader: whether the light casts in play. */
+  shadows: boolean;
+}) {
   const gl = useThree((state) => state.gl);
   const camera = useThree((state) => state.camera);
   const scene = useThree((state) => state.scene);
@@ -29,7 +37,9 @@ export function MovesGhost({ map, choice, modelUrl }: { map: MovementMap; choice
       .then(async (figure) => {
         made = figure;
         if (left || !figure) return figure?.dispose();
-        await compileAhead(gl, figure.group, camera, scene);
+        await compileInPlayLights(gl, figure.group, camera, scene, shadows);
+        // The first use of a shader costs, too: not in the frame in which he sets off.
+        await readAhead(gl, whenIdle, () => left);
         if (!left) setGhost(figure);
       })
       .catch((error: unknown) => console.warn("[Scene] The ghost could not be made", error))
@@ -40,7 +50,7 @@ export function MovesGhost({ map, choice, modelUrl }: { map: MovementMap; choice
       setGhost(null);
       made?.dispose();
     };
-  }, [camera, gl, modelUrl, scene, wanted]);
+  }, [camera, gl, modelUrl, scene, shadows, wanted]);
 
   useRangeFrame((_, dt) => {
     const { run, timeS } = movesPlay;

@@ -124,12 +124,15 @@ export class MovesRun {
 
   /** After a tick. If he was put somewhere else it says where he looks there (radians), else null. */
   afterTick(state: MoveState, dt: number): number | null {
-    const { phase } = this;
+    const wasRunning = this.phase === "running";
     const placed = this.step(state, dt);
     this.asked = null;
     const yaw = placed ? (this.map.gates[this.gate].back.yaw * Math.PI) / 180 : null;
-    if (placed) this.path.place();
-    if (phase === "running" || this.phase === "running") this.path.record(state, yaw ?? this.yaw);
+    // The way begins as he leaves the start: what he did there, or how he came back to it, is no part of it.
+    if (this.phase === "running" || (wasRunning && this.phase === "finished")) {
+      if (placed) this.path.place();
+      this.path.record(state, yaw ?? this.yaw);
+    }
     return yaw;
   }
 

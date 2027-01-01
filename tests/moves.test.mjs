@@ -9,6 +9,7 @@ import { FAIR_MS, OWN_MOVES, playAtRandom, playHands, pressWindows } from "./mov
 const { MOVEMENT_MAPS, getMovementMap } = await loadModule("/src/sim/maps/moves/index.ts");
 const { medalFor, nextMedal } = await loadModule("/src/sim/maps/moves/movement-map.ts");
 const { FALL_WAIT_S, MovesRun } = await loadModule("/src/sim/maps/moves/moves-run.ts");
+const { createPathSample } = await loadModule("/src/sim/maps/moves/run-path.ts");
 const { MovementSim } = await loadModule("/src/sim/movement/movement-sim.ts");
 const { MOVE } = await loadModule("/src/sim/movement/tuning.ts");
 const { canStand, gapTo, groundAt, isFree } = await loadModule("/src/sim/movement/world.ts");
@@ -183,6 +184,18 @@ describe("a run on a movement map", () => {
     assert.equal(again.run.phase, "ready");
     assert.equal(again.run.timeAt(again.sim.state.t), 0);
     assert.ok(Math.abs(again.sim.view.z - INLET.gates[0].back.z) < 0.6, "the picture jumps there at once");
+  });
+
+  test("the way of a run begins where he leaves the start, also after another one", () => {
+    const edge = INLET.gates[0].minZ;
+    const first = createPathSample();
+    for (const asks of [[], [{ at: 1.5, what: "askRestart" }], [{ at: 0.3, what: "askBack" }]]) {
+      const { run } = playFrames(INLET, [[0.1, "forward", true]], { fps: 60, seconds: 3, asks });
+      assert.equal(run.phase, "running");
+      assert.ok(run.path.at(0, first));
+      assert.ok(first.z <= edge && first.z > edge - 0.1, `${first.z}`);
+      assert.equal(first.placed, false);
+    }
   });
 
   test("checkpoints count in their order only, and standing", () => {

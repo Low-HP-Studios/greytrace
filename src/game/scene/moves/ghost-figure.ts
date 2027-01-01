@@ -26,6 +26,9 @@ const TRAIL = { points: 14, stepS: 0.045, high: 0.85, low: 0.4, wide: 0.11 };
 const MOVE_SECONDS = 0.09;
 const STEPS_A_SECOND = 3.4;
 
+/** Enough for the order in which things are drawn: three would measure every point of the body for it, in the first frame it is seen. */
+const ABOUT_HIM = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.5);
+
 const _place = new THREE.Vector3();
 const _way = new THREE.Vector3();
 const _side = new THREE.Vector3();
@@ -60,6 +63,7 @@ export class GhostFigure {
     for (const mesh of meshes) {
       mesh.castShadow = mesh.receiveShadow = false;
       mesh.frustumCulled = false;
+      if (mesh instanceof THREE.SkinnedMesh) mesh.boundingSphere = ABOUT_HIM.clone();
       const light = mesh.clone(false);
       mesh.material = this.look.depth;
       mesh.renderOrder = 40;

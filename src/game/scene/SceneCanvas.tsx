@@ -510,7 +510,12 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
               />
             </WorldGroup>
             <MovesController key={movesMap.id} kept={kept} map={movesMap} runtimeRef={runtimeRef} phase={presentation.phase} />
-            <MovesGhost map={movesMap} choice={settings.movesGhost} modelUrl={characterOverride?.modelUrl ?? CHARACTER_MODEL_URL} />
+            <MovesGhost
+              map={movesMap}
+              choice={settings.movesGhost}
+              modelUrl={characterOverride?.modelUrl ?? CHARACTER_MODEL_URL}
+              shadows={settings.shadows}
+            />
           </>
         )
         : null}

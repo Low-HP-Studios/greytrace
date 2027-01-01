@@ -179,6 +179,7 @@ function Card({ map, result, ...ways }: Ways & { map: MovementMap; result: Moves
 function Verdict({ result: { timeS, bestBefore, notSaved } }: { result: MovesResult }) {
   if (notSaved) return <p>Not saved: {notSaved}.</p>;
   if (!bestBefore) return <p>Your first time here.</p>;
+  if (runTime(timeS) === runTime(bestBefore.timeS)) return <p>The same time as your best.</p>;
   if (timeS < bestBefore.timeS) return <p><strong>New best</strong>, {missing(bestBefore.timeS, timeS)} faster</p>;
   return <p>Your best is {runTime(bestBefore.timeS)}.</p>;
 }

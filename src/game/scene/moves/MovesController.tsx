@@ -72,9 +72,11 @@ export function MovesController({ kept, map, runtimeRef, phase }: {
   useEffect(() => void sharedAudioManager.prepareMovesSounds(), []);
 
   useEffect(() => {
-    // Back in the menu the next start is a new one.
-    if (phase === "menu") run.reset();
-  }, [phase, run]);
+    if (phase !== "menu") return;
+    // Back in the menu the next start is a new one, also when this was mounted in the middle of a run.
+    run.reset();
+    Object.assign(notes, newNotes());
+  }, [notes, phase, run]);
 
   /** Where he was in the frame before: a fall has put him back already when this hears of it. */
   const lastRef = useRef({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 });
