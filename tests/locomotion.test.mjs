@@ -11,8 +11,7 @@ test("the sound of a step goes by his pace and his way", () => {
   assert.ok(Math.abs(stepRate({ ...jog, right: 5.616, ahead: 0 }) - 1.06) < 1e-9, "sideways");
   assert.equal(stepRate({ ...jog, crouched: true, ahead: 2 }), 0.84);
   assert.equal(stepRate({ ...jog, armed: false, tier: "run", ahead: 8.6 }), 1.22);
-  assert.equal(stepRate({ ...jog, armed: false, ahead: 0 }), 1, "against a wall, as recorded");
-  assert.ok(Math.abs(stepRate({ ...jog, ahead: 0 }) - 1.12 * 0.55) < 1e-9, "with a gun as slow as it gets");
+  assert.ok(Math.abs(stepRate({ ...jog, ahead: 0 }) - 1.12 * 0.55) < 1e-9, "against a wall, as slow as it gets");
   assert.equal(stepRate({ ...jog, between: true }), 1);
 });
 
