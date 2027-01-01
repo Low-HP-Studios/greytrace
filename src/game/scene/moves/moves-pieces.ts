@@ -194,8 +194,7 @@ function buildBars({ mesh, map }: Build, solids: readonly Solid[]) {
 }
 
 /** The frame of a checkpoint: steel with a line of light to both sides, its posts clear of the slab, and a line across the floor. */
-function buildFrame({ mesh }: Build, { gate, axis, across, from, to, floorY, topY, outside }: GateFrame) {
-  const CLEAR = 0.5;
+function buildFrame({ mesh }: Build, { gate, axis, across, from, to, floorY, topY, outside, posts }: GateFrame) {
   const STEEL = 0.07;
   const LIGHT = 0.035;
   const marks = gate + 1;
@@ -207,9 +206,8 @@ function buildFrame({ mesh }: Build, { gate, axis, across, from, to, floorY, top
   // The line on the floor: thin enough to run over.
   box("glow", from, to, floorY, floorY + 0.008, gate === 0 ? 0.06 : 0.045, { marks, faces: ["y+"] });
   if (topY <= floorY) return;
-  const ends = [outside[0] ? from - CLEAR : from + 0.03, outside[1] ? to + CLEAR : to - 0.03];
   const low = floorY - 0.42;
-  for (const [i, at] of ends.entries()) {
+  for (const [i, at] of posts.entries()) {
     const foot = outside[i] ? low : floorY;
     const half = outside[i] ? STEEL : 0.03;
     box("steel", at - half, at + half, foot, topY + STEEL, half, { color: COLORS.steel });
@@ -217,8 +215,8 @@ function buildFrame({ mesh }: Build, { gate, axis, across, from, to, floorY, top
     // An arm to the side of the slab, under his feet.
     if (outside[i]) box("steel", Math.min(at, i === 0 ? from : to), Math.max(at, i === 0 ? from : to), low, low + 0.12, 0.05, { color: COLORS.steel });
   }
-  box("steel", ends[0], ends[1], topY - STEEL, topY + STEEL, STEEL, { color: COLORS.steel });
-  box("glow", ends[0], ends[1], topY - LIGHT, topY + LIGHT, STEEL + 0.006, { marks, faces: through });
+  box("steel", posts[0], posts[1], topY - STEEL, topY + STEEL, STEEL, { color: COLORS.steel });
+  box("glow", posts[0], posts[1], topY - LIGHT, topY + LIGHT, STEEL + 0.006, { marks, faces: through });
 }
 
 /** Where there is room for writing on the walls, and how high it is. */

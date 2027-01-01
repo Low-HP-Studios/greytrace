@@ -157,11 +157,16 @@ export type GateFrame = {
   topY: number;
   /** Whether a post stands beside the slab, out of his way, or against a wall. */
   outside: readonly [boolean, boolean];
+  /** The middles of the two posts. */
+  posts: readonly [number, number];
 };
 
 const FRAME_HIGH = 3.4;
-/** The frame stands this far inside the edge he comes in over. */
-const FRAME_IN = 0.25;
+/** The frame stands this far inside the edge he comes in over, the second only where a post would be in his way on the slab before it. */
+const FRAME_IN = [0.25, 0.5] as const;
+/** So far beside the slab stand its posts, and so near may nothing be that he stands on. */
+const POST_CLEAR = 0.5;
+const POST_ROOM = 0.44;
 
 /** On which side a way from (x0, z0) to the middle of the area comes into it. */
 function sideOf({ minX, maxX, minZ, maxZ }: MovementMap["gates"][number], x0: number, z0: number) {
@@ -175,7 +180,7 @@ function sideOf({ minX, maxX, minZ, maxZ }: MovementMap["gates"][number], x0: nu
 /** The frames of all checkpoints after the start, and the line across the floor where the clock begins (`topY` is its floor). */
 export function framesOf(map: MovementMap, solids: readonly Solid[]): GateFrame[] {
   const { gates, hall } = map;
-  return gates.map((gate, index): GateFrame => {
+  const frameAt = (gate: MovementMap["gates"][number], index: number, far: number): GateFrame => {
     // The start is left, the others are entered.
     const from = index === 0 ? gates[1].back : gates[index - 1].back;
     const { axis, at, inward } = sideOf(gate, from.x, from.z);
@@ -184,7 +189,7 @@ export function framesOf(map: MovementMap, solids: readonly Solid[]): GateFrame[
       solids.some((solid) => (axis === "x" ? isIn(solid, along, y, across) : isIn(solid, across, y, along)));
     const [low, high] = axis === "x" ? [gate.minX, gate.maxX] : [gate.minZ, gate.maxZ];
     const middle = (low + high) / 2;
-    const across = index === 0 ? at - inward * 0.02 : at + inward * FRAME_IN;
+    const across = index === 0 ? at - inward * 0.02 : at + inward * far;
     // The widest free part of that side: a wall may stand on it.
     const step = 0.1;
     let best = { from: middle, to: middle };
@@ -200,9 +205,32 @@ export function framesOf(map: MovementMap, solids: readonly Solid[]): GateFrame[
     const isFree = (along: number) => !stands(across, along, floorY + 1) && along > (axis === "x" ? hall.minX : hall.minZ) && along < (axis === "x" ? hall.maxX : hall.maxZ);
     let topY = floorY + FRAME_HIGH;
     for (let y = floorY + 1; y < topY; y += 0.1) if (stands(across, (ends[0] + ends[1]) / 2, y)) topY = y - 0.15;
+    const sides = [-1, 1].map((side, i) => {
+      // Beside something lower than the frame it stands behind that, or its upper part is in his way on top of it.
+      let edge = ends[i];
+      if (!isFree(edge + side * 0.1) && !stands(across, edge + side * 0.1, topY - 0.1)) {
+        for (let out = 0.1; out < 2; out += 0.1) {
+          if (!isFree(ends[i] + side * (out + 0.05))) continue;
+          edge = round(ends[i] + side * out);
+          break;
+        }
+      }
+      const isOutside = isFree(edge + side * 0.1);
+      return { isOutside, at: isOutside ? edge + side * POST_CLEAR : edge - side * 0.03 };
+    });
     return {
-      gate: index, axis, across, from: ends[0], to: ends[1], floorY, topY: index === 0 ? floorY : topY, outside: [isFree(ends[0] - 0.1), isFree(ends[1] + 0.1)],
+      gate: index, axis, across, from: ends[0], to: ends[1], floorY, topY: index === 0 ? floorY : topY,
+      outside: [sides[0].isOutside, sides[1].isOutside], posts: [sides[0].at, sides[1].at],
     };
+  };
+  const isInWay = ({ axis, across, floorY, outside, posts }: GateFrame) =>
+    posts.some((along, i) => outside[i] && solids.some(({ min, max, block }) => {
+      const [x, z] = axis === "x" ? [along, across] : [across, along];
+      return block?.use !== "wall" && Math.abs(max[1] - floorY) < 1.5 && Math.hypot(Math.max(min[0] - x, x - max[0], 0), Math.max(min[2] - z, z - max[2], 0)) < POST_ROOM;
+    }));
+  return gates.map((gate, index) => {
+    const near = frameAt(gate, index, FRAME_IN[0]);
+    return isInWay(near) ? frameAt(gate, index, FRAME_IN[1]) : near;
   });
 }
 
@@ -283,10 +311,10 @@ export function signsOf(map: MovementMap, solids: readonly Solid[], frames: read
   /** As high as his eyes come on top of the last thing in his way. */
   const lifted = (at: { x: number; y: number; z: number }) => ({ ...at, y: at.y + 2.4 });
   // The frames must not stand before the name as he sees it from the start.
-  const posts = frames.flatMap(({ axis, across, from, to, floorY, topY }) => {
+  const posts = frames.flatMap(({ axis, across, posts: [from, to], floorY, topY }) => {
     const box = (a0: number, a1: number, y0: number, y1: number): Solid =>
       ({ min: axis === "x" ? [a0, y0, across - 0.3] : [across - 0.3, y0, a0], max: axis === "x" ? [a1, y1, across + 0.3] : [across + 0.3, y1, a1], block: null, ramp: null });
-    return [box(from - 0.8, from, floorY, topY), box(to, to + 0.8, floorY, topY), box(from, to, topY - 0.2, topY + 0.2)];
+    return [box(from - 0.3, from + 0.3, floorY, topY), box(to - 0.3, to + 0.3, floorY, topY), box(from, to, topY - 0.2, topY + 0.2)];
   });
   put(placeSign(map, [...solids, ...posts], signs, map.name.toUpperCase(), size.name, rows.name, gates[0].back, middle(1), 7, 60));
   const finish = (things: readonly Solid[]) =>
