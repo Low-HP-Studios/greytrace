@@ -126,8 +126,8 @@ export type StepFrame = {
 /** How fast the sound of a step is played: a little by his pace and the way he goes. */
 export function stepRate({ armed, aims, crouched, between, sprints, tier, right, ahead }: Readonly<StepFrame>): number {
   const speed = Math.hypot(right, ahead);
-  // A foot put down at a wall he runs against sounds as recorded, too.
-  if (between || (!crouched && speed < STANDS)) return 1;
+  // With empty hands a foot put down at a wall he runs against sounds as recorded, too.
+  if (between || (!armed && !crouched && speed < STANDS)) return 1;
   if (crouched) return 0.84;
   if (!armed && tier === "run") return 1.22;
   const by = (pace: number) => clamp(speed / pace, 0.55, 1.25);
