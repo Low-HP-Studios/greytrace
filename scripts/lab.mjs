@@ -3,7 +3,8 @@
 // With an id it also prints what happened in the run, as events.
 // --all adds the sweeps of tests/movement-lab-sweeps.mjs, thousands of runs at
 // every obstacle, late bounces, key presses, other speeds, and those of
-// tests/live-maps-sweeps.mjs, which try to get out of the maps of the game.
+// tests/live-maps-sweeps.mjs, which try to get out of the maps of the game, and
+// of tests/moves-sweeps.mjs, which play the movement maps and look for easier ways.
 import { closeLoader, loadModule } from "./load-module.mjs";
 
 const args = process.argv.slice(2);
@@ -43,7 +44,8 @@ for (const station of stations) {
 if (args.includes("--all")) {
   const { SWEEPS } = await import("../tests/movement-lab-sweeps.mjs");
   const { LIVE_SWEEPS } = await import("../tests/live-maps-sweeps.mjs");
-  for (const { name, run } of [...SWEEPS, ...LIVE_SWEEPS]) {
+  const { MOVES_SWEEPS } = await import("../tests/moves-sweeps.mjs");
+  for (const { name, run } of [...SWEEPS, ...LIVE_SWEEPS, ...MOVES_SWEEPS]) {
     const { pass, lines } = run();
     results.push({ id: "sweep", label: name, pass, text: lines.at(-1) });
     if (!json) console.log(`${pass ? "pass" : "FAIL"} ${name}\n${lines.map((line) => `  ${line}`).join("\n")}`);

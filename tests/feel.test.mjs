@@ -39,7 +39,7 @@ function made() {
 test("the 13 guns feel as their rules say", () => {
   // strong, weak, ms, one steady run
   const TABLE = {
-    wren: [0.52, 0.51, 59, false], hornet: [0.24, 0.63, 60, true], anvil: [0.78, 0.4, 86, false],
+    wren: [0.52, 0.51, 59, false], hornet: [0.24, 0.63, 60, true], anvil: [0.75, 0.41, 83, false],
     lancer: [0.34, 0.59, 60, true], viper: [0.41, 0.56, 60, true], hush: [0.36, 0.58, 42, false],
     breach: [1, 0.3, 110, false], arc: [0.41, 0.56, 60, true], forge: [0.5, 0.52, 57, false],
     tally: [0.75, 0.41, 84, false], pike: [0.75, 0.41, 83, false], kestrel: [0.81, 0.38, 89, false],
@@ -249,6 +249,19 @@ test("the wall is where the game fires until a real controller says otherwise", 
   for (const rules of Object.values(GUN_RULES)) {
     const { wall } = gunTrigger(rules);
     assert.deepEqual([wall.from, wall.to], [2, 3]);
+  }
+});
+
+test("the moment for the boost is a tick, far under the throw it leads to, and goes with the movement", () => {
+  const { ledgeMoment, ledgeThrow } = FEEL;
+  assert.ok(ledgeMoment.strong === 0 && ledgeMoment.weak < ledgeThrow.weak && ledgeMoment.ms < ledgeThrow.ms);
+  for (const movement of [true, false]) {
+    const player = new FeelPlayer({ ...ALL_ON, felt: { ...ALL_ON.felt, movement } });
+    const out = player.pad = made();
+    player.ledgeMoment(0);
+    for (let now = 0; now < 100; now += 5) player.step(now, false);
+    assert.equal(Math.max(...out.list.map(({ weak }) => weak)), movement ? ledgeMoment.weak : 0);
+    assert.equal(out.list.at(-1).weak, 0);
   }
 });
 

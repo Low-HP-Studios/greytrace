@@ -10,7 +10,7 @@ export function restLeft(out: OpenHand): void {
   out.knuckles.fromArray(FIST_GUARD.knuckles);
   out.palm.fromArray(FIST_GUARD.palm);
   out.elbow.fromArray(FIST_GUARD.elbow);
-  out.weight = out.lead = out.spread = out.grips = 0;
+  out.weight = out.lead = out.spread = out.grips = out.cups = 0;
   out.shut = 1;
 }
 
@@ -25,7 +25,7 @@ const JUMP_PACE = 26;
 const JUMPS = { at: 0.03, atPull: 300, atMost: 0.16, turn: 0.35, turnPull: 1500, turnMost: 0.9 };
 /** Not drawn for so long: nothing goes on from there. */
 const GONE_MS = 100;
-const NUMBERS = ["weight", "shut", "lead", "spread", "grips"] as const;
+const NUMBERS = ["weight", "shut", "lead", "spread", "grips", "cups"] as const;
 
 const _x = new THREE.Vector3();
 const _y = new THREE.Vector3();
@@ -47,7 +47,7 @@ export class KnifeLeft {
   /** What was wanted in the last frame, and how fast that went. */
   private readonly goal = { at: new THREE.Vector3(), quat: new THREE.Quaternion(), speed: new THREE.Vector3(), turns: 0, weight: 0, lead: 0 };
   private readonly wanted = new THREE.Quaternion();
-  private readonly off = { weight: 0, shut: 0, lead: 0, spread: 0, grips: 0 };
+  private readonly off = { weight: 0, shut: 0, lead: 0, spread: 0, grips: 0, cups: 0 };
   private pace = JUMP_PACE;
   private seconds = 0;
   private lastMs = Number.NEGATIVE_INFINITY;
@@ -84,7 +84,9 @@ export class KnifeLeft {
     }
     // (A strike sets off from the carried hand by itself, faster than a jump.)
     const jumps = !fresh && dt > 0 && doing !== "striking" && this.jumps(wants, dt);
-    const starts = fresh || begins || jumps;
+    // With the knife in its fist it goes where that goes, without any delay.
+    const grips = !fresh && wants.grips > 0.99 && shown.grips > 0.99;
+    const starts = fresh || ((begins || jumps) && !grips);
     if (starts) {
       this.pace = begins || fresh ? PACE[doing] : JUMP_PACE;
       this.seconds = 0;

@@ -428,6 +428,7 @@ async function still(options, check) {
     await pad.connect();
     await page.evaluate(() => document.querySelector(".gt-play").click());
     await page.waitForFunction(() => document.pointerLockElement && document.querySelector(".app-shell.playing"), { timeout: 20_000 });
+    await page.keyboard.press("1");
     await wait(1000);
     await goTo(game, "bots");
     for (let i = 0; i < 60; i += 1) {

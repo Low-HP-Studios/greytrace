@@ -11,10 +11,10 @@ import { createShownHand, type ShownHand } from "./fist-ways";
  * The left hand beside the knife, told like the hands of the fists: out to its own side (so what is on his right is less
  * than 0), up and ahead. With `weight` 1 the wrist is exactly there, from his eye in the frame of his aim, in both views and
  * in metres of the world like the knife itself; at 0 the guard of the fists has the hand. `spread` 0-1: open, its fingers
- * apart and easy; `shut` goes over it. `grips` 0-1: round the knife, which it has taken for a moment.
+ * apart and easy; `shut` goes over it. `grips` 0-1: round the knife, which it has taken for a moment; `cups` 0-1: open and about to.
  */
-export type OpenHand = ShownHand & { spread: number; grips: number };
-export const createOpenHand = (): OpenHand => ({ ...createShownHand(), spread: 0, grips: 0 });
+export type OpenHand = ShownHand & { spread: number; grips: number; cups: number };
+export const createOpenHand = (): OpenHand => ({ ...createShownHand(), spread: 0, grips: 0, cups: 0 });
 
 /**
  * What the makers of the knife's motions write and `knife-hand.ts` puts on the bones and the model: `claw-strikes.ts` for

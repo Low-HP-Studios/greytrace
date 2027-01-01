@@ -25,7 +25,7 @@ function fire(id, shots, { raised = 0, random = Math.random, fps = 60 } = {}) {
   weapon.equipSlotWithWeapon("slotA", id, { infiniteReserveAmmo: true });
   weapon.setAiming(raised);
   const events = [];
-  let now = 100_000;
+  let now = 10_000_000;
   const single = getWeapon(id).fireMode !== "auto";
   if (!single) weapon.pressTrigger(now);
   while (events.filter((event) => event.kick).length < shots) {
@@ -35,7 +35,7 @@ function fire(id, shots, { raised = 0, random = Math.random, fps = 60 } = {}) {
       weapon.releaseTrigger();
     }
     events.push(...weapon.update(1 / fps, now, camera));
-    assert.ok(now < 400_000, id);
+    assert.ok(now < 10_300_000, id);
   }
   return { weapon, events, now: () => now, wait: (ms) => {
     const end = now + ms;

@@ -5,6 +5,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 
 const { Melee } = await loadModule("/src/game/melee/melee.ts");
 const { BLOWS_START_AGAIN_MS, getMeleeRow, KNIFE_EARLY_PRESS_MS, MELEE, EARLY_PRESS_MS, LET_GO_MS } = await loadModule("/src/game/melee/melee-data.ts");
+const { PunchMotion } = await loadModule("/src/game/anim/punch.ts");
 const RATES = [30, 60, 144, 200];
 const EMPTY = { armed: false, free: true, inAir: false };
 const GUN = { ...EMPTY, armed: true };
@@ -52,6 +53,22 @@ const up = (melee) => melee.hold(false);
 const near = (value, wanted, within = 0.01) => assert.ok(Math.abs(value - wanted) <= within, `${value}, not ${wanted}`);
 
 describe("a hit with the hand", () => {
+  test("after a cut with the knife the next run starts as the first one did, in the picture too", () => {
+    const first = structuredClone(new Melee().view);
+    for (const weight of ["light", "heavy"]) {
+      for (const situation of [EMPTY, AIR]) {
+        const { melee } = play(60, [[100, (it, ms) => { it.inEmptyHand = "fantail"; it.press(ms, weight); }]], { until: 400, at: () => situation });
+        assert.equal(melee.view.item, "fantail");
+        melee.reset();
+        for (const key of ["active", "item", "row", "hand", "blow"]) assert.equal(melee.view[key], first[key], key);
+        const body = new PunchMotion();
+        const frame = { far: 0, low: 0, inAir: false, empty: true, carried: true, knife: true, dash: 0, sliding: false };
+        body.step(melee.view, getMeleeRow(melee.view.row), frame, 1 / 60);
+        assert.ok(Number.isFinite(body.cue.chestYaw));
+      }
+    }
+  });
+
   for (const rate of RATES) {
     test(`one press: out, there, and back at its times, ${rate} frames a second`, () => {
       const { punches, phases } = play(rate, [[500, press]], { meets: () => true });
@@ -118,7 +135,7 @@ describe("a hit with the hand", () => {
       test(`the right hand, its own times, and its strikes in turn, ${rate} frames a second`, () => {
         const told = [];
         const { punches } = play(rate, [[0, knife], [500, down], [500 + MELEE.knife.nextMs * 3 + 40, up]], {
-          meets: () => true, at: () => EMPTY,
+          meets: () => true, at: () => EMPTY, until: 4000,
         });
         assert.deepEqual(punches.map(({ hand }) => hand), ["right", "right", "right", "right"]);
         punches.forEach(({ at, lands }, i) => {
@@ -146,14 +163,19 @@ describe("a hit with the hand", () => {
       });
     }
 
-    test("only the times of a light one on the ground are its own: all else is the fist's row, also once that is tuned", () => {
+    test("only the times of those on the ground are its own: all else is the fist's row, also once that is tuned", () => {
       const row = getMeleeRow("knife");
       assert.equal(getMeleeRow("knife"), row, "the same object every time");
       const { head, landMs, openMs, wholeMs, nextMs } = MELEE.punch;
       assert.deepEqual([landMs, openMs, wholeMs, nextMs], [110, 30, 390, 400], "the fist keeps its times");
       for (const key of ["head", "body", "leg", "reach", "fireMs"]) assert.equal(row[key], MELEE.punch[key]);
       for (const key of ["landMs", "openMs", "wholeMs", "nextMs"]) assert.equal(row[key], MELEE.knife[key]);
-      assert.ok(row.landMs >= 210 && row.landMs <= 250 && row.nextMs >= 580 && row.nextMs <= 660, "slow enough to be seen");
+      assert.ok(row.landMs >= 260 && row.landMs <= 300 && row.nextMs >= 760 && row.nextMs <= 850, "slow enough to be seen");
+      const big = getMeleeRow("knifeHeavy");
+      for (const key of ["head", "body", "leg", "reach", "fireMs"]) assert.equal(big[key], MELEE.heavy[key]);
+      for (const key of ["landMs", "openMs", "wholeMs", "nextMs"]) assert.equal(big[key], MELEE.knifeHeavy[key]);
+      assert.deepEqual([MELEE.heavy.landMs, MELEE.heavy.nextMs], [320, 900], "the fist's heavy one keeps its times");
+      assert.ok(big.landMs >= 380 && big.landMs <= 450 && big.nextMs >= 1100 && big.nextMs <= 1200);
       MELEE.punch.head = 77;
       try {
         assert.equal(row.head, 77);
@@ -168,7 +190,7 @@ describe("a hit with the hand", () => {
         assert.equal(melee.row, getMeleeRow(melee.view.row));
         return melee.view.row;
       };
-      assert.deepEqual([EMPTY, AIR].flatMap((situation) => ["light", "heavy"].map((weight) => rows("fantail", weight, situation))), ["knife", "heavy", "flying", "flyingHeavy"]);
+      assert.deepEqual([EMPTY, AIR].flatMap((situation) => ["light", "heavy"].map((weight) => rows("fantail", weight, situation))), ["knife", "knifeHeavy", "flying", "flyingHeavy"]);
       assert.deepEqual([EMPTY, AIR].flatMap((situation) => ["light", "heavy"].map((weight) => rows("fists", weight, situation))), ["punch", "heavy", "flying", "flyingHeavy"]);
       assert.equal(rows("fantail", "light", GUN), "punch", "beside a gun it is the fist");
     });
@@ -183,22 +205,22 @@ describe("a hit with the hand", () => {
         assert.equal(melee.view.hand, "right");
         const { blow, row } = melee.view;
         // Decided at the press: what he does after it changes nothing.
-        for (let now = ms; now < ms + MELEE.flyingHeavy.nextMs; now += 10) {
+        for (let now = ms; now < ms + MELEE.knifeHeavy.nextMs; now += 10) {
           melee.step(EMPTY, now, () => true);
           if (melee.view.active) assert.equal(melee.view.blow, blow);
         }
         return `${blow} ${row}`;
       };
-      const next = MELEE.flyingHeavy.nextMs + 20;
+      const next = MELEE.knifeHeavy.nextMs + 20;
       const told = [];
       let now = 1000;
       for (const situation of [EMPTY, EMPTY, EMPTY, AIR, EMPTY]) {
         told.push(strike(now, situation));
         now += next;
       }
-      assert.deepEqual(told, ["hook heavy", "hook heavy", "hook heavy", "talon flyingHeavy", "hook heavy"]);
+      assert.deepEqual(told, ["hook knifeHeavy", "hook knifeHeavy", "hook knifeHeavy", "talon flyingHeavy", "hook knifeHeavy"]);
       assert.equal(strike(now, EMPTY, "light"), "slash knife");
-      assert.equal(strike(now + BLOWS_START_AGAIN_MS + next * 2, EMPTY), "hook heavy", "after a rest too");
+      assert.equal(strike(now + BLOWS_START_AGAIN_MS + next * 2, EMPTY), "hook knifeHeavy", "after a rest too");
     });
 
     for (const rate of RATES) {
@@ -229,9 +251,10 @@ describe("a hit with the hand", () => {
         return [...told];
       };
       melee.press(1000);
-      assert.deepEqual(step(1000, 1450), [false]);
-      melee.press(1450);
-      assert.deepEqual(step(1450, 1000 + nextMs), [true]);
+      const again = 1000 + nextMs - 170;
+      assert.deepEqual(step(1000, again), [false]);
+      melee.press(again);
+      assert.deepEqual(step(again, 1000 + nextMs), [true]);
       assert.deepEqual(step(1000 + nextMs, 1000 + nextMs + 300), [false]);
       melee.hold(true);
       assert.deepEqual(step(1000 + nextMs + 300, 1000 + nextMs * 3), [true]);
@@ -252,7 +275,7 @@ describe("a hit with the hand", () => {
       assert.deepEqual(at(6000, GUN), ["fists", "left"]);
       assert.deepEqual(at(7000, EMPTY), ["fantail", "right"]);
       melee.inEmptyHand = "fists";
-      assert.deepEqual(at(7700, EMPTY), ["fists", "left"]);
+      assert.deepEqual(at(7900, EMPTY), ["fists", "left"]);
       melee.reset();
       assert.equal(melee.view.item, "fists");
     });

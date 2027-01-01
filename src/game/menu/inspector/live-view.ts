@@ -1,5 +1,5 @@
 /**
- * The live 3D picture of the Guns and Character pages: one canvas, one renderer and one scene in the
+ * The live 3D picture of Customize: one canvas, one renderer and one scene in the
  * light of the range. A page gives it a place (`attach`), the inspector a model to show (`show`).
  *
  * - The canvas lies under the whole page and `setRoom` says what its panels cover; the model stands in
@@ -11,9 +11,12 @@
 import { isPhone } from "../../phone/phone-profile";
 import * as THREE from "three";
 import { DAY_ENVIRONMENT } from "../../scene/day-environment";
+import { gunSide } from "../../scene/runtime/gun-side";
 import { viewModelArms, viewModelDepth, viewModelScale } from "../../scene/runtime/view-model";
 import { createSkyEnvironment } from "../../scene/sky-environment";
 import { lightPictureScene } from "./menu-scene";
+import type { PlayPlace } from "../play/play-places";
+import { PlaceView } from "./place-view";
 import { findLookup, letGoOfLookup } from "./shared-lookup";
 import { type ViewLimits, ViewPoint, type ViewPose } from "./view-point";
 
@@ -41,11 +44,15 @@ const CLOSE_FROM = 1.3;
 export type Subject = ViewLimits & {
   key: string;
   root: THREE.Object3D;
+  /** What takes his shadow, in `root`; a place has its own. */
+  ground?: THREE.Object3D;
   /** Metres that have to fit at zoom 1. */
   width: number;
   height: number;
   /** Radians to each side at rest; 0 for one that moves by itself. */
   sway: number;
+  /** A body: with the gun in the left hand it is drawn turned round, as in play (`gun-side.ts`). */
+  handed?: boolean;
   views: Record<string, ViewPose>;
   /** The view it is shown in first, and that puts everything back. */
   start: string;
@@ -70,6 +77,8 @@ export class LiveView {
   onLost: (() => void) | null = null;
   private readonly sky: THREE.WebGLRenderTarget;
   private readonly sun: THREE.DirectionalLight;
+  /** The picture of a place he stands in, on the Play page. */
+  readonly place: PlaceView;
   /** Turns the model; `shift` puts the point looked at into the middle. */
   private readonly turn = new THREE.Group();
   private readonly shift = new THREE.Group();
@@ -83,6 +92,9 @@ export class LiveView {
   private viewName: string | null = null;
   /** Where a glance goes back to. */
   private before: { name: string | null; pose: ViewPose } | null = null;
+  /** Views it still goes to by itself, and how long it has been under way (ms). */
+  private stops: readonly (readonly [atMs: number, view: string])[] = [];
+  private tourMs = 0;
   private swaying = false;
   private swayShare = 0;
   private swayTime = 0;
@@ -104,8 +116,9 @@ export class LiveView {
     renderer.shadowMap.type = THREE.PCFShadowMap;
     this.sky = createSkyEnvironment(renderer);
     this.skyLight = this.sky.texture;
-    this.sun = lightPictureScene(scene, this.skyLight);
-    this.sun.position.multiplyScalar(4);
+    const lights = lightPictureScene(scene, this.skyLight);
+    this.place = new PlaceView(renderer, scene, lights);
+    this.sun = lights.sun;
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
     this.sun.shadow.normalBias = 0.01;
@@ -121,7 +134,12 @@ export class LiveView {
 
   /** The page's place for it, where every visit starts in the first view; null takes it out of the page and stops the frames. */
   attach(host: HTMLElement | null) {
-    if (this.host === host || this.stop.signal.aborted) return;
+    if (this.stop.signal.aborted) return;
+    if (this.host === host) {
+      // It rested.
+      if (host && this.frame === 0) this.frame = requestAnimationFrame(this.tick);
+      return;
+    }
     this.watch.disconnect();
     cancelAnimationFrame(this.frame);
     this.canvas.remove();
@@ -136,13 +154,20 @@ export class LiveView {
     this.frame = requestAnimationFrame(this.tick);
   }
 
+  /** No more frames until the next `attach`: what is seen stays, and a new size is still drawn. */
+  rest() {
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+  }
+
   setRoom(room: Room) {
     this.room = room;
     this.placeCamera();
   }
 
-  /** `keepView`: what is shown now is seen from where the one before was. */
-  show(subject: Subject, keepView = false) {
+  /** `keepView`: what is shown now is seen from where the one before was. `place`: in whose picture he stands. */
+  show(subject: Subject, keepView = false, place: PlayPlace | null = null) {
+    this.stand(place);
     if (this.subject === subject) return;
     this.shift.clear();
     this.subject = subject;
@@ -154,6 +179,12 @@ export class LiveView {
     Object.assign(camera, { left: -half, right: half, top: half, bottom: -half * 1.4, near: 0.1, far: 12 });
     camera.updateProjectionMatrix();
     if (!keepView) this.startOver();
+    this.placeCamera();
+  }
+
+  private stand(place: PlayPlace | null) {
+    if (place === null && !this.place.active) return;
+    this.place.set(place);
     this.placeCamera();
   }
 
@@ -170,11 +201,27 @@ export class LiveView {
   clear() {
     this.shift.clear();
     this.subject = null;
+    this.stand(null);
   }
 
   look(view: string) {
     this.view.still = prefersStill();
     this.lookFrom(view, null);
+  }
+
+  /** One view after the other, each so long after the start. Whoever turns it, or picks another view, ends that. */
+  tour(stops: readonly (readonly [atMs: number, view: string])[]) {
+    this.tourMs = 0;
+    this.stops = stops;
+  }
+
+  private goOn(dt: number) {
+    if (this.stops.length === 0) return;
+    this.tourMs += dt * 1000;
+    const [[atMs, view], ...rest] = this.stops;
+    if (this.tourMs < atMs) return;
+    this.look(view);
+    this.stops = rest;
   }
 
   /** The view it is in, once more: what it looks at has moved. Nothing after a turn or a zoom by hand. */
@@ -189,6 +236,7 @@ export class LiveView {
 
   private lookAt(name: string | null, pose: ViewPose, from: number | null) {
     this.before = null;
+    this.stops = [];
     this.view.look(pose, from);
     this.viewName = name;
     this.swaying = name === this.subject!.start;
@@ -196,8 +244,8 @@ export class LiveView {
   }
 
   /**
-   * A view for as long as the page points at something in it. Nothing moves if one sees it already, from
-   * whatever side. `glanceBack` ends it, `stay` keeps it; so does turning, zooming or picking a view.
+   * A view for as long as the page is about something in it. Nothing moves if one sees it already, from
+   * whatever side. `glanceBack` ends it; turning, zooming or picking a view keeps what one sees then.
    */
   glance(name: string) {
     const pose = this.subject?.views[name];
@@ -205,10 +253,6 @@ export class LiveView {
     const before = { name: this.viewName, pose: this.view.save() };
     this.look(name);
     this.before = before;
-  }
-
-  stay() {
-    this.before = null;
   }
 
   glanceBack() {
@@ -232,6 +276,7 @@ export class LiveView {
 
   private byHand() {
     this.before = null;
+    this.stops = [];
     this.viewName = null;
     this.swaying = false;
     this.onView?.(null, this.view.to.zoom > CLOSE_FROM);
@@ -258,7 +303,10 @@ export class LiveView {
   }
 
   private placeCamera() {
-    const { camera, width, height, room } = this;
+    const { camera, width, height, room, place } = this;
+    // It cuts the picture itself, in each frame.
+    if (place.active) return;
+    camera.fov = FOV;
     camera.aspect = width / height;
     camera.setViewOffset(width, height, (room.right - room.left) / 2, (room.bottom - room.top) / 2, width, height);
   }
@@ -275,6 +323,7 @@ export class LiveView {
   private step(dt: number, now: number) {
     const { subject, view, turn, shift } = this;
     if (!subject) return;
+    this.goOn(dt);
     this.moving = view.step(dt);
     this.swayShare += ((this.swaying && !view.still ? 1 : 0) - this.swayShare) * (1 - Math.exp(-SWAY_EASE * dt));
     this.swayTime += dt;
@@ -287,13 +336,21 @@ export class LiveView {
   }
 
   draw() {
-    const { subject, view: { at }, camera, turn, shift, renderer } = this;
+    const { subject, view: { at }, camera, turn, shift, renderer, place } = this;
     // Only play changes these, for a gun and arms before his own eyes, and sets them before each of its frames.
     viewModelScale.value = 1;
     viewModelArms.value.set(1, 1);
     viewModelDepth.value = 1;
     if (!subject) {
       renderer.clear();
+      return;
+    }
+    if (subject.ground) subject.ground.visible = !place.active;
+    if (place.active) {
+      turn.rotation.y = place.turn;
+      shift.position.set(0, 0, 0);
+      place.aim(camera);
+      this.renderHanded(subject);
       return;
     }
     turn.rotation.y = at.yaw + Math.sin((this.swayTime * Math.PI * 2) / SWAY_SECONDS) * subject.sway * this.swayShare;
@@ -304,7 +361,20 @@ export class LiveView {
     camera.near = Math.max(0.02, distance - 2.2);
     camera.far = distance + 3;
     camera.updateProjectionMatrix();
+    this.renderHanded(subject);
+  }
+
+  private renderHanded({ root, handed }: Subject) {
+    const { camera } = this;
+    if (!handed || gunSide.value === 1) {
+      this.render(this.scene, camera);
+      return;
+    }
+    root.scale.x = -1;
     this.render(this.scene, camera);
+    // Whoever works on his bones finds them as they are.
+    root.scale.x = 1;
+    root.updateMatrixWorld(true);
   }
 
   private render(scene: THREE.Scene, camera: THREE.Camera) {
@@ -450,6 +520,7 @@ export class LiveView {
     this.attach(null);
     this.stop.abort();
     this.clear();
+    this.place.dispose();
     this.sky.dispose();
     this.sun.dispose();
     if (this.lookup) letGoOfLookup(this.renderer, this.lookup);

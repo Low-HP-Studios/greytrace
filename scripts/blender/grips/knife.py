@@ -169,6 +169,69 @@ def closed(hand, scale, triangles, ring):
                 f"{grip.deep(bones):.1f} mm deep, cost {grip.cost:.0f}")
 
 
+# The turn from G to H of the grip that takes it out of the other hand: blade past the thumb, the edge where the knuckles look.
+TO_TAKEN = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)
+
+
+def taken_spec(low, high, pitch):
+    """All four fingers round the grip, which reaches from `low` (the ring) to `high` (the collar). Nothing goes through the ring."""
+    middle = (low + high) / 2 + 0.002
+    return {
+        "fingers": (-0.36, -0.02, 0.93), "palm": (0.90, 0.0, 0.42),
+        "place": ("knuckles", (-0.014, middle, -0.010)),
+        "bend": {"Thumb": (46, 0, 0, 14, 18), "Index": (2, 54, 80, 50), "Middle": (1, 57, 82, 54), "Ring": (0, 58, 80, 48), "Pinky": (-3, 56, 74, 42)},
+        "touch": {"heel": 0.4, "knuckles": 0.8, "Index2": 0.8, "Index3": 0.8, "Middle2": 1.0, "Middle3": 0.9, "Ring2": 1.0, "Ring3": 0.9, "Pinky3": 0.5, "Thumb3": 0.5},
+        "at": [("Thumb3", (0.014, middle + 1.1 * pitch, 0.014), 0.25)],
+        "mind": 0.06,
+    }
+
+
+# Places in a triangle, in sixths of its corners.
+BETWEEN = ((2, 2, 2), (3, 3, 0), (0, 3, 3), (3, 0, 3), (4, 1, 1), (1, 4, 1), (1, 1, 4))
+
+
+class TakenGrip(KnifeGrip):
+    """Without a finger in the ring."""
+
+    def __init__(self, hand, spec, whole, scale):
+        super().__init__(hand, spec, whole, whole, scale, {"y": 0, "z": 0, "hole": 1, "half": 1, "play": 1})
+        self.through[:] = False
+
+    def _ring_rub(self, bones):
+        return np.zeros(3)
+
+    def _between(self, bones):
+        """How far outside (mm) the skin between its own points is: the web of the thumb has large triangles, and an edge of the collar goes in there unseen."""
+        skin = self.hand.skin(bones)[self.hand.faces]
+        return super().distance(np.concatenate([np.einsum("i,nij->nj", np.array(share) / 6, skin) for share in BETWEEN])) * MM
+
+    def residuals(self, x):
+        return np.concatenate([super().residuals(x), 2.5 * self.strict * np.maximum(0, -self._between(self.bones(x)) - 0.5)])
+
+    def _ring_axis(self, bones):
+        return np.zeros(3)
+
+    def faults(self):
+        out = super().faults()
+        if self._crossing(self.bones(self.x), "Index")[2] * MM < 3:
+            out.append("Index closes behind the grip, not round its front")
+        return out
+
+
+def taken(hand, scale, triangles, ring, collar):
+    """As the other hand takes it while the ring is still on a finger."""
+    turn = TO_TAKEN
+    pitch = np.linalg.norm(hand.joint_rest("Index", 1) - hand.joint_rest("Pinky", 1)) * hand.size / 3
+    low = (ring["u"] + ring["outer"] / 2) / MM
+    spec = taken_spec(low, collar, pitch)
+    mid = (low + collar) / 2
+    grip = TakenGrip(hand, spec, Fine(triangles @ turn.T, (-0.075, mid - 0.085, -0.075), (0.075, mid + 0.085, 0.075)), scale)
+    grip.solve()
+    bones = grip.bones(grip.x)
+    return Held(hand, turn, np.zeros(3), grip.rotation(grip.x), bones[0][:3, 3], grip.angles(grip.x), grip.faults(),
+                f"{grip.deep(bones):.1f} mm deep, cost {grip.cost:.0f}")
+
+
 def axle(hand, scale, triangles, solid, ring, bends=AXLE, wanted=0.8):
     """The knife on the index finger, its blade towards the thumb's side; it turns about its own +X through the ring's middle.
     The finger comes from the right flat, as in the reverse grip."""

@@ -7,7 +7,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 const require = createRequire(import.meta.url);
 const settled = require("./settled/guns.cjs");
 // What he saved, the newest last.
-const ownerChanges = ["owner-changes", "owner-changes-2", "owner-changes-3"].map((name) => require(`./settled/${name}.json`).changed);
+const ownerChanges = ["owner-changes", "owner-changes-2", "owner-changes-3", "owner-changes-4"].map((name) => require(`./settled/${name}.json`).changed);
 const rules = await loadModule("/src/game/weapons/gun-rules.ts");
 const { getBulletSpeed, WEAPON_CATALOG } = await loadModule("/src/game/weapons/catalog.ts");
 const { ownShape, shapedPath } = await loadModule("/src/game/tuning/recoil-shapes.ts");
@@ -18,11 +18,11 @@ const near = (actual, expected, note) =>
   assert.ok(Math.abs(actual - expected) < 1e-9, `${note}: ${actual}, settled ${expected}`);
 
 test("what he saved is the game's, exactly", () => {
-  assert.deepEqual(ownerChanges.map((changes) => changes.length), [64, 64, 57]);
+  assert.deepEqual(ownerChanges.map((changes) => changes.length), [64, 64, 57, 17]);
   const saved = {};
   for (const { key, rules: wanted } of ownerChanges.flat()) {
     const [first, second] = key.split(".");
-    const id = first === "aimShare" ? second : first;
+    const id = first === "aimShare" || first === "bulletSpeed" ? second : first;
     saved[id] = { ...saved[id], ...wanted };
   }
   // The ring is gone, and with it what it closed to.

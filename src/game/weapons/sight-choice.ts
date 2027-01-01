@@ -78,9 +78,15 @@ export function withLoadoutSight(loadout: WeaponLoadout, id: WeaponId, sight: Si
   return { ...loadout, sights };
 }
 
-/** The sight after this one, round and round; null for a gun without a choice. */
+const ORDER = Object.keys(SIGHT_NAMES) as SightId[];
+const IN_ORDER = perGun((id) => ORDER.filter((sight) => CHOICES[id].includes(sight)));
+
+/** The same choices as the gun menu lists them: on every gun the irons first and its scope last. */
+export const listSights = (id: WeaponId): readonly SightId[] => IRONS_ONLY ? NONE : IN_ORDER[id];
+
+/** The sight after this one in that list, round and round; null for a gun without a choice. */
 export function getNextSight(id: WeaponId, sight: SightId): SightId | null {
-  const choices = getSightChoices(id);
+  const choices = listSights(id);
   return choices.length === 0 ? null : choices[(choices.indexOf(sight) + 1) % choices.length];
 }
 

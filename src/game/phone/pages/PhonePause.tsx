@@ -1,11 +1,12 @@
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { PadPicturePrint } from "../../hud/PadPrint";
+import { type HelpProps, HelpRows } from "../../hud/PlaygroundHud";
 import { ASSIST_NAMES } from "../../input/device-words";
 import { useFocusLayer } from "../../input/focus/use-focus-layer";
 import { useDevice } from "../../input/hands";
 import { ASSIST_STRENGTHS } from "../../input/pad/pad-settings";
 import { REPORT_OPEN } from "../../internal";
-import { openGunRack, resumeSession } from "../../session";
+import { openGunRack, playHasGuns, resumeSession } from "../../session";
 import { ChipField } from "../../settings/pad/ChipField";
 import { SettingsModal } from "../../settings/SettingsModal";
 import { DEFAULT_TOUCH_SETTINGS, getButtonHint, TOUCH_LIMITS, type TouchSettings } from "../../settings/touch/touch-settings";
@@ -24,16 +25,20 @@ import "./phone-pages.css";
 const ASSISTS = ASSIST_STRENGTHS.map((value) => ({ value, label: ASSIST_NAMES[value] }));
 const percent = (part: number) => Math.round(part * 100);
 
-type PhonePauseProps = Omit<ComponentProps<typeof SettingsModal>, "isPauseMenu" | "onClose" | "resumeKey">;
+type PhonePauseProps = Omit<ComponentProps<typeof SettingsModal>, "isPauseMenu" | "onClose" | "resumeKey"> & { help: HelpProps };
 
 export function PhonePause(props: PhonePauseProps) {
-  const { state, saved, mapLabel, onResume, onReturnToLobby, run } = props;
+  const { state, saved, mapLabel, onResume, onReturnToLobby, run, help } = props;
   const { settings: { touch, pad, windowMode }, setSettings, audioVolumes, setAudioVolumes } = saved;
   const [allSettings, setAllSettings] = useState(false);
+  const [showsHelp, setShowsHelp] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const device = useDevice();
   // As he paused: a finger after a key would else move the button away from under itself.
   const [hasEditor] = useState(device === "touch");
+  const [hasGuns] = useState(device !== "mouse" && playHasGuns());
+  /** Two in a row: with an even number before it the last one has a row of its own. */
+  const isBackAlone = (Number(hasGuns) + 1 + (run?.onEnd ? 2 : 1) + Number(hasEditor)) % 2 === 0;
   const setTouch = (part: Partial<TouchSettings>) =>
     setSettings((prev) => ({ ...prev, touch: { ...prev.touch, ...part } }));
   const tilt = useTiltChoice(touch.tilt, setTouch);
@@ -61,17 +66,18 @@ export function PhonePause(props: PhonePauseProps) {
         <button type="button" className="gt-play" onClick={onResume}>
           <span className="gt-play-label">Resume</span>
         </button>
-        {/* The mouse has to be asked for first: with one on the phone, resume and then the rack. */}
-        {device === "mouse" ? null : (
+        {/* The mouse has to be asked for first: with one on the phone, resume and then the gun menu. */}
+        {!hasGuns ? null : (
           <button
             type="button"
             className="gt-btn"
+            style={device === "mouse" ? { visibility: "hidden" } : undefined}
             onClick={() => {
               resumeSession();
               openGunRack();
             }}
           >
-            Gun rack
+            Guns
           </button>
         )}
         <button
@@ -85,19 +91,27 @@ export function PhonePause(props: PhonePauseProps) {
           All settings
         </button>
         {run
+          ? null
+          : (
+            <button type="button" className="gt-btn" aria-pressed={showsHelp} onClick={() => setShowsHelp(!showsHelp)}>
+              {showsHelp ? "Hide help" : "Help"}
+            </button>
+          )}
+        {run
           ? (
             <>
               <button type="button" className="gt-btn" onClick={run.onRestart}>Restart run</button>
-              <button type="button" className="gt-btn" onClick={run.onEnd}>End run</button>
+              {run.onEnd ? <button type="button" className="gt-btn" onClick={run.onEnd}>End run</button> : null}
             </>
           )
           : null}
         {hasEditor ? <button type="button" className="gt-btn" onClick={() => openLayoutEditor(windowMode)}>Edit buttons</button> : null}
-        <button type="button" className={`gt-btn gt-btn--quiet${hasEditor ? "" : " is-wide"}`} onClick={onReturnToLobby}>Back to menu</button>
+        <button type="button" className={`gt-btn gt-btn--quiet${isBackAlone ? " is-wide" : ""}`} onClick={onReturnToLobby}>Back to menu</button>
         {hasEditor && !run ? <p className="gt-pp-hint">{getButtonHint(touch)}</p> : null}
       </div>
 
       <section className={`gt-pp-quick gt-settings-content${REPORT_OPEN ? " has-report" : ""}`} aria-label="Quick settings">
+        {showsHelp && !run ? <div className="gt-pp-help"><HelpRows {...help} /></div> : null}
         {device === "pad"
           ? (
             <>

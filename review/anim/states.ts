@@ -1,7 +1,5 @@
 /**
- * What the character is asked to do, in the player's terms. Every motion
- * (today's clips, the new ones) is driven from these, so both sides of the lab
- * always get the same request at the same moment.
+ * What the character is asked to do, in the player's terms.
  */
 export type MoveDirection = "f" | "fr" | "r" | "br" | "b" | "bl" | "l" | "fl";
 
@@ -45,9 +43,6 @@ const SPEEDS = {
   crouch: { f: 2.7, fr: 2.55, fl: 2.55, r: 2.4, l: 2.4, br: 2.3, bl: 2.3, b: 2.2 },
 } as const;
 
-/** Head travel the new peek is authored for (metres; today's camera moves 0.54). */
-export const PLANNED_PEEK_TRAVEL = 0.4;
-
 export type LabCommand = {
   /** Unit move direction in the aim frame, or 0 / 0 standing still. */
   right: number;
@@ -86,8 +81,6 @@ export type LabState = {
   command: (time: number) => LabCommand;
   /** Of a steady state (m/s); a scene has 0 and moves by its keys. */
   speed: number;
-  /** The lab does not play today's clips for this one. */
-  newOnly?: boolean;
 };
 
 const STILL: LabCommand = {
@@ -151,7 +144,7 @@ function script(
   label: string,
   group: LabState["group"],
   keys: readonly Keys[],
-  options: { seconds?: number; mirror?: string; holdAt?: number; newOnly?: boolean } = {},
+  options: { seconds?: number; mirror?: string; holdAt?: number } = {},
 ): LabState {
   const at = (time: number) => keys.find(({ until }) => time < until) ?? keys[keys.length - 1];
   const yawAt = (time: number) => {
@@ -171,7 +164,7 @@ function script(
   };
   return {
     id, label, group, direction: null, duration: options.seconds ?? SCENE_SECONDS, holdAt: options.holdAt ?? CHANGE_AT_S,
-    mirror: options.mirror ?? id, command, newOnly: options.newOnly, speed: 0,
+    mirror: options.mirror ?? id, command, speed: 0,
   };
 }
 
@@ -259,7 +252,7 @@ const TIMED_SCENES: Record<string, TimedScene> = {
 
 function timedScene(name: string, at: number | null): LabState {
   const { at: usual, label, group, seconds, keys } = TIMED_SCENES[name];
-  return script(at === null ? name : `${name}@${at}`, label, group, keys(at ?? usual), { seconds, newOnly: group !== "Walk" });
+  return script(at === null ? name : `${name}@${at}`, label, group, keys(at ?? usual), { seconds });
 }
 
 /** Numbers in 0..1 that are the same for the same seed (mulberry32). */
@@ -306,7 +299,7 @@ function randomScene(kind: RandomKind, seed: number | null): LabState {
     });
   }
   const id = seed === null ? `random-${kind}` : `random-${kind}@${seed}`;
-  return script(id, RANDOM_LABELS[kind], "Random", keys, { seconds: RANDOM_SECONDS, newOnly: kind === "all" });
+  return script(id, RANDOM_LABELS[kind], "Random", keys, { seconds: RANDOM_SECONDS });
 }
 
 const ARMED_STATES: readonly LabState[] = [
@@ -394,11 +387,11 @@ const ARMED_STATES: readonly LabState[] = [
   script("jump-stop", "Jump, jogging, and stop", "Air", [
     { until: 0.2, go: "f" }, { until: 0.4, go: "f", jump: true }, { until: Infinity },
   ], { seconds: 1.8, holdAt: 0.5 }),
-  script("drop-1", "Off a ledge of 1 m", "Air", dropping(1), { seconds: 1.6, holdAt: 0.45, newOnly: true }),
-  script("drop-3", "Off a ledge of 3 m", "Air", dropping(3), { seconds: 1.8, holdAt: 0.6, newOnly: true }),
+  script("drop-1", "Off a ledge of 1 m", "Air", dropping(1), { seconds: 1.6, holdAt: 0.45 }),
+  script("drop-3", "Off a ledge of 3 m", "Air", dropping(3), { seconds: 1.8, holdAt: 0.6 }),
   script("drop-3-still", "Off a ledge of 3 m, and stand", "Air", [
     { until: 0.2, go: "f", ground: 3 }, { until: Infinity },
-  ], { seconds: 1.8, holdAt: 0.6, newOnly: true }),
+  ], { seconds: 1.8, holdAt: 0.6 }),
   script("slide-crouch", "Slide, then crouched on", "Slide", sliding("f", true), { seconds: 2.6, holdAt: 0.8 }),
   script("slide-stop", "Slide, then crouched", "Slide", sliding(null, true), { seconds: 2.6, holdAt: 0.8 }),
   script("slide-jog", "Slide, then jog", "Slide", sliding("f", false), { seconds: 2, holdAt: 0.8 }),
@@ -418,7 +411,7 @@ function withoutGun(state: LabState, speed = state.id === "sprint" ? EMPTY_SPRIN
   return {
     ...state,
     id: `${FREE}${state.id}`, label: `${state.label}, empty hands`, group: "Empty hands", mirror: `${FREE}${state.mirror}`,
-    newOnly: true, speed,
+    speed,
     command: (time) => {
       const command = state.command(time);
       const same = at.get(command) ?? { ...command, empty: true };

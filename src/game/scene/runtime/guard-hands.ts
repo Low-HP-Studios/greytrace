@@ -1,9 +1,8 @@
 import * as THREE from "three";
 import { createEased, easeTowards, setEased, smoothstep } from "../../anim/ease";
 import type { PunchCue } from "../../anim/punch";
-import { type ArmChain, palmQuaternion, resetArmStretch, solveArmIK } from "./arm-ik";
+import { type ArmChain, palmQuaternion, solveArmIK } from "./arm-ik";
 import type { ShownHand } from "./fist-ways";
-import { HandTurn } from "./hand-turn";
 import { bringShoulder } from "./shoulder-reach";
 import type { StanceSkeleton } from "./weapon-stance";
 
@@ -13,13 +12,13 @@ import type { StanceSkeleton } from "./weapon-stance";
  * does with his legs and his chest does not take the fists out of the picture. A punch starts and ends there
  * (`punch-hand.ts`), a hand on an edge is laid over it (`Parkour.placeFreeArms`).
  *
- * Flat out they pump with the free arms of the body motion or of the clip: as others see it these have them, before his own
+ * Flat out they pump with the free arms of the body motion: as others see it these have them, before his own
  * eyes their beat goes on at the lower edge of the picture. In a slide the right hand is on the ground.
  *
  * With nobody near they do something of their own (`show`, `fist-ways.ts`): it takes the place of the guard by its share,
  * and all the rest of this stays as it is.
  *
- * In a frame: `undo` first of all, `place` once body or clip have the arms. It keeps to the time it is given.
+ * In a frame: `undo` first of all, `place` once the motion has the arms. It keeps to the time it is given.
  */
 const DEG = Math.PI / 180;
 const { clamp, lerp } = THREE.MathUtils;
@@ -71,9 +70,6 @@ const MOST_REACH = 0.95;
 const SLIDE_SECONDS = 0.075;
 const RISES_SECONDS = 0.13;
 const RUN_SECONDS = 0.05;
-/** On Classic: from a gun to the fists, and back; and half the time from one view to the other (seconds). On New `Parkour.keepHands` brings the hands over. */
-const HAND_OVER_SECONDS = 0.18;
-const VIEW_SECONDS = 0.06;
 const BREATHS_PER_SECOND = 0.42;
 const BREATH = 0.0035;
 
@@ -84,9 +80,8 @@ export type GuardBody = {
   readonly turn: THREE.Quaternion;
   yaw: number;
   pitch: number;
-  /** 0-1: seen by himself. `clips`: they have the body (Classic), and nobody has eased that. */
+  /** 0-1: seen by himself. */
   own: number;
-  clips: boolean;
   /** What the steps do to a held thing: right, up, ahead (metres). */
   readonly step: THREE.Vector3;
   /** 0-1: in a run flat out. */
@@ -109,19 +104,11 @@ export type HandsShown = { readonly hands: readonly [ShownHand, ShownHand]; read
 
 /** Reused: whoever asks for the fists fills it in every frame. */
 export const createGuardBody = (): GuardBody => ({
-  eye: new THREE.Vector3(), turn: new THREE.Quaternion(), yaw: 0, pitch: 0, own: 1, clips: false, step: new THREE.Vector3(),
+  eye: new THREE.Vector3(), turn: new THREE.Quaternion(), yaw: 0, pitch: 0, own: 1, step: new THREE.Vector3(),
   dash: 0, sliding: false, inAir: false, verticalSpeed: 0, clears: 0, nowMs: 0, dt: 0, scale: 1,
 });
 
 type Kept = {
-  /** The bones before anything was laid over them, and as a gun and as the fists last had them. */
-  readonly turns: THREE.Quaternion[];
-  readonly gun: THREE.Quaternion[];
-  readonly fist: THREE.Quaternion[];
-  /** Bone by bone from the hold to the fists and back. A fist that cracks its fingers turns on meanwhile, past half a turn from the hold too. */
-  readonly toFist: HandTurn[];
-  readonly toGun: HandTurn[];
-  written: boolean;
   readonly twist: ArmChain["twist"];
   /** Where the shoulder belongs, and how far ahead of it it was last (in the frame of his aim). */
   readonly rest: THREE.Vector3;
@@ -131,11 +118,7 @@ type Kept = {
   readonly bent: THREE.Vector3;
   bends: boolean;
 };
-const createTurns = () => [0, 1, 2, 3].map(() => new THREE.Quaternion());
-const createWays = () => [0, 1, 2, 3].map(() => new HandTurn());
 const createKept = (): Kept => ({
-  toFist: createWays(), toGun: createWays(),
-  turns: createTurns(), gun: createTurns(), fist: createTurns(), written: false,
   twist: { last: Number.NaN, strained: 0, roll: 0, rate: new Float32Array(1) },
   rest: new THREE.Vector3(), lead: new THREE.Vector3(), moved: null, bent: new THREE.Vector3(), bends: false,
 });
@@ -167,44 +150,24 @@ export class GuardHands {
   /** 1 to 0: this much of the way home is left for shoulders that a gun took out of a move. */
   private leadLeft = 0;
   private readonly kept: readonly [Kept, Kept] = [createKept(), createKept()];
-  private skeleton: StanceSkeleton | null = null;
-  /** 1 to 0: this much of the hold on the gun is still on the arms. */
-  private fromGun = 0;
-  /** ... or of the fists, once a gun has them. */
-  private fromFists = 0;
-  private readonly seen = createEased();
   private readonly slides = createEased();
   private readonly runs = createEased();
   private readonly air = createEased();
   private readonly hangs = createEased();
   private readonly clears = createEased();
 
-  /**
-   * Before the clips or the motion write the arms: as they left them. A clip writes only what changes in it, so on Classic
-   * the fists would be taken for its own arms. `written`: the motion has them already in this frame, and all of them.
-   */
-  undo(written = false): void {
-    const { skeleton } = this;
-    if (written) for (const kept of this.kept) kept.written = false;
+  /** First in a frame, before the motion's arms are read: the shoulders are where they belong. */
+  undo(): void {
     for (const kept of this.kept) {
       if (!kept.moved) continue;
       kept.moved.upper.position.copy(kept.rest);
-      resetArmStretch(kept.moved);
       kept.moved = null;
-    }
-    if (!skeleton) return;
-    for (let i = 0; i < 2; i += 1) {
-      const kept = this.kept[i];
-      const chain = i === 0 ? skeleton.left : skeleton.right;
-      if (kept.written && chain) for (let n = 0; n < BONES; n += 1) boneOf(chain, n).quaternion.copy(kept.turns[n]);
-      kept.written = false;
     }
   }
 
   /** Another body, or back to the menu. */
   reset(): void {
     this.undo();
-    this.skeleton = null;
     for (const one of this.kept) {
       one.twist.last = Number.NaN;
       one.bends = false;
@@ -212,7 +175,6 @@ export class GuardHands {
     }
     this.leadLeft = 0;
     for (const one of [this.slides, this.runs, this.air, this.hangs, this.clears]) setEased(one, 0);
-    this.fromGun = this.fromFists = 0;
   }
 
   /**
@@ -236,55 +198,16 @@ export class GuardHands {
     }
   }
 
-  /** On Classic, once a gun has the arms: they come to it out of the fists, and it is from there that they go up again. */
-  giveToGun(skeleton: StanceSkeleton, dt: number): void {
-    this.skeleton = skeleton;
-    this.fromFists = Math.max(0, this.fromFists - dt / HAND_OVER_SECONDS);
-    const stays = smoothstep(this.fromFists);
-    for (let i = 0; i < 2; i += 1) {
-      const chain = i === 0 ? skeleton.left : skeleton.right;
-      const kept = this.kept[i];
-      if (!chain) continue;
-      kept.written = stays > 0;
-      for (let n = 0; n < BONES; n += 1) {
-        const { quaternion } = boneOf(chain, n);
-        kept.turns[n].copy(quaternion);
-        if (stays > 0) kept.toGun[n].turn(quaternion, kept.fist[n], stays);
-        kept.toFist[n].begin();
-        kept.gun[n].copy(quaternion);
-      }
-      if (stays > 0) boneOf(chain, 0).updateMatrixWorld(true);
-    }
-    this.fromGun = 1;
-  }
-
-  /** On Classic, once the knife has the right arm: it comes to it out of the hold on the gun, and it is from there that a gun takes it over. */
-  keepRight({ right }: StanceSkeleton): void {
-    if (!right) return;
-    const kept = this.kept[1];
-    const stays = smoothstep(this.fromGun);
-    for (let n = 0; n < BONES; n += 1) {
-      const { quaternion } = boneOf(right, n);
-      if (stays > 0) kept.toFist[n].turn(quaternion, kept.gun[n], stays);
-      kept.toGun[n].begin();
-      kept.fist[n].copy(quaternion);
-    }
-    if (stays > 0) boneOf(right, 0).updateMatrixWorld(true);
-  }
-
   /** Both fists to their places, over the arms as they are (`wants` 0-1: by how much, and `wantsRight` where that hand has a knife). Their matrices have to be current, and are when this returns. */
   place(skeleton: StanceSkeleton, cue: Readonly<PunchCue>, body: Readonly<GuardBody>, wants = cue.fists, wantsRight = wants): void {
     const { left, right } = skeleton;
     const { dt } = body;
-    if (body.clips && this.fromFists === 1) easeTowards(this.seen, body.own, VIEW_SECONDS, dt);
-    else setEased(this.seen, body.own);
-    const own = clamp(this.seen.value, 0, 1);
+    const own = clamp(body.own, 0, 1);
     easeTowards(this.slides, body.sliding ? 1 : 0, body.sliding ? SLIDE_SECONDS : RISES_SECONDS, dt);
     easeTowards(this.runs, body.dash, RUN_SECONDS, dt);
     const { show } = this;
     this.closed[0] = show ? show.hands[0].shut : 1;
     this.closed[1] = (1 - smoothstep(this.slides.value)) * (show ? show.hands[1].shut : 1);
-    this.fromGun = Math.max(0, this.fromGun - dt / HAND_OVER_SECONDS);
     easeTowards(this.air, body.inAir ? 1 : 0, AIR.seconds, dt);
     easeTowards(this.hangs, body.inAir ? clamp(-body.verticalSpeed * AIR.share, -AIR.most, AIR.most) : 0, AIR.seconds, dt);
     easeTowards(this.clears, body.clears, CLEARS_SECONDS, dt);
@@ -295,18 +218,14 @@ export class GuardHands {
       }
       return;
     }
-    this.skeleton = skeleton;
     _middle.setFromMatrixPosition(left.upper.matrixWorld).add(_joint.setFromMatrixPosition(right.upper.matrixWorld)).multiplyScalar(0.5);
     _seenTurn.setFromAxisAngle(UP, body.yaw).multiply(_pitch.setFromAxisAngle(RIGHT, body.pitch * LOOK_SEEN));
     // Flat out the others see the free arms themselves.
     const share = wants * (1 - clamp(this.runs.value, 0, 1) * (1 - own));
-    this.fromFists = this.leadLeft = 1;
+    this.leadLeft = 1;
     this.one(left, 0, cue, body, share, wants);
     if (wantsRight > 0) this.one(right, 1, cue, body, wantsRight * (share / wants) * (1 - smoothstep(this.slides.value)), wantsRight);
-    else {
-      this.kept[1].twist.last = Number.NaN;
-      this.kept[1].written = false;
-    }
+    else this.kept[1].twist.last = Number.NaN;
   }
 
   private one(chain: ArmChain, i: 0 | 1, cue: Readonly<PunchCue>, body: Readonly<GuardBody>, share: number, wants: number): void {
@@ -316,16 +235,14 @@ export class GuardHands {
     const whole = exact?.weight ?? 0;
     // Flat out, too, the others see it where it is told to be.
     if (exact) share = lerp(share, wants, whole);
-    if (share < 1e-3 && this.fromGun === 0) {
+    if (share < 1e-3) {
       kept.twist.last = Number.NaN;
       return;
     }
-    for (let n = 0; n < BONES; n += 1) kept.turns[n].copy(boneOf(chain, n).quaternion);
-    kept.written = true;
     const { step, scale } = body;
     const shown = exact ? null : told;
     const guards = 1 - (shown?.weight ?? 0);
-    const own = clamp(this.seen.value, 0, 1);
+    const own = clamp(body.own, 0, 1);
     const dash = clamp(this.runs.value, 0, 1);
     const side = i === 0 ? -1 : 1;
     // How far its free arm has swung, -1 behind to 1 ahead.
@@ -394,16 +311,8 @@ export class GuardHands {
     if (!palmQuaternion(chain, _spot, _palm, _hand)) return;
     const { twist } = chain;
     chain.twist = kept.twist;
-    if (share >= 1e-3) solveArmIK(chain, _wrist, _hand, _pole, share);
+    solveArmIK(chain, _wrist, _hand, _pole, share);
     chain.twist = twist;
-    const stays = smoothstep(this.fromGun);
-    for (let n = 0; n < BONES; n += 1) {
-      const { quaternion } = boneOf(chain, n);
-      if (stays > 0) kept.toFist[n].turn(quaternion, kept.gun[n], stays);
-      kept.toGun[n].begin();
-      kept.fist[n].copy(quaternion);
-    }
-    if (stays > 0) boneOf(chain, 0).updateMatrixWorld(true);
   }
 
   /** The shoulder ahead for what the arm is too short for: moves `_joint` along. */
@@ -458,10 +367,4 @@ function add(at: THREE.Vector3, [out, up, ahead]: Spot, side: number, share: num
   at.x += side * out * share;
   at.y += up * share;
   at.z -= ahead * share;
-}
-
-/** The collarbone and the three bones of an arm. */
-const BONES = 4;
-function boneOf({ upper, fore, hand }: ArmChain, n: number): THREE.Object3D {
-  return n === 0 ? upper.parent ?? upper : n === 1 ? upper : n === 2 ? fore : hand;
 }

@@ -16,6 +16,9 @@ export type GlassPlace = Exclude<TouchPlace, "plates"> | "longGun" | "shortGun";
 /** What a finger does. "look" turns the view, "stick" walks. */
 type Job = GlassPlace | "look";
 
+/** What a map without guns has on the glass beside its own two plates. */
+const RUN_PLACES: ReadonlySet<TouchPlace> = new Set(["stick", "more", "pause", "jump", "crouch", "sprint", "lookAround", "view", "help"]);
+
 const RADIANS = Math.PI / 180;
 const STICK_SIZE = READY_LAYOUTS.two.stick?.size ?? 20;
 const OTHER_PEEK: Partial<Record<HandAction, HandAction>> = { peekLeft: "peekRight", peekRight: "peekLeft" };
@@ -65,14 +68,14 @@ export class TouchPlay {
     return TOUCH.perMm * handSettings.touch.size;
   }
 
-  /** The glass between the edges, the settings or the plates are new. */
-  lay(area: GlassArea, plates: readonly Placed<GlassPlace>[] = this.plates) {
+  /** The glass between the edges, the settings or the plates are new. `onlyRuns`: a map without guns, where the buttons for them leave the glass to the view. */
+  lay(area: GlassArea, plates: readonly Placed<GlassPlace>[] = this.plates, onlyRuns = false) {
     const { touch } = handSettings;
     this.area = area;
     this.layout = getTouchLayout(touch, (area.bottom - area.top) / this.perMm);
     if (plates !== this.plates) this.plates.splice(0, this.plates.length, ...plates);
     const place = (buttons: TouchLayout) => (Object.entries(buttons) as [TouchPlace, TouchButton][]).flatMap(([name, spot]) =>
-      (name === "plates" ? [] : [placeSpot<GlassPlace>(name, spot, area, this.perMm, touch.mirror)]));
+      (name === "plates" || (onlyRuns && !RUN_PLACES.has(name)) ? [] : [placeSpot<GlassPlace>(name, spot, area, this.perMm, touch.mirror)]));
     this.sheet = place(getMoreButtons(touch));
     this.placed = [...place(this.layout), ...this.sheet, ...this.plates];
   }

@@ -104,12 +104,10 @@ const GunRow = memo(function GunRow({
  * stands small above it; on a switch they slide past each other. With empty
  * hands both are small: the big one folds up, and its key and name stay put.
  */
-export const GunHud = memo(function GunHud({ keybinds, loadout, pickingGuns }: {
+export const GunHud = memo(function GunHud({ keybinds, loadout }: {
   keybinds: ControlBindings;
   /** For the sights and collections on the guns; which guns they are comes with the ammo. */
   loadout: WeaponLoadout;
-  /** The gun rack is open: other buttons work there. */
-  pickingGuns: boolean;
 }) {
   const { wanted, lastGun, slotA, slotB, wait } = useLoadoutHud();
   // One button takes the other gun, so in play only that one has a picture.
@@ -117,8 +115,7 @@ export const GunHud = memo(function GunHud({ keybinds, loadout, pickingGuns }: {
 
   const placeOf = (slot: WeaponSlotId): RowPlace =>
     slot === wanted ? "held" : slot === lastGun ? "resting" : "above";
-  const buttonOf = (slot: WeaponSlotId): PadPicture | null =>
-    other && pickingGuns ? (slot === "slotA" ? "l1" : "r1") : placeOf(slot) === "above" ? other : null;
+  const buttonOf = (slot: WeaponSlotId): PadPicture | null => placeOf(slot) === "above" ? other : null;
   return (
     <div className="gun-hud" role="group" aria-label="Guns">
       <GunRow

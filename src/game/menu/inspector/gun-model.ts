@@ -13,7 +13,7 @@ import { getGunLook, getModelKey } from "../../weapons/collections";
 import type { FinishId } from "../../weapons/finishes/catalog";
 import { getFinishDetailTexture } from "../../weapons/finishes/detail-texture";
 import { GunFinish, loadModelFinishData } from "../../weapons/finishes/gun-finish";
-import { createGunParts, GunPartAnimator } from "../../weapons/gun-parts";
+import { createGunParts, GunPartAnimator, type GunPartShot } from "../../weapons/gun-parts";
 import { buildGunRig, showSight } from "../../weapons/gun-rig";
 import { IRON_SIGHTS } from "../../weapons/iron-sights";
 import { getOpticPlace } from "../../weapons/optic-places";
@@ -35,8 +35,10 @@ export type MenuGun = {
   dress: (look: GunLook) => Promise<void>;
   /** So that the first paint shows at once. */
   readyFinishes: () => Promise<void>;
-  /** Moves the bolt, slide, pump or cylinder once. */
+  /** One looks at it from all sides, while what it has opens and its bolt, slide, pump or cylinder moves once. */
   work: () => void;
+  /** One pull of the trigger: so many shots, so far apart. */
+  shoot: (shots: number, apartMs: number) => void;
   /** Lying in the page: seen from its right side, barrel to the right. */
   layDown: () => void;
   /** For the hands: barrel +X, as in the weapon group. The caller puts it there. */
@@ -50,6 +52,12 @@ const WORK_RELOAD_MS = 2600;
 const WORK_LEAST_MS = 900;
 /** Cylinder guns have no bolt: they are opened and looked at. */
 const OPENS: readonly WeaponId[] = ["anvil"];
+/** The way round it: its left side, where most guns open, near by, and back (ms). */
+const LOOK_ROUND = [[0, "left"], [1500, "close"], [2900, "right"]] as const;
+/** A shot pushes it back so far (metres) and its muzzle up by so much (radians), and it has settled again after about three of these (ms). */
+const PUSH = { back: 0.022, up: 0.05, settleMs: 55 };
+/** So long after the last shot bolt or pump are home again. */
+const SHOT_ENDS_MS = 1400;
 
 /** Null: a file is missing, or nobody wants it any more. */
 export async function createMenuGun(look: GunLook, view: LiveView, stopped: () => boolean): Promise<MenuGun | null> {
@@ -110,10 +118,32 @@ export async function createMenuGun(look: GunLook, view: LiveView, stopped: () =
   /** null: at rest; NaN: from the next frame on. */
   let workFrom: number | null = null;
   let demoing = false;
+  /** Of a trigger that was pulled; the first is NaN until the next frame. */
+  let fired: { from: number; shots: number; apartMs: number; done: number } | null = null;
+  const nobody = createReloadFrame();
   const rest = () => {
     workFrom = null;
+    fired = null;
     animator.reset();
     lookMotion?.show();
+    hand.position.z = hand.rotation.x = 0;
+  };
+  const fire = (now: number, shooting: NonNullable<typeof fired>) => {
+    if (Number.isNaN(shooting.from)) shooting.from = now;
+    const { from, shots, apartMs } = shooting;
+    const due = Math.min(shots, Math.floor((now - from) / apartMs) + 1);
+    const fresh: GunPartShot[] = [];
+    for (; shooting.done < due; shooting.done += 1) fresh.push({ weaponId: id, pelletIndex: 0, timestamp: from + shooting.done * apartMs });
+    const since = now - from - (due - 1) * apartMs;
+    if (due === shots && since > SHOT_ENDS_MS) {
+      rest();
+      return;
+    }
+    animator.update(parts, now, fresh, due < shots, null);
+    lookMotion?.step(now, nobody, 1 - due / getWeapon(id).magazine, fresh.length > 0, 0);
+    const pushed = Math.exp(-since / PUSH.settleMs);
+    hand.position.z = -PUSH.back * pushed;
+    hand.rotation.x = -PUSH.up * pushed;
   };
 
   const box = new THREE.Box3().setFromObject(rig.root);
@@ -138,6 +168,7 @@ export async function createMenuGun(look: GunLook, view: LiveView, stopped: () =
       close: { yaw: -0.5, tilt: 0.22, zoom: THREE.MathUtils.clamp(length / 0.3, 1.5, 4), focus: [middle.x, middle.y, middle.z] },
     },
     step: (_dt, now) => {
+      if (fired) fire(now, fired);
       if (workFrom === null) return;
       if (Number.isNaN(workFrom)) workFrom = now;
       // First what the collection does, then the action.
@@ -198,8 +229,11 @@ export async function createMenuGun(look: GunLook, view: LiveView, stopped: () =
       rest();
       workFrom = NaN;
       demoing = lookMotion !== null;
-      // The cylinder swings out on the left, and there the belt lies.
-      if (opens) view.look("left");
+      view.tour(LOOK_ROUND);
+    },
+    shoot: (shots, apartMs) => {
+      rest();
+      fired = { from: NaN, shots, apartMs, done: 0 };
     },
     layDown: () => {
       rest();

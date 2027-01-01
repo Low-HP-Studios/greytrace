@@ -18,7 +18,7 @@ import {
   createStanceSkeleton,
   fitGunToReach,
   getChestFrame,
-  resetStanceArmStretch,
+  SHOULDERED_ELBOW_OUT,
   type StanceSkeleton,
   swingGunToReach,
   turnChestForReach,
@@ -107,7 +107,7 @@ export class LabRig {
   private readonly chestQuaternion = new THREE.Quaternion();
   private readonly pistolPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
   private readonly placement: WeaponStancePlacement = {
-    pistolPose: null, chestQuaternion: null, holster: null, firstPersonSprint: 0, step: new THREE.Vector3(),
+    pistolPose: null, chestQuaternion: null, firstPersonSprint: 0, step: new THREE.Vector3(),
   };
   private sprint = 0;
   private fpSprint = 0;
@@ -195,7 +195,6 @@ export class LabRig {
     this.travelled.set(0, command.ground, 0);
     this.passPlayer();
     this.restoreMotion();
-    resetStanceArmStretch(this.skeleton);
     this.driver.settle(this.input);
     this.captureMotion();
     // The hand code eases a few small turns; let them arrive.
@@ -245,7 +244,6 @@ export class LabRig {
     this.sprint = THREE.MathUtils.damp(this.sprint, tier === "sprint" ? 1 : 0, SPRINT_RATE, dt);
     this.fpSprint = THREE.MathUtils.damp(this.fpSprint, tier === "sprint" ? 1 : 0, FP_SPRINT_RATE, dt);
     this.restoreMotion();
-    resetStanceArmStretch(this.skeleton);
     this.driver.step(input, dt);
     this.captureMotion();
   }
@@ -283,12 +281,10 @@ export class LabRig {
   private pose(handDt: number): void {
     const { input, driver, camera, body } = this;
     this.restoreMotion();
-    resetStanceArmStretch(this.skeleton);
     const { aimYaw, aimPitch } = input;
     const height = this.travelled.y;
     body.position.set(0, height, 0);
-    body.rotation.set(0, aimYaw + driver.bodyYaw(input) + CHARACTER_YAW_OFFSET, 0);
-    driver.adjust?.(input);
+    body.rotation.set(0, aimYaw + CHARACTER_YAW_OFFSET, 0);
 
     driver.eye(input, this.eyePose);
     const { right } = this.eyePose;
@@ -332,7 +328,7 @@ export class LabRig {
       : null;
     updateCharacterWeaponMesh(
       gunGroup, guns, null, this.weapon.getSwitchState(now), this.anchor,
-      DEFAULT_GAME_SETTINGS.weaponAlignment, firstPerson, firstPerson ? this.input.aim : 0, camera, "slotA", firstPerson, attach, scale,
+      firstPerson, firstPerson ? this.input.aim : 0, camera, "slotA", firstPerson, attach, scale,
       placement,
     );
     beginStanceFrame(handDt);
@@ -351,8 +347,7 @@ export class LabRig {
       );
       if (shouldered) swingGunToReach(skeleton, gun, gunGroup, attach, scale, null, targets, THIRD_PERSON_MAX_SWING);
     }
-    const keepElbows = !firstPerson && shouldered ? (gun.stance === "heavy" ? 0.3 : 1) : 0;
-    applyStanceArmIK(skeleton, gun.stance, targets, 1, 1, keepElbows);
+    applyStanceArmIK(skeleton, gun.stance, targets, 1, 1, !firstPerson && shouldered ? SHOULDERED_ELBOW_OUT : undefined);
   }
 
   /** The head is taken away only for the player's own view. */

@@ -46,7 +46,7 @@ export const FEEL = {
   /** Above every gun's own "weak", so it comes through a spray. */
   kill: { strong: 0.25, weak: 1, ms: 45 },
   headKill: { strong: 0.45, weak: 1, ms: 70 },
-  /** Kills of one shot: this far apart and this many, like their sound. */
+  /** Kills of one shot: this far apart and this many. */
   kills: { apartMs: 70, most: 3 },
   /** What a reload's touches feel like; `CUE_TOUCH` says which is which. */
   reload: {
@@ -60,7 +60,10 @@ export const FEEL = {
   slideWithoutPush: { strong: 0.15, weak: 0.1, ms: 60 },
   /** Times how good the kick was. */
   wallKick: { strong: 0.45, weak: 0.3, ms: 45 },
-  ledgeThrow: { strong: 0.35, weak: 0.2, ms: 60 },
+  /** A perfect boost; a good one is half of it, as its `quality` says. */
+  ledgeThrow: { strong: 0.6, weak: 0.4, ms: 80 },
+  /** The arcs of the boost's sign turn gold: a tick, far under the throw that may follow. */
+  ledgeMoment: { strong: 0, weak: 0.3, ms: 20 },
   jumpPad: { strong: 0.5, weak: 0.3, ms: 140 },
   /** 3, 2, 1 and Go of a challenge. */
   count: { strong: 0, weak: 0.3, ms: 20 },
@@ -217,7 +220,9 @@ export function moveFeel(event: FeltMove, out: Buzz): boolean {
       share = clamp(event.quality, 0, 1);
       break;
     case "jumped":
-      if (event.boosted) felt = FEEL.ledgeThrow;
+      if (!event.boosted) break;
+      felt = FEEL.ledgeThrow;
+      share = clamp(event.quality, 0, 1);
       break;
     case "padLaunched":
       felt = FEEL.jumpPad;

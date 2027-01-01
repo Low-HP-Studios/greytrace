@@ -9,7 +9,7 @@ const LONG_AGO = 1e3;
 
 /**
  * How he goes while the knife is in his hand: what the way he carries it, its tricks and its strikes may go by. GameplayRuntime
- * writes the first part once per live frame, `step` works out the rest from the time it is given. The same on New and Classic.
+ * writes the first part once per live frame, `step` works out the rest from the time it is given.
  */
 export class KnifeStance {
   // ── Written, at once ──
@@ -22,7 +22,7 @@ export class KnifeStance {
   /** Over the ground, also in the air and in a slide; and up (m/s). */
   speed = 0;
   verticalSpeed = 0;
-  /** Of his steps, 0 to 1 for two of them: at 0 the left foot comes down, at 0.5 the right one. Stands still when he does, and on Classic. */
+  /** Of his steps, 0 to 1 for two of them: at 0 the left foot comes down, at 0.5 the right one. Stands still when he does. */
   stride = 0;
 
   // ── Worked out ──

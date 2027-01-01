@@ -1,18 +1,20 @@
 import { isPhone } from "../phone/phone-profile";
-import { type ChangeEvent, type ReactNode, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
+import { type ReactNode, useMemo, useState } from "react";
 import { CHALLENGES } from "../challenges/challenges";
 import { ScoreBars } from "../challenges/ScoreBars";
 import { ASSIST_NAMES, assistNote, DEVICE_NAMES } from "../input/device-words";
 import type { Device } from "../input/hands";
+import { PlainButton } from "../menu/kit/Buttons";
+import { PageHead, Panel } from "../menu/kit/Pieces";
 import { stepOnArrow } from "../menu/step-on-arrow";
 import { getWeapon } from "../weapons/catalog";
 import { bestOf, type CareerData, countRuns, dayOf, getRecord, type Kind, wasReset } from "./career-data";
 import {
-  askToReplace,
+  CHART_DAYS,
   count,
   dayChart,
   daysPlayed,
+  ENOUGH_FOR_DAY,
   ENOUGH_FOR_KIND,
   favouriteKind,
   type GunRow,
@@ -25,7 +27,7 @@ import {
   tenths,
   weekTrend,
 } from "./career-numbers";
-import { careerOf, type CareerProblem, useCareer } from "./career-store";
+import { careerOf, type CareerProblem, hasNumbersIn, useCareer } from "./career-store";
 import { whyNotCounted } from "./counting";
 import { DayChart } from "./DayChart";
 import { DeviceSwitch } from "./DeviceSwitch";
@@ -35,15 +37,15 @@ import "../menu/career.css";
 /** What the player's own shots add up to. No points, no levels: only what he can check himself. */
 
 const KIND_NAMES: readonly { id: Kind; name: string }[] = [
-  { id: "standing", name: "Standing targets" },
-  { id: "moving", name: "Moving bots" },
+  { id: "standing", name: "Standing robots" },
+  { id: "moving", name: "Moving robots" },
   { id: "air", name: "Drones" },
 ];
 
 const PROBLEMS: Record<CareerProblem, string> = {
   broken: "Your saved numbers could not be read. They are kept aside, and counting starts over.",
   newer: "These numbers are from a newer version of the game. Nothing is saved over them.",
-  full: "Your browser has no room to save this. Use Save to file.",
+  full: "Your browser has no room to save this. Save it to a file, under Guest.",
 };
 
 const NONE = "--";
@@ -59,12 +61,13 @@ export function CareerPage({ onShowChallenges }: { onShowChallenges: () => void 
   const kindName = KIND_NAMES.find(({ id }) => id === kind)?.name ?? "";
   const chart = useMemo(() => dayChart(data, kind, today), [data, kind, today]);
   const numbers = kindNumbers(data, kind);
+  const hasFew = chart?.bars.some(({ few }) => few);
 
   return (
     <section className="gt-cr" aria-labelledby="gt-career-title">
       <CareerHead device={device} devices={devices} onDevice={setDevice} data={data} today={today} problem={problem} />
 
-      <div className="gt-cr-col">
+      <Panel title="How often you hit" line="Each shot at a robot or a drone counts by itself." className="gt-cr-hits">
         <div
           className="gt-cr-kinds"
           role="radiogroup"
@@ -75,40 +78,28 @@ export function CareerPage({ onShowChallenges }: { onShowChallenges: () => void 
             <KindButton key={id} id={id} name={name} data={data} today={today} picked={id === kind} onPick={setKind} />
           ))}
         </div>
+        <DayChart key={kind} chart={chart} today={today} label={kindName} />
+        <p className="gt-cr-note">
+          {chart
+            ? `${kindName}, last ${CHART_DAYS} days${hasFew ? `. Hollow: fewer than ${ENOUGH_FOR_KIND} shots that day` : ""}`
+            : whyNotCounted()
+            ? `${kindName}, last ${CHART_DAYS} days`
+            : `${kindName}, last ${CHART_DAYS} days. A day gets its bar from ${ENOUGH_FOR_DAY} shots on.`}
+        </p>
+        <dl className="gt-cr-facts">
+          <Fact
+            name="Hits to kill"
+            value={orNone(numbers.hitsToKill, tenths)}
+            note={numbers.bestPossible === null ? "" : `best possible ${tenths(numbers.bestPossible)}`}
+          />
+          {kind === "air"
+            ? null
+            : <Fact name="Head hits" value={orNone(numbers.heads, percent)} note={numbers.heads === null ? "" : "of your hits"} />}
+          <Fact name="Kills" value={count(numbers.kills)} />
+        </dl>
+      </Panel>
 
-        <section className="gt-cr-box">
-          <h2 className="gt-display gt-cr-title">
-            Accuracy by day
-            {chart?.dots.some(({ few }) => few)
-              ? <small>Hollow dot: fewer than {ENOUGH_FOR_KIND} shots that day</small>
-              : null}
-          </h2>
-          <div className="gt-cr-days">
-            {chart
-              ? <DayChart key={kind} chart={chart} today={today} label={kindName} />
-              : (
-                <p className="gt-cr-text">
-                  {data.since === today
-                    ? `Your line starts on your second day.${whyNotCounted() ? "" : " Play whatever you like: every shot at a target counts by itself."}`
-                    : "There is a line here once two of the last 14 days have at least 10 shots at these targets."}
-                </p>
-              )}
-            <dl className="gt-cr-facts">
-              {kind === "air"
-                ? null
-                : <Fact name="Head hits" value={orNone(numbers.heads, percent)} note={numbers.heads === null ? "" : "of hits"} />}
-              <Fact
-                name="Hits to kill"
-                value={orNone(numbers.hitsToKill, tenths)}
-                note={numbers.bestPossible === null ? "" : `best possible ${tenths(numbers.bestPossible)}`}
-              />
-              <Fact name="Kills" value={count(numbers.kills)} />
-            </dl>
-          </div>
-        </section>
-
-        <GunTable key={kind} data={data} kind={kind} kindName={kindName} />
-      </div>
+      <GunTable key={kind} data={data} kind={kind} kindName={kindName} />
 
       <BestScores device={device} data={data} today={today} onShowChallenges={onShowChallenges} />
     </section>
@@ -123,97 +114,51 @@ function CareerHead({ device, devices, onDevice, data, today, problem }: {
   today: string;
   problem: CareerProblem | null;
 }) {
-  const career = careerOf(device);
   const assist = useAssistOf(device);
   /** With others beside it, it has to be told whose. */
   const whose = devices.length > 1 ? `${DEVICE_NAMES[device].toLowerCase()} ` : "";
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [asked, setAsked] = useState<"startOver" | CareerData | null>(null);
-
-  const saveToFile = () => {
-    const url = URL.createObjectURL(new Blob([career.exportText()], { type: "application/json" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = career.exportName();
-    link.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const readFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
-    if (!file) return;
-    const read = career.readFile(await file.text().catch(() => ""));
-    // The same file can be picked again.
-    input.value = "";
-    if (read) setAsked(read);
-    else toast.error("This file holds no career numbers of this game.", { description: "Nothing was changed." });
-  };
-
-  const answer = (yes: boolean) => {
-    if (yes && asked === "startOver") {
-      career.startOver();
-    } else if (yes && asked) {
-      if (career.replaceWith(asked as CareerData)) toast.success("Career loaded from the file.");
-    }
-    setAsked(null);
-  };
-
+  const [asked, setAsked] = useState(false);
   const days = daysPlayed(data);
   // It changes only during play, so not while this page is open.
   const notCounted = whyNotCounted();
   return (
     <header className="gt-cr-head">
-      <h1 id="gt-career-title" className="gt-display">Career</h1>
-      <div className="gt-cr-since">
-        <DeviceSwitch
-          device={device}
-          devices={devices}
-          onPick={(next) => {
-            setAsked(null);
-            onDevice(next);
-          }}
-        />
+      <PageHead id="gt-career-title" title="Career">
         {data.seconds === 0
-          ? notCounted ? null : <p>Every shot at a target counts from now on.</p>
+          ? notCounted ? null : "Every shot at a robot or a drone counts from now on. "
           : data.since === today
-          ? <p><strong>{playTime(data.seconds)}</strong> on the range, since today.</p>
+          ? <><b>{playTime(data.seconds)}</b> on the range, since today. </>
           : (
-            <p>
-              <strong>{playTime(data.seconds)}</strong> on the range,{" "}
-              <strong>{count(days)} {days === 1 ? "day" : "days"}</strong> since {longDay(data.since, today)}.
-            </p>
+            <>
+              <b>{playTime(data.seconds)}</b> on the range, <b>{count(days)} {days === 1 ? "day" : "days"}</b>{" "}
+              since {longDay(data.since, today)}.{" "}
+            </>
           )}
-        {assist ? <p>{assist === "off" ? "Without aim assist." : `With aim assist ${ASSIST_NAMES[assist]}.`}</p> : null}
-        {notCounted ? <p className="gt-cr-problem">Nothing counts right now: {notCounted}.</p> : null}
-        {problem ? <p className="gt-cr-problem" role="status">{PROBLEMS[problem]}</p> : null}
-      </div>
+        {assist ? assist === "off" ? "Without aim assist." : `With aim assist ${ASSIST_NAMES[assist]}.` : null}
+      </PageHead>
       {asked
         ? (
-          <div className="gt-cr-data gt-cr-question" role="alertdialog" aria-label="Are you sure?">
-            <p>
-              {asked === "startOver"
-                ? `Delete all ${whose}numbers and best scores? This cannot be undone.`
-                : askToReplace(asked, whose)}
-            </p>
-            <button type="button" className="gt-btn gt-btn--quiet" onClick={() => answer(true)}>
-              {asked === "startOver" ? "Delete" : "Replace"}
-            </button>
-            <button type="button" className="gt-btn" autoFocus onClick={() => answer(false)}>Keep them</button>
+          <div className="gt-cr-question" role="alertdialog" aria-label="Are you sure?">
+            <p>Delete all {whose}numbers and best scores? This cannot be undone.</p>
+            <PlainButton
+              onClick={() => {
+                careerOf(device).startOver();
+                setAsked(false);
+              }}
+            >
+              Delete
+            </PlainButton>
+            <PlainButton on data-safe autoFocus onClick={() => setAsked(false)}>Keep them</PlainButton>
           </div>
         )
         : (
           <div className="gt-cr-data">
-            <button type="button" className="gt-btn gt-btn--quiet" onClick={saveToFile}>Save to file</button>
-            <button type="button" className="gt-btn gt-btn--quiet" data-needs-mouse onClick={() => fileRef.current?.click()}>
-              Load file
-            </button>
-            <button type="button" className="gt-btn gt-btn--quiet" onClick={() => setAsked("startOver")}>
-              Start over
-            </button>
-            <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(event) => void readFile(event)} />
+            <DeviceSwitch device={device} devices={devices} onPick={onDevice} />
+            {hasNumbersIn(data) || problem ? <PlainButton onClick={() => setAsked(true)}>Start over</PlainButton> : null}
           </div>
         )}
+      {notCounted ? <p className="gt-cr-problem">Nothing counts right now: {notCounted}.</p> : null}
+      {problem ? <p className="gt-cr-problem" role="status">{PROBLEMS[problem]}</p> : null}
     </header>
   );
 }
@@ -237,10 +182,8 @@ function KindButton({ id, name, data, today, picked, onPick }: {
       className={`gt-cr-kind${picked ? " is-picked" : ""}`}
       onClick={() => onPick(id)}
     >
+      <span className="gt-display gt-cr-kind-value">{accuracy === null ? "None" : percent(accuracy)}</span>
       <span className="gt-cr-kind-name">{name}</span>
-      <span className="gt-display gt-cr-kind-value">
-        {accuracy === null ? NONE : <>{Math.round(accuracy * 100)}<small>%</small></>}
-      </span>
       <span className="gt-cr-kind-note">
         {shots === 0
           ? "No shots yet"
@@ -329,13 +272,13 @@ function GunTable({ data, kind, kindName }: { data: CareerData; kind: Kind; kind
   );
 
   return (
-    <section className="gt-cr-box">
-      <h2 className="gt-display gt-cr-title">
-        Guns
-        <small>{rows.length > 0 ? `${kindName}, ${isPhone ? "tap" : "click"} a column to sort` : kindName}</small>
-      </h2>
+    <Panel
+      title="Your guns"
+      line={rows.length > 0 ? `${kindName}. ${isPhone ? "Tap" : "Click"} a column to sort by it.` : kindName}
+      className="gt-cr-gunboard"
+    >
       {rows.length === 0
-        ? <p className="gt-cr-text">No shots at these targets yet.</p>
+        ? <p className="gt-cr-none">A gun gets its line here with its first shot.</p>
         : (
           <table className="gt-cr-guns">
             <thead>
@@ -359,7 +302,7 @@ function GunTable({ data, kind, kindName }: { data: CareerData; kind: Kind; kind
             </tbody>
           </table>
         )}
-    </section>
+    </Panel>
   );
 }
 
@@ -369,37 +312,34 @@ function BestScores({ device, data, today, onShowChallenges }: {
   today: string;
   onShowChallenges: () => void;
 }) {
-  const records = CHALLENGES.map((challenge) => ({ challenge, record: getRecord(data, challenge.id, device) }));
   return (
-    <aside className="gt-cr-box">
-      <h2 className="gt-display gt-cr-title">
-        Best scores
-        {records.some(({ record }) => record) ? <small>last 10 runs</small> : null}
-      </h2>
+    <Panel className="gt-cr-best">
+      <header>
+        <h2 className="gt-display">Best scores</h2>
+        <PlainButton onClick={onShowChallenges}>Go to challenges</PlainButton>
+      </header>
       <div className="gt-cr-runs">
-        {records.map(({ challenge: { id, name }, record }) => {
+        {CHALLENGES.map(({ id, name }) => {
+          const record = getRecord(data, id, device);
           const best = bestOf(record);
           const runs = countRuns(record);
           const day = best ? dayOf(new Date(best.run.at)) : today;
           return (
-            <div key={id} className="gt-cr-run">
-              <span className="gt-display gt-cr-run-name">{name}</span>
-              <span className="gt-display gt-cr-run-score">{best ? count(best.run.score) : NONE}</span>
+            <div key={id}>
+              <b className="gt-display">{best ? count(best.run.score) : "None"}</b>
+              <span className="gt-cr-run-name">{name}</span>
               <span className="gt-cr-run-note">
                 {best
                   ? `${getWeapon(best.gun).name}${assistNote(best.run.help)}, ${day === today ? "today" : shortDay(day)}. ${count(runs)} ${runs === 1 ? "run" : "runs"}`
                   : wasReset(data, id, device)
                   ? "Reset, because the guns have changed"
-                  : "No runs yet"}
+                  : "No run yet"}
               </span>
-              {best && record
-                ? <ScoreBars scores={record.last.map(({ score }) => score)} best={best.run.score} />
-                : null}
+              {best && record ? <ScoreBars scores={record.last.map(({ score }) => score)} best={best.run.score} /> : null}
             </div>
           );
         })}
       </div>
-      <button type="button" className="gt-btn gt-cr-go" onClick={onShowChallenges}>Go to challenges</button>
-    </aside>
+    </Panel>
   );
 }

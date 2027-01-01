@@ -147,7 +147,7 @@ describe("MovementDriver", () => {
   });
 
   test("hard landings dip the eye, and the clip is for someone who stands", () => {
-    const action = { kind: "none", progress: 0, headingYaw: 0 };
+    const action = { kind: "none", progress: 0 };
     for (const [forward, kind] of [[false, "land"], [true, "none"]]) {
       const game = play(floor(), 3);
       if (forward) game.key("KeyW", true);
@@ -158,24 +158,52 @@ describe("MovementDriver", () => {
       }
       assert.ok(landed >= 7, `${landed}`);
       if (forward) game.run(200);
-      game.driver.readAction(action, 0, game.now());
+      game.driver.readAction(action, game.now());
       assert.equal(action.kind, kind);
       if (!forward) assert.ok(game.driver.landingDip(game.now() + 60) > 0.01);
-      game.driver.readAction(action, 0, game.now() + 400);
+      game.driver.readAction(action, game.now() + 400);
       assert.equal(action.kind, "none");
     }
   });
 
-  test("in the three areas nobody gets on anything high, and what stands at the back wall is not run over", async () => {
+  test("a kick off a wall gives the eye a small push and turns nothing, and a teleport takes it away", () => {
+    const wall = createMoveWorld({
+      walkableSurfaces: [{ kind: "slab", ...wide, y: 0 }], bounds: wide,
+      blockingVolumes: [{ center: [0, 2, -3.5], size: [10, 4, 1], noClimb: true }],
+    });
+    const game = play(wall);
+    game.key("KeyW", true);
+    game.key("ShiftLeft", true);
+    game.run(180);
+    const jump = (down) => game.key("Space", down);
+    jump(true);
+    game.run(50);
+    jump(false);
+    let kicked = false;
+    let deepest = 0;
+    game.run(900, (view) => {
+      if (view.wall.touching && !kicked) {
+        kicked = true;
+        jump(true);
+      }
+      if (view.kick.ageS < 0.2) deepest = Math.max(deepest, game.driver.landingDip(game.now()));
+    });
+    assert.ok(kicked && game.driver.view.kick.ageS < 2);
+    assert.ok(deepest > 0.01 && deepest < 0.03, `${deepest}`);
+    game.driver.place(0, 0, 0, 0, false);
+    assert.equal(game.driver.landingDip(game.now()), 0);
+  });
+
+  test("in the three areas nobody gets on anything high, only what is there to be run over is open", async () => {
     const { PRACTICE_MAPS } = await loadModule("/src/game/scene/practice-maps.ts");
-    const { FURNITURE } = await loadModule("/src/game/scene/hall/halls.ts");
+    const { FURNITURE, RUN_PIECES } = await loadModule("/src/game/scene/hall/halls.ts");
     const { boxes } = createMoveWorld({ ...PRACTICE_MAPS.range, bounds: null });
     const open = boxes.filter((box) => !box.noClimb).map((box) => box.maxY);
     assert.ok(boxes.length > 20 && Math.max(...open) <= 1.6, `${Math.max(...open)}`);
     assert.ok(boxes.some((box) => box.maxY === 1.1 && !box.noClimb), "the low cover stays open");
-    const things = boxes.filter((box) => box.noAutoOver);
-    assert.equal(things.length, FURNITURE.length);
-    assert.ok(things.every((box) => box.noClimb && box.minZ > 7));
+    const at = ({ minX, minZ, height }) => boxes.find((box) => Math.abs(box.minX - minX) < 1e-9 && Math.abs(box.minZ - minZ) < 1e-9 && Math.abs(box.maxY - height) < 1e-9);
+    for (const thing of FURNITURE) assert.ok(at(thing).noClimb, thing.kind);
+    for (const piece of RUN_PIECES) assert.equal(Boolean(at(piece).noClimb), piece.kind === "wall", piece.kind);
   });
 
   test("falling out of the map is told once", () => {

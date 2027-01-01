@@ -2,11 +2,11 @@ import type { WeaponSlotId } from "../../Weapon";
 import type { WeaponId, WeaponLoadout } from "../../weapons/catalog";
 import { LOADOUT_SLOT } from "./rack-places";
 
-/** Which gun the panel of the rack shows, and so which gun V means. */
+/** Which gun the gun menu tells about, and so which gun V means. */
 export type RackLook = {
   /** The gun under the mouse or the arrow keys. */
   gun: WeaponId | null;
-  /** What the panel shows when no gun is looked at. */
+  /** The gun of this slot when no gun is looked at. */
   slot: WeaponSlotId;
   /** The mouse has had its say in this cell, or a key was pressed since: it must leave the cell first. */
   mouseSpent: boolean;
@@ -19,9 +19,7 @@ export type RackLookEvent =
   | { type: "mouseLeaveWall" }
   /** A click on a gun, or the arrow keys. */
   | { type: "look"; gun: WeaponId }
-  /** A carried gun: taken in hand, or its button in the panel. */
-  | { type: "showSlot"; slot: WeaponSlotId }
-  /** A key that leaves the gun looked at as it is: V, or U for a sight. */
+  /** A key that leaves the gun looked at as it is: V. */
   | { type: "key" };
 
 export const RACK_LOOK_START: RackLook = { gun: null, slot: "slotA", mouseSpent: false };
@@ -43,8 +41,6 @@ export const stepRackLook = (look: RackLook, event: RackLookEvent): RackLook => 
       return look.gun ? { ...look, gun: null } : look;
     case "look":
       return { ...look, gun: event.gun, mouseSpent: true };
-    case "showSlot":
-      return { gun: null, slot: event.slot, mouseSpent: true };
     case "key":
       return look.mouseSpent ? look : { ...look, mouseSpent: true };
   }

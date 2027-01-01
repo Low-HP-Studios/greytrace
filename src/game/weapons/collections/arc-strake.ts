@@ -14,7 +14,7 @@ export const look: GunLook = {
   line: "New plates, sounds and reload. Shoots exactly like the normal gun.",
   model: "/assets/weapons/strake/gt_wpn_arc_strake.glb",
   sounds: "/assets/audio/weapons/arc-strake/",
-  killSound: "squash",
+  hitSound: "squash",
   light: { from: -0.13, to: 0.176 },
   // From the magazine forward: two scales over it lift like gills, then the long plate drops from the lit line.
   plates: [

@@ -1,3 +1,4 @@
+import { BLOOD } from "../scene/runtime/shot-fx/blood";
 import { BULLET_INSTANT_METRES } from "../scene/scene-constants";
 import { TARGET_RULES } from "../target-health";
 import { LOWER_MS } from "../weapons/ads";
@@ -201,6 +202,7 @@ function gunGroups(id: WeaponId): TunedGroup[] {
           },
         },
         TARGET_HEALTH_VALUE,
+        BLOOD_VALUE,
       ],
     },
     {
@@ -514,6 +516,18 @@ const TARGET_HEALTH_VALUE: TunedValue = {
   },
 };
 
+const BLOOD_VALUE: TunedValue = {
+  key: "blood",
+  name: "Blood, for all guns and hands",
+  hint: "How much flies off a dummy or a bot. Harder hits and heads always throw more. 0 is none.",
+  unit: "%", min: 0, max: 250, step: 5,
+  code: { at: "src/game/scene/runtime/shot-fx/blood.ts: BLOOD.amount", text: () => `amount: ${round(BLOOD.amount, 4)}` },
+  get: () => BLOOD.amount * 100,
+  set: (value) => {
+    BLOOD.amount = value / 100;
+  },
+};
+
 const families: Record<GunFamily, Live<(typeof GUN_FAMILIES)[GunFamily]>> = GUN_FAMILIES;
 const aimSpeedValue = (family: GunFamily): TunedValue => ({
   key: `aimShare.${family}`,
@@ -533,7 +547,7 @@ const AIM_SPEED_VALUES: Record<GunFamily, TunedValue> = {
   far: aimSpeedValue("far"),
 };
 
-const BULLET_SPEEDS = { min: 150, max: 2000, step: 10 };
+const BULLET_SPEEDS = { min: 150, max: 3000, step: 10 };
 const describeFlight = (speed: number) => `${Math.round((40 - BULLET_INSTANT_METRES) / speed * 1000)} ms to 40 m`;
 const todaysFamilySpeed: Record<GunFamily, number> = {
   close: GUN_FAMILIES.close.bulletSpeed, middle: GUN_FAMILIES.middle.bulletSpeed, far: GUN_FAMILIES.far.bulletSpeed,
@@ -564,7 +578,7 @@ const climbTimes = (factor: number) => Object.fromEntries(WEAPON_IDS.map((id) =>
 export const GUNS_TAB: TuningTab = {
   id: "guns",
   name: "Guns",
-  sources: [...WEAPON_IDS.map(getWeapon), ...WEAPON_IDS.map((id) => IRON_SIGHTS[id]), GUN_FAMILIES, TARGET_RULES, shapes, pelletShape],
+  sources: [...WEAPON_IDS.map(getWeapon), ...WEAPON_IDS.map((id) => IRON_SIGHTS[id]), GUN_FAMILIES, TARGET_RULES, BLOOD, shapes, pelletShape],
   groups,
   presets: [
     {

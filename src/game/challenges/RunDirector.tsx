@@ -13,8 +13,8 @@ import { handSettings, onHandSettings } from "../input/hand-settings";
 import { type Device, DEVICES, hands, type OtherDevice } from "../input/hands";
 import { type AssistStrength, strongerAssist } from "../input/pad/pad-settings";
 import { LOADOUT_SLOT, WEAPON_SLOT } from "../hud/rack/rack-places";
-import { getPlaygroundArea } from "../scene/playground/layout";
-import { dropPlaygroundToast, setPlaygroundSection, showPlaygroundToast } from "../scene/playground/playground-store";
+import { getPlaygroundArea, type PlaygroundSectionId } from "../scene/playground/layout";
+import { dropPlaygroundToast, getPlaygroundHud, setPlaygroundSection, showPlaygroundToast } from "../scene/playground/playground-store";
 import type { KeptPlay } from "../scene/runtime/kept-play";
 import { useRangeFrame } from "../scene/runtime/range-frame";
 import type { GameplayRuntimeHandle } from "../scene/runtime/types";
@@ -71,6 +71,8 @@ type Course = {
   count: number;
   isPlaced: boolean;
   beat: number;
+  /** The area he had switched off before its plate was hit: it is off again afterwards. */
+  wasEmpty: PlaygroundSectionId | null;
   outsideSince: number | null;
   /** Something in this run makes it worthless as a score. */
   notSaved: string | null;
@@ -91,6 +93,7 @@ const newCourse = (): Course => ({
   count: 0,
   isPlaced: false,
   beat: -1,
+  wasEmpty: null,
   outsideSince: null,
   notSaved: null,
   device: null,
@@ -126,7 +129,11 @@ export function RunDirector({ kept, runtimeRef, store, loadout }: {
       if (run.phase === "countdown" || run.phase === "running" || isRunCardUp()) dropPlaygroundToast();
       switch (run.phase) {
         case "idle":
+          dropPlaygroundToast();
           store.setCast(null, "all");
+          runtimeRef.current?.cancelTrigger();
+          if (course.wasEmpty) setPlaygroundSection(course.wasEmpty, false);
+          course.wasEmpty = null;
           break;
         case "countdown":
           course.isPlaced = false;
@@ -215,10 +222,11 @@ export function RunDirector({ kept, runtimeRef, store, loadout }: {
     plate: (area) => {
       const challenge = CHALLENGES.find((entry) => entry.area === area);
       if (isRunUp() || !challenge) return false;
+      course.wasEmpty = getPlaygroundHud().sections[challenge.area] ? null : challenge.area;
       startRun(challenge.id, gunInHand(runtimeRef.current, loadoutRef.current, loadoutRef.current.primary));
       return true;
     },
-  }), [runtimeRef]);
+  }), [course, runtimeRef]);
 
   useRangeFrame(() => {
     const run = getRun();

@@ -4,7 +4,7 @@
 writes it to the bones: standing and turning on the spot, walking, running, sprinting and
 crouch walking in every direction, peeking, aiming, jumping, landing and sliding.
 
-Three callers use it: the player and the bots, with the setting "Character motion: New"
+Three callers use it: the player and the bots
 (`scene/runtime/player-motion.ts`, `scene/runtime/target-motion.ts`), and the animation lab
 (`/review/anim/`, driver `review/anim/human-driver.ts`). This note is for any caller.
 
@@ -12,7 +12,7 @@ Three callers use it: the player and the bots, with the setting "Character motio
 
 Each bot has a `BotMotion` and each dummy a `DummyMotion` of its own. A dummy has empty
 hands, so it does not use `HumanMotion` but `RelaxedStand`: weight from leg to leg, breath,
-and the arms as the first frame of its idle clip holds them.
+and the arms of a made stand (`stand.json`, by `scripts/blender/make_stand.py`).
 
 - **The pose is put on just before it is drawn,** not in the frame loop. A shot is tested
   against the bones' world matrices, and those have to be the ones the player saw last.
@@ -25,20 +25,16 @@ and the arms as the first frame of its idle clip holds them.
   whole body glides with its root, so far feet slide a little within those frames.
 - The velocity is the way since the last pose over its time, so a foot is back in its place
   on the ground with every pose, at any rate.
-- The fall is still the death clip. The pose the hit found goes over into it in 0.16 s.
+- The fall is a ragdoll (`scene/runtime/target-fall.ts`).
 - `drawnNext` of `HumanBody` saves working out every matrix twice.
 
 ## The player
 
 `PlayerMotion` owns the player's `HumanMotion`. `PlayerController` fills its `frame`, steps
-it and puts the camera on its eye (`placeEye`, `roll`). `GameplayRuntime` leaves clips,
-head and torso turns out while `posing` is true and plays the steps `takeFootstep` reports.
+it and puts the camera on its eye (`placeEye`, `roll`). `GameplayRuntime` plays
+the steps `takeFootstep` reports.
 
-- During play the motion has the body, with a gun and with empty hands. The clips have it only
-  outside play and in the menu. Body and eye go over in 0.2 s, both ways, and what is left of the clips' legs in that time is
-  kept over the ground (`keepFeetUp`, `foot-floor.ts`), low in a slide too. A foot that one of
-  the two poses has in the ground of its own (a clip, or the motion looking down) stays there
-  by that pose's share, or the knee would kick in one frame.
+- The motion has the body, with a gun and with empty hands, all through play.
 - Empty hands: `empty` goes 0 to 1 in 0.12 s half time, and the wrists go from the gun to their
   new place by `Parkour.keepHands`, at most about 10 cm a frame, in the middle of any move too.
   Over a block the free arms are the base and the hand plans of `parkour.ts` lie over them.
@@ -62,8 +58,8 @@ head and torso turns out while `posing` is true and plays the steps `takeFootste
   eye to stay in that hand. The picture is drawn without that shoulder (`armFade` in
   `fp-body.ts`, as down the sights): it would stand in the left of the view. Down the sights
   the gun cannot come back at all, so that shoulder tips after the hand (`tipShoulderToReach`).
-- The keys are eased in every frame (`stepKeys`), also while the clips have the body, and the
-  eye's peek, tilt and crouch come from there both ways. A peek held over a block or let go
+- The keys are eased in every frame (`stepKeys`), and the eye's peek, tilt and crouch come
+  from there. A peek held over a block or let go
   on landing goes on as anywhere else.
 - V moves the camera and nothing else at once. Body and gun hang from the eye (`ownEye` in
   `player-motion.ts`), never from the camera, which is still on its way. The body goes under the
@@ -75,8 +71,6 @@ head and torso turns out while `posing` is true and plays the steps `takeFootste
   it. The arms are solved after it, so hands on the gun stay on it and a hand on an edge on that.
 - The camera comes into the head through the neck. What it has not passed yet sinks out of the
   picture (`arrive` in `fp-body.ts`); gun and hands are ahead of the eye and stay whole.
-- With the setting on Classic nothing of this runs. Only the arms of `free-arms.ts` lie over the
-  clips that hold a rifle which is not there (`scene/runtime/classic-arms.ts`).
 
 ## Setting up
 
@@ -88,8 +82,8 @@ const easing = new StanceEasing();
 
 - `model` is a `gt_rig` body, scaled to the game's height, with its feet at y 0 of its
   parent and no rotation of its own. The parent (the player group) carries place and yaw.
-- `fingers` is bone name to local rotation, how the hand closes. The lab takes it from the
-  first frame of our own `rifleIdle`. There is no runtime finger fitting.
+- `fingers` is bone name to local rotation, how the hand closes. Bots have the
+  made grip of their rifle (`weapons/grips`), the player's fingers are `GripFingers`' work.
 - One `HumanMotion` per character. Nothing is shared between two of them.
 
 ## Inputs, every frame
@@ -122,10 +116,6 @@ head. `sprint` is 0 while crouched, sliding or aiming. A value that jumps by mor
 in one frame is blended over, but that is a net, not a way to work. `lean` has no such net:
 the body keeps to it in every frame, also while one motion goes over to another.
 
-**From `AnimationInput`** (phase 2 blueprint): the velocities, `verticalSpeed`, `grounded`,
-`aimYaw`, `aimPitch` and `slide.active` fit as they are (`slide.active` only without the
-`recover` phase). The eased ones come from `StanceEasing`.
-
 ## Frames of reference
 
 - The pose is in the body frame: +X the body's left, +Y up, +Z forward, metres and radians,
@@ -143,8 +133,8 @@ the body keeps to it in every frame, also while one motion goes over to another.
 
 1. Step the player and the weapon.
 2. Place the parent and turn it to the aim.
-3. Reset the arm stretch of the hand code (`resetStanceArmStretch`), as today.
-4. `easing.step(keys, dt)`, fill the input, `motion.update(input, dt)`. Clip mixers do not run.
+3. Nothing to put back: no bone ever changes its length.
+4. `easing.step(keys, dt)`, fill the input, `motion.update(input, dt)`.
 5. Put the camera on the eye, then `placeFirstPersonBody`.
 6. Place the gun, fit it to reach, and run the hand IK, as today.
 
@@ -185,26 +175,11 @@ blends. The next update stands in its pose at once. Call them
 
 Do not reset on a weapon switch, a change of view, a pause or a jump.
 
-## Between the old clips and this motion
-
-Only one of the two may write the bones of a character in a frame.
-
-- **To this motion:** `mixer.stopAllAction()`, stop calling `mixer.update`, turn the parent
-  to the aim, then `reset`, `snap` and `update`.
-- **Back to clips:** `reset`, start the wanted action afresh (`reset().play()`), then update
-  the mixer. A mixer only writes values that changed since it last wrote them, so one that
-  was merely paused leaves bones where this motion put them. Hence the full stop above.
-- **Without a jump:** keep the bones' local rotations and the hips' position of the last
-  frame; for 0.2 s, after each update and before the gun is placed, turn every bone from the
-  kept rotation to the new one with a share going 1 to 0. Before the clips move the bones
-  again, put back what they wrote themselves. `PlayerMotion` does this. Feet slide in that time,
-  and may go into the floor: `keepFootOverFloor` bends such a leg until its foot is out.
-
 ## Cost
 
 About 0.013 ms standing or sliding, 0.018 in the air and 0.03 moving, per body and update, in
 Chrome on the owner's PC. No objects are made per frame. With the arms and all, a bot is about
-0.05 ms a pose; clips with the same hands were about 0.02.
+0.05 ms a pose.
 
 ## Files
 
@@ -221,5 +196,5 @@ Chrome on the owner's PC. No objects are made per frame. With the arms and all, 
 | `knife.ts` | The same for a strike with the knife: its numbers for each of the four (`KNIFE_LOOK`), and `writeKnife` for what they do not say |
 | `relaxed-stand.ts` | At ease with empty hands (range dummies) |
 | `stance-easing.ts`, `ease.ts` | Easing of the keys; springs |
-| `foot-floor.ts` | Lifts a foot out of the floor after another pose was laid over this one; `raiseFoot` puts a foot on the step it is over |
+| `foot-floor.ts` | `raiseFoot` puts a foot on the step it is over, `pointFoot` one that does not reach on its toes |
 | `human-pose.ts`, `human-body.ts` | The pose as numbers; putting it on the bones |

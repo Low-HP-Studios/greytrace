@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { FALL_PUSH } from "../../../sim/ragdoll/ragdoll-data";
 import type { AudioManager } from "../../Audio";
-import type { SkinKillSoundId } from "../../audio/kill-sounds";
+import type { SkinHitSoundId } from "../../audio/hit-sounds";
 import { shotLedger } from "../../career/shot-ledger";
 import { feel } from "../../feel/feel";
 import { showHit } from "../../hud/hit-events";
@@ -14,6 +14,7 @@ import { TRACER_CAMERA_START_OFFSET } from "../scene-constants";
 import { notifyBulletHit, raycastBulletWorld, resolveShotDamage } from "./ballistics";
 import { recordHit, recordLanding, recordShot } from "./behaviour-probe";
 import { type Bullet, type BulletHost, BulletPool, type BulletShot } from "./bullets";
+import { mirrorPoint } from "./gun-side";
 import { shotVisuals } from "./shot-visuals";
 import { strikeTarget } from "./target-fall";
 import { bulletSurfaceOf } from "./shot-fx/bullet-surface";
@@ -31,8 +32,8 @@ export type GunfireGame = {
   getStore: () => TargetStore;
   getHandles: () => Map<string, TargetVisualHandle>;
   getAudio: () => AudioManager;
-  /** The kill sound of the look this gun wears, or null. */
-  getSkinKill: (id: Bullet["weaponId"]) => SkinKillSoundId | null;
+  /** What hits of this gun sound like with the look it wears, or null. */
+  getSkinHit: (id: Bullet["weaponId"]) => SkinHitSoundId | null;
 };
 
 const _rest = createRestPlace();
@@ -90,7 +91,7 @@ export class Gunfire implements BulletHost {
 
   /** Once per frame, after this frame's shots: the trails that still hang on `muzzle` go with it. Null: no gun is drawn. */
   holdTrails(muzzle: THREE.Object3D | null, camera: THREE.Camera, nowMs: number): void {
-    if (muzzle && shotVisuals.holdsMuzzle(nowMs)) shotVisuals.followMuzzle(muzzle.getWorldPosition(_muzzle), camera, nowMs);
+    if (muzzle && shotVisuals.holdsMuzzle(nowMs)) shotVisuals.followMuzzle(mirrorPoint(muzzle.getWorldPosition(_muzzle)), camera, nowMs);
   }
 
   /** Once per frame, after this frame's shots and after the targets have moved. */
@@ -116,11 +117,11 @@ export class Gunfire implements BulletHost {
     return null;
   }
 
-  /** What a kill shows on top of the hit; `weaponId` null: by hand. A drone breaks apart by itself. */
-  bringDown(hit: TargetRaycastHit, weaponId: Bullet["weaponId"] | null, nowMs: number): void {
+  /** What a kill shows after its hit. A drone breaks apart by itself. */
+  bringDown(hit: TargetRaycastHit, nowMs: number): void {
     const target = this.getTarget(hit.id);
     if (!target || target.kind === "drone") return;
-    shotVisuals.bringDown(weaponId, this.getHandle(hit.id), hit, this.game.getStore().returnsAfter(target), nowMs);
+    shotVisuals.bringDown(this.getHandle(hit.id), hit, this.game.getStore().returnsAfter(target), nowMs);
   }
 
   /** The mark a hit leaves on a robot; `way` is where it came along. Call it once the store knows of the hit. */
@@ -162,13 +163,12 @@ export class Gunfire implements BulletHost {
         blockedByWorld: false,
       });
     }
-    shotVisuals.hitTarget(weaponId, hit, result?.kind === "drone", nowMs);
-    if (killed) this.bringDown(hit, weaponId, nowMs);
+    shotVisuals.hitTarget(weaponId, this.getHandle(hit.id), hit, bullet.way, result?.kind === "drone", damage, killed, bullet.firedAtMs, nowMs);
+    if (killed) this.bringDown(hit, nowMs);
     const head = hit.zone === "head";
-    audio.playHit(head ? "head" : "body");
-    showHit(killed ? "kill" : head ? "head" : "body", damage, hit.id);
     // The gun that fired it decides, also when another one is in the hands by now.
-    if (killed) audio.playKill(head, this.game.getSkinKill(weaponId));
+    audio.playHit(head ? "head" : "body", this.game.getSkinHit(weaponId));
+    showHit(killed ? "kill" : head ? "head" : "body", damage, hit.id);
     if (killed) feel.kill(head);
     else feel.hit(head);
   }

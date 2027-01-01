@@ -118,7 +118,7 @@ const JITTER_FIELDS = [
   // Largest finger joint change since last frame (deg), per hand, and which joint (finger*3+joint).
   "rFinger", "lFinger", "rFingerAt", "lFingerAt",
   // Corrections (ikCorrections).
-  "comfortR", "comfortL", "assistR", "assistL", "safetyR", "safetyL", "stretchR", "stretchL",
+  "comfortR", "comfortL", "assistR", "assistL", "safetyR", "safetyL",
   "chestTurn", "reachPull", "swing",
   // Right hand without the trigger finger (index joints 3-5): largest change and which joint.
   "rFingerX", "rFingerXAt",
@@ -290,8 +290,6 @@ export function recordJitterFrame(
   _jRing[k++] = c.assistLeft;
   _jRing[k++] = c.safetyRight;
   _jRing[k++] = c.safetyLeft;
-  _jRing[k++] = c.stretchRight;
-  _jRing[k++] = c.stretchLeft;
   _jRing[k++] = c.chestTurn;
   _jRing[k++] = c.reachPull;
   _jRing[k] = c.swing;

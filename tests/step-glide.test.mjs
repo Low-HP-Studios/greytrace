@@ -12,14 +12,11 @@ const SOFT = -0.24;
 
 describe("the glide over a step", () => {
 
-  test("is in the eye once, whoever has it", () => {
+  test("is in the eye once", () => {
     const motion = new PlayerMotion();
     motion.eye.height = EYE;
     motion.frame.eyeSoft = SOFT;
-    for (const share of [0, 0.3, 1]) {
-      motion.eyeShare.value = share;
-      assert.ok(Math.abs(motion.eyeHeight(EYE + SOFT) - (EYE + SOFT)) < 1e-9, `${share}`);
-    }
+    assert.ok(Math.abs(motion.eyeHeight - (EYE + SOFT)) < 1e-9);
   });
 
   test("takes the first-person body along, so the arms reach the gun", () => {

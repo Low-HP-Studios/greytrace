@@ -13,8 +13,6 @@ export type MoveBox = Rect & {
   maxY: number;
   /** Not climbed, and not gone over when it is higher than 1.1 above the ground. A bounce off it is fine. */
   noClimb?: boolean;
-  /** Never gone over without a key (things with a control plate on them). */
-  noAutoOver?: boolean;
 };
 
 /** A solid wedge: the surface runs from startY at the low end of the axis to endY at the high end. */
@@ -43,7 +41,6 @@ export type MapSource = {
     center: readonly [number, number, number];
     size: readonly [number, number, number];
     noClimb?: boolean;
-    noAutoOver?: boolean;
   }[];
   walkableSurfaces?: readonly (
     | (Rect & { kind: "slab"; y: number })
@@ -66,16 +63,16 @@ const rectOf = ({ minX, maxX, minZ, maxZ }: Rect): Rect => ({ minX, maxX, minZ, 
 /** Makes a world from the map's data; call it once per map, not per frame. */
 export function createMoveWorld(source: MapSource): MoveWorld {
   const boxes: MoveBox[] = [];
-  for (const { center, size, noClimb, noAutoOver } of source.blockingVolumes ?? []) {
+  for (const { center, size, noClimb } of source.blockingVolumes ?? []) {
     boxes.push({
       minX: center[0] - size[0] / 2, maxX: center[0] + size[0] / 2,
       minY: center[1] - size[1] / 2, maxY: center[1] + size[1] / 2,
       minZ: center[2] - size[2] / 2, maxZ: center[2] + size[2] / 2,
-      noClimb: noClimb ?? false, noAutoOver: noAutoOver ?? false,
+      noClimb: noClimb ?? false,
     });
   }
   for (const rect of source.collisionRects ?? []) {
-    boxes.push({ ...rectOf(rect), minY: -SKY, maxY: SKY, noClimb: true, noAutoOver: true });
+    boxes.push({ ...rectOf(rect), minY: -SKY, maxY: SKY, noClimb: true });
   }
   const ramps: MoveRamp[] = [];
   const floors: MoveFloor[] = [];

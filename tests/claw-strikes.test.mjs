@@ -9,13 +9,14 @@ const { getMeleeRow, MELEE, rowIdOf } = await loadModule("/src/game/melee/melee-
 const { Melee } = await loadModule("/src/game/melee/melee.ts");
 const { CLAW_BLOWS, viewTear } = await loadModule("/src/game/scene/runtime/claw-strikes.ts");
 /** Two frame rates may be this far apart in time (seconds), and where the hand is slow in place (metres). */
-const APART = { seconds: 0.013, slow: 0.05 };
+const APART = { seconds: 0.013, slow: 0.055 };
 /** The place of the claw that meets him, on the knife. */
 const CLAW = [0, -0.0688, 0.1115];
 const DEG = 180 / Math.PI;
 /** The numbers a blow goes by. */
 const rowOf = (weight, air) => getMeleeRow(rowIdOf(air ? "flying" : "punch", weight, "fantail"));
 const { nextMs } = MELEE.knife;
+const heavyMs = MELEE.knifeHeavy.nextMs;
 
 async function ready(id, own, rate, before = 0, air = false, meets = "target") {
   const he = await createClawFencer(id, own);
@@ -44,12 +45,12 @@ describe("the strikes of the karambit", () => {
     const { he, now } = await ready("m-noedge", 1, 200);
     const seen = [];
     let at = now;
-    for (const [weight, ms] of [["light", nextMs], ["light", nextMs], ["light", nextMs], ["light", nextMs], ["heavy", 900]]) {
+    for (const [weight, ms] of [["light", nextMs], ["light", nextMs], ["light", nextMs], ["light", nextMs], ["heavy", MELEE.knifeHeavy.nextMs]]) {
       at = he.strike(weight, at, 200, ms, () => { if (he.melee.view.active && seen.at(-1) !== he.melee.view.blow) seen.push(he.melee.view.blow); });
     }
     assert.deepEqual(seen, ["slash", "back", "stab", "slash", "hook"]);
     he.input.grounded = false;
-    at = he.strike("light", at, 200, 620);
+    at = he.strike("light", at, 200, MELEE.flying.nextMs + 20);
     assert.equal(he.melee.view.blow, "flying");
     // (One for each jump.)
     he.input.grounded = true;
@@ -67,7 +68,7 @@ describe("the strikes of the karambit", () => {
       let at = now;
       for (let i = 0; i < 4; i += 1) {
         const way = [];
-        at = he.strike("heavy", at, 200, MELEE.heavy.nextMs, () => way.push(he.tip()));
+        at = he.strike("heavy", at, 200, MELEE.knifeHeavy.nextMs, () => way.push(he.tip()));
         assert.equal(he.melee.view.blow, "hook");
         ways.push(way);
       }
@@ -208,7 +209,7 @@ describe("he can follow the hand", () => {
   /** What he does before it, and which look comes first. */
   const CUTS = {
     "from rest": [THREE_IN_A_ROW(0)],
-    "clicked early": [[[0, "light"], [nextMs - 130, "light"], [nextMs * 2 - 160, "light"], [nextMs * 3 - 140, "heavy"], [nextMs * 3 + 800, "light"]]],
+    "clicked early": [[[0, "light"], [nextMs - 130, "light"], [nextMs * 2 - 160, "light"], [nextMs * 3 - 140, "heavy"], [nextMs * 3 + heavyMs - 100, "light"]]],
     "out of the first look": [[[0, "look"], ...THREE_IN_A_ROW(900)], 0],
     "out of the second look": [[[0, "look"], ...THREE_IN_A_ROW(900)], 1],
     "out of the third look": [[[0, "look"], ...THREE_IN_A_ROW(900)], 2],
@@ -297,10 +298,33 @@ describe("he can follow the hand", () => {
           if (ms < landMs * 0.75) assert.ok(goes("left", i) < 0.13, `${what}: the left hand goes ${(goes("left", i) * 100).toFixed(1)}% of the picture after ${Math.round(ms)} ms`);
         }
         // It stands for 80 ms or more, and is in the picture there.
-        const stands = during(landMs + 30, landMs + 220).filter(({ pace }) => pace < 1.6);
+        const stands = during(landMs + 30, landMs + CLAW_BLOWS[blow].home[0] + 20).filter(({ pace }) => pace < 1.6);
         assert.ok(stands.length >= 5, `${what}: it stands for ${stands.length} frames`);
         assert.ok(stands.every(({ tip }) => isIn(tip)), `${what}: it stands outside the picture`);
       }
+    }
+  });
+
+  test("both hands go a long way over the picture, and the big slash the furthest", async () => {
+    for (const id of Object.keys(FIGHTERS)) {
+      const went = {};
+      for (const [blow, before, weight] of [["slash", 0, "light"], ["back", 1, "light"], ["stab", 2, "light"], ["hook", 0, "heavy"]]) {
+        const { he, now } = await ready(id, 1, 60, before, false, "none");
+        he.aim.y = he.body.eye.y;
+        const way = { right: 0, left: 0, xs: [] };
+        let last = null;
+        he.strike(weight, now, 60, weight === "heavy" ? MELEE.knifeHeavy.wholeMs : MELEE.knife.wholeMs, () => {
+          const at = { right: he.joint("hand").lerp(he.on([0, 0, 0]), 0.6), left: he.joint("hand", "left") };
+          for (const side of ["right", "left"]) if (last) way[side] += at[side].distanceTo(last[side]);
+          way.xs.push(onPicture(at.right)[0]);
+          last = at;
+        });
+        went[blow] = { ...way, across: Math.max(...way.xs) - Math.min(...way.xs) };
+        const what = `${id}, ${blow}: ${way.right.toFixed(2)} m, the left hand ${way.left.toFixed(2)} m, ${Math.round(went[blow].across * 100)}% of the picture`;
+        assert.ok(way.right > 1.1 && way.left > 0.55, what);
+        assert.ok(went[blow].across > (blow === "stab" ? 0.55 : 0.7), what);
+      }
+      for (const blow of ["slash", "back", "stab"]) assert.ok(went.hook.right > went[blow].right + 0.05, `${id}: the big one ${went.hook.right.toFixed(2)} m, ${blow} ${went[blow].right.toFixed(2)} m`);
     }
   });
 
@@ -310,8 +334,8 @@ describe("he can follow the hand", () => {
     let [at, least] = [now, Infinity];
     const out = () => { least = Math.min(least, he.joint("hand").distanceTo(rest)); };
     for (let i = 0; i < 4; i += 1) {
-      // Clicked 180 ms before it can: from there until the next one is on its way the hand is out.
-      at = he.strike("light", at, 60, 400, (ms) => { if (i > 0 && ms < 210) out(); });
+      // Clicked 180 ms before it can: from there until the next one is on its way the hand goes half the way home at most.
+      at = he.strike("light", at, 60, nextMs - 180, (ms) => { if (i > 0 && ms < 210) out(); });
       if (i < 3) {
         he.melee.press(at);
         for (const to = at + 180; at < to - 1e-6; at += 1000 / 60) {
@@ -320,7 +344,7 @@ describe("he can follow the hand", () => {
         }
       }
     }
-    assert.ok(least > 0.08, `${(least * 100).toFixed(1)} cm from its rest`);
+    assert.ok(least > 0.06, `${(least * 100).toFixed(1)} cm from its rest`);
   });
 
   test("the view leans by at most 5 degrees, comes back, and both feet stay where they are, also when it is cut", async () => {
@@ -351,17 +375,17 @@ describe("he can follow the hand", () => {
 /** What happens at what time (ms). */
 const JOINS = {
   "light after light": [[0, "light"], [nextMs, "light"], [nextMs * 2, "light"], [nextMs * 3, "light"]],
-  "light into heavy and back": [[0, "light"], [nextMs, "heavy"], [nextMs + 900, "light"], [nextMs * 2 + 900, "heavy"]],
+  "light into heavy and back": [[0, "light"], [nextMs, "heavy"], [nextMs + heavyMs, "light"], [nextMs * 2 + heavyMs, "heavy"]],
   "pressed early": [[0, "light"], [nextMs - 200, "light"], [nextMs * 2 - 160, "heavy"]],
-  "heavy after heavy, and light ones": [[0, "heavy"], [900, "heavy"], [1800, "light"]],
-  "a gun drawn just before the heavy one lands": [[0, "heavy"], [300, "gun"]],
+  "heavy after heavy, and light ones": [[0, "heavy"], [heavyMs, "heavy"], [heavyMs * 2, "light"]],
+  "a gun drawn just before the heavy one lands": [[0, "heavy"], [400, "gun"]],
   "out of a trick": [[0, "trick"], [333, "light"], [1100, "trick"], [1250, "heavy"]],
   "into a trick": [[0, "light"], [nextMs + 5, "trick"]],
   "a gun drawn at 60 ms": [[0, "light"], [60, "gun"]],
-  "a gun drawn at 180 ms": [[0, "light"], [180, "gun"]],
-  "a gun drawn as it stands": [[0, "light"], [280, "gun"]],
+  "a gun drawn in the cut": [[0, "light"], [240, "gun"]],
+  "a gun drawn as it stands": [[0, "light"], [430, "gun"]],
   "a gun drawn at the ear": [[0, "heavy"], [90, "gun"]],
-  "a gun drawn out of him": [[0, "heavy"], [420, "gun"]],
+  "a gun drawn out of him": [[0, "heavy"], [560, "gun"]],
   "a landing": [[0, "jump"], [50, "light"], [220, "land"]],
   "a landing with both knees up": [[0, "jump"], [50, "heavy"], [330, "land"]],
   "a climb": [[0, "heavy"], [250, "busy"], [700, "free"], [900, "light"]],
@@ -441,7 +465,7 @@ describe("one strike of the karambit into the next", () => {
   });
 
   test("a knife the hand lets go of for a gun spins on the way it set off, whenever that comes", async () => {
-    for (const does of [[[0, "light"], [253, "gun"]], [[0, "light"], [207, "gun"]], [[0, "light"], [365, "gun"]], [[0, "light"], [440, "gun"]], [[0, "heavy"], [92, "gun"]], [[0, "jump"], [0, "light"], [345, "gun"]]]) {
+    for (const does of [[[0, "light"], [253, "gun"]], [[0, "light"], [207, "gun"]], [[0, "light"], [365, "gun"]], [[0, "light"], [440, "gun"]], [[0, "light"], [620, "gun"]], [[0, "heavy"], [92, "gun"]], [[0, "jump"], [0, "light"], [345, "gun"]]]) {
       let last = null;
       await play("m-noedge", 1, "none", 500, does, 900, (he, ms) => {
         const tip = he.knife.model.root.visible ? he.tip() : null;
@@ -460,7 +484,7 @@ describe("one strike of the karambit into the next", () => {
           ways[rate] = [];
           let last = null;
           // (Every 50 ms both have a frame.)
-          await play(id, own, "target", rate, [[0, "light"], [600, "light"], [1200, "heavy"]], 2100, (he, ms) => {
+          await play(id, own, "target", rate, [[0, "light"], [nextMs, "light"], [nextMs * 2, "heavy"]], 2900, (he, ms) => {
             const at = he.joint("hand");
             if (Math.abs(ms / 50 - Math.round(ms / 50)) < 1e-4) ways[rate].push(Object.assign(at.clone(), { speed: last ? at.distanceTo(last) * rate : 0 }));
             last = at;

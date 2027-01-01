@@ -47,20 +47,7 @@
 - Load the selected body GLB (`characters.ts`) and clone it with `SkeletonUtils.clone()` for correct skinned mesh handling
 - Give each clone its own materials, so fades do not leak between characters
 - Scale model to `CHARACTER_TARGET_HEIGHT` (1.65m) and ground it
-- Drive `AnimationMixer` with the body's own clip set
-- Pick clips from the movement state, ground speed, stance and gun
-
-### Animation pipeline
-
-- `character-clip-set.ts` loads the body's animation GLB (`loadCharacterClipSet()`) and chooses the clips (`resolveClipSetPlan()`)
-- One clip drives the legs, or the whole body; a second replaces it from `spine1` up while aiming, holding a pistol and so on
-- Locomotion plays at ground speed / the clip's natural speed, so the feet match the ground; footstep sounds come from the clip's own foot plants
-- Crossfades take 0.25 s by default and carry the gait phase between loops
-
-### Current limitations
-
-- No diagonal, start or stop clips: those states borrow the nearest loop
-- No unarmed sideways or backwards jog: the rifle jog's legs carry the unarmed upper body
+- Move it by code: `src/game/anim/README.md`
 
 ## Weapon System
 
@@ -140,7 +127,7 @@
 - No surface-dependent footsteps
 - No spatial audio positioning
 
-## Stats Bar / Stress Mode
+## Stats Bar
 
 ### Responsibilities
 
@@ -150,11 +137,9 @@
 - GPU: timer queries around the draws, against the same time, about twice a second (`scene/runtime/gpu-frame-timer.ts`); left out where the browser has none
 - Both are the game's own load, not the PC's. Not counted: the browser's own compositing and the antialiasing resolve
 - Orange marks a problem only: FPS well under the cap or the display's rate (read in the menu, `scene/runtime/display-rate.ts`), visible hitches, and the side (CPU or GPU) that fills the frame meanwhile
-- Spawn render stress boxes (50/100/200)
 
 ### Current limitations
 
-- Stress mode is mostly render load, not true physics load
 - No CSV/session export yet
 
 ## UI Overlay

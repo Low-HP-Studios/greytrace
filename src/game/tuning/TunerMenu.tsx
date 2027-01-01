@@ -113,7 +113,7 @@ export function TunerMenu({ tuner, onPlay }: TunerMenuProps) {
           ? (
             <section className="gt-tune-blind">
               <h3>Blind test</h3>
-              <p>You are on A or B. Play, press Tab to change over, and stop on the one that feels better.</p>
+              <p>You are on A or B. Play, press F9 to change over, and stop on the one that feels better.</p>
               <button type="button" className="gt-btn" onClick={tuner.endBlind}>Show me which one this is</button>
             </section>
           )
@@ -138,7 +138,7 @@ export function TunerMenu({ tuner, onPlay }: TunerMenuProps) {
                   ))}
                 </div>
                 <p className="gt-tune-hint">
-                  You change and play {active}. In play, <kbd>Tab</kbd> swaps A and B.
+                  You change and play {active}. In play, <kbd>F9</kbd> swaps A and B.
                 </p>
                 <div className="gt-tune-line">
                   <button type="button" className="gt-tune-small" onClick={tuner.copyToOther}>

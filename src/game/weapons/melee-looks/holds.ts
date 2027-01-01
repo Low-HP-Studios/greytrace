@@ -32,5 +32,5 @@ export function getMeleeHolds(look: MeleeLookId, characterId: string | undefined
   return holds;
 }
 
-/** Of the same body: the reverse grip with the left hand. Its turn is that of the palm in the knife's frame: along the fingers, to the thumb, out of it. */
+/** Of the same body: the left hand as it takes the knife from the right one, its four fingers round the grip and none in the ring. Its turn is that of the palm in the knife's frame: along the fingers, to the thumb, out of it. */
 export const getLeftHold = (holds: Record<MeleeHold, HandGrip>): HandGrip | null => lefts.get(holds) ?? null;

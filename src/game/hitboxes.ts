@@ -952,7 +952,7 @@ export class HitboxRig {
    * A sphere around the whole character in its posed state, in the skinned
    * meshes' local space (what three.js culls with). It follows the hips, and
    * its radius is half the diagonal of the arms-out bind pose, so with `pad`
-   * (local units) it holds every pose of the clips.
+   * (local units) it holds every pose.
    */
   getMeshBounds(out: THREE.Sphere, pad: number): THREE.Sphere {
     _m.multiplyMatrices(this.mesh.bindMatrixInverse, this.boundsBone.matrixWorld);

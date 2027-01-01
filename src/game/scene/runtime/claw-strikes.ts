@@ -22,7 +22,7 @@ import { viewModelScale } from "./view-model";
  * Each one is a way through a few places of the hand, told by where the grip is, where knuckles and claw look and from
  * where the forearm comes, so what a wrist cannot do is seen in the table. It is at the hit at the rules' own time, stands
  * where the rules let it wait, and goes on without a stop where it met nobody. It sets off from wherever the hand is, with
- * its speed (`KnifeFlow`), and where the next one is asked for already the hand stays out until that takes over.
+ * its speed (`KnifeFlow`), and where the next one is asked for already the hand goes only half the way home and out again.
  *
  * On the ground each has four beats that the eye can follow: back on an arc, a short stop, the cut, and the hand stands
  * where that ends before it goes home. Outside the cut it never goes further than about 10 cm in 1/60 s.
@@ -75,94 +75,94 @@ type ClawBlow = {
 
 /** The times the keys were made for: from the press to the hit, and to the end. */
 const MADE_FOR: Record<MeleeBlow, { land: number; whole: number }> = {
-  slash: { land: 230, whole: 640 }, back: { land: 230, whole: 640 }, stab: { land: 230, whole: 640 },
-  hook: { land: 320, whole: 850 }, flying: { land: 150, whole: 580 }, talon: { land: 260, whole: 1000 },
+  slash: { land: 280, whole: 820 }, back: { land: 280, whole: 820 }, stab: { land: 280, whole: 820 },
+  hook: { land: 420, whole: 1150 }, flying: { land: 150, whole: 580 }, talon: { land: 260, whole: 1000 },
 };
 
 export const CLAW_BLOWS: Record<MeleeBlow, ClawBlow> = {
   // From the upper right edge to the lower left. The left hand sweeps across first and opens the way.
   slash: {
     before: [
-      { ms: 145, at: [0.272, 0.078, -0.42], seen: [0.26, 0.18, -0.12], along: [-0.75, 0.05, -0.65], claw: [-0.3, -0.6, -0.72], arm: [0.8, -0.05, 0.6], pole: [0.95, 0.1, 0.3], others: [[-0.42, 0.52, -0.75], [0.11, -0.79, -0.6]] },
-      { ms: 160, at: [0.282, 0.087, -0.412], seen: [0.27, 0.19, -0.11], along: [-0.75, 0.05, -0.65], claw: [-0.26, -0.6, -0.74], arm: [0.8, -0.05, 0.6], pole: [0.95, 0.1, 0.3], others: [[-0.42, 0.52, -0.75], [0.11, -0.79, -0.6]] },
+      { ms: 170, at: [0.25, 0.09, -0.405], seen: [0.26, 0.18, -0.12], along: [-0.75, 0.05, -0.65], claw: [-0.3, -0.6, -0.72], arm: [0.8, -0.05, 0.6], pole: [0.95, 0.1, 0.3], others: [[-0.42, 0.52, -0.75], [0.11, -0.79, -0.6]] },
+      { ms: 196, at: [0.264, 0.1, -0.4], seen: [0.27, 0.19, -0.11], along: [-0.75, 0.05, -0.65], claw: [-0.26, -0.6, -0.74], arm: [0.8, -0.05, 0.6], pole: [0.95, 0.1, 0.3], others: [[-0.42, 0.52, -0.75], [0.11, -0.79, -0.6]] },
     ],
     hit: { at: [0, 0, 0], seen: [0, 0, 0], along: [-0.93, 0.05, -0.37], claw: [0.1, -0.55, -0.72], arm: [0.76, -0.3, 0.62], pole: [0.95, 0.12, 0.2] },
     after: [
-      { ms: 68, at: [-0.2, -0.16, 0.015], seen: [-0.3, -0.24, 0.12], along: [-0.85, 0.12, -0.5], claw: [0.33, 0.55, -0.68], arm: [0.8, -0.3, 0.6], pole: [0.85, -0.4, 0.1] },
-      { ms: 150, at: [-0.215, -0.168, 0.02], seen: [-0.36, -0.28, 0.18], along: [-0.86, 0.12, -0.5], claw: [0.3, 0.66, -0.6], arm: [0.8, -0.35, 0.45], pole: [0.75, -0.6, 0] },
+      { ms: 85, at: [-0.27, -0.185, 0.02], seen: [-0.3, -0.24, 0.12], along: [-0.85, 0.12, -0.5], claw: [0.33, 0.55, -0.68], arm: [0.8, -0.42, 0.5], pole: [0.85, -0.4, 0.1] },
+      { ms: 200, at: [-0.3, -0.2, 0.03], seen: [-0.36, -0.28, 0.18], along: [-0.86, 0.12, -0.5], claw: [0.3, 0.66, -0.6], arm: [0.8, -0.35, 0.45], pole: [0.75, -0.6, 0] },
     ],
-    leaves: 145, home: [145, 410], bows: { out: [0.05, 0, 0.02], home: [0, -0.04, 0.02] }, opens: 0.4, sinks: 0.02,
+    leaves: 170, home: [215, 520], bows: { out: [0.05, -0.01, 0.02], home: [0, -0.02, 0.02] }, opens: 0.4, sinks: 0.02,
     left: [
-      { ms: 112, at: [-0.07, -0.1, 0.39], seen: [-0.02, -0.12, 0.45], knuckles: [-0.8, 0.2, 0.55], palm: [0, -0.95, -0.3], elbow: [0.9, -0.1, -0.3], open: 1 },
-      { ms: 150, at: [0.05, -0.085, 0.41], seen: [0.16, -0.1, 0.43], knuckles: [-0.55, 0.3, 0.78], palm: [-0.1, -0.95, 0.1], elbow: [0.9, -0.2, -0.3], open: 1 },
-      { ms: 245, at: [0.4, -0.08, 0.34], seen: [0.42, -0.1, 0.34], knuckles: [-0.1, 0.4, 0.9], palm: [-0.2, -0.9, 0.3], elbow: [0.8, -0.5, -0.3], open: 1 },
-      { ms: 330, at: [0.38, -0.3, 0.3], seen: [0.42, -0.25, 0.25], knuckles: [0, 0.2, 0.95], palm: [-0.4, -0.85, 0], elbow: [0.7, -0.7, -0.3], open: 0.8 },
+      { ms: 130, at: [-0.12, -0.1, 0.4], seen: [-0.02, -0.12, 0.45], knuckles: [-0.8, 0.2, 0.55], palm: [0, -0.95, -0.3], elbow: [0.9, -0.1, -0.3], open: 1 },
+      { ms: 185, at: [-0.04, -0.07, 0.42], seen: [0.16, -0.1, 0.43], knuckles: [-0.55, 0.3, 0.78], palm: [-0.1, -0.95, 0.1], elbow: [0.9, -0.2, -0.3], open: 1 },
+      { ms: 310, at: [0.28, 0.03, 0.38], seen: [0.42, -0.1, 0.34], knuckles: [-0.1, 0.85, 0.5], palm: [-0.2, -0.4, 0.9], elbow: [0.6, -0.8, -0.3], open: 1 },
+      { ms: 430, at: [0.31, -0.02, 0.35], seen: [0.42, -0.25, 0.25], knuckles: [0, 0.75, 0.65], palm: [-0.2, -0.6, 0.75], elbow: [0.6, -0.8, -0.3], open: 1 },
     ],
-    leftHome: [370, 610],
+    leftHome: [500, 790],
   },
   // The hand turned over, out of the lower left with the claw ahead, and up to the right, where the fist stands near and large.
   back: {
     before: [
-      { ms: 145, at: [-0.17, -0.121, -0.42], seen: [-0.32, -0.12, -0.22], along: [-0.2, 0.86, -0.46], claw: [-0.7, -0.15, -0.7], arm: [0.5, -0.36, 0.79], pole: [0.7, -0.7, -0.1], others: [[-0.35, 0.8, -0.5], [0.1, -0.35, -0.93]] },
-      { ms: 160, at: [-0.182, -0.128, -0.412], seen: [-0.33, -0.12, -0.21], along: [-0.2, 0.86, -0.46], claw: [-0.72, -0.12, -0.68], arm: [0.5, -0.36, 0.79], pole: [0.7, -0.7, -0.1], others: [[-0.35, 0.8, -0.5], [0.1, -0.35, -0.93]] },
+      { ms: 170, at: [-0.255, -0.115, -0.42], seen: [-0.32, -0.12, -0.22], along: [-0.2, 0.86, -0.46], claw: [-0.7, -0.15, -0.7], arm: [0.5, -0.36, 0.79], pole: [0.7, -0.7, -0.1], others: [[-0.35, 0.8, -0.5], [0.1, -0.35, -0.93]] },
+      { ms: 196, at: [-0.27, -0.122, -0.412], seen: [-0.33, -0.12, -0.21], along: [-0.2, 0.86, -0.46], claw: [-0.72, -0.12, -0.68], arm: [0.5, -0.36, 0.79], pole: [0.7, -0.7, -0.1], others: [[-0.35, 0.8, -0.5], [0.1, -0.35, -0.93]] },
     ],
     hit: { at: [0, 0, 0], seen: [0, 0, 0], along: [0, 0.87, -0.48], claw: [-0.5, -0.42, -0.75], arm: [0.5, -0.68, 0.53], pole: [0.8, -0.55, 0.1], others: [[-0.25, 0.62, -0.74], [0.12, -0.74, -0.66]] },
     after: [
-      { ms: 56, at: [0.115, 0, 0.055], seen: [0.28, 0.06, 0.08], along: [-0.1, 0.9, -0.35], claw: [-0.5, -0.4, -0.75], arm: [0.4, -0.85, 0.4], pole: [0.9, -0.4, 0.2], others: [[-0.07, 0.68, -0.73], [-0.48, -0.66, -0.57]] },
-      { ms: 145, at: [0.115, -0.02, 0.09], seen: [0.36, 0.08, 0.16], along: [-0.2, 0.92, -0.2], claw: [-0.72, -0.35, -0.6], arm: [0.35, -0.88, 0.4], pole: [0.9, -0.4, 0.3], others: [[0.02, 0.67, -0.74], [-0.71, -0.52, -0.48]] },
+      { ms: 85, at: [0.15, 0.04, 0.05], seen: [0.28, 0.06, 0.08], along: [-0.1, 0.9, -0.35], claw: [-0.5, -0.4, -0.75], arm: [0.4, -0.85, 0.4], pole: [0.9, -0.4, 0.2], others: [[-0.07, 0.68, -0.73], [-0.48, -0.66, -0.57]] },
+      { ms: 200, at: [0.168, 0.045, 0.08], seen: [0.36, 0.08, 0.16], along: [-0.2, 0.92, -0.2], claw: [-0.72, -0.35, -0.6], arm: [0.35, -0.88, 0.4], pole: [0.9, -0.4, 0.3], others: [[0.02, 0.67, -0.74], [-0.71, -0.52, -0.48]] },
     ],
-    leaves: 145, home: [140, 410], bows: { out: [0, -0.02, 0.03], home: [0.02, -0.02, 0] }, opens: 0.4, sinks: 0.02,
+    leaves: 170, home: [215, 520], bows: { out: [0, -0.02, 0.03], home: [0.04, -0.01, 0] }, opens: 0.4, sinks: 0.02,
     left: [
-      { ms: 120, at: [0.2, -0.07, 0.4], seen: [0, -0.16, 0.45], knuckles: [-0.6, 0.35, 0.7], palm: [0.1, -0.7, 0.7], elbow: [0.8, -0.5, -0.3], open: 1 },
-      { ms: 175, at: [0.25, -0.045, 0.4], seen: [0.24, -0.06, 0.42], knuckles: [-0.15, 0.75, 0.6], palm: [0.1, -0.5, 0.85], elbow: [0.7, -0.7, -0.2], open: 1 },
-      { ms: 245, at: [0.3, -0.04, 0.38], seen: [0.42, -0.02, 0.32], knuckles: [0.1, 0.85, 0.5], palm: [0.1, -0.4, 0.9], elbow: [0.5, -0.85, -0.2], open: 1 },
-      { ms: 340, at: [0.31, -0.09, 0.36], seen: [0.44, -0.06, 0.28], knuckles: [0.1, 0.8, 0.55], palm: [0, -0.5, 0.85], elbow: [0.5, -0.85, -0.2], open: 1 },
+      { ms: 140, at: [0.16, -0.02, 0.42], seen: [0, -0.16, 0.45], knuckles: [-0.6, 0.35, 0.7], palm: [0.1, -0.7, 0.7], elbow: [0.8, -0.5, -0.3], open: 1 },
+      { ms: 196, at: [0.18, 0, 0.42], seen: [0.24, -0.06, 0.42], knuckles: [-0.15, 0.75, 0.6], palm: [0.1, -0.5, 0.85], elbow: [0.7, -0.7, -0.2], open: 1 },
+      { ms: 310, at: [0.31, -0.12, 0.37], seen: [0.42, -0.02, 0.32], knuckles: [0.1, 0.6, 0.7], palm: [0.1, -0.7, 0.7], elbow: [0.5, -0.85, -0.2], open: 1 },
+      { ms: 430, at: [0.3, -0.15, 0.35], seen: [0.44, -0.06, 0.28], knuckles: [0.1, 0.55, 0.75], palm: [0, -0.7, 0.7], elbow: [0.5, -0.85, -0.2], open: 1 },
     ],
-    leftHome: [370, 610],
+    leftHome: [500, 790],
   },
-  // Into what the left hand holds: the fist upright from the right, the point ahead, and torn back to him.
+  // Into what the left hand holds: the fist upright from the right, the point ahead, all the way through, and torn back to him.
   stab: {
     before: [
-      { ms: 145, at: [0.262, -0.01, -0.4], seen: [0.3, 0, -0.1], along: [-0.1, 0.92, -0.35], claw: [-0.55, -0.35, -0.75], arm: [0.55, -0.75, 0.35], pole: [0.8, -0.6, 0.3], others: [[-0.01, 0.92, -0.4], [-0.55, -0.34, -0.76]] },
-      { ms: 160, at: [0.274, -0.014, -0.392], seen: [0.31, 0, -0.09], along: [-0.1, 0.92, -0.35], claw: [-0.5, -0.35, -0.78], arm: [0.55, -0.75, 0.35], pole: [0.8, -0.6, 0.3], others: [[-0.01, 0.92, -0.4], [-0.55, -0.34, -0.76]] },
+      { ms: 170, at: [0.245, -0.03, -0.385], seen: [0.3, 0, -0.1], along: [-0.1, 0.92, -0.35], claw: [-0.2, -0.35, -0.9], arm: [0.55, -0.75, 0.35], pole: [0.8, -0.6, 0.3], others: [[-0.01, 0.92, -0.4], [-0.55, -0.34, -0.76]] },
+      { ms: 196, at: [0.26, -0.035, -0.378], seen: [0.31, 0, -0.09], along: [-0.1, 0.92, -0.35], claw: [-0.12, -0.35, -0.92], arm: [0.55, -0.75, 0.35], pole: [0.8, -0.6, 0.3], others: [[-0.01, 0.92, -0.4], [-0.55, -0.34, -0.76]] },
     ],
     hit: { at: [0, 0, 0], seen: [0, 0, 0], along: [-0.3, 0.88, -0.38], claw: [-0.88, -0.38, -0.25], arm: [0.6, -0.6, 0.5], pole: [0.85, -0.5, 0.1], others: [[-0.38, 0.77, -0.5], [-0.83, -0.53, -0.18]] },
     after: [
-      { ms: 44, at: [-0.125, 0, 0.03], seen: [-0.17, 0.02, 0.06], along: [-0.4, 0.85, -0.35], claw: [-0.85, -0.5, -0.1], arm: [0.65, -0.6, 0.45], pole: [0.85, -0.5, 0.1] },
-      { ms: 118, at: [0.045, -0.055, 0.13], seen: [0.06, -0.1, 0.26], along: [-0.5, 0.78, -0.36], claw: [-0.75, -0.6, -0.2], arm: [0.55, -0.72, 0.4], pole: [0.8, -0.6, 0], others: [[-0.58, 0.52, -0.63], [-0.62, -0.78, -0.07]] },
-      { ms: 195, at: [0.05, -0.062, 0.135], seen: [0.07, -0.11, 0.27], along: [-0.5, 0.78, -0.36], claw: [-0.75, -0.6, -0.2], arm: [0.55, -0.72, 0.4], pole: [0.8, -0.6, 0], others: [[-0.58, 0.52, -0.63], [-0.62, -0.78, -0.07]] },
+      { ms: 65, at: [-0.27, -0.05, 0.04], seen: [-0.17, 0.02, 0.06], along: [-0.4, 0.85, -0.35], claw: [-0.85, -0.5, -0.1], arm: [0.65, -0.6, 0.45], pole: [0.85, -0.5, 0.1] },
+      { ms: 205, at: [0.1, -0.07, 0.13], seen: [0.06, -0.1, 0.26], along: [-0.5, 0.78, -0.36], claw: [-0.75, -0.6, -0.2], arm: [0.55, -0.72, 0.4], pole: [0.8, -0.6, 0], others: [[-0.58, 0.52, -0.63], [-0.62, -0.78, -0.07]] },
+      { ms: 290, at: [0.112, -0.078, 0.135], seen: [0.07, -0.11, 0.27], along: [-0.5, 0.78, -0.36], claw: [-0.75, -0.6, -0.2], arm: [0.55, -0.72, 0.4], pole: [0.8, -0.6, 0], others: [[-0.58, 0.52, -0.63], [-0.62, -0.78, -0.07]] },
     ],
-    leaves: 145, home: [190, 410], bows: { out: [0.02, 0, 0.02], home: [0.02, 0.02, 0] }, opens: 0.4, sinks: 0.03,
+    leaves: 170, home: [290, 520], bows: { out: [0.03, -0.01, 0.02], home: [0.02, 0.02, 0] }, opens: 0.4, sinks: 0.03,
     left: [
-      { ms: 115, at: [0.27, -0.09, 0.38], seen: [0.3, -0.1, 0.4], knuckles: [-0.1, 0.65, 0.75], palm: [-0.95, 0, 0.3], elbow: [0.6, -0.8, -0.2], open: 1 },
-      { ms: 208, at: [0.13, -0.07, 0.45], seen: [0.14, -0.14, 0.52], knuckles: [-0.15, 0.75, 0.65], palm: [-0.95, -0.1, 0.25], elbow: [0.7, -0.7, -0.2], open: 1 },
-      { ms: 282, at: [0.15, -0.09, 0.43], seen: [0.17, -0.16, 0.48], knuckles: [-0.1, 0.75, 0.65], palm: [-0.9, -0.2, 0.35], elbow: [0.7, -0.7, -0.2], open: 0.7 },
-      { ms: 380, at: [0.32, -0.24, 0.34], seen: [0.32, -0.24, 0.34], knuckles: [0, 0.5, 0.85], palm: [-0.7, -0.6, 0.2], elbow: [0.6, -0.8, -0.2], open: 0.7 },
+      { ms: 130, at: [0.2, -0.04, 0.4], seen: [0.3, -0.1, 0.4], knuckles: [-0.1, 0.65, 0.75], palm: [-0.95, 0, 0.3], elbow: [0.6, -0.8, -0.2], open: 1 },
+      { ms: 220, at: [0.07, -0.05, 0.5], seen: [0.14, -0.14, 0.52], knuckles: [-0.15, 0.75, 0.65], palm: [-0.95, -0.1, 0.25], elbow: [0.7, -0.7, -0.2], open: 1 },
+      { ms: 325, at: [0.3, -0.12, 0.38], seen: [0.17, -0.16, 0.48], knuckles: [-0.1, 0.75, 0.65], palm: [-0.9, -0.2, 0.35], elbow: [0.7, -0.7, -0.2], open: 1 },
+      { ms: 450, at: [0.3, -0.16, 0.35], seen: [0.32, -0.24, 0.34], knuckles: [0, 0.5, 0.85], palm: [-0.7, -0.6, 0.2], elbow: [0.6, -0.8, -0.2], open: 0.7 },
     ],
-    leftHome: [370, 610],
+    leftHome: [500, 790],
   },
   // The left hand shoves him off, one turn of the ring at the ear, down through him, a stop, and torn out to the lower left.
   hook: {
     before: [
-      { ms: 115, at: [0.17, 0, -0.4], seen: [0.24, 0.12, -0.12], along: [-0.3, 0.85, -0.45], claw: [-0.6, -0.35, -0.7], arm: [0.5, -0.8, 0.3], pole: [1, -0.1, 0.1] },
-      { ms: 185, at: [0.195, 0.085, -0.4], seen: [0.26, 0.26, -0.06], along: [-0.2, 0.9, -0.35], claw: [-0.5, -0.4, -0.75], arm: [0.55, -0.75, 0.35], pole: [1, 0.1, 0] },
-      { ms: 250, at: [0.165, 0.135, -0.4], seen: [0.18, 0.32, -0.16], along: [-0.3, 0.8, -0.55], claw: [0, -0.55, -0.85], arm: [0.75, -0.3, 0.6], pole: [1, 0.3, 0] },
+      { ms: 150, at: [0.2, 0.02, -0.4], seen: [0.24, 0.12, -0.12], along: [-0.3, 0.85, -0.45], claw: [-0.6, -0.35, -0.7], arm: [0.5, -0.8, 0.3], pole: [1, -0.1, 0.1] },
+      { ms: 240, at: [0.265, 0.1, -0.4], seen: [0.26, 0.26, -0.06], along: [-0.2, 0.9, -0.35], claw: [-0.5, -0.4, -0.75], arm: [0.55, -0.75, 0.35], pole: [1, 0.1, 0] },
+      { ms: 315, at: [0.29, 0.14, -0.4], seen: [0.18, 0.32, -0.16], along: [-0.3, 0.8, -0.55], claw: [0, -0.55, -0.85], arm: [0.75, -0.3, 0.6], pole: [1, 0.3, 0] },
     ],
     hit: { at: [0, 0, 0], seen: [0, 0, 0], along: [-0.5, 0.35, -0.8], claw: [0.05, -0.9, -0.43], arm: [0.72, 0.05, 0.68], pole: [1, 0.25, 0.1], others: [[-0.54, 0.32, -0.78], [0.06, -0.91, -0.41]] },
     after: [
-      { ms: 55, at: [-0.11, -0.11, 0.06], seen: [-0.2, -0.3, 0.1], along: [-0.8, -0.05, -0.55], claw: [0.15, -0.35, -0.9], arm: [0.75, -0.35, 0.6], pole: [0.95, -0.2, 0.1] },
-      { ms: 115, at: [-0.2, -0.165, 0.05], seen: [-0.38, -0.46, 0.24], along: [-0.86, 0.1, -0.5], claw: [0.3, 0.72, -0.5], arm: [0.8, -0.35, 0.45], pole: [0.8, -0.55, 0] },
-      { ms: 245, at: [-0.215, -0.175, 0.055], seen: [-0.42, -0.5, 0.3], along: [-0.87, 0.06, -0.5], claw: [0.25, 0.8, -0.4], arm: [0.8, -0.35, 0.45], pole: [0.75, -0.6, 0] },
+      { ms: 70, at: [-0.2, -0.14, 0.05], seen: [-0.2, -0.3, 0.1], along: [-0.8, -0.05, -0.55], claw: [0.15, -0.35, -0.9], arm: [0.75, -0.35, 0.6], pole: [0.95, -0.2, 0.1] },
+      { ms: 145, at: [-0.285, -0.15, 0.05], seen: [-0.38, -0.46, 0.24], along: [-0.86, 0.1, -0.5], claw: [0.3, 0.72, -0.5], arm: [0.8, -0.35, 0.45], pole: [0.8, -0.55, 0] },
+      { ms: 330, at: [-0.3, -0.16, 0.055], seen: [-0.42, -0.5, 0.3], along: [-0.87, 0.06, -0.5], claw: [0.25, 0.8, -0.4], arm: [0.8, -0.35, 0.45], pole: [0.75, -0.6, 0] },
     ],
-    leaves: 112, home: [245, 500], bows: { out: [0, 0, 0], home: [0, -0.04, 0.02] }, opens: 1, sinks: 0.045, ring: { from: 40, to: 180, turns: 1 },
+    leaves: 145, home: [340, 700], bows: { out: [0, 0, 0], home: [0, -0.02, 0.02] }, opens: 1, sinks: 0.045, ring: { from: 50, to: 235, turns: 1 },
     left: [
-      { ms: 70, at: [0.14, -0.12, 0.36], seen: [0.14, -0.16, 0.38], knuckles: [-0.2, 0.85, 0.4], palm: [-0.1, -0.3, 0.95], elbow: [0.7, -0.7, -0.3], open: 1 },
-      { ms: 130, at: [0.07, -0.05, 0.5], seen: [0.08, -0.1, 0.56], knuckles: [-0.15, 0.9, 0.35], palm: [-0.1, -0.3, 0.95], elbow: [0.7, -0.7, -0.2], open: 1 },
-      { ms: 215, at: [0.09, -0.06, 0.49], seen: [0.1, -0.12, 0.54], knuckles: [-0.15, 0.9, 0.35], palm: [-0.1, -0.3, 0.95], elbow: [0.7, -0.7, -0.2], open: 1 },
-      { ms: 320, at: [0.36, -0.2, 0.32], seen: [0.36, -0.24, 0.2], knuckles: [0, 0.6, 0.8], palm: [-0.4, -0.7, 0.5], elbow: [0.6, -0.8, -0.3], open: 1 },
-      { ms: 460, at: [0.36, -0.32, 0.28], seen: [0.36, -0.3, 0.14], knuckles: [0, 0.4, 0.9], palm: [-0.6, -0.7, 0.2], elbow: [0.6, -0.8, -0.3], open: 0.6 },
+      { ms: 90, at: [0.14, -0.12, 0.36], seen: [0.14, -0.16, 0.38], knuckles: [-0.2, 0.85, 0.4], palm: [-0.1, -0.3, 0.95], elbow: [0.7, -0.7, -0.3], open: 1 },
+      { ms: 175, at: [0.05, -0.03, 0.52], seen: [0.08, -0.1, 0.56], knuckles: [-0.15, 0.9, 0.35], palm: [-0.1, -0.3, 0.95], elbow: [0.7, -0.7, -0.2], open: 1 },
+      { ms: 295, at: [0.07, -0.03, 0.51], seen: [0.1, -0.12, 0.54], knuckles: [-0.15, 0.9, 0.35], palm: [-0.1, -0.3, 0.95], elbow: [0.7, -0.7, -0.2], open: 1 },
+      { ms: 430, at: [0.29, 0.03, 0.37], seen: [0.36, -0.24, 0.2], knuckles: [-0.1, 0.85, 0.5], palm: [-0.2, -0.5, 0.8], elbow: [0.6, -0.8, -0.3], open: 1 },
+      { ms: 640, at: [0.34, -0.16, 0.3], seen: [0.36, -0.3, 0.14], knuckles: [0, 0.7, 0.7], palm: [-0.2, -0.6, 0.7], elbow: [0.6, -0.8, -0.3], open: 1 },
     ],
-    leftHome: [470, 700],
+    leftHome: [760, 1080],
   },
   // The arm shoots up through the middle from below, the fist upright, and stands there for as long as it can.
   flying: {
@@ -218,8 +218,8 @@ const LEFT_LEADS = 1;
 const LEFT_COMES = { ground: 0.9, air: 0.75 };
 /** From further away than this to its first place it is on its way for as much longer, up to so many times: out of a crouch (metres). Not in the air. */
 const FROM_FAR = { from: 0.34, most: 1.4 };
-/** The hand stays out for the next one from so long before it would go home, soon nearly still (ms), unless it is this far on its way there. */
-const STAYS = { beforeMs: 40, softMs: 25, until: 0.5, still: 0.8 };
+/** With the next one asked for it goes only about half the way home: from this share of the time for that it lingers (soon so much slower, ms), unless it is well past there. */
+const STAYS = { from: 0.42, until: 0.62, softMs: 30, slower: 0.72 };
 /** The others see it come up from the ground in a slide: so many times as long until it is on its way (its first place is 1). */
 const LEFT_GROUND = 2.2;
 /** Which place of the claw meets him, on the knife. */
@@ -228,6 +228,8 @@ const MEETS: Place = [0, -0.0688, 0.1115];
 const OWN_REACH = 0.55;
 /** ... and only so much of the way to a place left of the middle or above it: further, his elbow comes into the picture. */
 const OWN_OFF = 0.3;
+/** To the right so far at once (metres) and from there by that share: the blade crosses him anyway, and the hand stays in the picture. */
+const OWN_RIGHT = 0.06;
 const SEEN_AIR: Record<MeleeBlow, Place> = {
   slash: [-0.02, -0.12, -0.76], back: [0.02, -0.14, -0.76], stab: [0, -0.12, -0.76], hook: [0, -0.16, -0.78], flying: [0, -0.18, -0.82], talon: [0, -0.22, -0.8],
 };
@@ -374,8 +376,8 @@ class LeftWay {
     for (let n = 0; n < LEFT_NUMBERS; n += 1) {
       _numbers[n] = values[a + n] * (1 - far) + values[b + n] * far + slopes[a + n] * t * (1 - t) * (1 - t) * span + slopes[b + n] * t * t * (t - 1) * span;
     }
-    // (At the weight 0 nothing of the carried hand is told.)
-    const over = out.weight < 1e-3 ? 1 : share;
+    // (At the weight 0 nothing of the carried hand is told, and it may be on its way there.)
+    const over = lerp(1, share, clamp(out.weight / 0.5, 0, 1));
     out.at.lerp(_v.fromArray(_numbers, 3).lerp(_a.fromArray(_numbers, 0), own), over);
     out.knuckles.normalize().lerp(_v.fromArray(_numbers, 6).normalize(), over);
     out.palm.normalize().lerp(_v.fromArray(_numbers, 9).normalize(), over);
@@ -504,6 +506,7 @@ export class ClawStrikes {
     _target.copy(frame.aim).multiplyScalar(OWN_REACH / Math.max(0.1, frame.aim.length()));
     const drawn = lerp(1, Math.max(viewModelScale.value, 1e-3), own);
     if (_target.x < 0) _target.x *= OWN_OFF;
+    else if (_target.x > OWN_RIGHT) _target.x = OWN_RIGHT + (_target.x - OWN_RIGHT) * OWN_OFF;
     if (_target.y > 0) _target.y *= OWN_OFF;
     const lands = struck !== "none" && this.landedMs < 0;
     if (lands) this.highest.own = Math.max(_target.y, OVER_HIM.own);
@@ -532,10 +535,11 @@ export class ClawStrikes {
     const torn = Math.max(0, since - stop) * (hit ? left / Math.max(1, left - stop) : 1);
     const [from, to] = claw.home;
     let past = (hit ? this.landedMs - made.land + torn : ms - made.land) - this.stayedMs;
-    // The next one is asked for: the hand need not go home first, unless it is well on its way there.
-    this.waitsOut = view.follows && past > from - STAYS.beforeMs && (this.waitsOut || past < lerp(from, to, STAYS.until));
+    // The next one is asked for: the hand need not go all the way home first, unless it is nearly there.
+    const lingers = lerp(from, to, STAYS.from);
+    this.waitsOut = view.follows && past > lingers && (this.waitsOut || past < lerp(from, to, STAYS.until));
     this.stays += ((this.waitsOut ? 1 : 0) - this.stays) * (1 - Math.exp((-dt * 1000) / STAYS.softMs));
-    const stayed = past > from - STAYS.beforeMs ? Math.min(this.stays * STAYS.still * dt * 1000 * pace, past - (from - STAYS.beforeMs)) : 0;
+    const stayed = past > lingers ? Math.min(this.stays * STAYS.slower * dt * 1000 * pace, past - lingers) : 0;
     this.stayedMs += stayed;
     past -= stayed;
     const home = smoothstep((past - from) / (to - from));
@@ -616,7 +620,7 @@ export class ClawStrikes {
     _v.set(0, 0.6, -0.8).applyQuaternion(out.palm);
     if (kind === "wall") out.wrist.z += WALL.back * (1 - Math.exp(-since / WALL.ms)) * left;
     else out.wrist.addScaledVector(_v, sinks * (1 - Math.exp(-since / IN_MS)) * Math.exp(-since / 130) * left);
-    const size = (kind === "wall" ? SHAKE.wall : SHAKE.body) * (view.row === "knife" ? 1 : SHAKE.heavy);
+    const size = (kind === "wall" ? SHAKE.wall : SHAKE.body) * (view.weight === "light" ? 1 : SHAKE.heavy);
     const shake = size * Math.exp(-since / SHAKE.ms) * Math.sin((since / SHAKE.everyMs) * Math.PI * 2);
     out.wrist.x += shake * 0.6;
     out.wrist.y += shake;

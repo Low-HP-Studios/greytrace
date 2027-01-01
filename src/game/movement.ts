@@ -7,7 +7,7 @@ import { MOVE } from "../sim/movement/tuning";
  * joins the two.
  */
 
-/** How the view answers to a crouch, a landing and a slide. */
+/** How the view answers to a crouch, a landing, a kick off a wall and a slide. */
 export const VIEW_TUNING = {
   /** Crouching with the motion New: time to about halfway (seconds). */
   crouchDownS: 0.1,
@@ -18,16 +18,23 @@ export const VIEW_TUNING = {
   landDipPeakS: 0.045,
   /** Impacts slower than this give no dip (small steps). */
   landDipMinImpact: 2.5,
-  /**
-   * Slide: extra camera drop (on top of the crouch height) and a small roll.
-   * The drop puts the eye where the rifleSlide clip's head is (about 0.8 m),
-   * so the first-person body is not lifted off the ground to meet the camera.
-   */
-  slideCameraDrop: 0.27,
+  /** The same for a kick off a wall, a perfect one (metres). */
+  kickDip: 0.022,
+  /** Slide: a small roll. */
   slideCameraRollDeg: 1.8,
   /** Slide FOV bump (degrees), off while aiming. */
   slideFovBump: 2,
+  /** The same for the boost off a ledge, good and perfect; gone after `boostFovS`. */
+  boostFovBump: 3,
+  perfectFovBump: 6,
+  boostFovS: 0.75,
 } as const;
+
+/** How much wider the picture is so long after a boost (degrees). */
+export function boostFov(thrownS: number, perfect: boolean): number {
+  const left = Math.max(0, 1 - thrownS / VIEW_TUNING.boostFovS);
+  return (perfect ? VIEW_TUNING.perfectFovBump : VIEW_TUNING.boostFovBump) * left * (2 - left) * left;
+}
 
 const SPRINT_FORWARD_THRESHOLD = 0.25;
 const SPRINT_LATERAL_RATIO = 0.8;
@@ -64,21 +71,6 @@ export function resolveDesiredPlanarVelocity(
   out.set(
     (moveX * cosYaw - moveY * sinYaw) * desiredSpeed,
     (-moveX * sinYaw - moveY * cosYaw) * desiredSpeed,
-  );
-  return out;
-}
-
-export function resolveLocalPlanarVector(
-  out: THREE.Vector2,
-  worldX: number,
-  worldZ: number,
-  aimYaw: number,
-): THREE.Vector2 {
-  const sinYaw = Math.sin(aimYaw);
-  const cosYaw = Math.cos(aimYaw);
-  out.set(
-    worldX * cosYaw - worldZ * sinYaw,
-    -(worldX * sinYaw + worldZ * cosYaw),
   );
   return out;
 }

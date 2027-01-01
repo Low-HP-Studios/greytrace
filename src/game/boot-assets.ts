@@ -1,41 +1,7 @@
 import { loadGlbAsset, type PreloadManifestEntry } from "./AssetLoader";
 import { ROBOT } from "./characters";
-import type { AudioBufferKey, AudioManager } from "./Audio";
+import type { AudioManager } from "./Audio";
 import type { PracticeMapDefinition } from "./scene/practice-maps";
-import { loadCharacterClipSet } from "./scene/character-clip-set";
-
-const DEFERRED_AUDIO_KEYS: readonly AudioBufferKey[] = [
-  "rifleShot",
-  "sniperShot",
-  "sniperShell",
-  "rifleReload",
-  "sniperReload",
-  "dryFire",
-  "uiHover",
-  "uiPress",
-];
-
-const AUDIO_LABELS: Record<AudioBufferKey, string> = {
-  rifleShot: "Rifle shot audio",
-  sniperShot: "Sniper shot audio",
-  sniperShell: "Sniper shell audio",
-  rifleReload: "Rifle reload audio",
-  sniperReload: "Sniper reload audio",
-  dryFire: "Dry fire audio",
-  uiHover: "UI hover audio",
-  uiPress: "UI press audio",
-};
-
-const AUDIO_WEIGHTS: Record<AudioBufferKey, number> = {
-  rifleShot: 1.4,
-  sniperShot: 1.4,
-  sniperShell: 1.1,
-  rifleReload: 1.1,
-  sniperReload: 1.1,
-  dryFire: 0.9,
-  uiHover: 0.45,
-  uiPress: 0.45,
-};
 
 export function createDeferredBootPreloadManifest(
   audioManager: AudioManager,
@@ -48,29 +14,9 @@ export function createDeferredBootPreloadManifest(
       bucket: "asset",
       load: () => loadGlbAsset(ROBOT.modelUrl),
     },
-    {
-      id: "target:animations",
-      label: "Target animations",
-      weight: 4,
-      bucket: "asset",
-      load: () => loadCharacterClipSet(ROBOT.animationUrl),
-    },
-    ...DEFERRED_AUDIO_KEYS.map((key) => ({
-      id: `audio:${key}`,
-      label: AUDIO_LABELS[key],
-      weight: AUDIO_WEIGHTS[key],
-      bucket: "audio" as const,
-      load: () => audioManager.prepareBuffer(key),
-    })),
+    { id: "audio:buttons", label: "Button sounds", weight: 0.9, bucket: "audio", load: () => audioManager.prepareUi() },
     { id: "audio:hits", label: "Hit sounds", weight: 0.8, bucket: "audio", load: () => audioManager.prepareHits() },
     { id: "audio:steps", label: "Footsteps", weight: 2, bucket: "audio", load: () => audioManager.prepareSteps() },
-    {
-      id: "audio:kill",
-      label: "Kill sound",
-      weight: 1,
-      bucket: "audio",
-      load: () => audioManager.prepareKillSound(),
-    },
   ];
 }
 
@@ -83,6 +29,7 @@ export async function preloadPracticeMapAssets(
     case "range":
     case "movement":
     case "saltern":
+    case "moves":
       break;
   }
 

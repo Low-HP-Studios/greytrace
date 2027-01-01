@@ -57,6 +57,8 @@ export type PlaygroundHudState = {
   area: PlaygroundAreaId | null;
   botSpeed: BotSpeedId;
   botDifficulty: BotDifficultyId;
+  /** The plates that start a challenge do so. The menu starts them in any case. */
+  challengePlates: boolean;
   toast: { id: number; text: string; untilMs: number } | null;
   /** Which sections are on (targets updated, drawn and shootable). */
   sections: PlaygroundSections;
@@ -98,6 +100,7 @@ let state: PlaygroundHudState = {
   area: null,
   botSpeed: loadBotSpeed(),
   botDifficulty: loadBotDifficulty(),
+  challengePlates: readJson(SETTINGS_KEY)?.challengePlates !== false,
   toast: null,
   sections: ALL_SECTIONS_OFF,
 };
@@ -134,8 +137,8 @@ export function setPlaygroundActive(active: boolean) {
   if (state.active !== active) set({ active });
 }
 
-export function togglePlaygroundHelp() {
-  set({ helpOpen: !state.helpOpen });
+export function setPlaygroundHelp(helpOpen: boolean) {
+  if (state.helpOpen !== helpOpen) set({ helpOpen });
 }
 
 export function setPlaygroundArea(area: PlaygroundAreaId | null) {
@@ -175,4 +178,10 @@ export function cycleBotDifficulty(): BotDifficultyId {
   writeJson(SETTINGS_KEY, { ...readJson(SETTINGS_KEY), botDifficulty });
   set({ botDifficulty });
   return botDifficulty;
+}
+
+export function setChallengePlates(challengePlates: boolean) {
+  if (state.challengePlates === challengePlates) return;
+  writeJson(SETTINGS_KEY, { ...readJson(SETTINGS_KEY), challengePlates });
+  set({ challengePlates });
 }

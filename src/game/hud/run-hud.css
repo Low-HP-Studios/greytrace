@@ -44,6 +44,71 @@
   font-weight: 600;
 }
 
+/* ── The way out ─────────────────────────────────────────── */
+
+.run-end {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  border: 0;
+  border-radius: 0;
+  color: var(--gt-steel-2);
+  font: 600 max(12px, 0.92em) / 1.4 var(--gt-font-ui);
+  font-stretch: 88%;
+  white-space: nowrap;
+}
+
+.run-end .pad-print {
+  color: var(--gt-chalk);
+}
+
+.run-end kbd {
+  padding: 0 0.4em;
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--gt-chalk);
+  font: inherit;
+  font-weight: 700;
+}
+
+.run-count .run-end {
+  margin-top: 0.85em;
+}
+
+/* Hangs on the bar, small and gray: it is there for whoever looks for it. */
+.run-bar .run-end {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  padding: 0.3em 0.8em 0.35em;
+  background: var(--gt-hud-ground);
+  transform: translateX(-50%);
+}
+
+/* For a finger: it is hit 44 points high, and seen smaller. */
+button.run-end {
+  position: relative;
+  justify-content: center;
+  min-width: 88px;
+  height: 30px;
+  padding: 0 0.9em;
+  background: rgba(235, 233, 228, 0.14);
+  color: var(--gt-chalk);
+  font-size: max(13px, 0.92em);
+  pointer-events: auto;
+}
+
+button.run-end::after {
+  content: '';
+  position: absolute;
+  inset: -7px 0;
+}
+
+.run-bar button.run-end {
+  top: calc(100% + 5px);
+  padding: 0 0.9em;
+  background: rgba(38, 42, 46, 0.86);
+}
+
 /* ── Kills, time, accuracy ───────────────────────────────── */
 
 .run-bar {
@@ -307,13 +372,42 @@
     font-size: 11px;
   }
 
+  /* The number stands beside the words, or the panel would reach down over the crosshair. */
   .app-shell[data-device='touch'] .run-count {
-    top: 8px;
+    top: 6px;
+    left: min(50%, calc(100% - max(20px, env(safe-area-inset-right, 0px)) - 374px));
+    grid-template-columns: auto auto;
+    column-gap: 14px;
+    justify-items: start;
+    padding: 8px 16px 9px 14px;
     font-size: 9.5px;
+    text-align: left;
+  }
+
+  .app-shell[data-device='touch'] .run-count b {
+    grid-row: 1 / span 3;
+    grid-column: 1;
+    align-self: center;
+    min-width: 0.5em;
+    font-size: 9em;
+    line-height: 0.8;
+    text-align: center;
+  }
+
+  .app-shell[data-device='touch'] .run-count :is(h2, p, .run-end) {
+    grid-column: 2;
   }
 
   .app-shell[data-device='touch'] .run-count p {
+    width: max-content;
+    max-width: 200px;
+    margin-top: 1px;
     font-size: 13px;
+    line-height: 1.25;
+  }
+
+  .app-shell[data-device='touch'] .run-count .run-end {
+    margin-top: 7px;
   }
 
   /* The card stands whole above the bar at the phone's lower edge. */

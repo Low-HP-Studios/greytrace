@@ -18,6 +18,10 @@ Downloaded on 2026-12-12 from Poly Haven (1K JPG maps, `https://dl.polyhaven.org
 
 `sand_1..4.ogg` and `water_1..4.ogg` are original, synthesized by `scripts/audio/make_beach_steps.py` (noise and tone synthesis, no recordings). Project-owned.
 
+## Menu (`/public/assets/menu/`)
+
+The pictures behind the menu and on its tiles are pictures of our own halls and maps, taken in the game: those of the Play page and its drone by `scripts/menu/make-play-pictures.cjs`, the others cut by `scripts/menu/make-menu-pictures.py`, which also draws the pointer (`src/game/menu/pointer/*.png`). No third-party assets.
+
 ## Hits, walls, cases, steps and buttons (`/public/assets/audio/`)
 
 Cut and levelled from Freesound recordings by `scripts/audio/make_hit_sounds.py` and `scripts/audio/make_move_sounds.py`. Nothing in them is made by code. Every page was read on 2026-12-31 or before: CC0 1.0, so no attribution is required; it is recorded anyway.
@@ -25,19 +29,24 @@ Cut and levelled from Freesound recordings by `scripts/audio/make_hit_sounds.py`
 | Files | Recording | Author | License |
 | --- | --- | --- | --- |
 | `hits.flac` | [262516, metal sheet hit](https://freesound.org/s/262516/) | stereo-surgeon | CC0 1.0 |
-| `hits.flac`, `walls.flac`, `kills/real_*.flac` | [556648, toolbox metal drop](https://freesound.org/s/556648/) | Nox_Sound | CC0 1.0 |
-| `kills/real_*.flac` | [587443, scrap metal dropping, crashing](https://freesound.org/s/587443/) | SamsterBirdies | CC0 1.0 |
+| `hits.flac`, `walls.flac` | [556648, toolbox metal drop](https://freesound.org/s/556648/) | Nox_Sound | CC0 1.0 |
+| `hits.flac` | [587443, scrap metal dropping, crashing](https://freesound.org/s/587443/) | SamsterBirdies | CC0 1.0 |
 | `walls.flac` | [321477, concrete hit](https://freesound.org/s/321477/) | DSLRguide | CC0 1.0 |
 | `weapons/cases/*.flac` | [834236, bullet casings falling](https://freesound.org/s/834236/) and the older ones listed in [`audio/weapons/SOURCES.md`](audio/weapons/SOURCES.md) | barryshamir and others | CC0 1.0 |
-| `footsteps/hall/*.ogg`, `footsteps/moves.flac` (steps, jump, landing, slide) | [465299, concrete footsteps](https://freesound.org/s/465299/) | SoftDistortionFX | CC0 1.0 |
+| `footsteps/hall/*.ogg`, `footsteps/moves.flac` (steps, jump, landing, slide, kick off a wall, throw off a ledge) | [465299, concrete footsteps](https://freesound.org/s/465299/) | SoftDistortionFX | CC0 1.0 |
+| `footsteps/moves.flac` (the sleeve in the kick and the throw) | [719963, grab leather, soft](https://freesound.org/s/719963/) | Kinoton | CC0 1.0 |
+| `footsteps/moves.flac` (the air in the throw) | [181906, short swooshes 2](https://freesound.org/s/181906/) | CapsLok | CC0 1.0 |
+| `moves/run.flac` (checkpoint and finish of a movement map) | [854142, carabiner](https://freesound.org/s/854142/) | Oldome | CC0 1.0 |
+| `moves/run.flac` (the finish) | [262516, metal sheet hit](https://freesound.org/s/262516/) | stereo-surgeon | CC0 1.0 |
+| `moves/run.flac` (the weight of the checkpoint; the air and the clothes of a fall) | [465299](https://freesound.org/s/465299/), [181906](https://freesound.org/s/181906/), [719963](https://freesound.org/s/719963/) | SoftDistortionFX, CapsLok, Kinoton | CC0 1.0 |
 | `footsteps/moves.flac` (crouch), out of `weapons/reload/common/magPouch_1..2.wav` | [435404](https://freesound.org/s/435404/), [536231](https://freesound.org/s/536231/), [555153](https://freesound.org/s/555153/) | moosegravy, Rudmer_Rotteveel, nomerodin1 | CC0 1.0 |
 | `ui/hover.flac`, `ui/press.flac`, out of `weapons/reload/pistol/dryfire.wav` and `weapons/reload/boltAction/dryfire.wav` | [589848](https://freesound.org/s/589848/), [249161](https://freesound.org/s/249161/) | NoonerBear, MHockett | CC0 1.0 |
 
 The hit, the steps, the slides, the crouch and the two buttons from before came from a paid library or had no licence on record. They were removed on 2026-12-31 and remain in the git history before that date: do not restore them.
 
-## Kill sounds (`/public/assets/audio/kills/`)
+## Hits of Strake (`/public/assets/audio/hits-squash.flac`)
 
-`mallet`, `glass`, `steel`, `string`, `drop`, `pop` and `squash` (`<sound>_1..3.flac`, `<sound>_head_1..2.flac`) are original, worked out by `scripts/audio/make_kill_sounds.py` from sines, a plucked-string loop and noise. No recordings, no samples, not modelled on the sound of another game. "Classic" and the fallback are made in the browser (`src/game/audio/kill-sounds.ts`). Project-owned.
+Original, worked out by `scripts/audio/make_squash_hits.py`. No recordings, no samples, not modelled on the sound of another game. Project-owned.
 
 ## Training robot (`/public/assets/models/character/robot/`)
 
@@ -75,7 +84,6 @@ Checked on the Fab listings on 2026-12-09: both use the Fab Standard License and
 | --- | --- | --- | --- | --- |
 | `gt_m_body_noedge.glb` | [Free Rigged 3D Character](https://www.fab.com/listings/b0a43d07-2a5f-458a-a91c-25b26dbf4889) (Fab) | NoEdge | Fab Standard License | Rebuilt by `scripts/blender/build_fab_body.py`: 52-bone rig with Mixamo names, decimated to ~14k triangles, textures baked into one atlas with a skin tint (the pack ships blank colour maps), arms and shoulders made slimmer (`slim_arms.py`), our own T-shirt and shorts (`make_base_clothes.py`). |
 | `gt_f_body_swat.glb` | [SWAT Soldier (Female)](https://www.fab.com/listings/cde31a26-ecb0-4b66-a1b6-61487553df72) (Fab) | Patromes | Fab Standard License | Body and eyes only (gear, weapon and animation removed), rebuilt as above; arms and shoulders made slimmer (`slim_arms.py`), the chest calmed, shoulders, waist and calves reshaped, and our own T-shirt and shorts (`make_base_clothes.py`). |
-| `gt_m_anims_noedge.glb`, `gt_f_anims_swat.glb` | Original, generated by `scripts/blender/make_anims.py` | Low HP Studios | Project-owned | Procedural clips; no third-party motion data. |
 
 ## Outfits (`/public/assets/models/character/outfits/`)
 
@@ -129,7 +137,7 @@ Self-hosted from npm through Fontsource and bundled by Vite (imported in `src/ma
 
 The older placeholders with no recorded source or licence (the gold-skin rifle and sniper FBX, the sights FBX, and the gunshot, sniper shell, reload, dry-fire and kill sounds) were removed on 2026-12-10. Reload cues and per-gun dry fire were added on 2026-12-11 (row above); dry fire for a gun whose set has not loaded still uses the synthesized fallback in `src/game/Audio.ts`. The kill sounds are our own since 2026-12-25 (section above).
 
-The FBX animation clips that used to be in `/public/assets/animations/` (a Fab pack whose licence forbids use with AI) were removed on 2026-12-22. The character clips that ship are our own procedural work (see Characters above). The FBX files remain in the git history before that date: do not restore them or process them with AI tools.
+The FBX animation clips that used to be in `/public/assets/animations/` (a Fab pack whose licence forbids use with AI) were removed on 2026-12-22. All motion in the game is made by our own code. The FBX files remain in the git history before that date: do not restore them or process them with AI tools.
 
 Pipeline-ready asset locations:
 - `/public/assets/map/*.glb`

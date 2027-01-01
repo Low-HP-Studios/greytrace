@@ -37,10 +37,10 @@ export const HAND_ACTIONS: Record<HandAction, ActionInfo> = {
   view: { name: "Camera", key: "toggleView" },
   inspect: { name: "Look at the gun", key: "inspect" },
   reset: { name: "Reset targets, run again", key: "reset" },
-  guns: { name: "Gun rack", fixedKey: "KeyB" },
+  guns: { name: "Guns", fixedKey: "KeyB" },
   pause: { name: "Pause", fixedKey: "Escape" },
   help: { name: "Help", fixedKey: "KeyH" },
-  botLevel: { name: "Bot level", padName: "Bot level (hold: help)", fixedKey: "KeyN" },
+  botLevel: { name: "Bot level", padName: "Bot level (hold: help, end run)", fixedKey: "KeyN" },
   // Only on the glass so far: no key and no button of a controller has it.
   lookAround: { name: "Look around", held: true },
   // D-pad left on a controller, the fist button on the glass; with empty hands Fire does the same, and Aim a heavy one.

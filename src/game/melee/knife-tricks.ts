@@ -18,6 +18,11 @@ export type Trick = {
   /** From the press until the knife is on its way home (ms), and where another trick may begin; the last beat is the end. */
   ms: number;
   beats: readonly number[];
+  /**
+   * From `from` to `to` the other hand has it, and no other trick can begin: first the right one has to have it back. Pressed
+   * from `leaves` on, it goes on at `back`, and a little faster, where that begins (ms).
+   */
+  away?: { from: number; leaves: number; back: number; to: number; pace: number };
 };
 
 /** One that may be left all the time: a press never waits for more than this (ms). */
@@ -29,7 +34,7 @@ export const TRICKS: Record<TimedTrickId, Trick> = {
   /** Ten turns, the hand on another side after every two or three. */
   chain: everywhere(6900),
   /** Hung from the finger, swung up, looked at, taken by the left hand and thrown back. */
-  bothHands: everywhere(11600),
+  bothHands: { ...everywhere(11600), away: { from: 5740, leaves: 6100, back: 7960, to: 8640, pace: 1.35 } },
   /** By itself: under the edge and up again on the finger; slowly to his eye and back; once over the open hand. */
   dip: everywhere(1250),
   lift: everywhere(1500),

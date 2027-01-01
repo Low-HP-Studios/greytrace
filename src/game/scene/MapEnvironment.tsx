@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useMemo } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { DaySky } from "./DaySky";
-import type { StressModeCount } from "../types";
 import type {
   BlockingVolume,
   WalkableRamp,
@@ -109,14 +108,6 @@ export function MapEnvironment({
       />
     </group>
   );
-}
-
-export function StressBoxes(
-  { count, shadows }: { count: StressModeCount; shadows: boolean },
-) {
-  void count;
-  void shadows;
-  return null;
 }
 
 /**

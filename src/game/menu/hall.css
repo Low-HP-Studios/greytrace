@@ -1,0 +1,606 @@
+/*
+ * The menu is the range hall with the lights down: the picture of the place behind every page, a bar that hangs from
+ * the roof, and the lamp over the page one is on. Inside .gt-menu the grays of menu.css turn into those of the hall,
+ * so pages and windows that use them fit in by themselves.
+ */
+
+.gt-menu {
+  --gt-roof: #0a1317;
+  --gt-roof-2: #131f24;
+  --gt-beam: #24323a;
+  --gt-over: #3a4c56;
+  --gt-lamp: #f3f8f8;
+  --gt-soft: #b3c0c5;
+  --gt-lime: #c9f24a;
+  --gt-graphite-950: #0a1317;
+  --gt-graphite-900: #131f24;
+  --gt-graphite-800: #1a282e;
+  --gt-graphite-700: #2c3c45;
+  --gt-steel: #b3c0c5;
+  --gt-chalk: #f3f8f8;
+  --gt-line: rgba(190, 212, 220, 0.16);
+  --gt-line-strong: rgba(190, 212, 220, 0.36);
+  --gt-pad-x: clamp(1.25rem, 3vw, 3.5rem);
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: var(--gt-roof);
+  color: var(--gt-lamp);
+  font-family: var(--gt-font-ui);
+  pointer-events: auto;
+  animation: gt-fade 220ms ease both;
+}
+
+/* One size for the whole page while the menu is up: what fits a window of 1280x720 fits every other one. */
+html[data-hall]:not([data-phone]) {
+  font-size: clamp(14px, min(1vw, 1.78vh), 21px);
+}
+
+.gt-menu :focus-visible {
+  outline: 3px solid var(--gt-lamp);
+  outline-offset: 3px;
+}
+
+/* ── The picture behind the page ─────────────────────────── */
+
+.gt-hall,
+.gt-hall-view,
+.gt-hall i {
+  position: absolute;
+  inset: 0;
+}
+
+.gt-hall {
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.gt-hall i {
+  background: center / cover;
+}
+
+/* A new one comes over the one before it. */
+.gt-hall i.is-new {
+  animation: gt-fade 250ms ease both;
+}
+
+.gt-hall::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--shade);
+}
+
+.gt-hall.is-play {
+  --shade:
+    linear-gradient(90deg, rgba(10, 19, 23, 0.84) 0, rgba(10, 19, 23, 0.5) 34%, transparent 58%),
+    linear-gradient(0deg, rgb(10, 19, 23) 0, rgba(10, 19, 23, 0.3) 9%, transparent 20%, transparent 80%, rgba(10, 19, 23, 0.9));
+  bottom: 9.6rem;
+}
+
+/* It gives way to the mouse by a few pixels (play/use-lean.ts), so it reaches past its edges. */
+.gt-hall.is-play .gt-hall-view {
+  inset: -8px -12px;
+  will-change: transform;
+}
+
+/* In shares: the man is drawn into the same part of the picture (play/Figure.tsx). */
+.gt-hall.is-play i {
+  background-position: 90% 88%;
+}
+
+/* A very wide window cuts more off above: his head stays under the top bar. */
+@media (min-aspect-ratio: 21/10) {
+  .gt-hall.is-play i {
+    background-position: 90% 72%;
+  }
+}
+
+/* Another place settles round his feet. */
+.gt-hall.is-play i.is-new {
+  transform-origin: 85% 92%;
+  animation: gt-fade 260ms ease both, gt-settle 1100ms var(--gt-ease) both;
+}
+
+@keyframes gt-settle {
+  from {
+    transform: scale(1.035);
+  }
+}
+
+/* The player himself, in the right part of the picture. */
+.gt-figure {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 450ms ease;
+}
+
+.gt-figure.is-there {
+  opacity: 1;
+}
+
+.gt-figure .gt-live-canvas {
+  pointer-events: none;
+  mask-image: none;
+}
+
+.gt-hall.is-customize {
+  --shade:
+    radial-gradient(60% 52% at 50% 44%, rgba(170, 186, 193, 0.16), transparent 70%),
+    linear-gradient(90deg, rgba(10, 19, 23, 0.92) 0, rgba(10, 19, 23, 0.25) 30%, rgba(10, 19, 23, 0.25) 72%, rgba(10, 19, 23, 0.88)),
+    linear-gradient(0deg, rgba(10, 19, 23, 0.97) 12%, rgba(10, 19, 23, 0.2) 42%, transparent 70%, rgba(10, 19, 23, 0.85));
+}
+
+.gt-hall.is-store {
+  --shade: linear-gradient(0deg, rgba(10, 19, 23, 0.9), rgba(10, 19, 23, 0.5) 50%, rgba(10, 19, 23, 0.86));
+}
+
+.gt-hall.is-challenges {
+  --shade:
+    linear-gradient(90deg, rgb(10, 19, 23) 0, rgba(10, 19, 23, 0.72) 34%, transparent 52%),
+    linear-gradient(0deg, rgba(10, 19, 23, 0.8), transparent 30%, transparent 80%, rgba(10, 19, 23, 0.85));
+  left: 22%;
+}
+
+.gt-hall.is-challenges i {
+  background-position: 60% 50%;
+}
+
+.gt-hall.is-career {
+  --shade: linear-gradient(rgba(10, 19, 23, 0.9), rgba(10, 19, 23, 0.93));
+}
+
+/* ── The bar under the roof ──────────────────────────────── */
+
+.gt-topbar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: stretch;
+  gap: 2.2rem;
+  height: 4.6rem;
+  padding: 0 var(--gt-pad-x);
+}
+
+.gt-word {
+  flex-shrink: 0;
+  align-self: center;
+  font: 900 1.95rem/1 var(--gt-font-display);
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+.gt-nav {
+  display: flex;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.gt-nav-tab {
+  position: relative;
+  appearance: none;
+  padding: 0.2rem 1.1rem 0;
+  border: 0;
+  background: none;
+  color: var(--gt-soft);
+  font: 800 1.42rem/1 var(--gt-font-display);
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+
+/* A lamp under the roof over every page; the one over this page is lit. */
+.gt-nav-tab::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 1.1rem;
+  left: 1.1rem;
+  height: 4px;
+  background: var(--gt-beam);
+}
+
+.gt-nav-tab:hover {
+  color: var(--gt-lamp);
+}
+
+.gt-nav-tab.is-active {
+  color: #fff;
+}
+
+.gt-nav-tab.is-active::before {
+  background: #fff;
+  box-shadow: 0 0 6px #fff, 0 2px 22px 4px rgba(225, 243, 255, 0.55);
+}
+
+.gt-nav-tab:focus-visible {
+  outline-offset: -0.5rem;
+}
+
+.gt-corner {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.gt-corner-btn {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: rgba(19, 31, 36, 0.78);
+  color: var(--gt-lamp);
+  font: 600 0.95rem/1 var(--gt-font-ui);
+  cursor: pointer;
+}
+
+.gt-corner-btn:hover {
+  background: var(--gt-over);
+}
+
+.gt-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── The page ────────────────────────────────────────────── */
+
+.gt-stage {
+  position: relative;
+  min-height: 0;
+  padding: 0.9rem var(--gt-pad-x) 1.9rem;
+  animation: gt-fade 200ms ease both;
+}
+
+/* With a controller its buttons stand under the page. */
+.gt-hints {
+  position: relative;
+  padding: 0.1rem var(--gt-pad-x) 0.8rem;
+  color: #d3dde0;
+  font-size: max(12.5px, 0.86rem);
+}
+
+.gt-hints .pad-hints {
+  justify-content: flex-end;
+}
+
+/* ── Play ────────────────────────────────────────────────── */
+
+.gt-playpage {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100%;
+}
+
+.gt-hero {
+  grid-area: 1 / 1;
+  align-self: center;
+  max-width: 34rem;
+}
+
+.gt-hero h1 {
+  margin: 0;
+  font-size: min(8.6rem, 20vh);
+  font-weight: 900;
+  line-height: 0.8;
+}
+
+.gt-hero > p {
+  max-width: 25rem;
+  /* Always two lines, so Play stays where it is. */
+  min-height: 2.8em;
+  margin: 1.3rem 0 1.7rem;
+  color: #dbe4e7;
+  font-size: 1.16rem;
+  line-height: 1.4;
+}
+
+/* The drone to shoot: between the title and the man, in front of nothing one can click. */
+.gt-drone-field {
+  position: relative;
+  grid-area: 1 / 1;
+  margin: 0 calc(29vw - var(--gt-pad-x)) 2.4rem 36rem;
+  pointer-events: none;
+}
+
+.gt-drone,
+.gt-drone-hit {
+  position: absolute;
+  width: 5.6rem;
+  height: 5.6rem;
+  translate: -50% -50%;
+}
+
+.gt-drone {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: inherit;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.gt-drone img {
+  display: block;
+  width: 100%;
+  animation: gt-hang 2.6s ease-in-out infinite alternate;
+}
+
+.gt-drone:hover img {
+  animation-play-state: paused;
+}
+
+.gt-drone.is-resting {
+  animation: gt-fade 500ms ease both;
+}
+
+.gt-drone-hit {
+  animation: gt-drone-gone 260ms ease-out both;
+}
+
+.gt-drone-field p {
+  position: absolute;
+  top: calc(6% + 3rem);
+  left: 84%;
+  margin: 0;
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-shadow: 0 1px 6px rgba(10, 19, 23, 0.9), 0 0 2px rgba(10, 19, 23, 0.9);
+  translate: -50% 0;
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+
+.gt-drone.is-resting:hover ~ p,
+.gt-drone-field p.is-told {
+  opacity: 1;
+}
+
+@keyframes gt-hang {
+  from {
+    transform: translateY(-4px) rotate(-1.5deg);
+  }
+
+  to {
+    transform: translateY(4px) rotate(1.5deg);
+  }
+}
+
+@keyframes gt-drone-gone {
+  30% {
+    filter: brightness(2.2);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1.25) rotate(12deg);
+  }
+}
+
+.gt-mode-select {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 0.7rem;
+}
+
+.gt-mode-option {
+  position: relative;
+  appearance: none;
+  display: block;
+  height: 8.6rem;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--gt-roof-2);
+  color: var(--gt-lamp);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* The places are one group of choices; the card beside them opens a page. */
+.gt-mode-select > [role='radiogroup'] {
+  display: contents;
+}
+
+.gt-mode-option > .gt-icon {
+  position: absolute;
+  right: 0.9rem;
+  bottom: 0.9rem;
+  z-index: 1;
+}
+
+/* Its picture comes a little nearer under the mouse. */
+.gt-mode-option > i {
+  position: absolute;
+  inset: 0;
+  background: center / cover;
+  transition: transform 900ms var(--gt-ease);
+}
+
+.gt-mode-option:is(:hover, :focus-visible):not([aria-disabled='true']) > i {
+  transform: scale(1.07);
+}
+
+.gt-mode-option::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, rgba(10, 19, 23, 0.95) 4%, rgba(10, 19, 23, 0.25) 60%, rgba(10, 19, 23, 0.1));
+  transition: opacity 150ms ease;
+}
+
+.gt-mode-option:hover::after {
+  opacity: 0.75;
+}
+
+.gt-mode-option > span {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 0.9rem;
+  z-index: 1;
+}
+
+.gt-mode-option-name {
+  display: block;
+  font: 800 1.5rem/0.95 var(--gt-font-display);
+  text-transform: uppercase;
+}
+
+.gt-mode-option small {
+  display: block;
+  color: #d3dde0;
+  font-size: max(12.5px, 0.86rem);
+  line-height: 1.4;
+}
+
+.gt-mode-option[aria-checked='true']::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  height: 5px;
+  background: #fff;
+  box-shadow: 0 0 8px #fff, 0 3px 26px 7px rgba(225, 243, 255, 0.6);
+}
+
+.gt-mode-option:focus-visible {
+  outline-offset: -3px;
+}
+
+.gt-mode-option[aria-disabled='true'] {
+  color: #8fa0a8;
+  cursor: default;
+}
+
+/* ── Smaller windows ─────────────────────────────────────── */
+
+@media (max-width: 1100px) {
+  .gt-topbar {
+    gap: 1rem;
+  }
+
+  .gt-nav-tab {
+    padding-right: 0.75rem;
+    padding-left: 0.75rem;
+  }
+
+  .gt-nav-tab::before {
+    right: 0.75rem;
+    left: 0.75rem;
+  }
+
+  .gt-mode-option > span {
+    left: 0.7rem;
+  }
+}
+
+/* No room between the title and the man. */
+@media (max-width: 1000px) {
+  .gt-drone-field {
+    display: none;
+  }
+
+  /* The sentence reaches over the bright wall. */
+  .gt-hall.is-play {
+    --shade:
+      linear-gradient(90deg, rgba(10, 19, 23, 0.86) 0, rgba(10, 19, 23, 0.68) 46%, transparent 76%),
+      linear-gradient(0deg, rgb(10, 19, 23) 0, rgba(10, 19, 23, 0.3) 9%, transparent 20%, transparent 80%, rgba(10, 19, 23, 0.9));
+  }
+}
+
+/* Two rows of pictures; the hero gets lower. */
+@media (max-width: 760px) {
+  .gt-topbar {
+    gap: 0.5rem;
+  }
+
+  .gt-nav {
+    gap: 0;
+  }
+
+  .gt-nav-tab {
+    padding-right: 0.5rem;
+    padding-left: 0.5rem;
+    font-size: 1.25rem;
+  }
+
+  .gt-nav-tab::before {
+    right: 0.5rem;
+    left: 0.5rem;
+  }
+
+  .gt-mode-option small {
+    display: none;
+  }
+
+  .gt-mode-option-name {
+    font-size: 1.2rem;
+  }
+
+  .gt-word {
+    font-size: 1.5rem;
+  }
+}
+
+/* A low window: everything is there, only lower. One lower still scrolls rather than lose a button. */
+@media (max-height: 620px) {
+  .gt-menu--play .gt-stage {
+    overflow-y: auto;
+  }
+
+  .gt-hero h1 {
+    font-size: 14vh;
+  }
+
+  .gt-hero > p {
+    margin: 0.8rem 0 1rem;
+  }
+
+  .gt-play.is-go {
+    height: 4.2rem;
+  }
+
+  .gt-play.is-go .gt-play-label {
+    font-size: 2.6rem;
+  }
+
+  .gt-mode-option {
+    height: 6.4rem;
+  }
+
+  .gt-hall.is-play {
+    bottom: 7.4rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gt-menu,
+  .gt-stage,
+  .gt-hall i.is-new,
+  .gt-drone img,
+  .gt-done {
+    animation: none;
+  }
+}

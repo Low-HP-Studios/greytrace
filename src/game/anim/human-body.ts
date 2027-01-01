@@ -6,10 +6,9 @@ import {
   PALM_CONTACT_ALONG_FINGERS,
   PALM_CONTACT_OFF_PALM,
   palmQuaternion,
-  resetArmStretch,
   solveArmIK,
 } from "../scene/runtime/arm-ik";
-import { clipHandAttach, type HandAttachPose, type WeaponHandAttach } from "../scene/runtime/weapon-visuals";
+import type { HandAttachPose } from "../scene/runtime/weapon-visuals";
 import type { GunGrip, HandGrip } from "../weapons/grips";
 import { freeArmWay, poseFreeArm } from "./free-arms";
 import type { ArmPose, FootPose, GunPose, HumanPose, Turn } from "./human-pose";
@@ -34,7 +33,7 @@ const STRAIGHT_WRIST_POLE = 1.6;
 const ELBOW_DOWN = 0.3;
 const ELBOW_OUT = 0.42;
 const GUN_FROM_GROUP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
-/** make_anims.py: butt plate to grip, and grip to the left palm (metres on the 1.80 m body). */
+/** Butt plate to grip, and grip to the left palm (metres on the 1.80 m body). */
 const STOCK_LENGTH = 0.27;
 const HANDGUARD_FORWARD = 0.25;
 const HANDGUARD_UP = 0.045;
@@ -195,26 +194,22 @@ export class HumanBody {
   private readonly chestCentre = new THREE.Vector3();
   /** From the chest bone to the shoulder joint, and the length of the upper arm and the forearm. */
   private readonly armLengths: readonly { clavicle: THREE.Vector3; upper: number; fore: number }[];
-  private readonly handAttach: WeaponHandAttach | null;
   private readonly armScale: number;
   private readonly held: { bone: THREE.Bone; hold: THREE.Quaternion }[] = [];
-  private pistol: boolean | null = null;
-  private grasp: HandAttachPose | null = null;
 
   /**
-   * `holds`: bone name -> local rotation, how the fingers close on a gun; without one (no `handAttach`) the whole arms.
+   * `grasp`: how the right hand holds a gun. `holds`: bone name -> local rotation, how the fingers close on a gun; without one (no `grasp`) the whole arms.
    * `made`: the made pose of the one gun this body holds; it sets the wrists, not only the fingers.
    * `drawnNext`: every matrix is worked out right after `apply` anyway, so it does only those the arms need.
    */
   constructor(
     readonly model: THREE.Object3D,
-    handAttach: WeaponHandAttach | null,
+    private readonly grasp: HandAttachPose | null,
     holds: ReadonlyMap<string, THREE.Quaternion> = new Map(),
     private readonly drawnNext = false,
     private readonly made: GunGrip | null = null,
   ) {
     this.scale = model.scale.x;
-    this.handAttach = handAttach;
     const bind = getBindMatrices(model);
     model.traverse((child) => {
       const bone = child as THREE.Bone;
@@ -245,7 +240,7 @@ export class HumanBody {
       ...this.held.map(({ bone }) => bone),
     ];
     for (const arm of this.arms) {
-      // No clip turns these forearms: the first hold goes the short way round, on both bodies.
+      // Nothing else turns these forearms: the first hold goes the short way round, on both bodies.
       if (arm) arm.twist.last = 0;
       const path: THREE.Object3D[] = [];
       for (let node: THREE.Object3D | null = arm?.hand ?? null; node; node = node === model ? null : node.parent) path.unshift(node);
@@ -410,13 +405,6 @@ export class HumanBody {
   /** 0-1: how empty the hands are. The arms go from the gun to `pose.arms`. */
   free = 0;
 
-  /** The hold the gun needs: the pistols keep the base grip. */
-  setPistol(pistol: boolean): void {
-    if (this.pistol === pistol) return;
-    this.pistol = pistol;
-    this.grasp = this.handAttach && clipHandAttach(this.handAttach, pistol ? "pistol" : "rifle");
-  }
-
   /** Both hands on the gun, the gun held from the right shoulder; or free. */
   private applyArms(pose: HumanPose): void {
     const { gun } = pose;
@@ -432,8 +420,6 @@ export class HumanBody {
       this.write(clavicle, Spine2);
     }
     for (let i = 0; i < this.held.length; i += 1) this.held[i].bone.quaternion.copy(this.held[i].hold);
-    if (left) resetArmStretch(left);
-    if (right) resetArmStretch(right);
     const { free } = this;
     if (!right || !left || (!this.grasp && free <= 0)) return;
 

@@ -226,7 +226,7 @@ export class Melee {
     if (free && wanted && nowMs >= this.nextAtMs && !this.isBeforeLanding()) this.start(armed, inAir, nowMs);
     this.goOn(nowMs, look, waits);
     // Looked at after the start, so every press gets one frame's chance, however long that frame took.
-    const earlyMs = this.now.active && this.now.row === "knife" ? KNIFE_EARLY_PRESS_MS : EARLY_PRESS_MS;
+    const earlyMs = this.now.active && (this.now.row === "knife" || this.now.row === "knifeHeavy") ? KNIFE_EARLY_PRESS_MS : EARLY_PRESS_MS;
     if (this.pressedAtMs !== null && nowMs - this.pressedAtMs >= earlyMs) this.pressedAtMs = null;
     this.show(nowMs);
   }
@@ -249,6 +249,8 @@ export class Melee {
     this.now.hand = "left";
     this.now.item = "fists";
     this.now.blow = "slash";
+    // (Goes with the item: a knife's row in a bare hand has no picture.)
+    this.now.row = "punch";
   }
 
   private isBeforeLanding(): boolean {

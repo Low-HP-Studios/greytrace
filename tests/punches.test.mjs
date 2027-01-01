@@ -208,7 +208,7 @@ describe("what counts as in the air", () => {
     const driver = new MovementDriver(createMoveWorld({
       walkableSurfaces: [{ kind: "slab", ...wide, y: 0 }], blockingVolumes: blocks, bounds: wide,
     }));
-    let now = 50_000;
+    let now = 10_050_000;
     driver.place(0, y, from, yaw, false);
     driver.advance(now, yaw);
     const key = (code, down) => driver.key(code, down, KEYS, {}, now, now);

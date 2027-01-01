@@ -6,7 +6,7 @@
 }
 
 /* The bottom edge is soft as long as more follows below it, on every page and in the columns of
-   Guns and Character. Without anything to scroll the animation does not run; a browser without it keeps
+   Customize. Without anything to scroll the animation does not run; a browser without it keeps
    the hard edge. */
 @property --gt-more {
   syntax: '<length>';
@@ -16,8 +16,8 @@
 
 @supports (animation-timeline: scroll(self)) {
   .gt-stage--scroll,
-  .gt-pages-left,
-  .gt-pages-right {
+  .gt-cz-list,
+  .gt-cz-side {
     mask-image: linear-gradient(to top, transparent, #000 var(--gt-more));
     animation: gt-more linear both;
     animation-timeline: scroll(self);
@@ -43,343 +43,279 @@
   }
 }
 
+/* Two boards, and the best scores under both. */
 .gt-cr {
   display: grid;
-  grid-template-columns: minmax(0, 1.75fr) minmax(19rem, 1fr);
-  gap: 1.1rem clamp(1.2rem, 2.4vw, 2.6rem);
-  align-items: start;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.9rem;
+  min-height: 100%;
 }
 
 .gt-cr-head {
   grid-column: 1 / -1;
   display: flex;
-  align-items: flex-end;
-  gap: 1.6rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1.6rem;
 }
 
-.gt-cr-head h1 {
-  margin: 0;
-  font-size: clamp(3rem, 8vh, 5.6rem);
-  font-weight: 900;
+.gt-cr-head b {
+  color: var(--gt-lamp);
+  font-weight: 650;
 }
 
-.gt-cr-head p {
-  margin: 0 0 0.25rem;
-  color: rgba(235, 233, 228, 0.7);
-  font-size: 0.98rem;
-  line-height: 1.4;
+.gt-cr-head .gt-pagehead {
+  margin-bottom: 0.2rem;
 }
 
-.gt-cr-head p strong {
-  color: var(--gt-chalk);
-  font-weight: 600;
-}
-
-.gt-cr-head .gt-cr-problem {
-  color: var(--gt-chalk);
-}
-
-.gt-cr-since .gt-devices {
-  margin-bottom: 0.45rem;
+.gt-cr :is(.gt-plain) {
+  height: 2.5rem;
+  font-size: 0.9rem;
 }
 
 .gt-cr-data {
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-left: auto;
+  gap: 0.8rem;
 }
 
-.gt-cr-data .gt-btn {
-  flex: none;
-  min-height: 2.3rem;
-  padding: 0 0.9rem;
-  font-size: 0.85rem;
+.gt-cr-question {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .gt-cr-question p {
-  margin: 0 0.5rem 0 0;
-  color: var(--gt-chalk);
-  text-align: right;
+  margin: 0 0.6rem 0 0;
 }
 
-.gt-cr-col {
-  display: grid;
-  gap: 1.1rem;
-  min-width: 0;
+.gt-cr-problem {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0.45rem 0.8rem;
+  background: var(--gt-beam);
+  font-size: 0.95rem;
 }
 
-/* ── The three kinds of targets ──────────────────────────── */
+/* ── How often he hits ───────────────────────────────────── */
 
 .gt-cr-kinds {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  border: 1px solid var(--gt-line);
-  background: rgba(14, 16, 18, 0.6);
+  gap: 0.4rem;
+  margin: 1rem 0 0;
 }
 
 .gt-cr-kind {
-  position: relative;
   appearance: none;
   display: grid;
+  align-content: start;
   gap: 0.3rem;
-  padding: 0.9rem 1.2rem 1rem;
+  min-width: 0;
+  padding: 0.8rem 1rem 0.75rem;
   border: 0;
-  border-right: 1px solid var(--gt-line);
   border-radius: 0;
-  background: transparent;
-  color: rgba(235, 233, 228, 0.62);
+  background: rgba(10, 19, 23, 0.34);
+  color: var(--gt-lamp);
   font-family: var(--gt-font-ui);
   text-align: left;
   cursor: pointer;
-  transition: color 140ms ease, background-color 140ms ease;
-}
-
-.gt-cr-kind:last-child {
-  border-right: 0;
-}
-
-.gt-cr-kind::after {
-  content: '';
-  position: absolute;
-  inset: auto -1px -1px;
-  height: 3px;
-  background: var(--gt-tracer);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 200ms var(--gt-ease);
 }
 
 .gt-cr-kind:hover {
-  color: var(--gt-chalk);
+  background: var(--gt-over);
 }
 
-.gt-cr-kind.is-picked {
-  background: rgba(255, 91, 20, 0.08);
-  color: var(--gt-chalk);
-}
-
-.gt-cr-kind.is-picked::after {
-  transform: none;
-}
-
-.gt-cr-kind-name {
-  font-size: 0.9rem;
-  font-weight: 600;
+.gt-cr-kind[aria-checked='true'] {
+  background: var(--gt-lamp);
+  color: var(--gt-roof);
 }
 
 .gt-cr-kind-value {
-  font-size: clamp(3.2rem, 8.4vh, 5rem);
-  line-height: 0.84;
+  font-size: 3.9rem;
+  font-weight: 900;
 }
 
-.gt-cr-kind-value small {
-  font-size: 0.5em;
+.gt-cr-kind-name {
+  font-size: 0.97rem;
+  font-weight: 650;
 }
 
 .gt-cr-kind-note {
-  color: var(--gt-steel);
-  font-size: 0.8rem;
+  color: var(--gt-soft);
+  font-size: max(12.5px, 0.84rem);
+  line-height: 1.25;
+}
+
+.gt-cr-kind[aria-checked='true'] .gt-cr-kind-note {
+  color: #3c4c54;
 }
 
 .gt-cr-kind-note b {
-  color: var(--gt-chalk);
-  font-weight: 600;
-}
-
-/* ── Boxes ───────────────────────────────────────────────── */
-
-.gt-cr-box {
-  min-width: 0;
-  padding: 0.95rem 1.2rem 1.05rem;
-  border: 1px solid var(--gt-line);
-  background: rgba(14, 16, 18, 0.6);
-}
-
-.gt-cr-title {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  margin: 0 0 0.7rem;
-  font-size: 1.35rem;
-  line-height: 1;
-}
-
-.gt-cr-title small {
-  color: var(--gt-steel);
-  font-family: var(--gt-font-ui);
-  font-size: 0.78rem;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.gt-cr-text {
-  margin: 0;
-  max-width: 34rem;
-  color: rgba(235, 233, 228, 0.7);
-  font-size: 0.95rem;
-  line-height: 1.5;
-}
-
-.gt-cr-days {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 11.5rem;
-  gap: 1.4rem;
-}
-
-.gt-cr-facts {
-  display: grid;
-  align-content: space-between;
-  gap: 0.5rem;
-  margin: 0;
-  padding-left: 1.3rem;
-  border-left: 1px solid var(--gt-line);
-}
-
-.gt-cr-facts dt {
-  color: var(--gt-steel);
-  font-size: 0.8rem;
-}
-
-.gt-cr-facts dd {
-  margin: 0;
-  font-size: 1.95rem;
-  line-height: 1.05;
-}
-
-.gt-cr-facts dd small {
-  color: rgba(235, 233, 228, 0.62);
-  font-family: var(--gt-font-ui);
-  font-size: 0.8rem;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
+  font-weight: 650;
 }
 
 /* ── Accuracy by day ─────────────────────────────────────── */
 
 .gt-cr-chart {
-  position: relative;
-  /* Room for the scale, the last number and the dates. */
-  padding: 0.6rem 3.4rem 1.6rem 2.6rem;
+  display: grid;
+  flex: 1;
+  grid-template-rows: minmax(5.5rem, 1fr) auto;
+  min-height: 0;
+  margin-top: 1rem;
 }
 
-.gt-cr-chart svg {
-  display: block;
-  width: 100%;
-  height: clamp(6.6rem, 16vh, 10rem);
-  overflow: visible;
+.gt-cr-days {
+  display: flex;
+  gap: 0.4rem;
+  min-height: 0;
+  border-bottom: 2px solid #5d6f78;
 }
 
-.gt-cr-chart text {
-  fill: var(--gt-steel);
-  font-family: var(--gt-font-ui);
-  font-size: 0.75rem;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
+.gt-cr-days > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+  /* Room for the number over the highest one. */
+  padding-top: 1.3rem;
 }
 
-.gt-cr-chart .gt-cr-chart-last {
-  fill: var(--gt-chalk);
-  font-size: 0.9rem;
-  font-weight: 700;
+.gt-cr-days span {
+  height: 0;
+  color: var(--gt-lamp);
+  font-size: max(12.5px, 0.88rem);
+  font-weight: 650;
+  line-height: 1;
+  text-align: center;
+  translate: 0 -1.15rem;
 }
 
-.gt-cr-chart-rule {
-  stroke: rgba(235, 233, 228, 0.11);
+.gt-cr-days i {
+  flex: none;
+  background: #8b9da5;
 }
 
-.gt-cr-chart-line {
-  stroke: var(--gt-chalk);
-  stroke-width: 2;
-  stroke-linecap: round;
+.gt-cr-days i.is-last {
+  background: var(--gt-lamp);
 }
 
-.gt-cr-chart circle {
-  fill: var(--gt-chalk);
-  stroke: #121416;
-  stroke-width: 2;
+.gt-cr-days i.is-few {
+  background: none;
+  box-shadow: inset 0 0 0 2px #8b9da5;
 }
 
-.gt-cr-chart circle.is-few {
-  fill: #121416;
-  stroke: rgba(235, 233, 228, 0.5);
-  stroke-width: 1.5;
+.gt-cr-days i.is-told {
+  background: var(--gt-tracer);
+  box-shadow: none;
 }
 
-.gt-cr-chart circle.is-told {
-  stroke: var(--gt-tracer);
-  stroke-width: 2;
+.gt-cr-dates {
+  display: flex;
+  justify-content: space-between;
+  margin: 0.45rem 0 0;
+  color: var(--gt-soft);
+  font-size: max(12.5px, 0.88rem);
 }
 
-.gt-cr-chart-touch {
-  fill: transparent;
-}
-
-.gt-cr-chart-told {
-  position: absolute;
-  top: -0.6rem;
-  right: 0;
-  margin: 0;
-  padding: 0 0.3rem;
-  background: #121416;
-  color: var(--gt-chalk);
-  font-size: 0.82rem;
+.gt-cr-dates .is-told {
+  margin: 0 auto;
+  color: var(--gt-lamp);
   font-weight: 600;
-  pointer-events: none;
+}
+
+.gt-panel .gt-cr-note {
+  margin-top: 0.3rem;
+  color: var(--gt-soft);
+  font-size: max(12.5px, 0.88rem);
+}
+
+.gt-cr-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin: 0.9rem 0 0;
+}
+
+.gt-cr-facts > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  padding-left: 1rem;
+}
+
+.gt-cr-facts dt {
+  font-size: 0.95rem;
+}
+
+.gt-cr-facts dd {
+  margin: 0;
+  font-size: 1.9rem;
+  line-height: 1;
+}
+
+.gt-cr-facts dd small {
+  color: var(--gt-soft);
+  font-family: var(--gt-font-ui);
+  font-size: max(12.5px, 0.84rem);
+  font-weight: 450;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 /* ── Guns ────────────────────────────────────────────────── */
 
+.gt-cr-none {
+  color: #d3dde0;
+}
+
+.gt-panel .gt-cr-none {
+  margin: 1.2rem 0;
+}
+
 .gt-cr-guns {
   width: 100%;
+  margin-top: 1rem;
   border-collapse: collapse;
-  font-size: 0.9rem;
+  font-size: 0.97rem;
   font-variant-numeric: tabular-nums;
 }
 
-.gt-cr-guns th,
-.gt-cr-guns td {
-  padding: 0.34rem 0.6rem 0.34rem 0;
-  border-top: 1px solid var(--gt-line);
+.gt-cr-guns :is(th, td) {
+  height: 2.15rem;
+  padding: 0 0 0 0.6rem;
+  font-weight: 550;
   text-align: right;
-  font-weight: 500;
 }
 
-.gt-cr-guns th:last-child,
-.gt-cr-guns td:last-child {
-  padding-right: 0;
+.gt-cr-guns tbody tr:nth-child(odd) {
+  background: rgba(10, 19, 23, 0.34);
 }
 
-.gt-cr-guns thead th {
-  padding-top: 0;
-  border-top: 0;
+.gt-cr-guns :is(th, td):last-child {
+  padding-right: 0.8rem;
 }
 
 .gt-cr-guns thead button {
   appearance: none;
+  height: 2.15rem;
   padding: 0;
   border: 0;
   background: none;
-  color: var(--gt-steel);
-  font-family: var(--gt-font-ui);
-  font-size: 0.78rem;
-  font-weight: 500;
+  color: var(--gt-soft);
+  font: 500 max(12.5px, 0.84rem) / 1 var(--gt-font-ui);
   cursor: pointer;
 }
 
 .gt-cr-guns thead button:hover,
 .gt-cr-guns thead .is-sorted {
-  color: var(--gt-chalk);
+  color: var(--gt-lamp);
 }
 
 .gt-cr-guns thead .is-sorted {
-  text-decoration: underline;
-  text-decoration-color: var(--gt-tracer);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 0.35em;
+  box-shadow: inset 0 -3px var(--gt-lamp);
 }
 
 .gt-cr-guns th:first-child {
@@ -387,17 +323,14 @@
 }
 
 .gt-cr-guns tbody th {
-  font-family: var(--gt-font-display);
-  font-size: 1.3rem;
-  font-weight: 800;
-  line-height: 1;
+  font: 800 1.25rem/1 var(--gt-font-display);
   text-transform: uppercase;
   white-space: nowrap;
 }
 
 .gt-cr-guns tbody th img {
   width: 4.6rem;
-  height: 1.4rem;
+  height: 1.3rem;
   margin-right: 0.8rem;
   vertical-align: middle;
   object-fit: contain;
@@ -405,63 +338,73 @@
 }
 
 .gt-cr-guns .is-few {
-  color: rgba(235, 233, 228, 0.45);
+  color: #8fa0a8;
 }
 
 /* ── Best scores ─────────────────────────────────────────── */
 
+.gt-cr-best {
+  grid-column: 1 / -1;
+  padding-top: 0.9rem;
+  padding-bottom: 0.8rem;
+}
+
+.gt-cr-best header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.gt-cr-best h2 {
+  margin: 0;
+}
+
 .gt-cr-runs {
   display: grid;
-  margin-top: 1.2rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.4rem 1.6rem;
+  margin-top: 0.7rem;
 }
 
-.gt-cr-run {
+.gt-cr-runs > div {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.15rem 1rem;
-  padding: 0.8rem 0 0.85rem;
-  border-top: 1px solid var(--gt-line);
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+  align-content: start;
+  gap: 0.15rem 1.1rem;
+  min-width: 0;
 }
 
-.gt-cr-run:first-child {
-  padding-top: 0;
-  border-top: 0;
+.gt-cr-runs b {
+  font-size: 2.3rem;
 }
 
 .gt-cr-run-name {
-  font-size: 1.45rem;
-  line-height: 1;
-}
-
-.gt-cr-run-score {
-  grid-row: span 2;
-  font-size: 2.7rem;
-  line-height: 0.9;
-  text-align: right;
+  grid-column: 1 / -1;
+  font-size: 0.97rem;
+  font-weight: 650;
 }
 
 .gt-cr-run-note {
-  color: var(--gt-steel);
-  font-size: 0.8rem;
-}
-
-.gt-cr-run .gt-bars {
   grid-column: 1 / -1;
-  margin-top: 0.45rem;
+  color: var(--gt-soft);
+  font-size: max(12.5px, 0.84rem);
 }
 
-.gt-cr-go {
-  width: 100%;
-  margin-top: 0.4rem;
+.gt-cr-runs .gt-bars {
+  grid-area: 1 / 2;
+  height: 2rem;
 }
 
 @media (max-width: 1100px) {
   .gt-cr {
+    grid-template-rows: none;
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .gt-cr-head {
-    flex-wrap: wrap;
-    gap: 0.6rem 1.6rem;
+  .gt-cr-runs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem 1.6rem;
   }
 }

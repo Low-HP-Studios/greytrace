@@ -72,6 +72,8 @@ export const EASY_HAND: FingerBends = {
 export const SPREAD_HAND: FingerBends = {
   Thumb: [2, -10, 0, 8, 10], Index: [13, 9, 15, 8], Middle: [2, 7, 13, 8], Ring: [-8, 11, 17, 9], Pinky: [-19, 15, 20, 11],
 };
+/** ... about to take its grip: the thumb stays behind it, out of the way of what comes into the palm. */
+export const CUPPED_HAND: FingerBends = { ...SPREAD_HAND, Thumb: [26, -34, 15, 4, 6] };
 export const RUNNING_HAND: FingerBends = {
   Thumb: [46, 26, 8, 30, 34], Index: [1, 60, 76, 38], Middle: [0, 66, 80, 42], Ring: [-1, 70, 82, 42], Pinky: [-3, 72, 80, 40],
 };
