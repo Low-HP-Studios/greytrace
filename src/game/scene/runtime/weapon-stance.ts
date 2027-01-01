@@ -15,7 +15,6 @@ import {
   PALM_CONTACT_OFF_PALM,
   palmQuaternion,
   releaseArm,
-  resetArmStretch,
   solveArmIK,
   stepArmTwist,
 } from "./arm-ik";
@@ -1277,6 +1276,8 @@ const WRIST_COMFORT_POLE = 1.6;
 const ELBOW_MIN_DOWN = 0.3;
 /** Third person, a gun in the shoulder: the elbows stay outside the ribs (cosine share of the chest's side). */
 export const SHOULDERED_ELBOW_OUT = 0.33;
+/** ... and further with a gun on its way round the shoulder, or the elbow comes through the back. */
+const DRAWING_ELBOW_OUT = 0.55;
 
 /**
  * Elbow pole for a straight wrist: the elbow sits on a circle round the
@@ -1286,13 +1287,14 @@ export const SHOULDERED_ELBOW_OUT = 0.33;
  * down), and the elbow never points up. `minOut`: how far out to its own side it
  * stays at least (a cosine), or a straight wrist puts it inside the ribs.
  */
-function comfortPole(chain: ArmChain, handQuat: THREE.Quaternion, hint: THREE.Vector3, minOut: number, out: THREE.Vector3) {
+function comfortPole(chain: ArmChain, handQuat: THREE.Quaternion, hint: THREE.Vector3, minOut: number, out: THREE.Vector3, up = 0) {
   out.copy(hint).normalize();
   _comfort.copy(chain.palmD).applyQuaternion(handQuat).negate();
   out.addScaledVector(_comfort, WRIST_COMFORT_POLE).normalize();
   _chestUp.set(0, 1, 0).applyQuaternion(_chestQuat);
-  const up = out.dot(_chestUp);
-  if (up > -ELBOW_MIN_DOWN) out.addScaledVector(_chestUp, -ELBOW_MIN_DOWN - up).normalize();
+  const rise = out.dot(_chestUp);
+  const highest = THREE.MathUtils.lerp(-ELBOW_MIN_DOWN, 1, up);
+  if (rise > highest) out.addScaledVector(_chestUp, highest - rise).normalize();
   _chestSide.set(chain.side === "Right" ? -1 : 1, 0, 0).applyQuaternion(_chestQuat);
   const side = out.dot(_chestSide);
   if (side < minOut) out.addScaledVector(_chestSide, minOut - side).normalize();
@@ -1425,6 +1427,9 @@ export function applyStanceArmIK(
   minOut = -1,
   ribs: RibRoom | null = null,
   run: RunCarry | null = null,
+  /** How far up the right elbow may go, as with the hand behind the shoulder (0-1). */
+  elbowUp = 0,
+  drawing = false,
 ) {
   if (!getChestFrame(skeleton, _chestPos, _chestQuat)) _chestQuat.identity();
   const profile = STANCE_PROFILES[stance];
@@ -1432,7 +1437,7 @@ export function applyStanceArmIK(
     stepArmTwist(skeleton.right, _stanceDt);
     if (rightWeight > 1e-4) {
       _pole.fromArray(profile.elbowRight).applyQuaternion(_chestQuat);
-      comfortPole(skeleton.right, targets.rightQuat, _pole, minOut, _pole);
+      comfortPole(skeleton.right, targets.rightQuat, _pole, drawing ? DRAWING_ELBOW_OUT : minOut, _pole, elbowUp);
       if (run) turnElbowOut(skeleton.right, targets.rightWrist, -run.elbowOut("right"), _pole);
       if (ribs && skeleton.chest) ribs.apply(skeleton.right, targets.rightWrist, targets.rightQuat, skeleton.chest.matrixWorld, _chestQuat, _stanceDt, _pole);
       solveComfortable(
@@ -1472,10 +1477,4 @@ export function applyStanceArmIK(
       releaseArm(skeleton.left);
     }
   }
-}
-
-/** Undoes the IK safety net's arm stretch when the arms are not solved this frame. */
-export function resetStanceArmStretch(skeleton: StanceSkeleton) {
-  if (skeleton.right) resetArmStretch(skeleton.right);
-  if (skeleton.left) resetArmStretch(skeleton.left);
 }

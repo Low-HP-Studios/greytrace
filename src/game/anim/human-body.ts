@@ -6,7 +6,6 @@ import {
   PALM_CONTACT_ALONG_FINGERS,
   PALM_CONTACT_OFF_PALM,
   palmQuaternion,
-  resetArmStretch,
   solveArmIK,
 } from "../scene/runtime/arm-ik";
 import { clipHandAttach, type HandAttachPose, type WeaponHandAttach } from "../scene/runtime/weapon-visuals";
@@ -432,8 +431,6 @@ export class HumanBody {
       this.write(clavicle, Spine2);
     }
     for (let i = 0; i < this.held.length; i += 1) this.held[i].bone.quaternion.copy(this.held[i].hold);
-    if (left) resetArmStretch(left);
-    if (right) resetArmStretch(right);
     const { free } = this;
     if (!right || !left || (!this.grasp && free <= 0)) return;
 

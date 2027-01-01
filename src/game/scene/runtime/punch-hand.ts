@@ -4,7 +4,7 @@ import { PunchBeat, rollOf, wayOf } from "../../anim/punch";
 import type { GunPlace, RunKind } from "../../anim/run-carry";
 import type { MeleeView } from "../../melee/melee";
 import type { FistRowId, MeleeRow } from "../../melee/melee-data";
-import { type ArmChain, palmQuaternion, resetArmStretch, solveArmIK } from "./arm-ik";
+import { type ArmChain, palmQuaternion, solveArmIK } from "./arm-ik";
 import { HandTurn } from "./hand-turn";
 import { bringShoulder } from "./shoulder-reach";
 import type { StanceSkeleton } from "./weapon-stance";
@@ -220,7 +220,6 @@ export class PunchHand {
       const chain = moved[i];
       if (!chain) continue;
       chain.upper.position.copy(rests[i]);
-      resetArmStretch(chain);
       moved[i] = null;
     }
   }

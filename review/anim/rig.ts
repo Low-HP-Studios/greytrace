@@ -18,7 +18,6 @@ import {
   createStanceSkeleton,
   fitGunToReach,
   getChestFrame,
-  resetStanceArmStretch,
   type StanceSkeleton,
   swingGunToReach,
   turnChestForReach,
@@ -195,7 +194,6 @@ export class LabRig {
     this.travelled.set(0, command.ground, 0);
     this.passPlayer();
     this.restoreMotion();
-    resetStanceArmStretch(this.skeleton);
     this.driver.settle(this.input);
     this.captureMotion();
     // The hand code eases a few small turns; let them arrive.
@@ -245,7 +243,6 @@ export class LabRig {
     this.sprint = THREE.MathUtils.damp(this.sprint, tier === "sprint" ? 1 : 0, SPRINT_RATE, dt);
     this.fpSprint = THREE.MathUtils.damp(this.fpSprint, tier === "sprint" ? 1 : 0, FP_SPRINT_RATE, dt);
     this.restoreMotion();
-    resetStanceArmStretch(this.skeleton);
     this.driver.step(input, dt);
     this.captureMotion();
   }
@@ -283,7 +280,6 @@ export class LabRig {
   private pose(handDt: number): void {
     const { input, driver, camera, body } = this;
     this.restoreMotion();
-    resetStanceArmStretch(this.skeleton);
     const { aimYaw, aimPitch } = input;
     const height = this.travelled.y;
     body.position.set(0, height, 0);

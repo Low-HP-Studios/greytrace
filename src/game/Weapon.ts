@@ -11,6 +11,7 @@ import {
 import { hipRingAt, pelletReach, reloadDurationMs, returnDelayMs, shotKick } from './weapons/gun-rules';
 import type { RecoilKick } from './weapons/recoil-spring';
 import { getPlan } from './weapons/reloads';
+import { getWeaponStance, isShoulderedStance } from './weapons/stances';
 import type { Plan } from './weapons/reloads/plan';
 
 /** Handling class of a gun ('rifle' or 'sniper'); the model is chosen by weapon id. */
@@ -136,9 +137,32 @@ export type WeaponSwitchState = {
   /** How far the shown gun is on its way down to its holster: 0 up, 1 away. */
   lowered: number;
   remainingMs: number;
+  /** How long the way down takes, and the way up of the next gun. */
+  lowerMs: number;
+  raiseMs: number;
 };
 
-const WEAPON_HOLSTER_DURATION_MS = 200;
+/**
+ * A switch is as long as his hand needs for it, seen from outside: with the gun to its place on the back or on the
+ * thigh and off it, then to the next one. Before his own eyes it takes the same time, so neither view has an advantage.
+ * `reach` comes on top of the gun's own `equipMs`: the way of the hand to it.
+ */
+const HAND_MS = {
+  back: { away: 240, reach: 90 },
+  thigh: { away: 180, reach: 40 },
+} as const;
+/** Straight from one gun to the next the hand has no way back to the front: so much less for the second (ms). */
+const STRAIGHT_ON_MS = 60;
+const handMs = (id: WeaponId) => HAND_MS[isShoulderedStance(getWeaponStance(id)) ? 'back' : 'thigh'];
+/** From the gun's place on the body into both hands, until it can fire. */
+export const getDrawMs = (id: WeaponId): number => getWeapon(id).equipMs + handMs(id).reach;
+/** Out of the hands to its place on the body. */
+export const getAwayMs = (id: WeaponId): number => handMs(id).away;
+/** From one gun to the next, or to or from empty hands (null), until the next one can fire (ms). */
+export const getSwitchMs = (from: WeaponId | null, to: WeaponId | null): number =>
+  (from ? getAwayMs(from) : 0) + (to ? getDrawMs(to) : 0) - (from && to ? STRAIGHT_ON_MS : 0);
+/** In each of the two this much of the time, at the holster's end, the hand is without the gun: on its way to it or off it. */
+export const HAND_ALONE = 0.4;
 const RESERVE_MAGAZINES = 8;
 const DEG = Math.PI / 180;
 /** Extra slack before recovery starts, so frame jitter never counts as a pause. */
@@ -353,7 +377,7 @@ export class WeaponSystem {
    * Puts a gun in its slot and takes it in hand in one go (the gun rack). A gun
    * that is already there keeps its rounds. One that replaces the gun in the
    * hands is drawn: the old one is gone at once, and the new one comes up over
-   * its own `equipMs`. Also in the middle of a switch. True if anything changed.
+   * its own time (`getDrawMs`). Also in the middle of a switch. True if anything changed.
    */
   takeInHand(
     slotId: WeaponSlotId,
@@ -375,7 +399,7 @@ export class WeaponSystem {
       this.beginDraw(slotId, nowMs);
     } else if (this.switchActive && this.switchToSlot === slotId) {
       // Already on its way to the gun this one replaces: only the way up changes.
-      this.switchRaiseMs = (WEAPON_HOLSTER_DURATION_MS + getWeapon(id).equipMs) / 2;
+      this.switchRaiseMs = getDrawMs(id) - (this.switchLowerMs > 0 ? STRAIGHT_ON_MS : 0);
     } else {
       this.beginSwitchToSlot(slotId, nowMs);
     }
@@ -416,7 +440,7 @@ export class WeaponSystem {
     this.switchToSlot = slotId;
     this.switchSwapAtMs = nowMs;
     this.switchLowerMs = 0;
-    this.switchRaiseMs = weaponId ? getWeapon(weaponId).equipMs : 0;
+    this.switchRaiseMs = weaponId ? getDrawMs(weaponId) : 0;
     this.clearRechamber();
     this.cancelReload();
     this.takeHandBack();
@@ -576,14 +600,9 @@ export class WeaponSystem {
       this.switchRaiseMs = this.switchLowerMs;
       this.switchSwapAtMs = nowMs - (1 - lowered) * this.switchRaiseMs;
     } else {
-      const drawMs = wanted?.weaponId ? getWeapon(wanted.weaponId).equipMs : 0;
-      // From gun to gun, half of the time is the way down and half the way up.
-      this.switchLowerMs = !shown
-        ? 0
-        : wanted
-        ? (WEAPON_HOLSTER_DURATION_MS + drawMs) / 2
-        : WEAPON_HOLSTER_DURATION_MS;
-      this.switchRaiseMs = shown && wanted ? this.switchLowerMs : drawMs;
+      const held = shown ? this.getSlotById(shown).weaponId : null;
+      this.switchLowerMs = held ? getAwayMs(held) : 0;
+      this.switchRaiseMs = getSwitchMs(held, wanted?.weaponId ?? null) - this.switchLowerMs;
       this.switchSwapAtMs = nowMs + (1 - lowered) * this.switchLowerMs;
     }
     this.switchActive = true;
@@ -1182,6 +1201,8 @@ export class WeaponSystem {
       remainingMs: active
         ? Math.max(0, this.switchSwapAtMs + this.switchRaiseMs - nowMs)
         : 0,
+      lowerMs: active ? this.switchLowerMs : 0,
+      raiseMs: active ? this.switchRaiseMs : 0,
     };
   }
 

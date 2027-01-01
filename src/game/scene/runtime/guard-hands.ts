@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { createEased, easeTowards, setEased, smoothstep } from "../../anim/ease";
 import type { PunchCue } from "../../anim/punch";
-import { type ArmChain, palmQuaternion, resetArmStretch, solveArmIK } from "./arm-ik";
+import { type ArmChain, palmQuaternion, solveArmIK } from "./arm-ik";
 import type { ShownHand } from "./fist-ways";
 import { HandTurn } from "./hand-turn";
 import { bringShoulder } from "./shoulder-reach";
@@ -189,7 +189,6 @@ export class GuardHands {
     for (const kept of this.kept) {
       if (!kept.moved) continue;
       kept.moved.upper.position.copy(kept.rest);
-      resetArmStretch(kept.moved);
       kept.moved = null;
     }
     if (!skeleton) return;

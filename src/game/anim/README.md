@@ -143,7 +143,7 @@ the body keeps to it in every frame, also while one motion goes over to another.
 
 1. Step the player and the weapon.
 2. Place the parent and turn it to the aim.
-3. Reset the arm stretch of the hand code (`resetStanceArmStretch`), as today.
+3. Nothing to put back: no bone ever changes its length.
 4. `easing.step(keys, dt)`, fill the input, `motion.update(input, dt)`. Clip mixers do not run.
 5. Put the camera on the eye, then `placeFirstPersonBody`.
 6. Place the gun, fit it to reach, and run the hand IK, as today.

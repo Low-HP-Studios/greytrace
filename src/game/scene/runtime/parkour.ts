@@ -803,9 +803,14 @@ export class Parkour {
    * After the arms are solved, to `held`: a gun, or null for the free arms above. When that
    * changes, both hands go there from where they were. First person, they are seen from `eye`, and
    * the shoulders turn to a gun at once; from outside they stay with the shoulders (null).
+   * `carried`: the hands bring or fetch a gun (gun-draw.ts) and have their own way.
    */
-  keepHands(skeleton: StanceSkeleton, held: object | null, eye: THREE.Vector3 | null): void {
-    const swapped = this.wasSolved && held !== this.held;
+  keepHands(skeleton: StanceSkeleton, held: object | null, eye: THREE.Vector3 | null, carried = false): void {
+    const swapped = this.wasSolved && held !== this.held && !carried;
+    if (carried) {
+      const { left, right } = this.kept;
+      left.t = left.turned = right.t = right.turned = 1;
+    }
     this.held = held;
     this.solved = true;
     if (swapped && held === null) {

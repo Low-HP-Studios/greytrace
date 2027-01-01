@@ -58,11 +58,25 @@ const WAYS_DOWN = 4;
 /** It goes in for all of it as soon as the slab counts with 1 / this. */
 const SOON_ENOUGH = 4;
 
-/** In the air it hangs so much further back, on the line of the aim: what is under the crosshair stays there (metres). */
-const FURTHER = 1.25;
+/**
+ * In the air it hangs so much further back, on the line of the aim: what is under the crosshair stays there (metres).
+ * Not more, and home again slowly: the further it goes, the more he shrinks and grows with every jump.
+ */
+const FURTHER = 0.5;
 /** Half the time it takes to go there, and to come in again (seconds). */
-const FURTHER_SECONDS = 0.14;
-const HOME_SECONDS = 0.2;
+const FURTHER_SECONDS = 0.16;
+const HOME_SECONDS = 0.34;
+
+/**
+ * A wide view draws whatever is near the lens and off the middle larger: his legs and the hand
+ * toward the camera look too long. From further back they do not. This share of what the view is
+ * wider than the normal one goes into the way back.
+ */
+const WIDE_SHARE = 0.5;
+const NORMAL_VIEW = Math.tan(THREE.MathUtils.degToRad(50) / 2);
+/** How many times as far back the camera hangs with a field of view of `fov` degrees up and down. */
+export const wideViewArm = (fov: number): number =>
+  1 + WIDE_SHARE * Math.max(0, Math.min(1, Math.tan(THREE.MathUtils.degToRad(fov) / 2) / NORMAL_VIEW - 1));
 /** So soon before he is down it goes no further back: it would only have to turn round (seconds). */
 const TOO_LATE = 0.25;
 /** The room for that is looked at up to so long after he is down, in looks this far apart (seconds). */

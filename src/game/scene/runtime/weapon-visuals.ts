@@ -166,6 +166,8 @@ export type BackWeaponPose = {
   quaternion: THREE.Quaternion;
   /** Extra offset while another weapon is slung underneath. */
   stackOffset: THREE.Vector3;
+  /** `position` is where the grip goes, not the middle of the gun. */
+  byGrip?: boolean;
 };
 export type BackWeaponAttach = Record<WeaponSlotId, BackWeaponPose & {
   /** `position` on the bare back, and the way straight out from it. */
@@ -184,20 +186,20 @@ export function setBackRoom({ slotA, slotB }: BackWeaponAttach, metres: number):
 }
 
 // How each holstered gun is slung, in the character's own frame (metres; +X
-// its left, +Y up, +Z forward), relative to the Spine2 joint. The back
-// instance of every gun is centred (see LoadedGun.back), so `offset` is where
-// the middle of the gun sits; `tilt` leans the muzzle-up barrel off vertical,
-// positive towards the right shoulder. The gun lies on its side, flat against
-// the back, high between the shoulder blades. Pistol-stance guns go in the
-// thigh holster instead (THIGH_HOLSTER).
+// its left, +Y up, +Z forward), relative to the Spine2 joint. `offset` is where
+// its grip sits: behind the right shoulder, where the hand that reaches back over
+// it finds it, whatever the gun's length (runtime/gun-draw.ts). The stock stands up
+// beside the neck and the barrel goes down to the left hip, `tilt` off straight
+// down; the gun lies flat on its left side. Pistol-stance guns go in the thigh
+// holster instead (THIGH_HOLSTER).
 const BACK_SLING: Record<WeaponSlotId, { offset: THREE.Vector3; tilt: number }> = {
   slotA: {
-    offset: new THREE.Vector3(-0.02, 0.15, -0.15),
-    tilt: THREE.MathUtils.degToRad(32),
+    offset: new THREE.Vector3(-0.1, 0.17, -0.15),
+    tilt: THREE.MathUtils.degToRad(38),
   },
   slotB: {
-    offset: new THREE.Vector3(0.02, 0.1, -0.15),
-    tilt: THREE.MathUtils.degToRad(-28),
+    offset: new THREE.Vector3(-0.13, 0.1, -0.15),
+    tilt: THREE.MathUtils.degToRad(50),
   },
 };
 // The sidearm goes over the primary when both are slung (guns are ~5 cm thick).
@@ -233,18 +235,9 @@ export function createBackWeaponAttach(
     .invert();
   const poseFor = (slot: WeaponSlotId) => {
     const sling = BACK_SLING[slot];
-    // The character's right is -X: a positive tilt leans the muzzle that way.
-    const barrel = new THREE.Vector3(
-      -Math.sin(sling.tilt),
-      Math.cos(sling.tilt),
-      0,
-    );
-    // Gun's top edge in the back plane, on the outer side of the sling.
-    const top = new THREE.Vector3(
-      -Math.cos(sling.tilt),
-      -Math.sin(sling.tilt),
-      0,
-    ).multiplyScalar(Math.sign(sling.tilt) || 1);
+    const barrel = new THREE.Vector3(Math.sin(sling.tilt), -Math.cos(sling.tilt), 0);
+    // The sights look to his right (-X), the magazine to his left.
+    const top = new THREE.Vector3(-Math.cos(sling.tilt), -Math.sin(sling.tilt), 0);
     const side = new THREE.Vector3().crossVectors(barrel, top);
     const orientation = new THREE.Quaternion().setFromRotationMatrix(
       new THREE.Matrix4().makeBasis(barrel, top, side),
@@ -261,6 +254,7 @@ export function createBackWeaponAttach(
       outwards: new THREE.Vector3(0, 0, -1).applyQuaternion(restInverse),
       quaternion: restInverse.clone().multiply(orientation),
       stackOffset,
+      byGrip: true,
     };
   };
   return { slotA: poseFor("slotA"), slotB: poseFor("slotB") };
@@ -316,15 +310,13 @@ function boneRestInverse(model: THREE.Object3D, bone: THREE.Bone): THREE.Quatern
     .invert();
 }
 
-/**
- * World pose of a holstered gun's centred instance (what updateBackWeaponMesh
- * sets before its switch wiggle).
- */
+/** World pose of a holstered gun's centred instance; `centre`: the middle of the gun from its grip. */
 export function computeHolsterPose(
   anchor: { position: THREE.Vector3; quaternion: THREE.Quaternion },
   attach: BackWeaponPose,
   attachScale: number,
   stacked: boolean,
+  centre: THREE.Vector3,
   outPosition: THREE.Vector3,
   outQuaternion: THREE.Quaternion,
 ) {
@@ -333,19 +325,17 @@ export function computeHolsterPose(
   _tempAttachOffset.multiplyScalar(attachScale).applyQuaternion(anchor.quaternion);
   outPosition.copy(anchor.position).add(_tempAttachOffset);
   outQuaternion.copy(anchor.quaternion).multiply(attach.quaternion);
+  if (attach.byGrip) outPosition.add(_tempAttachOffset.copy(centre).applyQuaternion(outQuaternion));
 }
 
 export function updateBackWeaponMesh(
   mesh: THREE.Group | null,
   visible: boolean,
-  switchState: WeaponSwitchState,
-  holsterDirection: number,
+  gun: LoadedGun | null,
   anchor: { position: THREE.Vector3; quaternion: THREE.Quaternion } | null,
   attach: BackWeaponPose | null = null,
   attachScale = 1,
   stacked = false,
-  /** Jostle during a switch (0 for a holster the hand draws from directly). */
-  wiggle = 1,
 ) {
   if (!mesh) {
     return;
@@ -357,20 +347,12 @@ export function updateBackWeaponMesh(
     return;
   }
 
-  if (attach) {
-    computeHolsterPose(anchor, attach, attachScale, stacked, mesh.position, mesh.quaternion);
+  if (attach && gun) {
+    computeHolsterPose(anchor, attach, attachScale, stacked, gun.centre, mesh.position, mesh.quaternion);
   } else {
     mesh.position.copy(anchor.position);
     mesh.quaternion.copy(anchor.quaternion);
   }
-
-  // At rest both when the gun in the hands is up and when it has arrived back here.
-  const switchBlend = Math.sin(Math.PI * switchState.lowered) * wiggle;
-  mesh.translateX(holsterDirection * switchBlend * 0.016);
-  mesh.translateY(switchBlend * 0.025);
-  mesh.translateZ(-switchBlend * 0.03);
-  mesh.rotateY(holsterDirection * switchBlend * 0.08);
-  mesh.rotateZ(holsterDirection * switchBlend * 0.08);
 }
 
 /**
